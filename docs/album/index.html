@@ -39,6 +39,7 @@ nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,t
 .count{color:var(--soft);font-size:14px;margin-left:auto}
 .btn{font:inherit;font-size:14px;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);text-decoration:none;cursor:pointer}
 .btn:hover{border-color:var(--acc)}
+.rawnote{max-width:760px;margin:0 auto 22px;text-align:center;color:var(--soft);font-size:14px}
 main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 60px}
 .grid{--gap:10px;display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:var(--gap);align-items:start}
 .col{display:flex;flex-direction:column;gap:var(--gap)}
@@ -75,7 +76,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <div class="dens" role="group" aria-label="Photos par ligne"><span>Photos par ligne</span><button class="btn" id="dMinus" aria-label="Moins de photos par ligne">−</button><b id="dVal"></b><button class="btn" id="dPlus" aria-label="Plus de photos par ligne">+</button></div>
   <a class="btn" id="zip" href="#" target="_blank" rel="noopener">⤓ Tout télécharger</a>
 </div></nav>
-<main><div class="grid" id="grid"></div><div id="status"></div></main>
+<main><div id="status"></div><div class="grid" id="grid"></div></main>
 <footer id="foot"></footer>
 
 
@@ -174,6 +175,7 @@ function render(){
   $("dMinus").disabled = cols <= 1; $("dPlus").disabled = cols >= maxCols();
   const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = "";
   if(!s.photos.length){ showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
+  if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Fichiers bruts (RAW), tels que sortis de l'appareil, non retouchés. Les aperçus sont indicatifs ; le bouton de téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
   g.style.setProperty("--cols", cols);
   const tw = Math.min(1600, Math.ceil(Math.min(innerWidth, 1400) / cols * (devicePixelRatio || 1) / 100) * 100);
   const colEls = [], hs = [];
@@ -237,7 +239,10 @@ async function start(){
     if(loose.length) sets.push({id:root.id, name:"Photos", photos:loose});
     const label = n => { const m = n.match(/\(([^)]+)\)\s*$/); let s = (m ? m[1] : n).trim(); if(/^n\s*&?\s*b$/i.test(s)) s = "Noir & blanc"; return s; };
     for(const f of folders) sets.push({id:f.id, name:label(f.name), photos:(await list(f.id)).filter(isImg)});
-    sets.sort((a,b) => (/n(oir)?\s*&?\s*b/i.test(a.name)) - (/n(oir)?\s*&?\s*b/i.test(b.name)));
+    const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
+    const rank = n => isRaw(n) ? 2 : /n(oir)?\s*&?\s*b/i.test(n) ? 1 : 0;
+    sets.forEach(x => x.raw = isRaw(x.name));
+    sets.sort((a,b) => rank(a.name) - rank(b.name));
     if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); return; }
     const first = sets[0].photos[0];
     if(first) setImg($("coverImg"), first.id, 2400);
