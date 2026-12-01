@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/photoswipe@5.4.4/dist/photoswipe.css">
 <style>
 /* VOICE  : tendre, élégant, discret — les photos parlent, l'interface s'efface
    IDEA   : un album de mariage relié qu'on ouvre : couverture plein cadre, puis les planches
@@ -39,24 +40,22 @@ nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,t
 .btn{font:inherit;font-size:14px;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);text-decoration:none;cursor:pointer}
 .btn:hover{border-color:var(--acc)}
 main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 60px}
-.grid{columns:3 300px;column-gap:12px}
-.ph{display:block;width:100%;margin:0 0 12px;break-inside:avoid;border:0;padding:0;background:var(--line);cursor:zoom-in;overflow:hidden;border-radius:2px}
+.grid{--gap:10px;display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:var(--gap);align-items:start}
+.col{display:flex;flex-direction:column;gap:var(--gap)}
+.ph{display:block;width:100%;margin:0;border:0;padding:0;background:var(--line);cursor:zoom-in;overflow:hidden;border-radius:2px}
 .ph img{display:block;width:100%;height:auto;opacity:0;transition:opacity .5s}
 .ph img.on{opacity:1}
+.ph:hover img.on{opacity:.88}
+.dens{display:flex;align-items:center;gap:6px;color:var(--soft);font-size:14px}
+.dens .btn{width:44px;padding:0;justify-content:center;font-size:20px}
+.dens b{font-weight:400;color:var(--ink);min-width:1.2em;text-align:center}
+.pswp{--pswp-bg:#0b0c0b}
+.pswp__button--dl{display:flex;align-items:center;justify-content:center;color:#fff}
 .msg{max-width:640px;margin:12vh auto;text-align:center;color:var(--soft)}
 .msg h2{font:400 32px/1.1 Cormorant,Georgia,serif;color:var(--ink);margin:0 0 12px}
 .msg code{background:var(--line);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
 footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px;border-top:1px solid var(--line)}
-.lb{position:fixed;inset:0;z-index:20;background:rgba(10,11,10,.97);display:none;color:#eee}
-.lb.open{display:block}
-.lb img{position:absolute;inset:56px 0 70px;margin:auto;max-width:100%;max-height:calc(100% - 126px);object-fit:contain}
-.lb .top,.lb .bot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:8px 14px}
-.lb .top{top:0;justify-content:space-between}.lb .bot{bottom:8px;justify-content:center}
-.lb .btn{color:#eee;border-color:rgba(255,255,255,.3)}
-.lb .nv{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:#fff;font-size:26px;cursor:pointer}
-.lb .prev{left:12px}.lb .next{right:12px}
-.lb .n{font-size:14px;opacity:.8}
-@media(max-width:600px){.grid{columns:2;column-gap:6px}.ph{margin-bottom:6px}.lb .nv{display:none}.count{width:100%;margin:0;order:3}}
+@media(max-width:600px){.grid{--gap:5px}.count{width:100%;margin:0;order:3}.dens span{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -73,18 +72,12 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 <nav id="photos"><div class="bar">
   <div class="tabs" id="tabs" role="tablist"></div>
   <span class="count" id="count"></span>
+  <div class="dens" role="group" aria-label="Photos par ligne"><span>Photos par ligne</span><button class="btn" id="dMinus" aria-label="Moins de photos par ligne">−</button><b id="dVal"></b><button class="btn" id="dPlus" aria-label="Plus de photos par ligne">+</button></div>
   <a class="btn" id="zip" href="#" target="_blank" rel="noopener">⤓ Tout télécharger</a>
 </div></nav>
 <main><div class="grid" id="grid"></div><div id="status"></div></main>
 <footer id="foot"></footer>
 
-<div class="lb" id="lb" aria-modal="true" role="dialog" aria-label="Visionneuse">
-  <div class="top"><span class="n" id="lbN"></span><button class="btn" id="lbClose" aria-label="Fermer">✕ Fermer</button></div>
-  <img id="lbImg" alt="">
-  <button class="nv prev" id="lbPrev" aria-label="Photo précédente">‹</button>
-  <button class="nv next" id="lbNext" aria-label="Photo suivante">›</button>
-  <div class="bot"><a class="btn" id="lbDl" href="#" target="_blank" rel="noopener">⤓ Télécharger cette photo</a></div>
-</div>
 
 <script>
 {
@@ -109,7 +102,7 @@ const dl = id => `https://drive.google.com/uc?export=download&id=${encodeURIComp
 const folderUrl = id => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
 const coll = new Intl.Collator("fr", {numeric:true, sensitivity:"base"});
 
-let sets = [], cur = 0, idx = 0;
+let sets = [], cur = 0;
 
 $("brand").textContent = CONFIG.brand;
 $("foot").textContent = [CONFIG.brand, CONFIG.contact].filter(Boolean).join(" · ");
@@ -133,7 +126,7 @@ async function list(folderId){
   let out = [], token = "";
   do{
     const q = {q:`'${folderId}' in parents and trashed = false`, pageSize:"1000",
-      fields:"nextPageToken, files(id, name, mimeType, imageMediaMetadata(width,height))",
+      fields:"nextPageToken, files(id, name, mimeType, imageMediaMetadata(width,height,rotation))",
       supportsAllDrives:"true", includeItemsFromAllDrives:"true"};
     if(token) q.pageToken = token;
     const j = await api("", q);
@@ -148,6 +141,23 @@ function showMsg(title, html){
   $("status").querySelector("h2").textContent = title;
 }
 
+const PS_URL = "https://cdn.jsdelivr.net/npm/photoswipe@5.4.4/dist/photoswipe.esm.min.js";
+const big = id => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s2560`;
+const dims = p => { const m = p.imageMediaMetadata || {}; let w = m.width || 0, h = m.height || 0; if(m.rotation % 2 === 1) [w,h] = [h,w]; return w && h ? [w,h] : [3,2]; };
+const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
+const maxCols = () => innerWidth < 600 ? 4 : innerWidth < 1000 ? 5 : 8;
+const defCols = () => innerWidth < 600 ? 2 : innerWidth < 1000 ? 3 : 4;
+let cols = Math.min(maxCols(), +store.get("albumCols") || defCols());
+
+function setCols(n){
+  cols = Math.max(1, Math.min(maxCols(), n)); store.set("albumCols", cols);
+  if(sets.length) render();
+}
+$("dMinus").addEventListener("click", () => setCols(cols - 1));
+$("dPlus").addEventListener("click", () => setCols(cols + 1));
+let rw = innerWidth;
+addEventListener("resize", () => { if(Math.abs(innerWidth - rw) > 80){ rw = innerWidth; if(cols > maxCols()) setCols(maxCols()); } });
+
 function render(){
   const s = sets[cur];
   $("tabs").innerHTML = "";
@@ -160,47 +170,53 @@ function render(){
   });
   $("count").textContent = s.photos.length + " photo" + (s.photos.length > 1 ? "s" : "");
   $("zip").href = folderUrl(s.id);
+  $("dVal").textContent = cols;
+  $("dMinus").disabled = cols <= 1; $("dPlus").disabled = cols >= maxCols();
   const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = "";
   if(!s.photos.length){ showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
+  g.style.setProperty("--cols", cols);
+  const tw = Math.min(1600, Math.ceil(Math.min(innerWidth, 1400) / cols * (devicePixelRatio || 1) / 100) * 100);
+  const colEls = [], hs = [];
+  for(let k = 0; k < cols; k++){ const d = document.createElement("div"); d.className = "col"; g.appendChild(d); colEls.push(d); hs.push(0); }
   s.photos.forEach((p,i) => {
+    const [w,h] = dims(p);
     const b = document.createElement("button");
     b.className = "ph"; b.setAttribute("aria-label", "Agrandir la photo " + (i+1));
-    const m = p.imageMediaMetadata;
+    b.style.aspectRatio = w + " / " + h;
     const img = document.createElement("img");
-    img.loading = "lazy"; img.decoding = "async"; img.alt = "";
-    if(m && m.width && m.height){ img.width = m.width; img.height = m.height; b.style.aspectRatio = m.width + " / " + m.height; }
-    setImg(img, p.id, 900);
+    img.loading = "lazy"; img.decoding = "async"; img.alt = ""; img.width = w; img.height = h;
+    p.gsrc = thumb(p.id, tw);
+    setImg(img, p.id, tw);
     b.appendChild(img);
     b.addEventListener("click", () => openLb(i));
-    g.appendChild(b);
+    const k = hs.indexOf(Math.min(...hs));
+    colEls[k].appendChild(b); hs[k] += h / w;
   });
 }
 
-function openLb(i){ idx = i; $("lb").classList.add("open"); document.body.style.overflow = "hidden"; showLb(); $("lbClose").focus(); }
-function closeLb(){ $("lb").classList.remove("open"); document.body.style.overflow = ""; }
-function showLb(){
-  const ph = sets[cur].photos; idx = (idx + ph.length) % ph.length;
-  const p = ph[idx], img = $("lbImg");
-  img.classList.remove("on"); setImg(img, p.id, 2400);
-  $("lbN").textContent = (idx+1) + " / " + ph.length;
-  $("lbDl").href = dl(p.id);
-  [idx+1, idx-1].forEach(k => { const q = ph[(k + ph.length) % ph.length]; if(q) new Image().src = thumb(q.id, 2400); });
+let PS = null;
+async function openLb(i){
+  try{ if(!PS) PS = (await import(PS_URL)).default; }
+  catch(e){ window.open(big(sets[cur].photos[i].id), "_blank", "noopener"); return; }
+  const ph = sets[cur].photos;
+  const pswp = new PS({
+    dataSource: ph.map(p => { const [w,h] = dims(p); const sc = Math.min(1, 2560 / Math.max(w,h)); return { src: big(p.id), msrc: p.gsrc, width: Math.round(w*sc), height: Math.round(h*sc), dl: dl(p.id), alt: "" }; }),
+    index: i, loop: true, bgOpacity: 1, showHideAnimationType: "fade", preload: [1,2],
+    wheelToZoom: true, secondaryZoomLevel: 2.5, maxZoomLevel: 5,
+    padding: { top: 48, bottom: 24, left: 0, right: 0 },
+    closeTitle: "Fermer", zoomTitle: "Zoom", arrowPrevTitle: "Précédente", arrowNextTitle: "Suivante",
+    errorMsg: "Cette photo n'a pas pu être chargée."
+  });
+  pswp.on("uiRegister", () => {
+    pswp.ui.registerElement({
+      name: "dl", order: 8, isButton: true, tagName: "a", title: "Télécharger cette photo",
+      html: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>',
+      onInit: (el, ps) => { el.target = "_blank"; el.rel = "noopener"; el.setAttribute("aria-label","Télécharger cette photo");
+        const upd = () => { if(ps.currSlide) el.href = ps.currSlide.data.dl; }; ps.on("change", upd); upd(); }
+    });
+  });
+  pswp.init();
 }
-$("lbClose").addEventListener("click", closeLb);
-$("lbPrev").addEventListener("click", () => { idx--; showLb(); });
-$("lbNext").addEventListener("click", () => { idx++; showLb(); });
-document.addEventListener("keydown", e => {
-  if(!$("lb").classList.contains("open")) return;
-  if(e.key === "Escape") closeLb();
-  else if(e.key === "ArrowRight"){ idx++; showLb(); }
-  else if(e.key === "ArrowLeft"){ idx--; showLb(); }
-});
-let tx = null;
-$("lb").addEventListener("touchstart", e => { tx = e.touches[0].clientX; }, {passive:true});
-$("lb").addEventListener("touchend", e => {
-  if(tx === null) return; const dx = e.changedTouches[0].clientX - tx; tx = null;
-  if(Math.abs(dx) > 45){ idx += dx < 0 ? 1 : -1; showLb(); }
-});
 
 async function start(){
   if(!CONFIG.apiKey || CONFIG.apiKey.startsWith("COLLER")){
