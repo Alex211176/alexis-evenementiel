@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Galerie photo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE  : tendre, élégant, discret — les photos parlent, l'interface s'efface
+   IDEA   : un album de mariage relié qu'on ouvre : couverture plein cadre, puis les planches
+   PICTURE: la première photo du dossier en couverture pleine page, prénoms posés dessus
+   COLOUR & TYPE : blanc papier / encre presque noire, accent vert-de-gris ; Cormorant pour les noms, Jost pour le reste
+   LAYOUT : couverture 100vh, onglets Couleur / Noir & blanc, mosaïque en colonnes, visionneuse plein écran */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111312);--ink:light-dark(#1b1d1c,#ecebe8);--soft:light-dark(#6c706d,#a3a6a3);--line:light-dark(#e6e6e3,#2a2d2b);--acc:light-dark(#4a5a52,#9fb3a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.6 Jost,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.cover{position:relative;height:100svh;min-height:520px;display:grid;place-items:end center;overflow:hidden;background:#1b1d1c;color:#fff}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease,transform 8s ease;transform:scale(1.04)}
+.cover img.on{opacity:1;transform:scale(1)}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.62),rgba(0,0,0,.08) 55%,rgba(0,0,0,.25))}
+.cover .txt{position:relative;z-index:1;text-align:center;padding:0 6vw 11vh}
+.brand{font-size:13px;letter-spacing:.04em;opacity:.85;margin:0 0 18px}
+h1{font:400 clamp(44px,8vw,96px)/1.02 Cormorant,Georgia,serif;margin:0;text-wrap:balance}
+.date{font:italic 400 clamp(19px,2.4vw,26px)/1.3 Cormorant,Georgia,serif;margin:14px 0 0;opacity:.9}
+.down{display:inline-block;margin-top:34px;padding:12px 26px;border:1px solid rgba(255,255,255,.7);border-radius:999px;text-decoration:none;font-size:15px;transition:background .2s}
+.down:hover{background:rgba(255,255,255,.14)}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar{max-width:1400px;margin:0 auto;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{font:inherit;font-size:15px;color:var(--soft);background:none;border:0;border-bottom:1px solid transparent;padding:10px 6px;min-height:44px;cursor:pointer}
+.tab[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
+.tab:focus-visible,.btn:focus-visible,.ph:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.count{color:var(--soft);font-size:14px;margin-left:auto}
+.btn{font:inherit;font-size:14px;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);text-decoration:none;cursor:pointer}
+.btn:hover{border-color:var(--acc)}
+main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 60px}
+.grid{columns:3 300px;column-gap:12px}
+.ph{display:block;width:100%;margin:0 0 12px;break-inside:avoid;border:0;padding:0;background:var(--line);cursor:zoom-in;overflow:hidden;border-radius:2px}
+.ph img{display:block;width:100%;height:auto;opacity:0;transition:opacity .5s}
+.ph img.on{opacity:1}
+.msg{max-width:640px;margin:12vh auto;text-align:center;color:var(--soft)}
+.msg h2{font:400 32px/1.1 Cormorant,Georgia,serif;color:var(--ink);margin:0 0 12px}
+.msg code{background:var(--line);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
+footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px;border-top:1px solid var(--line)}
+.lb{position:fixed;inset:0;z-index:20;background:rgba(10,11,10,.97);display:none;color:#eee}
+.lb.open{display:block}
+.lb img{position:absolute;inset:56px 0 70px;margin:auto;max-width:100%;max-height:calc(100% - 126px);object-fit:contain}
+.lb .top,.lb .bot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:8px 14px}
+.lb .top{top:0;justify-content:space-between}.lb .bot{bottom:8px;justify-content:center}
+.lb .btn{color:#eee;border-color:rgba(255,255,255,.3)}
+.lb .nv{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:52px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:#fff;font-size:26px;cursor:pointer}
+.lb .prev{left:12px}.lb .next{right:12px}
+.lb .n{font-size:14px;opacity:.8}
+@media(max-width:600px){.grid{columns:2;column-gap:6px}.ph{margin-bottom:6px}.lb .nv{display:none}.count{width:100%;margin:0;order:3}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="cover" id="cover">
+  <img id="coverImg" alt="">
+  <div class="txt">
+    <p class="brand" id="brand"></p>
+    <h1 id="title">Galerie</h1>
+    <p class="date" id="date"></p>
+    <a class="down" href="#photos">Découvrir les photos</a>
+  </div>
+</header>
+<nav id="photos"><div class="bar">
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <span class="count" id="count"></span>
+  <a class="btn" id="zip" href="#" target="_blank" rel="noopener">⤓ Tout télécharger</a>
+</div></nav>
+<main><div class="grid" id="grid"></div><div id="status"></div></main>
+<footer id="foot"></footer>
+
+<div class="lb" id="lb" aria-modal="true" role="dialog" aria-label="Visionneuse">
+  <div class="top"><span class="n" id="lbN"></span><button class="btn" id="lbClose" aria-label="Fermer">✕ Fermer</button></div>
+  <img id="lbImg" alt="">
+  <button class="nv prev" id="lbPrev" aria-label="Photo précédente">‹</button>
+  <button class="nv next" id="lbNext" aria-label="Photo suivante">›</button>
+  <div class="bot"><a class="btn" id="lbDl" href="#" target="_blank" rel="noopener">⤓ Télécharger cette photo</a></div>
+</div>
+
+<script>
+{
+/* ===== RÉGLAGES — à remplir une seule fois ===== */
+const CONFIG = {
+  apiKey: "AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo",   // clé API Google (Drive API), restreinte à ton site
+  brand:  "Alexis Événementiel 81",          // nom affiché en haut de la couverture
+  contact:"",                                 // ex. "contact@monsite.fr · 06 00 00 00 00" (pied de page)
+  defaultFolder: ""                           // optionnel : dossier affiché si le lien n'en précise pas
+};
+/* Lien à envoyer aux clients :  galerie.html?g=ID_DU_DOSSIER_PARENT
+   Le dossier parent s'appelle par ex. « Romain et Mathilde | 22 août 2026 »
+   et contient les sous-dossiers « Couleur » et « Noir & blanc ».          */
+
+const $ = id => document.getElementById(id);
+const API = "https://www.googleapis.com/drive/v3/files";
+const params = new URLSearchParams(location.search);
+const rootId = (params.get("g") || CONFIG.defaultFolder || "").trim();
+const thumb = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`;
+const thumb2 = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
+const dl = id => `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`;
+const folderUrl = id => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
+const coll = new Intl.Collator("fr", {numeric:true, sensitivity:"base"});
+
+let sets = [], cur = 0, idx = 0;
+
+$("brand").textContent = CONFIG.brand;
+$("foot").textContent = [CONFIG.brand, CONFIG.contact].filter(Boolean).join(" · ");
+
+function setImg(img, id, w){
+  img.onerror = () => { img.onerror = null; img.src = thumb2(id, w); };
+  img.onload = () => img.classList.add("on");
+  img.src = thumb(id, w);
+}
+
+async function api(path, q){
+  const u = new URL(API + path);
+  Object.entries(q).forEach(([k,v]) => u.searchParams.set(k, v));
+  u.searchParams.set("key", CONFIG.apiKey);
+  const r = await fetch(u);
+  if(!r.ok){ const e = await r.json().catch(()=>({})); throw new Error((e.error && e.error.message) || ("Erreur " + r.status)); }
+  return r.json();
+}
+
+async function list(folderId){
+  let out = [], token = "";
+  do{
+    const q = {q:`'${folderId}' in parents and trashed = false`, pageSize:"1000",
+      fields:"nextPageToken, files(id, name, mimeType, imageMediaMetadata(width,height))",
+      supportsAllDrives:"true", includeItemsFromAllDrives:"true"};
+    if(token) q.pageToken = token;
+    const j = await api("", q);
+    out = out.concat(j.files || []); token = j.nextPageToken || "";
+  } while(token);
+  return out.sort((a,b) => coll.compare(a.name, b.name));
+}
+
+function showMsg(title, html){
+  $("grid").innerHTML = ""; $("count").textContent = "";
+  $("status").innerHTML = `<div class="msg"><h2></h2><p>${html}</p></div>`;
+  $("status").querySelector("h2").textContent = title;
+}
+
+function render(){
+  const s = sets[cur];
+  $("tabs").innerHTML = "";
+  if(sets.length > 1) sets.forEach((x,i) => {
+    const b = document.createElement("button");
+    b.className = "tab"; b.role = "tab"; b.textContent = x.name;
+    b.setAttribute("aria-selected", i === cur);
+    b.addEventListener("click", () => { cur = i; render(); });
+    $("tabs").appendChild(b);
+  });
+  $("count").textContent = s.photos.length + " photo" + (s.photos.length > 1 ? "s" : "");
+  $("zip").href = folderUrl(s.id);
+  const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = "";
+  if(!s.photos.length){ showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
+  s.photos.forEach((p,i) => {
+    const b = document.createElement("button");
+    b.className = "ph"; b.setAttribute("aria-label", "Agrandir la photo " + (i+1));
+    const m = p.imageMediaMetadata;
+    const img = document.createElement("img");
+    img.loading = "lazy"; img.decoding = "async"; img.alt = "";
+    if(m && m.width && m.height){ img.width = m.width; img.height = m.height; b.style.aspectRatio = m.width + " / " + m.height; }
+    setImg(img, p.id, 900);
+    b.appendChild(img);
+    b.addEventListener("click", () => openLb(i));
+    g.appendChild(b);
+  });
+}
+
+function openLb(i){ idx = i; $("lb").classList.add("open"); document.body.style.overflow = "hidden"; showLb(); $("lbClose").focus(); }
+function closeLb(){ $("lb").classList.remove("open"); document.body.style.overflow = ""; }
+function showLb(){
+  const ph = sets[cur].photos; idx = (idx + ph.length) % ph.length;
+  const p = ph[idx], img = $("lbImg");
+  img.classList.remove("on"); setImg(img, p.id, 2400);
+  $("lbN").textContent = (idx+1) + " / " + ph.length;
+  $("lbDl").href = dl(p.id);
+  [idx+1, idx-1].forEach(k => { const q = ph[(k + ph.length) % ph.length]; if(q) new Image().src = thumb(q.id, 2400); });
+}
+$("lbClose").addEventListener("click", closeLb);
+$("lbPrev").addEventListener("click", () => { idx--; showLb(); });
+$("lbNext").addEventListener("click", () => { idx++; showLb(); });
+document.addEventListener("keydown", e => {
+  if(!$("lb").classList.contains("open")) return;
+  if(e.key === "Escape") closeLb();
+  else if(e.key === "ArrowRight"){ idx++; showLb(); }
+  else if(e.key === "ArrowLeft"){ idx--; showLb(); }
+});
+let tx = null;
+$("lb").addEventListener("touchstart", e => { tx = e.touches[0].clientX; }, {passive:true});
+$("lb").addEventListener("touchend", e => {
+  if(tx === null) return; const dx = e.changedTouches[0].clientX - tx; tx = null;
+  if(Math.abs(dx) > 45){ idx += dx < 0 ? 1 : -1; showLb(); }
+});
+
+async function start(){
+  if(!CONFIG.apiKey || CONFIG.apiKey.startsWith("COLLER")){
+    showMsg("Galerie à configurer", "Renseigne la clé API dans <code>CONFIG.apiKey</code> en haut du script."); return; }
+  if(!rootId){ showMsg("Lien incomplet", "Ce lien de galerie ne précise pas de dossier. Merci de contacter votre photographe."); return; }
+  showMsg("Chargement…", "Ouverture de votre album.");
+  try{
+    const root = await api("/" + encodeURIComponent(rootId), {fields:"id,name", supportsAllDrives:"true"});
+    let [title, date] = root.name.split("|").map(s => s.trim());
+    const iso = title.match(/^(\d{4})-(\d{2})-(\d{2})\s+(.+)$/);
+    if(iso && !date){ title = iso[4]; date = new Date(+iso[1], +iso[2]-1, +iso[3]).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"}); }
+    $("title").textContent = title; $("date").textContent = date || "";
+    document.title = title + (CONFIG.brand ? " · " + CONFIG.brand : "");
+    const items = await list(rootId);
+    const isImg = f => (f.mimeType || "").startsWith("image/");
+    const folders = items.filter(f => f.mimeType === "application/vnd.google-apps.folder");
+    const loose = items.filter(isImg);
+    if(loose.length) sets.push({id:root.id, name:"Photos", photos:loose});
+    const label = n => { const m = n.match(/\(([^)]+)\)\s*$/); let s = (m ? m[1] : n).trim(); if(/^n\s*&?\s*b$/i.test(s)) s = "Noir & blanc"; return s; };
+    for(const f of folders) sets.push({id:f.id, name:label(f.name), photos:(await list(f.id)).filter(isImg)});
+    sets.sort((a,b) => (/n(oir)?\s*&?\s*b/i.test(a.name)) - (/n(oir)?\s*&?\s*b/i.test(b.name)));
+    if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); return; }
+    const first = sets[0].photos[0];
+    if(first) setImg($("coverImg"), first.id, 2400);
+    render();
+  }catch(err){
+    showMsg("Album indisponible", "Impossible d'ouvrir cet album pour le moment. Vérifiez le lien ou réessayez plus tard.");
+    console.error(err);
+  }
+}
+start();
+}
+</script>
+</body>
+</html>
