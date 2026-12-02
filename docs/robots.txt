@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /album/
+Disallow: /album-test/
 
 Sitemap: https://alexisevenementiel.fr/sitemap.xml
