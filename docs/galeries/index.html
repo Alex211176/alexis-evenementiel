@@ -143,6 +143,8 @@ const isPublic = f => (f.permissions || []).some(p => p.type === "anyone");
 async function loadAlbum(f){
   const a = {id:f.id, name:f.name, ...fmtDate(f.name), shared:isPublic(f), subs:[], warns:[], cover:null};
   const items = await list(f.id, "id,name,mimeType,shortcutDetails(targetId,targetMimeType)");
+  const loose = items.filter(x => /^image\//.test(x.mimeType || "") && !/couverture|cover/i.test(x.name)).sort((p,q) => coll.compare(p.name, q.name));
+  if(loose.length) a.subs.push({id:f.id, name:"Photos", label:"Photos", kind:"col", n:loose.length, first:loose[0]});
   const sc = items.find(x => x.mimeType === "application/vnd.google-apps.shortcut" && /^image\//.test((x.shortcutDetails||{}).targetMimeType || ""));
   for(const s of items.filter(x => x.mimeType === FOLDER)){
     if(s.name.startsWith("_")) continue;
@@ -154,7 +156,7 @@ async function loadAlbum(f){
   if(coverId){ try{ const c = await api("/" + coverId, {fields:"thumbnailLink", supportsAllDrives:"true"}); a.cover = c.thumbnailLink ? c.thumbnailLink.replace(/=s\d+$/, "=s900") : null; }catch(e){} }
   const col = a.subs.find(s => s.kind === "col"), nb = a.subs.find(s => s.kind === "nb");
   if(!a.shared) a.warns.push("Pas encore partagé par lien : les clients ne pourront pas ouvrir l'album.");
-  if(!a.subs.length) a.warns.push("Aucun sous-dossier de photos.");
+  if(!a.subs.length) a.warns.push("Aucune photo dans cet album.");
   if(col && nb && col.n !== nb.n) a.warns.push(`Écart : ${col.n} en couleur, ${nb.n} en noir & blanc.`);
   a.subs.filter(s => s.kind === "other").forEach(s => a.warns.push(`Le dossier « ${s.name} » est visible par les clients (préfixez-le par _ pour le masquer).`));
   a.subs.filter(s => s.kind !== "raw" && s.n === 0).forEach(s => a.warns.push(`Le dossier « ${s.label} » est vide.`));
