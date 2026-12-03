@@ -66,6 +66,7 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .msg{max-width:640px;margin:12vh auto;text-align:center;color:var(--soft)}
 .msg h2{font:400 32px/1.1 Cormorant,Georgia,serif;color:var(--ink);margin:0 0 12px}
 .msg code{background:var(--line);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
+footer .site{text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px}footer .site:hover{color:var(--ink);border-color:var(--acc)}
 footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px;border-top:1px solid var(--line)}
 @media(max-width:600px){.grid{--gap:5px}.count{width:100%;margin:0;order:3}.dens span{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -97,6 +98,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 const CONFIG = {
   apiKey: "AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo",   // clé API Google (Drive API), restreinte à ton site
   brand:  "Alexis Événementiel 81",          // nom affiché en haut de la couverture
+  site:   "https://alexisevenementiel.fr",       // lien du pied de page
   contact:"",                                 // ex. "contact@monsite.fr · 06 00 00 00 00" (pied de page)
   defaultFolder: ""                           // optionnel : dossier affiché si le lien n'en précise pas
 };
@@ -117,7 +119,7 @@ const coll = new Intl.Collator("fr", {numeric:true, sensitivity:"base"});
 let sets = [], cur = 0;
 
 $("brand").textContent = CONFIG.brand;
-$("foot").textContent = [CONFIG.brand, CONFIG.contact].filter(Boolean).join(" · ");
+{ const f = $("foot"), a = document.createElement("a"); a.href = CONFIG.site; a.textContent = CONFIG.brand; a.className = "site"; f.appendChild(a); if(CONFIG.contact) f.append(" · " + CONFIG.contact); }
 
 function setImg(img, id, w){
   img.onerror = () => { img.onerror = null; img.src = thumb2(id, w); };
