@@ -138,7 +138,7 @@ async function list(folderId){
   let out = [], token = "";
   do{
     const q = {q:`'${folderId}' in parents and trashed = false`, pageSize:"1000",
-      fields:"nextPageToken, files(id, name, mimeType, imageMediaMetadata(width,height,rotation,time), hasThumbnail, size)",
+      fields:"nextPageToken, files(id, name, mimeType, imageMediaMetadata(width,height,rotation,time), hasThumbnail, size, shortcutDetails(targetId,targetMimeType))",
       supportsAllDrives:"true", includeItemsFromAllDrives:"true"};
     if(token) q.pageToken = token;
     const j = await api("", q);
@@ -292,7 +292,10 @@ async function start(){
     const items = await list(rootId);
     const isImg = f => (f.mimeType || "").startsWith("image/");
     const folders = items.filter(f => f.mimeType === "application/vnd.google-apps.folder");
-    const loose = items.filter(isImg);
+    const isCover = f => (f.mimeType === "application/vnd.google-apps.shortcut" && /^image\//.test((f.shortcutDetails || {}).targetMimeType || "")) || (isImg(f) && /couverture|cover/i.test(f.name));
+    const coverItem = items.find(isCover);
+    const coverId = params.get("c") || (coverItem && ((coverItem.shortcutDetails || {}).targetId || coverItem.id)) || "";
+    const loose = items.filter(f => isImg(f) && !isCover(f));
     if(loose.length) sets.push({id:root.id, name:"Photos", photos:loose});
     const label = n => { const m = n.match(/\(([^)]+)\)\s*$/); let s = (m ? m[1] : n).trim(); if(/^n\s*&?\s*b$/i.test(s)) s = "Noir & blanc"; return s; };
     for(const f of folders) sets.push({id:f.id, name:label(f.name), photos:(await list(f.id)).filter(isImg)});
@@ -303,7 +306,8 @@ async function start(){
     linkRaws();
     if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); return; }
     const first = sets[0].photos[0];
-    if(first) setImg($("coverImg"), first.id, 2400);
+    const cid = coverId || (first && first.id);
+    if(cid) setImg($("coverImg"), cid, 2400);
     render();
   }catch(err){
     showMsg("Album indisponible", "Impossible d'ouvrir cet album pour le moment. Vérifiez le lien ou réessayez plus tard.");
