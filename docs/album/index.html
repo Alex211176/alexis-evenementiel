@@ -428,7 +428,7 @@ async function start(){
       else sets.push({id:f.id, name:label(f.name), photos:ph}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && isRaw(x.name));
-    const rank = x => x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+    const rank = x => /retouches?\s*ia|\bia\b/i.test(x.name) ? 4 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
     sets.sort((a,b) => rank(a) - rank(b));
     linkRaws();
     if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); return; }
