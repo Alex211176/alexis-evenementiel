@@ -278,7 +278,7 @@ function render(){
     p.gsrc = thumb(p.id, tw);
     setImg(img, p.id, tw);
     b.appendChild(img);
-    b.addEventListener("click", () => openLb(i));
+    b.addEventListener("click", () => { const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
     if(BO.role && !s.raw) cell.appendChild(heartBtn(p.id));
     if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p, { cell, img, tw }); if(mb) cell.appendChild(mb); }
@@ -492,8 +492,7 @@ function rebuildBest(){
     sets.push({ id: BO.bestId || rootId, name: "Best of", photos: ph, best: true });
     sets.sort((a,b) => rank(a) - rank(b));
   }
-  cur = Math.max(0, sets.indexOf(curSet));
-  if(curSet && curSet.best && !BO.role) cur = 0;
+  cur = curSet && curSet.best ? Math.max(0, sets.findIndex(x => x.best)) : Math.max(0, sets.indexOf(curSet));
 }
 function heartBtn(id){
   const h = document.createElement("button"); h.className = "hrt"; h.type = "button";
