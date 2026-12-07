@@ -524,7 +524,7 @@ async function toggleFav(id){
   boLabel();
 }
 /* Bandeau « Annuler » après le retrait d'un favori */
-const UNDO = { el: null, t: null, fid: "" }, UNDO_S = 6;
+const UNDO = { el: null, t: null, fid: "" }, UNDO_S = 8;
 function undoHide(){ clearTimeout(UNDO.t); UNDO.fid = ""; if(UNDO.el) UNDO.el.classList.remove("show"); }
 function refreshHearts(){ document.querySelectorAll(".hrt").forEach(h => h._upd && h._upd()); if(BO.lbUpd) try{ BO.lbUpd(); }catch(e){} }
 function undoToast(fid, bw){
@@ -532,6 +532,11 @@ function undoToast(fid, bw){
     const d = document.createElement("div"); d.className = "undo"; d.setAttribute("role", "status"); d.setAttribute("aria-live", "polite");
     d.innerHTML = '<span class="msg"></span><button type="button">Annuler</button><span class="bar"></span>';
     document.body.appendChild(d); UNDO.el = d;
+    /* survol ou doigt posé : le compte à rebours se met en pause */
+    const pause = () => { if(!UNDO.fid) return; clearTimeout(UNDO.t); const bar = d.querySelector(".bar"); const sx = getComputedStyle(bar).transform; bar.style.transition = "none"; bar.style.transform = sx; };
+    const resume = () => { if(UNDO.fid) undoRun(UNDO.n); };
+    d.addEventListener("mouseenter", pause); d.addEventListener("mouseleave", resume);
+    d.addEventListener("touchstart", pause, { passive: true }); d.addEventListener("touchend", resume);
     d.querySelector("button").addEventListener("click", async () => {
       const f = UNDO.fid, b = UNDO.bw; if(!f) return; undoHide();
       BO.favs.add(f); if(b) BO.bw.add(f); rebuildBest(); boLabel();
@@ -542,12 +547,15 @@ function undoToast(fid, bw){
     });
   }
   clearTimeout(UNDO.t); UNDO.fid = fid; UNDO.bw = bw;
-  const d = UNDO.el, bar = d.querySelector(".bar"); let n = UNDO_S;
-  const tick = () => { d.querySelector(".msg").textContent = "Photo retirée du Best of · " + n + " s"; };
-  tick(); d.classList.add("show");
-  bar.style.transition = "none"; bar.style.transform = "scaleX(1)"; void bar.offsetWidth;
-  bar.style.transition = "transform " + UNDO_S + "s linear"; bar.style.transform = "scaleX(0)";
-  const step = () => { n--; if(n <= 0){ undoHide(); return; } tick(); UNDO.t = setTimeout(step, 1000); };
+  const bar = UNDO.el.querySelector(".bar"); bar.style.transition = "none"; bar.style.transform = "scaleX(1)";
+  UNDO.el.classList.add("show"); undoRun(UNDO_S);
+}
+function undoRun(n){
+  const d = UNDO.el, bar = d.querySelector(".bar"); clearTimeout(UNDO.t); UNDO.n = n;
+  const tick = () => { d.querySelector(".msg").textContent = "Photo retirée du Best of · " + UNDO.n + " s"; };
+  tick(); void bar.offsetWidth;
+  bar.style.transition = "transform " + n + "s linear"; bar.style.transform = "scaleX(0)";
+  const step = () => { UNDO.n--; if(UNDO.n <= 0){ undoHide(); return; } tick(); UNDO.t = setTimeout(step, 1000); };
   UNDO.t = setTimeout(step, 1000);
 }
 /* Best of : passer une photo en noir & blanc ou en couleur */
