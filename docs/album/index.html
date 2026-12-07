@@ -249,7 +249,7 @@ function render(){
     const b = document.createElement("button");
     b.className = "tab"; b.role = "tab"; b.textContent = x.name;
     b.setAttribute("aria-selected", i === cur);
-    b.addEventListener("click", () => { cur = i; render(); });
+    b.addEventListener("click", () => { cur = i; BO.picked = true; render(); });
     $("tabs").appendChild(b);
   });
   $("count").textContent = s.photos.length + (s.video ? " vidéo" : s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");
@@ -458,7 +458,7 @@ async function openLb(i){
 }
 
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
-const rank = x => x.best ? 0.5 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+const rank = x => x.best ? (x.photos.length ? -1 : 0.5) : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.6 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.5 3.5 4.4 6.6-1.8 4.8-9.3 9.4-9.3 9.4z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
 const BO = { pw: "", role: "", favs: new Set(), bw: new Set(), bestId: "", dirty: false, lbUpd: null };
@@ -583,7 +583,7 @@ function boInit(){
   addEventListener("keydown", e => { if(e.key === "Escape" && !$("bom").hidden) $("bom").hidden = true; });
   $("boF").addEventListener("submit", async e => { e.preventDefault(); const pw = $("boPw").value.trim(); if(!pw) return;
     $("boGo").disabled = true; $("boE").textContent = "";
-    try{ if(await boLogin(pw)){ $("bom").hidden = true; const bi = sets.findIndex(x => x.best); if(bi >= 0 && BO.favs.size){ cur = bi; render(); } } }
+    try{ if(await boLogin(pw)){ $("bom").hidden = true; const bi = sets.findIndex(x => x.best); if(bi >= 0 && sets[bi].photos.length){ cur = bi; render(); } } }
     catch(err){ $("boE").textContent = "Connexion impossible pour le moment."; console.error(err); }
     $("boGo").disabled = false; });
   $("boOut").addEventListener("click", () => { store.set(boKey(), ""); if(BO.role === "admin") store.set("bo_admin", ""); BO.pw = ""; BO.role = ""; BO.favs = new Set(); rebuildBest(); boLabel(); render(); $("bom").hidden = true; });
@@ -593,7 +593,7 @@ function boInit(){
     catch(err){ $("boE").textContent = "Enregistrement impossible."; console.error(err); } });
   $("zip").addEventListener("click", e => { if(sets[cur] && sets[cur].best){ e.preventDefault(); zipBest(); } });
   const saved = store.get(boKey()) || store.get("bo_admin");
-  if(saved) boLogin(saved, true).catch(() => {});
+  if(saved) boLogin(saved, true).then(ok => { const bi = sets.findIndex(x => x.best); if(ok && !BO.picked && bi >= 0 && sets[bi].photos.length && cur !== bi){ cur = bi; render(); } }).catch(() => {});
 }
 /* Conversion noir & blanc dans le navigateur (même rendu que les N&B livrés), EXIF conservées, orientation redressée */
 const BWLUT = (() => { const l = new Uint8ClampedArray(256); for(let i = 0; i < 256; i++){ const x = i/255; l[i] = Math.round(255*(x - 0.12*Math.sin(2*Math.PI*x)/(2*Math.PI))); } return l; })();
