@@ -138,7 +138,7 @@ function showLogin(){
 
 const label = n => { const m = n.match(/\(([^)]+)\)\s*$/); let s = (m ? m[1] : n).trim(); if(/^n\s*&?\s*b$/i.test(s)) s = "Noir & blanc"; return s; };
 const kind = n => /n[ée]gatif|raw/i.test(n) ? "raw" : /^best\s*of$/i.test(n.trim()) ? "best" : /vid[ée]o|360/i.test(n) ? "vid" : /retouches?\s*ia|\(ia\)/i.test(n) ? "ia" : /n(oir)?\s*&?\s*b\b|\bn&b\b/i.test(n) ? "nb" : /couleur|color/i.test(n) ? "col" : "other";
-const ORDER = {col:0, best:1, nb:2, vid:3, raw:4, ia:5, other:6};
+const ORDER = {col:0, best:1, nb:2, vid:3, ia:4, raw:5, other:6};
 const fmtDate = n => { const m = n.match(/^(\d{4})-(\d{2})-(\d{2})\s+(.+)$/); if(!m) return {title:n, date:""}; return {title:m[4], date:new Date(+m[1], +m[2]-1, +m[3]).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"})}; };
 const isPublic = f => (f.permissions || []).some(p => p.type === "anyone");
 
