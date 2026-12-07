@@ -137,7 +137,8 @@ function showLogin(){
 }
 
 const label = n => { const m = n.match(/\(([^)]+)\)\s*$/); let s = (m ? m[1] : n).trim(); if(/^n\s*&?\s*b$/i.test(s)) s = "Noir & blanc"; return s; };
-const kind = n => /n[ée]gatif|raw/i.test(n) ? "raw" : /n(oir)?\s*&?\s*b\b|\bn&b\b/i.test(n) ? "nb" : /couleur|color/i.test(n) ? "col" : "other";
+const kind = n => /n[ée]gatif|raw/i.test(n) ? "raw" : /^best\s*of$/i.test(n.trim()) ? "best" : /vid[ée]o|360/i.test(n) ? "vid" : /retouches?\s*ia|\(ia\)/i.test(n) ? "ia" : /n(oir)?\s*&?\s*b\b|\bn&b\b/i.test(n) ? "nb" : /couleur|color/i.test(n) ? "col" : "other";
+const ORDER = {col:0, best:1, nb:2, vid:3, raw:4, ia:5, other:6};
 const fmtDate = n => { const m = n.match(/^(\d{4})-(\d{2})-(\d{2})\s+(.+)$/); if(!m) return {title:n, date:""}; return {title:m[4], date:new Date(+m[1], +m[2]-1, +m[3]).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"})}; };
 const isPublic = f => (f.permissions || []).some(p => p.type === "anyone");
 
@@ -151,8 +152,11 @@ async function loadAlbum(f){
     if(s.name.startsWith("_")) continue;
     const files = await list(s.id, "id,name,mimeType,thumbnailLink");
     const imgs = files.filter(x => /^image\//.test(x.mimeType || ""));
-    a.subs.push({id:s.id, name:s.name, label:label(s.name), kind:kind(s.name), n:imgs.length, first:imgs.sort((p,q) => coll.compare(p.name, q.name))[0]});
+    const k = kind(s.name);
+    const n = k === "vid" ? files.filter(x => /^video\//.test(x.mimeType || "")).length : k === "best" ? files.filter(x => x.mimeType === "application/vnd.google-apps.shortcut").length : imgs.length;
+    a.subs.push({id:s.id, name:s.name, label:k === "best" ? "Best of" : label(s.name), kind:k, n, first:imgs.sort((p,q) => coll.compare(p.name, q.name))[0]});
   }
+  a.subs.sort((x,y) => ORDER[x.kind] - ORDER[y.kind]);
   const coverId = sc ? sc.shortcutDetails.targetId : (a.subs.find(s => s.kind === "col") || a.subs[0] || {}).first?.id;
   if(coverId){ try{ const c = await api("/" + coverId, {fields:"thumbnailLink", supportsAllDrives:"true"}); a.cover = c.thumbnailLink ? c.thumbnailLink.replace(/=s\d+$/, "=s900") : null; }catch(e){} }
   const col = a.subs.find(s => s.kind === "col"), nb = a.subs.find(s => s.kind === "nb");
@@ -160,7 +164,7 @@ async function loadAlbum(f){
   if(!a.subs.length) a.warns.push("Aucune photo dans cet album.");
   if(col && nb && col.n !== nb.n) a.warns.push(`Écart : ${col.n} en couleur, ${nb.n} en noir & blanc.`);
   a.subs.filter(s => s.kind === "other").forEach(s => a.warns.push(`Le dossier « ${s.name} » est visible par les clients (préfixez-le par _ pour le masquer).`));
-  a.subs.filter(s => s.kind !== "raw" && s.n === 0).forEach(s => a.warns.push(`Le dossier « ${s.label} » est vide.`));
+  a.subs.filter(s => s.kind !== "raw" && s.kind !== "best" && s.n === 0).forEach(s => a.warns.push(`Le dossier « ${s.label} » est vide${s.kind === "vid" ? " (l'onglet affichera « Bientôt disponible »)" : ""}.`));
   return a;
 }
 
@@ -198,7 +202,7 @@ function render(){
     const t = document.createElement("h2"); t.className = "ttl"; t.textContent = a.title;
     const d = document.createElement("div"); d.className = "date"; d.textContent = a.date;
     const st = document.createElement("div"); st.className = "stats";
-    a.subs.forEach(s => { const sp = document.createElement("span"); const bb = document.createElement("b"); bb.textContent = s.n; sp.append(bb, " " + (s.kind === "raw" ? "négatifs" : s.label.toLowerCase())); st.appendChild(sp); });
+    a.subs.forEach(s => { const sp = document.createElement("span"); const bb = document.createElement("b"); bb.textContent = s.n; sp.append(bb, " " + (s.kind === "raw" ? "négatifs" : s.kind === "best" ? "dans le Best of" : s.kind === "ia" ? "retouches IA" : s.label.toLowerCase())); st.appendChild(sp); });
     b.append(t, d, st);
     if(a.warns.length){ const w = document.createElement("div"); w.className = "warn"; a.warns.forEach(x => { const l = document.createElement("div"); l.textContent = "⚠ " + x; w.appendChild(l); }); b.appendChild(w); }
     else { const ok = document.createElement("div"); ok.className = "ok"; ok.textContent = "✓ Prêt à partager"; b.appendChild(ok); }
