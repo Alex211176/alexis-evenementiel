@@ -138,8 +138,10 @@ const $ = id => document.getElementById(id);
 const API = "https://www.googleapis.com/drive/v3/files";
 const params = new URLSearchParams(location.search);
 const rootId = (params.get("g") || CONFIG.defaultFolder || "").trim();
-const thumb = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`;
-const thumb2 = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
+const VER = {};  // id -> version : force le navigateur à recharger une vignette quand le fichier Drive est remplacé
+const vq = (id, sep) => VER[id] ? `${sep}v=${VER[id]}` : "";
+const thumb = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}${vq(id,"?")}`;
+const thumb2 = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}${vq(id,"&")}`;
 const dl = id => `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`;
 const dlBig = id => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`;
 const media = id => `${API}/${encodeURIComponent(id)}?alt=media&key=${CONFIG.apiKey}`;
@@ -170,10 +172,11 @@ async function list(folderId){
   let out = [], token = "";
   do{
     const q = {q:`'${folderId}' in parents and trashed = false`, pageSize:"1000",
-      fields:"nextPageToken, files(id, name, mimeType, imageMediaMetadata(width,height,rotation,time), hasThumbnail, size, videoMediaMetadata(width,height,durationMillis), shortcutDetails(targetId,targetMimeType))",
+      fields:"nextPageToken, files(id, name, mimeType, version, imageMediaMetadata(width,height,rotation,time), hasThumbnail, size, videoMediaMetadata(width,height,durationMillis), shortcutDetails(targetId,targetMimeType))",
       supportsAllDrives:"true", includeItemsFromAllDrives:"true"};
     if(token) q.pageToken = token;
     const j = await api("", q);
+    (j.files || []).forEach(f => { if(f.version) VER[f.id] = f.version; });
     out = out.concat(j.files || []); token = j.nextPageToken || "";
   } while(token);
   return out.sort((a,b) => coll.compare(a.name, b.name));
@@ -186,7 +189,7 @@ function showMsg(title, html){
 }
 
 const PS_URL = "https://cdn.jsdelivr.net/npm/photoswipe@5.4.4/dist/photoswipe.esm.min.js";
-const big = id => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s2560`;
+const big = id => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s2560${vq(id,"?")}`;
 const dims = p => { const m = p.imageMediaMetadata || {}; let w = m.width || 0, h = m.height || 0; if(m.rotation % 2 === 1) [w,h] = [h,w]; return w && h ? [w,h] : [3,2]; };
 const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
 const maxCols = () => innerWidth < 600 ? 4 : innerWidth < 1000 ? 5 : 8;
