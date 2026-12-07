@@ -281,7 +281,7 @@ function render(){
     b.addEventListener("click", () => openLb(i));
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
     if(BO.role && !s.raw) cell.appendChild(heartBtn(p.id));
-    if(s.best){ if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p); if(mb) cell.appendChild(mb); }
+    if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p, { cell, img, tw }); if(mb) cell.appendChild(mb); }
     const k = hs.indexOf(Math.min(...hs));
     colEls[k].appendChild(cell); hs[k] += h / w;
   });
@@ -465,7 +465,8 @@ const BO = { pw: "", role: "", favs: new Set(), bw: new Set(), bestId: "", dirty
 /* Correspondance couleur <-> noir & blanc : même nom de fichier dans les deux onglets */
 const CP = new Map(), KIND = new Map();
 function buildPairs(){
-  CP.clear(); KIND.clear();
+  CP.clear(); KIND.clear(); PH.clear();
+  sets.forEach(x => { if(!x.best) x.photos.forEach(p => PH.set(p.id, p)); });
   const col = sets.find(x => !x.best && !x.video && !x.raw && /couleur|colou?r/i.test(x.name));
   const nb = sets.find(x => !x.best && /n(oir)?\s*&?\s*b/i.test(x.name));
   if(col) col.photos.forEach(p => KIND.set(p.id, "c"));
@@ -518,22 +519,41 @@ async function toggleFav(id){
   boLabel();
 }
 /* Best of : passer une photo en noir & blanc ou en couleur */
-async function switchMode(id){
-  const snap = [new Set(BO.favs), new Set(BO.bw)];
-  let body;
-  if(CP.has(id)){ const to = CP.get(id); body = { action: "swap", from: id, to, bw: false }; BO.favs.delete(id); BO.bw.delete(id); BO.favs.add(to); }
-  else { const bw = !BO.bw.has(id); body = { action: "toggle", fileId: id, on: true, bw }; bw ? BO.bw.add(id) : BO.bw.delete(id); }
-  rebuildBest(); render();
-  try{ const j = await boSend(body); if(!BO.pending) boApply(j); }
-  catch(e){ [BO.favs, BO.bw] = snap; alert("Le changement n'a pas pu être enregistré (" + boErr(e) + ")."); console.error(e); }
-  rebuildBest(); render();
+/* Bascule couleur <-> N&B sur place : la tuile change, la page ne bouge pas.
+   Un second clic revient en arrière ; l'enregistrement part en arrière-plan. */
+const PH = new Map();
+function tileUpdate(ctx, p){
+  const { cell, img, tw } = ctx;
+  cell.classList.toggle("autobw", BO.bw.has(p.id));
+  if(img.dataset.id !== p.id){
+    const pre = new Image(); const src = thumb(p.id, tw);
+    pre.onload = () => { if(img.dataset.want === p.id){ img.src = src; } };
+    img.dataset.want = p.id; img.dataset.id = p.id; pre.src = src;
+    p.gsrc = src;
+  }
+  cell.querySelectorAll(".hrt,.mode").forEach(x => x.remove());
+  cell.appendChild(heartBtn(p.id));
+  const mb = modeBtn(p, ctx); if(mb) cell.appendChild(mb);
 }
-function modeBtn(p){
+async function switchMode(id, ctx){
+  let body, nid = id;
+  if(CP.has(id)){ nid = CP.get(id); body = { action: "swap", from: id, to: nid, bw: false }; BO.favs.delete(id); BO.bw.delete(id); BO.favs.add(nid); }
+  else { const bw = !BO.bw.has(id); body = { action: "toggle", fileId: id, on: true, bw }; bw ? BO.bw.add(id) : BO.bw.delete(id); }
+  rebuildBest();
+  const np = PH.get(nid);
+  if(ctx && np) tileUpdate(ctx, np); else render();
+  try{ const j = await boSend(body); if(!BO.pending) boApply(j); }
+  catch(e){
+    if(nid !== id){ BO.favs.delete(nid); BO.favs.add(id); } else { BO.bw.has(id) ? BO.bw.delete(id) : BO.bw.add(id); }
+    rebuildBest(); if(ctx && PH.get(id)) tileUpdate(ctx, PH.get(id)); else render();
+    alert("Le changement n'a pas pu être enregistré (" + boErr(e) + ")."); console.error(e);
+  }
+}
+function modeBtn(p, ctx){
+  if(KIND.get(p.id) === "nb" && !CP.has(p.id)) return null;      // N&B sans version couleur
   const b = document.createElement("button"); b.type = "button"; b.className = "mode";
   b.textContent = isBw(p.id) ? "◐ Passer en couleur" : "◑ Passer en N&B";
-  if(KIND.get(p.id) === "nb" && !CP.has(p.id)) return null;      // N&B sans version couleur
-  if(KIND.get(p.id) !== "c" && KIND.get(p.id) !== "nb" && !BO.bw.has(p.id)) b.textContent = "◑ Passer en N&B";
-  b.addEventListener("click", e => { e.stopPropagation(); switchMode(p.id); });
+  b.addEventListener("click", e => { e.stopPropagation(); switchMode(p.id, ctx); });
   return b;
 }
 function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); b.textContent = BO.role ? "♥ Best of · " + BO.favs.size + (BO.pending ? " · enregistrement…" : "") : "♡ Best of"; }
