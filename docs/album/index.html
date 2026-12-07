@@ -63,6 +63,28 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .rawpop a:hover{background:rgba(255,255,255,.1)}
 .rawpop small{opacity:.6;white-space:nowrap}
 
+.vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:22px;max-width:1200px;margin:0 auto}
+.vid{border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.vid .vt{position:relative;aspect-ratio:2/1;background:#1b1d1c;border:0;padding:0;cursor:pointer;overflow:hidden}
+.vid .vt img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .5s}
+.vid .vt img.on{opacity:1}
+.vid .vt span{position:absolute;left:12px;bottom:10px;background:rgba(0,0,0,.6);color:#fff;font-size:13px;padding:4px 10px;border-radius:999px}
+.vid .vb{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.vid .vn{font:400 21px/1.2 Cormorant,Georgia,serif}
+.vid .vm{color:var(--soft);font-size:13px}
+.vid .va{display:flex;gap:8px;flex-wrap:wrap}
+.vr{position:fixed;inset:0;z-index:50;background:#000;display:none}
+.vr.on{display:block}
+.vr canvas,.vr video.flat{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.vr video.flat{object-fit:contain;cursor:default}
+.vr .vbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(0,0,0,.75),transparent);color:#fff;font-size:14px}
+.vr .vbar button,.vr .vtop button,.vr .vtop a{font:inherit;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:999px;min-height:40px;padding:0 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.vr input[type=range]{flex:1;accent-color:#fff}
+.vr .vtop{position:absolute;top:0;left:0;right:0;display:flex;gap:10px;align-items:center;padding:12px 14px;background:linear-gradient(to bottom,rgba(0,0,0,.6),transparent);color:#fff}
+.vr .vtop b{font-weight:400;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vr .vmsg{position:absolute;inset:0;display:grid;place-items:center;color:#ddd;text-align:center;padding:24px;pointer-events:none}
+.vr .vmsg div{max-width:520px;pointer-events:auto}
+.vr .vhint{position:absolute;top:64px;left:50%;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,.5);padding:6px 14px;border-radius:999px;font-size:13px;transition:opacity 1s}
 .msg{max-width:640px;margin:12vh auto;text-align:center;color:var(--soft)}
 .msg h2{font:400 32px/1.1 Cormorant,Georgia,serif;color:var(--ink);margin:0 0 12px}
 .msg code{background:var(--line);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
@@ -90,6 +112,12 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 </div></nav>
 <main><div id="status"></div><div class="grid" id="grid"></div></main>
 <footer id="foot"></footer>
+<div class="vr" id="vr" role="dialog" aria-modal="true" aria-label="Lecteur vidéo 360°">
+  <div class="vtop"><b id="vrT"></b><a id="vrDl" target="_blank" rel="noopener">⤓ Télécharger</a><button id="vrFs">Plein écran</button><button id="vrX" aria-label="Fermer">✕</button></div>
+  <div class="vhint" id="vrHint">Faites glisser pour regarder autour de vous · molette ou pincer pour zoomer</div>
+  <div class="vmsg" id="vrMsg"></div>
+  <div class="vbar"><button id="vrP">Lecture</button><span id="vrC">0:00</span><input type="range" id="vrS" min="0" max="1000" value="0" aria-label="Position"><span id="vrD">0:00</span><button id="vrG" hidden>Gyroscope</button></div>
+</div>
 
 
 <script>
@@ -113,6 +141,8 @@ const rootId = (params.get("g") || CONFIG.defaultFolder || "").trim();
 const thumb = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`;
 const thumb2 = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
 const dl = id => `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`;
+const dlBig = id => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`;
+const media = id => `${API}/${encodeURIComponent(id)}?alt=media&key=${CONFIG.apiKey}`;
 const folderUrl = id => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
 const coll = new Intl.Collator("fr", {numeric:true, sensitivity:"base"});
 
@@ -140,7 +170,7 @@ async function list(folderId){
   let out = [], token = "";
   do{
     const q = {q:`'${folderId}' in parents and trashed = false`, pageSize:"1000",
-      fields:"nextPageToken, files(id, name, mimeType, imageMediaMetadata(width,height,rotation,time), hasThumbnail, size, shortcutDetails(targetId,targetMimeType))",
+      fields:"nextPageToken, files(id, name, mimeType, imageMediaMetadata(width,height,rotation,time), hasThumbnail, size, videoMediaMetadata(width,height,durationMillis), shortcutDetails(targetId,targetMimeType))",
       supportsAllDrives:"true", includeItemsFromAllDrives:"true"};
     if(token) q.pageToken = token;
     const j = await api("", q);
@@ -182,12 +212,14 @@ function render(){
     b.addEventListener("click", () => { cur = i; render(); });
     $("tabs").appendChild(b);
   });
-  $("count").textContent = s.photos.length + (s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");
+  $("count").textContent = s.photos.length + (s.video ? " vidéo" : s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");
+  document.querySelector(".dens").style.display = s.video ? "none" : "";
   $("zip").href = folderUrl(s.id);
   $("dVal").textContent = cols;
   $("dMinus").disabled = cols <= 1; $("dPlus").disabled = cols >= maxCols();
   const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = "";
   if(!s.photos.length){ showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
+  if(s.video){ renderVideos(s); return; }
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
   if(s.raw && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }
   g.style.setProperty("--cols", cols);
@@ -222,6 +254,96 @@ function renderFiles(s){
   });
   g.appendChild(ul);
 }
+
+/* ---- Vidéos 360° ---- */
+const hms = ms => { const t = Math.round(ms/1000), h = Math.floor(t/3600), m = Math.floor(t%3600/60), x = t%60; return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(x).padStart(2,"0"); };
+const go = n => (n/1073741824 >= 1 ? (n/1073741824).toLocaleString("fr-FR",{maximumFractionDigits:1}) + " Go" : mo(n));
+const vname = (n, s) => n.replace(/\.[^.]+$/,"").replace(new RegExp("^" + (document.title.split(" · ")[0]||"").replace(/[.*+?^${}()|[\]\\]/g,"\\$&") + "\\s*[-–]\\s*","i"),"");
+function renderVideos(s){
+  const n = document.createElement("p"); n.className = "rawnote";
+  n.textContent = "Vidéos à 360° : regardez-les ici en faisant glisser l'image pour tourner autour de vous, ou téléchargez les fichiers originaux en très haute définition (à ouvrir avec VLC, ou à publier sur YouTube / Facebook qui les reconnaissent en 360°).";
+  $("status").appendChild(n);
+  const g = $("grid"); g.style.setProperty("--cols", 1);
+  const wrap = document.createElement("div"); wrap.className = "vids";
+  s.photos.forEach(v => {
+    const c = document.createElement("article"); c.className = "vid";
+    const t = document.createElement("button"); t.className = "vt"; t.setAttribute("aria-label", "Regarder en 360° : " + vname(v.name));
+    const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; if(v.hasThumbnail !== false) setImg(im, v.id, 900);
+    const tag = document.createElement("span"); tag.textContent = "▶ 360°"; t.append(im, tag);
+    t.addEventListener("click", () => play(v));
+    const b = document.createElement("div"); b.className = "vb";
+    const nm = document.createElement("div"); nm.className = "vn"; nm.textContent = vname(v.name);
+    const m = v.videoMediaMetadata || {};
+    const meta = document.createElement("div"); meta.className = "vm"; meta.textContent = [m.durationMillis ? hms(+m.durationMillis) : "", go(+v.size), m.width ? m.width + "×" + m.height : ""].filter(Boolean).join(" · ");
+    const a = document.createElement("div"); a.className = "va";
+    const pb = document.createElement("button"); pb.className = "btn"; pb.textContent = "▶ Regarder en 360°"; pb.addEventListener("click", () => play(v));
+    const db = document.createElement("a"); db.className = "btn"; db.href = dlBig(v.id); db.target = "_blank"; db.rel = "noopener"; db.textContent = "⤓ Télécharger"; db.title = "Fichier original (" + go(+v.size) + ")";
+    a.append(pb, db); b.append(nm, meta, a); c.append(t, b); wrap.appendChild(c);
+  });
+  g.appendChild(wrap);
+}
+let THREE = null, VR = null;
+async function play(v){
+  const box = $("vr"), msg = $("vrMsg");
+  box.classList.add("on"); document.body.style.overflow = "hidden";
+  $("vrT").textContent = vname(v.name); $("vrDl").href = dlBig(v.id);
+  msg.innerHTML = "<div>Chargement de la vidéo…</div>"; $("vrHint").style.opacity = 1;
+  try{ if(!THREE) THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"); }catch(e){ THREE = null; }
+  const video = document.createElement("video");
+  video.crossOrigin = "anonymous"; video.playsInline = true; video.preload = "auto"; video.src = media(v.id);
+  let lon = 0, lat = 0, fov = 75, raf = 0, renderer = null, cam = null, scene = null, flat = false, gyro = null;
+  const fail = () => { msg.innerHTML = '<div>Cette vidéo ne peut pas être lue directement dans votre navigateur (fichier 360° en très haute définition).<br><br>Téléchargez-la et ouvrez-la avec <b>VLC</b>, qui sait la lire en 360°.<br><br><a class="btn" style="color:#fff;border-color:rgba(255,255,255,.4)" target="_blank" rel="noopener" href="' + dlBig(v.id) + '">⤓ Télécharger la vidéo</a></div>'; };
+  video.addEventListener("error", fail);
+  video.addEventListener("waiting", () => { if(!video.paused) msg.innerHTML = "<div>Chargement…</div>"; });
+  video.addEventListener("playing", () => { msg.innerHTML = ""; setTimeout(() => $("vrHint").style.opacity = 0, 2500); });
+  video.addEventListener("loadedmetadata", () => {
+    $("vrD").textContent = hms(video.duration*1000);
+    flat = !THREE || Math.abs(video.videoWidth / video.videoHeight - 2) > .08;
+    if(flat){ video.className = "flat"; box.insertBefore(video, box.firstChild); $("vrHint").style.opacity = 0; }
+    else {
+      renderer = new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(2, devicePixelRatio||1)); renderer.setSize(innerWidth, innerHeight);
+      box.insertBefore(renderer.domElement, box.firstChild);
+      scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(fov, innerWidth/innerHeight, 1, 1100);
+      const geo = new THREE.SphereGeometry(500, 96, 64); geo.scale(-1, 1, 1);
+      const tex = new THREE.VideoTexture(video); tex.colorSpace = THREE.SRGBColorSpace;
+      scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:tex})));
+      const el = renderer.domElement; let drag = null; const pts = new Map(); let pinch = 0;
+      el.addEventListener("pointerdown", e => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = {x:e.clientX, y:e.clientY, lon, lat}; el.style.cursor = "grabbing"; });
+      el.addEventListener("pointermove", e => { if(!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+        if(pts.size === 2){ const [a,b] = [...pts.values()]; const d = Math.hypot(a[0]-b[0], a[1]-b[1]); if(pinch) fov = Math.max(30, Math.min(100, fov * pinch / d)); pinch = d; return; }
+        if(drag){ const k = fov / innerHeight; lon = drag.lon - (e.clientX - drag.x) * k; lat = Math.max(-85, Math.min(85, drag.lat + (e.clientY - drag.y) * k)); } });
+      const up = e => { pts.delete(e.pointerId); pinch = 0; if(!pts.size){ drag = null; el.style.cursor = "grab"; } };
+      el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+      el.addEventListener("wheel", e => { e.preventDefault(); fov = Math.max(30, Math.min(100, fov + e.deltaY * .05)); }, {passive:false});
+      if(window.DeviceOrientationEvent && matchMedia("(pointer:coarse)").matches) $("vrG").hidden = false;
+      const loop = () => { raf = requestAnimationFrame(loop);
+        cam.fov = fov; cam.updateProjectionMatrix();
+        if(gyro){ lon = gyro.lon; lat = gyro.lat; }
+        const p = THREE.MathUtils.degToRad(90 - lat), t = THREE.MathUtils.degToRad(lon);
+        cam.lookAt(500*Math.sin(p)*Math.cos(t), 500*Math.cos(p), 500*Math.sin(p)*Math.sin(t));
+        renderer.render(scene, cam); };
+      loop();
+    }
+    video.play().then(() => $("vrP").textContent = "Pause").catch(() => { msg.innerHTML = "<div>Appuyez sur Lecture pour démarrer.</div>"; });
+  });
+  video.addEventListener("timeupdate", () => { $("vrC").textContent = hms(video.currentTime*1000); if(!VR.seeking) $("vrS").value = video.duration ? video.currentTime / video.duration * 1000 : 0; });
+  const onResize = () => { if(renderer){ renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth/innerHeight; } };
+  const onOri = e => { if(e.alpha == null) return; gyro = {lon: -e.alpha - 90 + (VR.g0||0), lat: Math.max(-85, Math.min(85, (e.beta||0) - 90))}; };
+  addEventListener("resize", onResize);
+  const close = () => { cancelAnimationFrame(raf); video.pause(); video.removeAttribute("src"); video.load(); removeEventListener("resize", onResize); removeEventListener("deviceorientation", onOri);
+    if(renderer){ renderer.dispose(); renderer.domElement.remove(); } video.remove(); box.classList.remove("on"); document.body.style.overflow = ""; if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); VR = null; $("vrG").hidden = true; $("vrP").textContent = "Lecture"; $("vrS").value = 0; $("vrC").textContent = "0:00"; };
+  VR = {video, close, seeking:false,
+    gyroToggle: async () => { if(gyro){ gyro = null; removeEventListener("deviceorientation", onOri); $("vrG").textContent = "Gyroscope"; return; }
+      try{ if(DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== "granted") return; }catch(e){ return; }
+      addEventListener("deviceorientation", onOri); $("vrG").textContent = "Gyroscope ✓"; }};
+}
+$("vrX").addEventListener("click", () => VR && VR.close());
+addEventListener("keydown", e => { if(VR && e.key === "Escape") VR.close(); if(VR && e.key === " " && e.target === document.body){ e.preventDefault(); $("vrP").click(); } });
+$("vrP").addEventListener("click", () => { if(!VR) return; const v = VR.video; if(v.paused){ v.play(); $("vrP").textContent = "Pause"; } else { v.pause(); $("vrP").textContent = "Lecture"; } });
+$("vrS").addEventListener("input", () => { if(VR) VR.seeking = true; });
+$("vrS").addEventListener("change", () => { if(!VR) return; const v = VR.video; if(v.duration) v.currentTime = $("vrS").value / 1000 * v.duration; VR.seeking = false; });
+$("vrFs").addEventListener("click", () => { const b = $("vr"); if(document.fullscreenElement) document.exitFullscreen(); else if(b.requestFullscreen) b.requestFullscreen().catch(()=>{}); });
+$("vrG").addEventListener("click", () => VR && VR.gyroToggle());
 
 /* ---- Lien JPG -> RAW par heure de prise de vue ---- */
 const toSec = s => { const d = String(s).replace(/\D/g, ""); if(d.length < 14) return null; return Date.UTC(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8), +d.slice(8,10), +d.slice(10,12), +d.slice(12,14)) / 1000; };
@@ -300,14 +422,17 @@ async function start(){
     const loose = items.filter(f => isImg(f) && !isCover(f));
     if(loose.length) sets.push({id:root.id, name:"Photos", photos:loose});
     const label = n => { const m = n.match(/\(([^)]+)\)\s*$/); let s = (m ? m[1] : n).trim(); if(/^n\s*&?\s*b$/i.test(s)) s = "Noir & blanc"; return s; };
-    for(const f of folders) sets.push({id:f.id, name:label(f.name), photos:(await list(f.id)).filter(isImg)});
+    const isVid = f => (f.mimeType || "").startsWith("video/");
+    for(const f of folders){ const fi = await list(f.id); const ph = fi.filter(isImg), vi = fi.filter(isVid);
+      if(vi.length && vi.length >= ph.length) sets.push({id:f.id, name:label(f.name), photos:vi, video:true});
+      else sets.push({id:f.id, name:label(f.name), photos:ph}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
-    const rank = n => isRaw(n) ? 2 : /n(oir)?\s*&?\s*b/i.test(n) ? 1 : 0;
-    sets.forEach(x => x.raw = isRaw(x.name));
-    sets.sort((a,b) => rank(a.name) - rank(b.name));
+    sets.forEach(x => x.raw = !x.video && isRaw(x.name));
+    const rank = x => x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+    sets.sort((a,b) => rank(a) - rank(b));
     linkRaws();
     if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); return; }
-    const first = sets[0].photos[0];
+    const first = (sets.find(x => !x.video && !x.raw) || sets[0]).photos[0];
     const cid = coverId || (first && first.id);
     if(cid) setImg($("coverImg"), cid, 2400);
     render();
