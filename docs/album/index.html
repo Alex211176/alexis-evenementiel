@@ -341,9 +341,9 @@ async function play(v){
   msg.innerHTML = "<div>Chargement de la vidéo…</div>"; $("vrHint").style.opacity = 1;
   try{ if(!THREE) THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"); }catch(e){ THREE = null; }
   const video = document.createElement("video");
-  video.crossOrigin = "anonymous"; video.playsInline = true; video.preload = "auto"; video.src = media(v.id);
+  video.crossOrigin = "anonymous"; video.playsInline = true; video.preload = "auto"; video.src = media(v.web ? v.web.id : v.id);
   let lon = 0, lat = 0, fov = 75, raf = 0, renderer = null, cam = null, scene = null, flat = false, gyro = null;
-  const fail = () => { msg.innerHTML = '<div>Cette vidéo ne peut pas être lue directement dans votre navigateur (fichier 360° en très haute définition).<br><br>Téléchargez-la et ouvrez-la avec <b>VLC</b>, qui sait la lire en 360°.<br><br><a class="btn" style="color:#fff;border-color:rgba(255,255,255,.4)" target="_blank" rel="noopener" href="' + dlBig(v.id) + '">⤓ Télécharger la vidéo</a></div>'; };
+  const fail = () => { msg.innerHTML = '<div>Cette vidéo ne peut pas être lue directement ' + (/iPhone|iPad|Android/i.test(navigator.userAgent) ? 'sur ce téléphone' : 'dans votre navigateur') + ' (fichier 360° en très haute définition).<br><br>Téléchargez-la et ouvrez-la avec <b>VLC</b>, qui sait la lire en 360°.<br><br><a class="btn" style="color:#fff;border-color:rgba(255,255,255,.4)" target="_blank" rel="noopener" href="' + dlBig(v.id) + '">⤓ Télécharger la vidéo</a></div>'; };
   video.addEventListener("error", fail);
   video.addEventListener("waiting", () => { if(!video.paused) msg.innerHTML = "<div>Chargement…</div>"; });
   video.addEventListener("playing", () => { msg.innerHTML = ""; setTimeout(() => $("vrHint").style.opacity = 0, 2500); });
@@ -709,7 +709,14 @@ async function start(){
     const label = n => { const m = n.match(/\(([^)]+)\)\s*$/); let s = (m ? m[1] : n).trim(); if(/^n\s*&?\s*b$/i.test(s)) s = "Noir & blanc"; return s; };
     const isVid = f => (f.mimeType || "").startsWith("video/");
     for(const f of folders){ const fi = await list(f.id); const ph = fi.filter(isImg), vi = fi.filter(isVid);
-      if(vi.length && vi.length >= ph.length) sets.push({id:f.id, name:label(f.name), photos:vi, video:true});
+      if(vi.length && vi.length >= ph.length){
+        /* « Titre (web).mp4 » = version allégée pour la lecture en ligne (téléphones) ; l'original reste au téléchargement */
+        const isWeb = n => /[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i.test(n.replace(/\.[^.]+$/,""));
+        const base = n => n.replace(/\.[^.]+$/,"").replace(/[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i,"").trim().toLowerCase();
+        const webs = vi.filter(v => isWeb(v.name)), orig = vi.filter(v => !isWeb(v.name));
+        orig.forEach(v => { v.web = webs.find(w => base(w.name) === base(v.name)) || null; });
+        webs.filter(w => !orig.some(v => v.web === w)).forEach(w => orig.push(w));
+        sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
       else sets.push({id:f.id, name:label(f.name), photos:ph}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && isRaw(x.name));
