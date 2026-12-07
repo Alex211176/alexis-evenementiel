@@ -31,7 +31,7 @@ main{max-width:1300px;margin:0 auto;padding:24px max(4vw,16px) 60px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:18px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
 .cov{aspect-ratio:3/2;background:var(--line);position:relative}
-.cov img{width:100%;height:100%;object-fit:cover;display:block}
+.cov{display:block;overflow:hidden;cursor:pointer}.cov img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s,opacity .3s}.cov:hover img{transform:scale(1.03);opacity:.92}
 .body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px;flex:1}
 .ttl{font:400 26px/1.1 Cormorant,Georgia,serif;margin:0}
 .date{color:var(--soft);font-size:14px;margin-top:-6px}
@@ -196,7 +196,7 @@ function render(){
   for(const a of list2){
     const link = CONFIG.albumUrl + encodeURIComponent(a.id);
     const c = document.createElement("article"); c.className = "card";
-    const cov = document.createElement("div"); cov.className = "cov";
+    const cov = document.createElement("a"); cov.className = "cov"; cov.href = link; cov.target = "_blank"; cov.rel = "noopener"; cov.setAttribute("aria-label", "Ouvrir l'album " + a.title);
     if(a.cover){ const im = document.createElement("img"); im.loading = "lazy"; im.alt = ""; im.referrerPolicy = "no-referrer"; im.src = a.cover; cov.appendChild(im); }
     const b = document.createElement("div"); b.className = "body";
     const t = document.createElement("h2"); t.className = "ttl"; t.textContent = a.title;
