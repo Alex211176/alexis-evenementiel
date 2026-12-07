@@ -90,6 +90,27 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .msg code{background:var(--line);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
 footer .site{text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px}footer .site:hover{color:var(--ink);border-color:var(--acc)}
 footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px;border-top:1px solid var(--line)}
+.cell{position:relative}
+.hrt{position:absolute;top:6px;right:6px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.38);color:#fff;display:grid;place-items:center;cursor:pointer;opacity:0;transition:opacity .2s,transform .15s;padding:0}
+.cell:hover .hrt,.hrt.on,.hrt:focus-visible{opacity:1}
+@media(hover:none){.hrt{opacity:.85}}
+.hrt.on{color:#ff5b70;background:rgba(0,0,0,.5)}.hrt:active{transform:scale(.9)}
+.hrt svg,.pswp__button--fav svg{width:20px;height:20px}
+.pswp__button--fav{display:grid!important;place-items:center;color:#fff}.pswp__button--fav.on{color:#ff5b70}
+#bo.on{border-color:var(--acc)}
+.mode{position:absolute;left:6px;bottom:6px;border:0;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:500 12px Jost,system-ui,sans-serif;letter-spacing:.03em;padding:7px 11px;cursor:pointer}
+.mode:hover{background:rgba(0,0,0,.75)}
+.autobw img{filter:grayscale(1) contrast(1.08)}
+.bestnote{max-width:760px;margin:0 auto 18px;color:var(--soft);font-size:14px;text-align:center;line-height:1.55}
+.bom{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px}
+.bom[hidden]{display:none}
+.bom form{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(420px,100%);display:grid;gap:12px}
+.bom h3{font:400 30px/1.1 Cormorant,Georgia,serif;margin:0}
+.bom p{margin:0;color:var(--soft);font-size:14px;line-height:1.5}
+.bom input{font:inherit;font-size:16px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--ink)}
+.bom .row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.bom .err{color:#d1495b}.bom .ok{color:var(--acc)}
+.bom hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 @media(max-width:600px){.grid{--gap:5px}.count{width:100%;margin:0;order:3}.dens span{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -108,8 +129,23 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <div class="tabs" id="tabs" role="tablist"></div>
   <span class="count" id="count"></span>
   <div class="dens" role="group" aria-label="Photos par ligne"><span>Photos par ligne</span><button class="btn" id="dMinus" aria-label="Moins de photos par ligne">−</button><b id="dVal"></b><button class="btn" id="dPlus" aria-label="Plus de photos par ligne">+</button></div>
+  <button class="btn" id="bo" hidden>♡ Best of</button>
   <a class="btn" id="zip" href="#" target="_blank" rel="noopener">⤓ Tout télécharger</a>
 </div></nav>
+<div class="bom" id="bom" hidden><form id="boF" autocomplete="on">
+  <h3>Best of</h3>
+  <div id="boIn">
+    <p>Entrez votre mot de passe pour choisir vos photos favorites (cœur sur chaque photo) et retrouver votre sélection dans l'onglet « Best of ».</p>
+  </div>
+  <input type="password" id="boPw" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe">
+  <p id="boSt" hidden></p>
+  <div id="boAdm" hidden>
+    <hr><p>Mot de passe des mariés pour cet album :</p>
+    <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe des mariés"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
+  </div>
+  <p class="err" id="boE"></p>
+  <div class="row"><button type="button" class="btn" id="boOut" hidden>Se déconnecter</button><button type="button" class="btn" id="boX">Fermer</button><button type="submit" class="btn" id="boGo">Ouvrir</button></div>
+</form></div>
 <main><div id="status"></div><div class="grid" id="grid"></div></main>
 <footer id="foot"></footer>
 <div class="vr" id="vr" role="dialog" aria-modal="true" aria-label="Lecteur vidéo 360°">
@@ -128,7 +164,8 @@ const CONFIG = {
   brand:  "Alexis Événementiel 81",          // nom affiché en haut de la couverture
   site:   "https://alexisevenementiel.fr",       // lien du pied de page
   contact:"",                                 // ex. "contact@monsite.fr · 06 00 00 00 00" (pied de page)
-  defaultFolder: ""                           // optionnel : dossier affiché si le lien n'en précise pas
+  defaultFolder: "",                          // optionnel : dossier affiché si le lien n'en précise pas
+  bestApi: ""                                 // URL du script Google « Best of » (…/exec) ; vide = fonction masquée
 };
 /* Lien à envoyer aux clients :  galerie.html?g=ID_DU_DOSSIER_PARENT
    Le dossier parent s'appelle par ex. « Romain et Mathilde | 22 août 2026 »
@@ -217,12 +254,14 @@ function render(){
   });
   $("count").textContent = s.photos.length + (s.video ? " vidéo" : s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");
   document.querySelector(".dens").style.display = s.video ? "none" : "";
-  $("zip").href = folderUrl(s.id);
+  $("zip").href = s.best ? "#" : folderUrl(s.id);
+  $("zip").textContent = s.best ? "⤓ Télécharger la sélection" : "⤓ Tout télécharger";
   $("dVal").textContent = cols;
   $("dMinus").disabled = cols <= 1; $("dPlus").disabled = cols >= maxCols();
   const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = "";
-  if(!s.photos.length){ showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
+  if(!s.photos.length){ s.best ? showMsg("Votre Best of", "Touchez le cœur ♡ sur vos photos préférées, dans n'importe quel onglet : elles apparaîtront ici.") : showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
   if(s.video){ renderVideos(s); return; }
+  if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
   if(s.raw && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }
   g.style.setProperty("--cols", cols);
@@ -240,8 +279,11 @@ function render(){
     setImg(img, p.id, tw);
     b.appendChild(img);
     b.addEventListener("click", () => openLb(i));
+    const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
+    if(BO.role && !s.raw) cell.appendChild(heartBtn(p.id));
+    if(s.best){ if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p); if(mb) cell.appendChild(mb); }
     const k = hs.indexOf(Math.min(...hs));
-    colEls[k].appendChild(b); hs[k] += h / w;
+    colEls[k].appendChild(cell); hs[k] += h / w;
   });
 }
 
@@ -367,14 +409,25 @@ async function openLb(i){
   catch(e){ window.open(big(sets[cur].photos[i].id), "_blank", "noopener"); return; }
   const ph = sets[cur].photos;
   const pswp = new PS({
-    dataSource: ph.map(p => { const [w,h] = dims(p); const sc = Math.min(1, 2560 / Math.max(w,h)); return { src: big(p.id), msrc: p.gsrc, width: Math.round(w*sc), height: Math.round(h*sc), dl: dl(p.id), raws: p.raws || [], alt: "" }; }),
+    dataSource: ph.map(p => { const [w,h] = dims(p); const sc = Math.min(1, 2560 / Math.max(w,h)); return { src: big(p.id), msrc: p.gsrc, width: Math.round(w*sc), height: Math.round(h*sc), dl: dl(p.id), raws: p.raws || [], fid: sets[cur].raw ? "" : p.id, bw: !!sets[cur].best && BO.bw.has(p.id), alt: "" }; }),
     index: i, loop: true, bgOpacity: 1, showHideAnimationType: "fade", preload: [1,2],
     wheelToZoom: true, secondaryZoomLevel: 2.5, maxZoomLevel: 5,
     padding: { top: 48, bottom: 24, left: 0, right: 0 },
     closeTitle: "Fermer", zoomTitle: "Zoom", arrowPrevTitle: "Précédente", arrowNextTitle: "Suivante",
     errorMsg: "Cette photo n'a pas pu être chargée."
   });
+  pswp.on("close", () => { if(BO.dirty){ BO.dirty = false; render(); } });
+  pswp.on("contentAppend", ({ content }) => { if(content.data.bw && content.element) content.element.style.filter = "grayscale(1) contrast(1.08)"; });
   pswp.on("uiRegister", () => {
+    pswp.ui.registerElement({
+      name: "fav", order: 6, isButton: true, tagName: "button", title: "Ajouter au Best of",
+      html: HEART,
+      onInit: (el, ps) => {
+        const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = BO.role && f ? "" : "none"; const on = !!f && !!favOf(f); el.classList.toggle("on", on); el.title = on ? "Retirer du Best of" : "Ajouter au Best of"; el.setAttribute("aria-pressed", on); };
+        el.addEventListener("click", async e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; if(!f) return; BO.dirty = true; await toggleFav(f); upd(); });
+        ps.on("change", upd); upd(); BO.lbUpd = upd;
+      }
+    });
     pswp.ui.registerElement({
       name: "dl", order: 8, isButton: true, tagName: "a", title: "Télécharger cette photo",
       html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Photo</span>',
@@ -404,6 +457,163 @@ async function openLb(i){
   pswp.init();
 }
 
+/* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
+const rank = x => x.best ? 0.5 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 4 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.6 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.5 3.5 4.4 6.6-1.8 4.8-9.3 9.4-9.3 9.4z"/></svg>';
+const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
+const BO = { pw: "", role: "", favs: new Set(), bw: new Set(), bestId: "", dirty: false, lbUpd: null };
+/* Correspondance couleur <-> noir & blanc : même nom de fichier dans les deux onglets */
+const CP = new Map(), KIND = new Map();
+function buildPairs(){
+  CP.clear(); KIND.clear();
+  const col = sets.find(x => !x.best && !x.video && !x.raw && /couleur|colou?r/i.test(x.name));
+  const nb = sets.find(x => !x.best && /n(oir)?\s*&?\s*b/i.test(x.name));
+  if(col) col.photos.forEach(p => KIND.set(p.id, "c"));
+  if(nb) nb.photos.forEach(p => KIND.set(p.id, "nb"));
+  if(col && nb){ const m = new Map(nb.photos.map(p => [p.name, p])); col.photos.forEach(p => { const q = m.get(p.name); if(q){ CP.set(p.id, q.id); CP.set(q.id, p.id); } }); }
+}
+const favOf = id => BO.favs.has(id) ? id : (CP.has(id) && BO.favs.has(CP.get(id)) ? CP.get(id) : "");
+const isBw = id => KIND.get(id) === "nb" || BO.bw.has(id);
+const boKey = () => "bo_" + rootId;
+async function boCall(body){
+  const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album: rootId }, body)) });
+  if(!r.ok) throw new Error("Erreur " + r.status);
+  return r.json();
+}
+function boApply(j){ if(j.favs) BO.favs = new Set(j.favs); if(j.bw) BO.bw = new Set(j.bw); if(j.bestId !== undefined) BO.bestId = j.bestId; }
+function rebuildBest(){
+  const curSet = sets[cur];
+  sets = sets.filter(x => !x.best);
+  if(BO.role){
+    const seen = new Set(), ph = [];
+    sets.forEach(x => { if(x.video || x.raw) return; x.photos.forEach(p => { if(BO.favs.has(p.id) && !seen.has(p.id)){ seen.add(p.id); ph.push(p); } }); });
+    ph.sort((a,b) => coll.compare(a.name, b.name));
+    sets.push({ id: BO.bestId || rootId, name: "Best of", photos: ph, best: true });
+    sets.sort((a,b) => rank(a) - rank(b));
+  }
+  cur = Math.max(0, sets.indexOf(curSet));
+  if(curSet && curSet.best && !BO.role) cur = 0;
+}
+function heartBtn(id){
+  const h = document.createElement("button"); h.className = "hrt"; h.type = "button";
+  const upd = () => { const on = !!favOf(id); h.classList.toggle("on", on); h.innerHTML = on ? HEART : HEART0; h.setAttribute("aria-pressed", on); h.title = on ? "Retirer du Best of" : "Ajouter au Best of"; h.setAttribute("aria-label", h.title); };
+  h.addEventListener("click", async e => { e.stopPropagation(); await toggleFav(id); upd(); if(sets[cur] && sets[cur].best) render(); });
+  upd(); return h;
+}
+async function toggleFav(id){
+  const cur0 = favOf(id), on = !cur0, fid = on ? id : cur0;
+  const snap = [new Set(BO.favs), new Set(BO.bw)];
+  on ? BO.favs.add(fid) : (BO.favs.delete(fid), BO.bw.delete(fid));
+  rebuildBest();
+  try{ const j = await boCall({ action: "toggle", pw: BO.pw, fileId: fid, on }); if(!j.ok) throw new Error(j.error); boApply(j); rebuildBest(); }
+  catch(e){ [BO.favs, BO.bw] = snap; rebuildBest(); alert("Le favori n'a pas pu être enregistré. Vérifiez votre connexion et réessayez."); console.error(e); }
+  boLabel();
+}
+/* Best of : passer une photo en noir & blanc ou en couleur */
+async function switchMode(id){
+  const snap = [new Set(BO.favs), new Set(BO.bw)];
+  let body;
+  if(CP.has(id)){ const to = CP.get(id); body = { action: "swap", from: id, to, bw: false }; BO.favs.delete(id); BO.bw.delete(id); BO.favs.add(to); }
+  else { const bw = !BO.bw.has(id); body = { action: "toggle", fileId: id, on: true, bw }; bw ? BO.bw.add(id) : BO.bw.delete(id); }
+  rebuildBest(); render();
+  try{ const j = await boCall(Object.assign({ pw: BO.pw }, body)); if(!j.ok) throw new Error(j.error); boApply(j); }
+  catch(e){ [BO.favs, BO.bw] = snap; alert("Le changement n'a pas pu être enregistré. Réessayez."); console.error(e); }
+  rebuildBest(); render();
+}
+function modeBtn(p){
+  const b = document.createElement("button"); b.type = "button"; b.className = "mode";
+  b.textContent = isBw(p.id) ? "◐ Passer en couleur" : "◑ Passer en N&B";
+  if(KIND.get(p.id) === "nb" && !CP.has(p.id)) return null;      // N&B sans version couleur
+  if(KIND.get(p.id) !== "c" && KIND.get(p.id) !== "nb" && !BO.bw.has(p.id)) b.textContent = "◑ Passer en N&B";
+  b.addEventListener("click", e => { e.stopPropagation(); switchMode(p.id); });
+  return b;
+}
+function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); b.textContent = BO.role ? "♥ Best of · " + BO.favs.size : "♡ Best of"; }
+async function boLogin(pw, quiet){
+  const j = await boCall({ action: "login", pw });
+  if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
+  BO.pw = pw; BO.role = j.role; boApply(j); BO.hasCouplePw = j.hasCouplePw;
+  store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
+  rebuildBest(); boLabel(); render(); return true;
+}
+function boOpen(){
+  const logged = !!BO.role;
+  $("boE").textContent = ""; $("boPw").value = "";
+  $("boPw").hidden = logged; $("boGo").hidden = logged; $("boOut").hidden = !logged; $("boIn").hidden = logged;
+  $("boSt").hidden = !logged; $("boSt").className = "ok";
+  $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant que photographe." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
+  $("boAdm").hidden = BO.role !== "admin"; $("boNew").value = "";
+  if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe mariés n'est encore défini pour cet album.";
+  $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
+}
+function boInit(){
+  if(!CONFIG.bestApi) return;
+  buildPairs();
+  $("bo").hidden = false; boLabel();
+  $("bo").addEventListener("click", boOpen);
+  $("boX").addEventListener("click", () => $("bom").hidden = true);
+  $("bom").addEventListener("click", e => { if(e.target === $("bom")) $("bom").hidden = true; });
+  addEventListener("keydown", e => { if(e.key === "Escape" && !$("bom").hidden) $("bom").hidden = true; });
+  $("boF").addEventListener("submit", async e => { e.preventDefault(); const pw = $("boPw").value.trim(); if(!pw) return;
+    $("boGo").disabled = true; $("boE").textContent = "";
+    try{ if(await boLogin(pw)){ $("bom").hidden = true; const bi = sets.findIndex(x => x.best); if(bi >= 0 && BO.favs.size){ cur = bi; render(); } } }
+    catch(err){ $("boE").textContent = "Connexion impossible pour le moment."; console.error(err); }
+    $("boGo").disabled = false; });
+  $("boOut").addEventListener("click", () => { store.set(boKey(), ""); if(BO.role === "admin") store.set("bo_admin", ""); BO.pw = ""; BO.role = ""; BO.favs = new Set(); rebuildBest(); boLabel(); render(); $("bom").hidden = true; });
+  $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
+    if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
+    try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe des mariés enregistré : " + np; $("boNew").value = ""; }
+    catch(err){ $("boE").textContent = "Enregistrement impossible."; console.error(err); } });
+  $("zip").addEventListener("click", e => { if(sets[cur] && sets[cur].best){ e.preventDefault(); zipBest(); } });
+  const saved = store.get(boKey()) || store.get("bo_admin");
+  if(saved) boLogin(saved, true).catch(() => {});
+}
+/* Conversion noir & blanc dans le navigateur (même rendu que les N&B livrés), EXIF conservées, orientation redressée */
+const BWLUT = (() => { const l = new Uint8ClampedArray(256); for(let i = 0; i < 256; i++){ const x = i/255; l[i] = Math.round(255*(x - 0.12*Math.sin(2*Math.PI*x)/(2*Math.PI))); } return l; })();
+function oriTo1(seg){
+  const s = seg.slice(); if(String.fromCharCode(...s.subarray(4,8)) !== "Exif") return s;
+  const t = 10, le = s[t] === 0x49, r16 = o => le ? s[o] | (s[o+1] << 8) : (s[o] << 8) | s[o+1];
+  const r32 = o => le ? (s[o] | (s[o+1] << 8) | (s[o+2] << 16) | (s[o+3] << 24)) >>> 0 : ((s[o] << 24) | (s[o+1] << 16) | (s[o+2] << 8) | s[o+3]) >>> 0;
+  const ifd = t + r32(t+4), n = r16(ifd);
+  for(let i = 0; i < n; i++){ const e = ifd + 2 + 12*i; if(r16(e) === 0x0112){ const v = e + 8; if(le){ s[v] = 1; s[v+1] = 0; } else { s[v] = 0; s[v+1] = 1; } } }
+  return s;
+}
+async function toBW(buf){
+  const u = new Uint8Array(buf), segs = []; let p = 2;
+  while(p < u.length && u[p] === 0xFF){ const m = u[p+1]; if(m === 0xDA || m === 0xD9) break; const len = (u[p+2] << 8) | u[p+3]; if(m === 0xE1 || m === 0xE2) segs.push(m === 0xE1 ? oriTo1(u.subarray(p, p+2+len)) : u.subarray(p, p+2+len)); p += 2 + len; }
+  const bmp = await createImageBitmap(new Blob([buf]));
+  const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+  const g = c.getContext("2d"); g.drawImage(bmp, 0, 0); bmp.close && bmp.close();
+  const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+  for(let i = 0; i < a.length; i += 4){ const l = BWLUT[Math.round(.2126*a[i] + .7152*a[i+1] + .0722*a[i+2])]; a[i] = a[i+1] = a[i+2] = l; }
+  g.putImageData(d, 0, 0);
+  const o = new Uint8Array(await (await new Promise(r => c.toBlob(r, "image/jpeg", .95))).arrayBuffer());
+  let q = 2; if(o[2] === 0xFF && o[3] === 0xE0) q = 4 + ((o[4] << 8) | o[5]);
+  return new Blob([o.subarray(0,2), ...segs, o.subarray(q)], { type: "image/jpeg" });
+}
+async function zipBest(){
+  const s = sets[cur]; if(!s.photos.length || BO.zipping) return;
+  BO.zipping = true; const z = $("zip"); const label = z.textContent;
+  try{
+    const { downloadZip } = await import("https://cdn.jsdelivr.net/npm/client-zip@2.4.5/index.js");
+    const names = new Set(), files = [];
+    const setOf = p => (sets.find(x => !x.best && x.photos.includes(p)) || {}).name || "";
+    for(let i = 0; i < s.photos.length; i++){
+      const p = s.photos[i]; z.textContent = "Préparation " + (i+1) + "/" + s.photos.length + "…";
+      const r = await fetch(media(p.id)); if(!r.ok) throw new Error("Photo " + p.name + " : " + r.status);
+      let n = p.name, input = await r.blob();
+      if(BO.bw.has(p.id)){ z.textContent = "Noir & blanc " + (i+1) + "/" + s.photos.length + "…"; input = await toBW(await input.arrayBuffer()); n = n.replace(/(\.[^.]+)?$/, " N&B$1"); }
+      if(names.has(n)) n = setOf(p) + " - " + n; names.add(n);
+      files.push({ name: n, lastModified: new Date(), input });
+    }
+    z.textContent = "Création du fichier ZIP…";
+    const blob = await downloadZip(files).blob();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Best of - " + ($("title").textContent || "album") + ".zip";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }catch(e){ alert("Le téléchargement de la sélection a échoué. Réessayez, ou téléchargez les photos une par une."); console.error(e); }
+  z.textContent = label; BO.zipping = false;
+}
+
 async function start(){
   if(!CONFIG.apiKey || CONFIG.apiKey.startsWith("COLLER")){
     showMsg("Galerie à configurer", "Renseigne la clé API dans <code>CONFIG.apiKey</code> en haut du script."); return; }
@@ -418,7 +628,7 @@ async function start(){
     document.title = title + (CONFIG.brand ? " · " + CONFIG.brand : "");
     const items = await list(rootId);
     const isImg = f => (f.mimeType || "").startsWith("image/");
-    const folders = items.filter(f => f.mimeType === "application/vnd.google-apps.folder" && !f.name.startsWith("_"));
+    const folders = items.filter(f => f.mimeType === "application/vnd.google-apps.folder" && !f.name.startsWith("_") && !/^best\s*of$/i.test(f.name.trim()));
     const isCover = f => (f.mimeType === "application/vnd.google-apps.shortcut" && /^image\//.test((f.shortcutDetails || {}).targetMimeType || "")) || (isImg(f) && /couverture|cover/i.test(f.name));
     const coverItem = items.find(isCover);
     const coverId = params.get("c") || (coverItem && ((coverItem.shortcutDetails || {}).targetId || coverItem.id)) || "";
@@ -431,7 +641,6 @@ async function start(){
       else sets.push({id:f.id, name:label(f.name), photos:ph}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && isRaw(x.name));
-    const rank = x => /retouches?\s*ia|\bia\b/i.test(x.name) ? 4 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
     sets.sort((a,b) => rank(a) - rank(b));
     linkRaws();
     if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); return; }
@@ -439,6 +648,7 @@ async function start(){
     const cid = coverId || (first && first.id);
     if(cid) setImg($("coverImg"), cid, 2400);
     render();
+    boInit();
   }catch(err){
     showMsg("Album indisponible", "Impossible d'ouvrir cet album pour le moment. Vérifiez le lien ou réessayez plus tard.");
     console.error(err);
