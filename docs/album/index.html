@@ -113,6 +113,10 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 .bom hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 @media(max-width:600px){.grid{--gap:5px}.count{width:100%;margin:0;order:3}.dens span{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.undo{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);z-index:200000;display:flex;align-items:center;gap:14px;background:#1d1d1f;color:#fff;padding:12px 14px 12px 18px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100vw - 24px)}
+.undo.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.undo button{background:none;border:1px solid rgba(255,255,255,.35);color:#ffd27a;font:inherit;font-weight:600;padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.undo .bar{position:absolute;left:0;bottom:0;height:3px;background:#ffd27a;border-radius:0 0 0 12px;width:100%;transform-origin:left}
 </style>
 </head>
 <body>
@@ -497,6 +501,7 @@ function rebuildBest(){
 function heartBtn(id){
   const h = document.createElement("button"); h.className = "hrt"; h.type = "button";
   const upd = () => { const on = !!favOf(id); h.classList.toggle("on", on); h.innerHTML = on ? HEART : HEART0; h.setAttribute("aria-pressed", on); h.title = on ? "Retirer du Best of" : "Ajouter au Best of"; h.setAttribute("aria-label", h.title); };
+  h._upd = upd;
   h.addEventListener("click", async e => { e.stopPropagation(); const p = toggleFav(id); upd(); if(sets[cur] && sets[cur].best) render(); await p; upd(); });
   upd(); return h;
 }
@@ -510,12 +515,40 @@ function boSend(body){
 }
 const boErr = e => { const m = String(e && e.message || e); return m === "pw" ? "mot de passe refusé — reconnectez-vous" : m; };
 async function toggleFav(id){
-  const cur0 = favOf(id), on = !cur0, fid = on ? id : cur0;
+  const cur0 = favOf(id), on = !cur0, fid = on ? id : cur0, wasBw = BO.bw.has(fid);
   on ? BO.favs.add(fid) : (BO.favs.delete(fid), BO.bw.delete(fid));
+  if(!on) undoToast(fid, wasBw); else if(UNDO.fid === fid) undoHide();
   rebuildBest(); boLabel();
   try{ const j = await boSend({ action: "toggle", fileId: fid, on }); if(!BO.pending){ boApply(j); rebuildBest(); } }
   catch(e){ on ? BO.favs.delete(fid) : BO.favs.add(fid); rebuildBest(); alert("Le favori n'a pas pu être enregistré (" + boErr(e) + ")."); console.error(e); }
   boLabel();
+}
+/* Bandeau « Annuler » après le retrait d'un favori */
+const UNDO = { el: null, t: null, fid: "" }, UNDO_S = 6;
+function undoHide(){ clearTimeout(UNDO.t); UNDO.fid = ""; if(UNDO.el) UNDO.el.classList.remove("show"); }
+function refreshHearts(){ document.querySelectorAll(".hrt").forEach(h => h._upd && h._upd()); if(BO.lbUpd) try{ BO.lbUpd(); }catch(e){} }
+function undoToast(fid, bw){
+  if(!UNDO.el){
+    const d = document.createElement("div"); d.className = "undo"; d.setAttribute("role", "status"); d.setAttribute("aria-live", "polite");
+    d.innerHTML = '<span class="msg"></span><button type="button">Annuler</button><span class="bar"></span>';
+    document.body.appendChild(d); UNDO.el = d;
+    d.querySelector("button").addEventListener("click", async () => {
+      const f = UNDO.fid, b = UNDO.bw; if(!f) return; undoHide();
+      BO.favs.add(f); if(b) BO.bw.add(f); rebuildBest(); boLabel();
+      if(sets[cur] && sets[cur].best) render(); else refreshHearts();
+      try{ const j = await boSend({ action: "toggle", fileId: f, on: true, bw: b }); if(!BO.pending){ boApply(j); rebuildBest(); } }
+      catch(e){ BO.favs.delete(f); BO.bw.delete(f); rebuildBest(); alert("Le favori n'a pas pu être rétabli (" + boErr(e) + ")."); console.error(e); }
+      boLabel(); refreshHearts();
+    });
+  }
+  clearTimeout(UNDO.t); UNDO.fid = fid; UNDO.bw = bw;
+  const d = UNDO.el, bar = d.querySelector(".bar"); let n = UNDO_S;
+  const tick = () => { d.querySelector(".msg").textContent = "Photo retirée du Best of · " + n + " s"; };
+  tick(); d.classList.add("show");
+  bar.style.transition = "none"; bar.style.transform = "scaleX(1)"; void bar.offsetWidth;
+  bar.style.transition = "transform " + UNDO_S + "s linear"; bar.style.transform = "scaleX(0)";
+  const step = () => { n--; if(n <= 0){ undoHide(); return; } tick(); UNDO.t = setTimeout(step, 1000); };
+  UNDO.t = setTimeout(step, 1000);
 }
 /* Best of : passer une photo en noir & blanc ou en couleur */
 /* Bascule couleur <-> N&B sur place : la tuile change, la page ne bouge pas.
