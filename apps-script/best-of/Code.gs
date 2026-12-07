@@ -22,7 +22,9 @@ function doPost(e) {
   try {
     const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     out = handle_(req);
+    if (!out.ok) console.warn('refus', req.action, out.error);
   } catch (err) {
+    console.error('erreur', err && err.stack || err);
     out = { ok: false, error: String(err && err.message || err) };
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);

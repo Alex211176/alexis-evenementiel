@@ -91,9 +91,9 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 footer .site{text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px}footer .site:hover{color:var(--ink);border-color:var(--acc)}
 footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px;border-top:1px solid var(--line)}
 .cell{position:relative}
-.hrt{position:absolute;top:6px;right:6px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.38);color:#fff;display:grid;place-items:center;cursor:pointer;opacity:0;transition:opacity .2s,transform .15s;padding:0}
+.hrt{position:absolute;top:6px;right:6px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.38);color:#fff;display:grid;place-items:center;cursor:pointer;opacity:.8;transition:opacity .2s,transform .15s;padding:0}
 .cell:hover .hrt,.hrt.on,.hrt:focus-visible{opacity:1}
-@media(hover:none){.hrt{opacity:.85}}
+.hrt.wait{animation:hp .8s ease-in-out infinite}@keyframes hp{50%{transform:scale(.85)}}
 .hrt.on{color:#ff5b70;background:rgba(0,0,0,.5)}.hrt:active{transform:scale(.9)}
 .hrt svg,.pswp__button--fav svg{width:20px;height:20px}
 .pswp__button--fav{display:grid!important;place-items:center;color:#fff}.pswp__button--fav.on{color:#ff5b70}
@@ -500,13 +500,21 @@ function heartBtn(id){
   h.addEventListener("click", async e => { e.stopPropagation(); await toggleFav(id); upd(); if(sets[cur] && sets[cur].best) render(); });
   upd(); return h;
 }
+/* Les demandes partent l'une après l'autre ; l'état du serveur n'est appliqué qu'une fois la file vide */
+BO.q = Promise.resolve(); BO.pending = 0;
+function boSend(body){
+  BO.pending++; boLabel();
+  const p = BO.q.then(() => boCall(Object.assign({ pw: BO.pw }, body))).then(j => { if(!j.ok) throw new Error(j.error || "refus"); return j; });
+  BO.q = p.catch(() => {});
+  return p.finally(() => { BO.pending--; boLabel(); });
+}
+const boErr = e => { const m = String(e && e.message || e); return m === "pw" ? "mot de passe refusé — reconnectez-vous" : m; };
 async function toggleFav(id){
   const cur0 = favOf(id), on = !cur0, fid = on ? id : cur0;
-  const snap = [new Set(BO.favs), new Set(BO.bw)];
   on ? BO.favs.add(fid) : (BO.favs.delete(fid), BO.bw.delete(fid));
-  rebuildBest();
-  try{ const j = await boCall({ action: "toggle", pw: BO.pw, fileId: fid, on }); if(!j.ok) throw new Error(j.error); boApply(j); rebuildBest(); }
-  catch(e){ [BO.favs, BO.bw] = snap; rebuildBest(); alert("Le favori n'a pas pu être enregistré. Vérifiez votre connexion et réessayez."); console.error(e); }
+  rebuildBest(); boLabel();
+  try{ const j = await boSend({ action: "toggle", fileId: fid, on }); if(!BO.pending){ boApply(j); rebuildBest(); } }
+  catch(e){ on ? BO.favs.delete(fid) : BO.favs.add(fid); rebuildBest(); alert("Le favori n'a pas pu être enregistré (" + boErr(e) + ")."); console.error(e); }
   boLabel();
 }
 /* Best of : passer une photo en noir & blanc ou en couleur */
@@ -516,8 +524,8 @@ async function switchMode(id){
   if(CP.has(id)){ const to = CP.get(id); body = { action: "swap", from: id, to, bw: false }; BO.favs.delete(id); BO.bw.delete(id); BO.favs.add(to); }
   else { const bw = !BO.bw.has(id); body = { action: "toggle", fileId: id, on: true, bw }; bw ? BO.bw.add(id) : BO.bw.delete(id); }
   rebuildBest(); render();
-  try{ const j = await boCall(Object.assign({ pw: BO.pw }, body)); if(!j.ok) throw new Error(j.error); boApply(j); }
-  catch(e){ [BO.favs, BO.bw] = snap; alert("Le changement n'a pas pu être enregistré. Réessayez."); console.error(e); }
+  try{ const j = await boSend(body); if(!BO.pending) boApply(j); }
+  catch(e){ [BO.favs, BO.bw] = snap; alert("Le changement n'a pas pu être enregistré (" + boErr(e) + ")."); console.error(e); }
   rebuildBest(); render();
 }
 function modeBtn(p){
@@ -528,7 +536,7 @@ function modeBtn(p){
   b.addEventListener("click", e => { e.stopPropagation(); switchMode(p.id); });
   return b;
 }
-function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); b.textContent = BO.role ? "♥ Best of · " + BO.favs.size : "♡ Best of"; }
+function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); b.textContent = BO.role ? "♥ Best of · " + BO.favs.size + (BO.pending ? " · enregistrement…" : "") : "♡ Best of"; }
 async function boLogin(pw, quiet){
   const j = await boCall({ action: "login", pw });
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
