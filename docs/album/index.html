@@ -63,7 +63,7 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .rawpop a:hover{background:rgba(255,255,255,.1)}
 .rawpop small{opacity:.6;white-space:nowrap}
 
-.vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:22px;max-width:1200px;margin:0 auto}
+.vids{width:100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:22px;max-width:1200px;margin:0 auto}
 .vid{border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
 .vid .vt{position:relative;aspect-ratio:2/1;background:#1b1d1c;border:0;padding:0;cursor:pointer;overflow:hidden}
 .vid .vt img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .5s}
@@ -315,7 +315,7 @@ async function play(v){
       const up = e => { pts.delete(e.pointerId); pinch = 0; if(!pts.size){ drag = null; el.style.cursor = "grab"; } };
       el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
       el.addEventListener("wheel", e => { e.preventDefault(); fov = Math.max(30, Math.min(100, fov + e.deltaY * .05)); }, {passive:false});
-      if(window.DeviceOrientationEvent && matchMedia("(pointer:coarse)").matches) $("vrG").hidden = false;
+      if(window.DeviceOrientationEvent && navigator.maxTouchPoints > 0) $("vrG").hidden = false;
       const loop = () => { raf = requestAnimationFrame(loop);
         cam.fov = fov; cam.updateProjectionMatrix();
         if(gyro){ lon = gyro.lon; lat = gyro.lat; }
