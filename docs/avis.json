@@ -1,6 +1,21 @@
 {
   "avis": [
     {
+      "id": "1116dbf6ed",
+      "ts": 1796635461.3418229,
+      "pseudo": "Yolande",
+      "stars": 5,
+      "prestations": [
+        "dj",
+        "booth",
+        "sonlum",
+        "ecran",
+        "photo"
+      ],
+      "comment": "Un immense merci pour cette magnifique soirée que tu nous as fait vivre ! ❤️\r\n\r\nTu es un professionnel hors pair, avec de multiples talents, mais aussi une gentillesse et une bienveillance qui font toute la différence.\r\n\r\nGrâce à toi, la soirée a été festive, chaleureuse et pleine de bonne humeur ! Tout le monde s'est régalé, a dansé et a apprécié ton contact et ton énergie. Entre la musique, les animations dansantes et les photos pour garder de beaux souvenirs, tu nous as offert une prestation exceptionnelle et tellement complète !\r\n\r\nAvec toute notre reconnaissance et notre amitié.",
+      "event_type": "Anniversaire"
+    },
+    {
       "id": "3dc5313a90",
       "ts": 1792265216.828641,
       "pseudo": "Lea et Adrien",
