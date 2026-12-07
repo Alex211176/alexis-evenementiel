@@ -424,7 +424,7 @@ async function openLb(i){
       html: HEART,
       onInit: (el, ps) => {
         const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = BO.role && f ? "" : "none"; const on = !!f && !!favOf(f); el.classList.toggle("on", on); el.title = on ? "Retirer du Best of" : "Ajouter au Best of"; el.setAttribute("aria-pressed", on); };
-        el.addEventListener("click", async e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; if(!f) return; BO.dirty = true; await toggleFav(f); upd(); });
+        el.addEventListener("click", async e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; if(!f) return; BO.dirty = true; const pr = toggleFav(f); upd(); await pr; upd(); });
         ps.on("change", upd); upd(); BO.lbUpd = upd;
       }
     });
@@ -497,7 +497,7 @@ function rebuildBest(){
 function heartBtn(id){
   const h = document.createElement("button"); h.className = "hrt"; h.type = "button";
   const upd = () => { const on = !!favOf(id); h.classList.toggle("on", on); h.innerHTML = on ? HEART : HEART0; h.setAttribute("aria-pressed", on); h.title = on ? "Retirer du Best of" : "Ajouter au Best of"; h.setAttribute("aria-label", h.title); };
-  h.addEventListener("click", async e => { e.stopPropagation(); await toggleFav(id); upd(); if(sets[cur] && sets[cur].best) render(); });
+  h.addEventListener("click", async e => { e.stopPropagation(); const p = toggleFav(id); upd(); if(sets[cur] && sets[cur].best) render(); await p; upd(); });
   upd(); return h;
 }
 /* Les demandes partent l'une après l'autre ; l'état du serveur n'est appliqué qu'une fois la file vide */
