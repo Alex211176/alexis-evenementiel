@@ -487,7 +487,20 @@ function buildPairs(){
   const nb = sets.find(x => !x.best && /n(oir)?\s*&?\s*b/i.test(x.name));
   if(col) col.photos.forEach(p => KIND.set(p.id, "c"));
   if(nb) nb.photos.forEach(p => KIND.set(p.id, "nb"));
-  if(col && nb){ const m = new Map(nb.photos.map(p => [p.name, p])); col.photos.forEach(p => { const q = m.get(p.name); if(q){ CP.set(p.id, q.id); CP.set(q.id, p.id); } }); }
+  if(col && nb){
+    /* Appariement couleur ↔ N&B : même nom, puis nom sans préfixe numérique (« 219-nom » ↔ « nom »), puis même heure de prise de vue */
+    const link = (p, q) => { CP.set(p.id, q.id); CP.set(q.id, p.id); };
+    const free = q => !CP.has(q.id);
+    const strip = n => n.replace(/^\d+-(?=.)/, "");
+    const byName = new Map(nb.photos.map(q => [q.name, q])), byStrip = new Map();
+    nb.photos.forEach(q => { byStrip.set(strip(q.name), byStrip.has(strip(q.name)) ? null : q); });
+    col.photos.forEach(p => { const q = byName.get(p.name); if(q) link(p, q); });
+    col.photos.forEach(p => { if(CP.has(p.id)) return; const q = byStrip.get(p.name) || byName.get(strip(p.name)) || byStrip.get(strip(p.name)); if(q && free(q)) link(p, q); });
+    const tm = x => (x.imageMediaMetadata || {}).time || "", byT = new Map();
+    nb.photos.forEach(q => { if(free(q) && tm(q)) byT.set(tm(q), byT.has(tm(q)) ? null : q); });
+    const cT = new Map(); col.photos.forEach(p => { if(!CP.has(p.id) && tm(p)) cT.set(tm(p), (cT.get(tm(p)) || 0) + 1); });
+    col.photos.forEach(p => { if(CP.has(p.id) || !tm(p) || cT.get(tm(p)) !== 1) return; const q = byT.get(tm(p)); if(q && free(q)) link(p, q); });
+  }
 }
 const favOf = id => BO.favs.has(id) ? id : (CP.has(id) && BO.favs.has(CP.get(id)) ? CP.get(id) : "");
 const isBw = id => KIND.get(id) === "nb" || BO.bw.has(id);
@@ -503,7 +516,7 @@ function rebuildBest(){
   sets = sets.filter(x => !x.best);
   if(BO.role){
     const seen = new Set(), ph = [];
-    sets.forEach(x => { if(x.video || x.raw) return; x.photos.forEach(p => { if(BO.favs.has(p.id) && !seen.has(p.id)){ seen.add(p.id); ph.push(p); } }); });
+    sets.forEach(x => { if(x.video || x.raw) return; x.photos.forEach(p => { if(BO.favs.has(p.id) && !seen.has(p.id) && !(CP.has(p.id) && BO.favs.has(CP.get(p.id)) && KIND.get(p.id) === "c")){ seen.add(p.id); ph.push(p); } }); });
     ph.sort((a,b) => coll.compare(a.name, b.name));
     sets.push({ id: BO.bestId || rootId, name: "Best of", photos: ph, best: true });
     sets.sort((a,b) => rank(a) - rank(b));
