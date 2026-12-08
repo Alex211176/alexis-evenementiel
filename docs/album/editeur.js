@@ -118,9 +118,15 @@ async function encode(canvas, origBuf){
 const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
 async function loadFull(id){
   const pend = A().OVRB.get(id);                    /* retouche précédente pas encore envoyée : on repart d'elle */
-  const buf = pend ? await pend.arrayBuffer() : await (await fetch(A().media(A().rid(id)))).arrayBuffer();
-  const bmp = await createImageBitmap(new Blob([buf]));
-  return { buf, bmp };
+  for(let k = 0; ; k++){
+    try{
+      let buf;
+      if(pend) buf = await pend.arrayBuffer();
+      else { const r = await fetch(A().media(A().rid(id)), { cache: k ? "reload" : "default" }); if(!r.ok) throw new Error("HTTP " + r.status); buf = await r.arrayBuffer(); }
+      const bmp = await createImageBitmap(new Blob([buf], { type: "image/jpeg" }));
+      return { buf, bmp };
+    }catch(e){ if(k >= 2) throw e; await new Promise(r => setTimeout(r, 700 * (k + 1))); }
+  }
 }
 function opsText(P){
   const t = []; const e = P.adj;
