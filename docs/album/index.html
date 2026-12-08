@@ -220,7 +220,7 @@ const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
 const RAWTH = new Map(), RAWBLOB = new Map();
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "";
-const TRIV = "8";
+const TRIV = "9";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };

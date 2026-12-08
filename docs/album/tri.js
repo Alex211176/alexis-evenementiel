@@ -222,7 +222,7 @@ export async function openTri(){
     Object.values(C.rej).forEach(r => { if(cnt[r] != null) cnt[r]++; });
     const L = [["all", "Toutes"], ["ok", "Gardées"], ["no", "Rejetées"], ["floue", "Floues"], ["yeux", "Yeux fermés"], ["raf", "Rafales"], ["man", "✋ Mes choix"]]; cnt.man = Object.keys(D.man).length + Object.keys(D.pick).length;
     q(".chips").innerHTML = L.map(([k, t]) => `<button type="button" data-c="${k}" aria-pressed="${filt === k}">${t} ${cnt[k]}</button>`).join("") +
-      `<span style="align-self:center;font-size:12px;opacity:.7;margin-left:6px">${filt === "raf" ? `${bursts.reduce((n, g) => n + g.length, 0)} photos en rafale · le rond ★ choisit la photo retenue de la rafale` : "touche une photo pour l'agrandir · le rond ✓ en bas à droite inverse le choix (✋), retouché il revient à l'automatique"}</span>`;
+      `<span style="align-self:center;font-size:12px;opacity:.7;margin-left:6px">${filt === "raf" ? `${bursts.reduce((n, g) => n + g.length, 0)} photos en rafale · le rond ★ choisit la photo retenue de la rafale` : "touche une photo pour l'agrandir · le rond ✓ en haut à droite inverse le choix (✋), retouché il revient à l'automatique"}</span>`;
     q(".chips").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { filt = b.dataset.c; draw(); q(".gr").scrollTop = 0; });
   }
   const io = new IntersectionObserver(es => es.forEach(e => { if(!e.isIntersecting) return; io.unobserve(e.target); const img = e.target, id = img.dataset.id;
