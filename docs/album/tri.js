@@ -136,21 +136,19 @@ const CSS = `
 .tri .st{padding:6px 14px;font-size:13px;opacity:.85;min-height:20px}
 .tri .chips{display:flex;gap:6px;flex-wrap:wrap;padding:4px 14px 8px}
 .tri .chips button{padding:3px 11px;font-size:13px}.tri .chips button[aria-pressed=true]{background:#eee;color:#111}
-.tri .gr{flex:1;overflow:auto;padding:6px 10px 40px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;-webkit-overflow-scrolling:touch}
-.tri .grp{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:8px}
-.tri .grp.multi{background:#262626;outline:1px dashed #555}
-.tri .grp.row{flex-basis:100%}
-.tri .gh{flex-basis:100%;font-size:12px;opacity:.8;padding:2px 4px 4px}
-.tri .it.star{box-shadow:inset 0 0 0 3px #d9a441}.tri .it.star b{background:#d9a441;color:#111}
-.tri .it{position:relative;width:96px;height:96px;border-radius:6px;overflow:hidden;background:#222;border:0;padding:0;cursor:pointer}
-@media (min-width:900px){.tri .it{width:132px;height:132px}}
-.tri .it img{width:100%;height:100%;object-fit:cover;display:block}
-.tri .it.no img{opacity:.28;filter:grayscale(.7)}
-.tri .it.ok{box-shadow:inset 0 0 0 3px #4caf50}
-.tri .it b{position:absolute;left:3px;bottom:3px;font:600 10px/1 system-ui;background:rgba(0,0,0,.75);color:#fff;border-radius:6px;padding:3px 5px}
-.tri .it.ok b{background:#4caf50}
-.tri .it i{position:absolute;right:3px;top:3px;font:600 10px/1 system-ui;background:rgba(0,0,0,.6);border-radius:6px;padding:3px 4px;font-style:normal}
-.tri .it.man::after{content:"✋";position:absolute;left:3px;top:2px;font-size:12px}
+.tri .gr{flex:1;overflow:auto;padding:8px 10px 40px;-webkit-overflow-scrolling:touch}
+.tri .mas{--gap:8px;display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:var(--gap);align-items:start}
+.tri .mcol{display:flex;flex-direction:column;gap:var(--gap)}
+.tri .burst{margin:0 0 14px;padding:6px;border:1px dashed #555;border-radius:8px;background:#1b1b1b}
+.tri .gh{font-size:12px;opacity:.8;padding:0 2px 6px}
+.tri .it{position:relative;width:100%;border-radius:3px;overflow:hidden;background:#222;cursor:zoom-in}
+.tri .it img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.tri .it.no img{opacity:.35;filter:grayscale(.6)}
+.tri .it.ok{box-shadow:0 0 0 2px #3c9a4a}.tri .it.star{box-shadow:0 0 0 3px #d9a441}
+.tri .it b{position:absolute;left:6px;bottom:6px;font:600 11px/1 system-ui,sans-serif;background:rgba(0,0,0,.65);color:#fff;border-radius:8px;padding:4px 6px;pointer-events:none;max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tri .it.ok b{background:#3c9a4a}.tri .it.star b{background:#d9a441;color:#111}
+.tri .it i{position:absolute;left:6px;top:6px;font:600 11px/1 system-ui;background:rgba(0,0,0,.55);border-radius:8px;padding:3px 5px;font-style:normal;pointer-events:none}
+.tri .dn{display:inline-flex;align-items:center;gap:6px}.tri .dn button{width:32px;height:32px;padding:0;border-radius:50%}.tri .dn b{min-width:14px;text-align:center}
 .tri header h2 small{font-size:12px;font-weight:400;opacity:.6;margin-left:6px}
 .tri [data-cfg]{display:none}
 @media (max-width:700px){
@@ -160,12 +158,11 @@ const CSS = `
  .tri .st{padding:4px 10px;font-size:12px;min-height:0}
  .tri .chips{flex-wrap:nowrap;overflow-x:auto;padding:2px 10px 6px;scrollbar-width:none}.tri .chips::-webkit-scrollbar{display:none}
  .tri .chips button{flex:0 0 auto;font-size:12px;padding:3px 9px}.tri .chips span{display:none}
- .tri .gr{padding:4px 6px 30px;gap:6px}
- .tri .it{width:calc((100vw - 40px) / 4);height:calc((100vw - 40px) / 4)}
- .tri .it b{font-size:9px;padding:2px 4px}
+ .tri .gr{padding:4px 5px 30px}.tri .mas{--gap:5px}
+ .tri .it b{font-size:10px;padding:3px 5px;left:4px;bottom:4px}.tri .it .tg{width:26px;height:26px;line-height:22px;right:4px;top:4px}.tri .dn button{width:28px;height:28px}
  .tri .ft{padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom))}.tri .ft button{padding:6px 12px;font-size:13px}
 }
-.tri .it .tg{position:absolute;right:4px;bottom:4px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.45);color:transparent;font:700 13px/20px system-ui;text-align:center}
+.tri .it .tg{position:absolute;right:6px;top:6px;width:30px;height:30px;padding:0;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);color:transparent;font:700 15px/26px system-ui;text-align:center;cursor:pointer}
 .tri .it.ok .tg{background:#4caf50;border-color:#4caf50;color:#fff}.tri .it.star .tg{background:#d9a441;border-color:#d9a441;color:#111}
 .tri .tv{position:absolute;inset:0;z-index:5;background:#000;display:flex;flex-direction:column}
 .tri .tvt{display:flex;align-items:center;gap:10px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}.tri .tvi{flex:1;font-size:12px;opacity:.85}
@@ -174,6 +171,7 @@ const CSS = `
 .tri .tva{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:10px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 .tri .tva .on{background:#eee;color:#111}.tri .tva [data-k].on{background:#4caf50;border-color:#4caf50;color:#fff}.tri .tva [data-s].on{background:#d9a441;border-color:#d9a441;color:#111}
 .tri .ft{display:flex;gap:10px;justify-content:flex-end;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid #333}
+@media (max-width:700px){.tri .it .tg{width:26px;height:26px;line-height:22px;right:4px;top:4px;font-size:13px}.tri header h2 small{display:none}.tri header h2{font-size:14px}}
 `;
 
 export async function openTri(){
@@ -188,7 +186,7 @@ export async function openTri(){
   D.man = D.man || {}; D.pick = D.pick || {}; D.par = Object.assign({ mode: "p", val: 25, flow: "valider", gap: 2 }, D.par || {});
 
   const ov = document.createElement("div"); ov.className = "tri";
-  ov.innerHTML = `<header><h2>Tri automatique <small>${photos.length} négatifs</small></h2><button type="button" data-cfg>⚙︎ Réglages</button><button type="button" data-x>Fermer</button></header>
+  ov.innerHTML = `<header><h2>Tri automatique <small>${photos.length} négatifs</small></h2><span class="dn"><button type="button" data-dm aria-label="Moins de photos par ligne">−</button><b data-dv></b><button type="button" data-dp aria-label="Plus de photos par ligne">+</button></span><button type="button" data-cfg>⚙︎ Réglages</button><button type="button" data-x>Fermer</button></header>
   <div class="set">
     <label>Garder <input type="number" min="1" data-v> <select data-m><option value="p">% des photos</option><option value="n">photos</option></select></label>
     <label>Rafale : écart ≤ <input type="number" min="0" max="30" step="0.5" data-gap style="width:58px"> s</label>
@@ -206,6 +204,8 @@ export async function openTri(){
   const close = () => { if(running){ if(!confirm("L'analyse est en cours. Fermer quand même ? (elle reprendra où elle s'est arrêtée)")) return; stop = true; }
     if(dirty && !confirm("La sélection n'est pas enregistrée. Fermer quand même ?")) return;
     ov.remove(); document.documentElement.style.overflow = ""; };
+  q("[data-dm]").onclick = () => { a.setCols(a.getCols() - 1); const gr = q(".gr"), y = gr.scrollTop; draw(); gr.scrollTop = y; };
+  q("[data-dp]").onclick = () => { a.setCols(a.getCols() + 1); const gr = q(".gr"), y = gr.scrollTop; draw(); gr.scrollTop = y; };
   q("[data-x]").onclick = close; q("[data-cfg]").onclick = () => ov.classList.toggle("cfg");
 
   const par = () => ({ mode: q("[data-m]").value, val: Math.max(1, +q("[data-v]").value || 1), flow: q("[data-f]").value, gap: Math.max(0, +q("[data-gap]").value || 0) });
@@ -229,24 +229,31 @@ export async function openTri(){
     if(a.rawTh(id)) img.src = a.thumb(id, 280); else a.rawPreview(id, false).then(r => img.src = URL.createObjectURL(r.blob)).catch(() => {}); }), { root: null, rootMargin: "400px" });
   const hhmmss = t => t == null ? "" : new Date(t * 1000).toISOString().slice(11, 19).replace(/:/g, ".");
   function redraw(){ const gr = q(".gr"), y = gr.scrollTop; recompute(); gr.scrollTop = y; touched(); }
+  /* même grille que l'album : colonnes (− / +, réglage partagé), photos à leurs proportions */
+  function masonry(host, items, mk){
+    const n = a.getCols(), colEls = [], hs = [];
+    host.className = "mas"; host.style.setProperty("--cols", n);
+    for(let k = 0; k < n; k++){ const d = document.createElement("div"); d.className = "mcol"; host.appendChild(d); colEls.push(d); hs.push(0); }
+    items.forEach(p => { const [w, h] = a.dims(p), k = hs.indexOf(Math.min(...hs)); colEls[k].appendChild(mk(p, w, h)); hs[k] += h / w; });
+  }
   function draw(){
     chips(); const gr = q(".gr"); gr.innerHTML = ""; if(!C) return;
+    q("[data-dv]").textContent = a.getCols(); q("[data-dm]").disabled = a.getCols() <= 1; q("[data-dp]").disabled = a.getCols() >= a.maxCols();
     const raf = filt === "raf";
     const show = id => filt === "all" || raf || (filt === "ok" ? C.keep.has(id) : filt === "no" ? !C.keep.has(id) && C.rej[id] !== "attente" : filt === "man" ? (id in D.man || !!D.pick[id]) : C.rej[id] === filt);
-    const frag = document.createDocumentFragment(), order = [];
-    C.groups.forEach((g, gi) => { if(raf && g.length < 2) return; const m = g.filter(p => show(p.id)); if(!m.length) return;
-      const box = document.createElement("div"); box.className = "grp" + (g.length > 1 ? " multi" : "") + (raf ? " row" : "");
-      if(raf){ const w = C.winners[gi], h = document.createElement("div"); h.className = "gh";
-        h.textContent = `Rafale de ${g.length} · ${hhmmss(C.info.get(g[0].id).t)}` + (w ? (D.pick[w.id] ? " · ★ ton choix" : " · ★ choix automatique") : " · à analyser pour un choix automatique"); box.appendChild(h); }
-      m.forEach(p => { const x = C.info.get(p.id), ok = C.keep.has(p.id), star = raf && C.winners[gi] === p, b = document.createElement("button"); b.type = "button";
-        b.className = "it " + (ok ? "ok" : "no") + (p.id in D.man || D.pick[p.id] ? " man" : "") + (star ? " star" : ""); b.title = p.name;
-        const lab = star ? "★ " + (x.sc != null ? Math.round(x.sc * 100) : "") : ok ? "✓ " + (x.sc != null ? Math.round(x.sc * 100) : "") : REASON[C.rej[p.id]];
-        b.innerHTML = `<img alt="" loading="lazy" data-id="${p.id}"><b>${lab}</b>${x.nf ? `<i>${x.nc ? "😑" : "🙂"}${x.nf > 1 ? x.nf : ""}</i>` : ""}<span class="tg" title="${raf ? "Choisir dans la rafale" : "Garder / écarter"}">${raf ? "★" : "✓"}</span>`;
-        const k = order.length; order.push(p);
-        b.onclick = e => { if(e.target.closest(".tg")){ quick(p); redraw(); } else viewer(order, k); };
-        io.observe(b.firstChild); box.appendChild(b); });
-      frag.appendChild(box); });
-    gr.appendChild(frag);
+    const order = [];
+    const mk = (p, w, h) => { const x = C.info.get(p.id), gi = x.g, ok = C.keep.has(p.id), star = raf && C.winners[gi] === p, man = p.id in D.man || !!D.pick[p.id];
+      const b = document.createElement("div"); b.className = "it " + (ok ? "ok" : "no") + (star ? " star" : ""); b.style.aspectRatio = w + " / " + h; b.title = p.name;
+      const sc = x.sc != null ? " · " + Math.round(x.sc * 100) : "";
+      const lab = (man ? "✋ " : "") + (star ? "★ choisie" + sc : ok ? "✓ gardée" + sc : "× " + REASON[C.rej[p.id]]);
+      b.innerHTML = `<img alt="" data-id="${p.id}"><b>${lab}</b>${x.nf ? `<i>${x.nc ? "😑" : "🙂"}${x.nf > 1 ? x.nf : ""}</i>` : ""}<button type="button" class="tg" aria-label="${raf ? "Choisir dans la rafale" : "Garder / écarter"}">${raf ? "★" : "✓"}</button>`;
+      const k = order.length; order.push(p);
+      b.onclick = e => { if(e.target.closest(".tg")){ quick(p); redraw(); } else viewer(order, k); };
+      io.observe(b.firstChild); return b; };
+    if(raf){ C.groups.forEach((g, gi) => { if(g.length < 2) return; const w = C.winners[gi], box = document.createElement("section"); box.className = "burst";
+        const h = document.createElement("div"); h.className = "gh"; h.textContent = `Rafale de ${g.length} · ${hhmmss(C.info.get(g[0].id).t)}` + (w ? (D.pick[w.id] ? " · ★ ton choix" : " · ★ choix automatique") : " · à analyser");
+        const m = document.createElement("div"); masonry(m, g, mk); box.append(h, m); gr.appendChild(box); }); }
+    else { const items = []; C.groups.forEach(g => g.forEach(p => { if(show(p.id)) items.push(p); })); const m = document.createElement("div"); masonry(m, items, mk); gr.appendChild(m); }
     const nm = Object.keys(D.man).length + Object.keys(D.pick).length;
     st(`${C.keep.size} gardées sur ${C.nA} analysées` + (C.nA < photos.length ? ` (${photos.length - C.nA} restent à analyser)` : "") + ` · ${C.groups.filter(g => g.length > 1).length} rafales` + (nm ? ` · ${nm} choix manuels` : ""));
   }
