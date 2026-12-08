@@ -201,7 +201,7 @@ export async function openTri(){
     Object.values(C.rej).forEach(r => { if(cnt[r] != null) cnt[r]++; });
     const L = [["all", "Toutes"], ["ok", "Gardées"], ["no", "Rejetées"], ["floue", "Floues"], ["yeux", "Yeux fermés"], ["raf", "Rafales"]];
     q(".chips").innerHTML = L.map(([k, t]) => `<button type="button" data-c="${k}" aria-pressed="${filt === k}">${t} ${cnt[k]}</button>`).join("") +
-      `<span style="align-self:center;font-size:12px;opacity:.7;margin-left:6px">${filt === "raf" ? `${bursts.reduce((n, g) => n + g.length, 0)} photos en rafale · touche la photo à retenir dans chaque rafale (★)` : "touche une photo pour la garder / l'écarter"}</span>`;
+      `<span style="align-self:center;font-size:12px;opacity:.7;margin-left:6px">${filt === "raf" ? `${bursts.reduce((n, g) => n + g.length, 0)} photos en rafale · touche la photo à retenir dans chaque rafale (★)` : "touche une photo pour inverser le choix (✋) · retouche-la pour revenir au choix automatique"}</span>`;
     q(".chips").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { filt = b.dataset.c; draw(); q(".gr").scrollTop = 0; });
   }
   const io = new IntersectionObserver(es => es.forEach(e => { if(!e.isIntersecting) return; io.unobserve(e.target); const img = e.target, id = img.dataset.id;
@@ -223,7 +223,7 @@ export async function openTri(){
         b.innerHTML = `<img alt="" loading="lazy" data-id="${p.id}"><b>${lab}</b>${x.nf ? `<i>${x.nc ? "😑" : "🙂"}${x.nf > 1 ? x.nf : ""}</i>` : ""}`;
         b.onclick = () => {
           if(raf){ const was = !!D.pick[p.id]; g.forEach(q2 => { delete D.pick[q2.id]; delete D.man[q2.id]; }); if(!was) D.pick[p.id] = 1; }
-          else D.man[p.id] = !C.keep.has(p.id);
+          else if(p.id in D.man) delete D.man[p.id]; else D.man[p.id] = !C.keep.has(p.id);
           redraw(); };
         io.observe(b.firstChild); box.appendChild(b); });
       frag.appendChild(box); });
@@ -243,7 +243,7 @@ export async function openTri(){
   q("[data-stop]").onclick = () => { stop = true; q("[data-stop]").disabled = true; st("Pause demandée…"); };
   q("[data-go]").onclick = async () => {
     if(done() === photos.length){ if(!confirm("Tout réanalyser ? (les choix manuels sont conservés)")) return; D.r = {}; }
-    running = true; stop = false; q("[data-go]").disabled = true; q("[data-stop]").hidden = false; q("[data-stop]").disabled = false;
+    running = true; stop = false; q("[data-go]").disabled = true; q("[data-go]").textContent = "Analyse en cours…"; q("[data-stop]").hidden = false; q("[data-stop]").disabled = false;
     try{ wake = await navigator.wakeLock.request("screen"); }catch(e){}
     await faceModel(st); if(!FL) st("Détecteur de visages indisponible : tri sur la netteté, l'exposition et les rafales seulement.");
     const todo = photos.filter(p => !D.r[p.id]), t0 = Date.now(); let i = 0, ko = 0;
