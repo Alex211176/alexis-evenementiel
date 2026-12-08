@@ -309,13 +309,15 @@ export async function openEditor(photo){
     const P = ED.P; if(gkey(P) !== geoKey){ geo = drawGeo(pvSrc, P, 1); geoKey = gkey(P); }
     const g = cv.getContext("2d");
     if(ED.tab === "crop"){
-      cv.width = geo.width; cv.height = geo.height; g.drawImage(geo, 0, 0);
-      const c = P.crop, x = c.x * cv.width, y = c.y * cv.height, w = c.w * cv.width, h = c.h * cv.height;
+      /* vue centrée sur le cadre (avec une marge) : quand on fait glisser la photo, le cadre reste fixe et l'image bouge, comme sur iPhone */
+      const V = viewRect(), FW = geo.width, FH = geo.height, sx = V.x * FW, sy = V.y * FH, sw = Math.max(1, V.w * FW), sh = Math.max(1, V.h * FH);
+      cv.width = Math.round(sw); cv.height = Math.round(sh); g.drawImage(geo, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      const c = P.crop, x = (c.x - V.x) / V.w * cv.width, y = (c.y - V.y) / V.h * cv.height, w = c.w / V.w * cv.width, h = c.h / V.h * cv.height;
       g.fillStyle = "rgba(0,0,0,.55)"; g.beginPath(); g.rect(0, 0, cv.width, cv.height); g.rect(x, y, w, h); g.fill("evenodd");
       g.strokeStyle = "#fff"; g.lineWidth = Math.max(1, cv.width / 600); g.strokeRect(x, y, w, h);
       g.strokeStyle = "rgba(255,255,255,.35)"; g.beginPath(); for(let k = 1; k < 3; k++){ g.moveTo(x + w*k/3, y); g.lineTo(x + w*k/3, y + h); g.moveTo(x, y + h*k/3); g.lineTo(x + w, y + h*k/3); } g.stroke();
       const L = Math.max(14, cv.width / 30), T = Math.max(3, cv.width / 220); g.fillStyle = "#fff";
-      [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(([px, py, sx, sy]) => { g.fillRect(px, py, L * sx, T * sy); g.fillRect(px, py, T * sx, L * sy); });
+      [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(([px, py, sx2, sy2]) => { g.fillRect(px, py, L * sx2, T * sy2); g.fillRect(px, py, T * sx2, L * sy2); });
       return;
     }
     const out = cropCanvas(geo, P);
@@ -394,39 +396,88 @@ export async function openEditor(photo){
     ED.P.crop = { x: x / FW, y: y / FH, w: w / FW, h: h / FH };
   }
 
-  /* recadrage à la main sur l'image */
-  let drag = null;
-  const pt = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height, b]; };
+  /* gestes : recadrage (glisser la photo, tirer les bords, pincer), zoom d'inspection (pincer, double-toucher), appui long = Avant */
+  ED.Vfix = null; ED.zv = { z: 1, x: 0, y: 0 };
+  function viewRect(){
+    if(ED.Vfix) return ED.Vfix;
+    const c = ED.P.crop, m = .12, x0 = Math.max(0, c.x - c.w * m), y0 = Math.max(0, c.y - c.h * m), x1 = Math.min(1, c.x + c.w * (1 + m)), y1 = Math.min(1, c.y + c.h * (1 + m));
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  const applyZoom = () => { const z = ED.zv; cv.style.transform = z.z > 1.001 ? `translate(${z.x}px,${z.y}px) scale(${z.z})` : ""; };
+  ED.resetZoom = () => { ED.zv = { z: 1, x: 0, y: 0 }; applyZoom(); };
+  const PTS = new Map(); let drag = null, pinch = null, lastTap = 0, moved = false;
+  const dist = () => { const a = [...PTS.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
+  const mid = () => { const a = [...PTS.values()]; return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; };
+  const toGeo = (e, V) => { const b = cv.getBoundingClientRect(); return [V.x + (e.clientX - b.left) / b.width * V.w, V.y + (e.clientY - b.top) / b.height * V.h, b]; };
+  const fitCrop = (c) => { c.w = clamp(c.w, .05, 1); c.h = clamp(c.h, .05, 1); c.x = clamp(c.x, 0, 1 - c.w); c.y = clamp(c.y, 0, 1 - c.h); return c; };
   stage.addEventListener("pointerdown", e => {
-    if(ED.tab !== "crop"){ clearTimeout(ED.lp); stage.setPointerCapture(e.pointerId);
-      ED.lp = setTimeout(() => { ED.cmp = true; tag.hidden = false; tag.textContent = "Avant"; redraw(); }, 220); return; }
-    const [u, v, b] = pt(e), c = ED.P.crop, tol = 28 / b.width, tolY = 28 / b.height;
+    stage.setPointerCapture(e.pointerId); PTS.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
+    if(PTS.size === 2){   /* deux doigts : pincer */
+      clearTimeout(ED.lp); if(ED.cmp){ ED.cmp = false; tag.hidden = true; }
+      drag = null; ED.Vfix = null;
+      pinch = { d0: dist(), m0: mid(), c0: { ...ED.P.crop }, z0: { ...ED.zv }, snapped: false };
+      return;
+    }
+    if(PTS.size > 2) return;
+    if(ED.tab !== "crop"){
+      const now = Date.now(); if(now - lastTap < 300){ ED.resetZoom(); lastTap = 0; return; } lastTap = now;
+      drag = ED.zv.z > 1.001 ? { pan: true, sx: e.clientX, sy: e.clientY, z0: { ...ED.zv } } : null;
+      clearTimeout(ED.lp); ED.lp = setTimeout(() => { if(moved) return; ED.cmp = true; tag.hidden = false; tag.textContent = "Avant"; redraw(); }, 260);
+      return;
+    }
+    const V = viewRect(), [u, v, b] = toGeo(e, V), c = ED.P.crop, tol = 28 / b.width * V.w, tolY = 28 / b.height * V.h;
     const nl = Math.abs(u - c.x) < tol, nr = Math.abs(u - (c.x + c.w)) < tol, nt = Math.abs(v - c.y) < tolY, nb = Math.abs(v - (c.y + c.h)) < tolY;
     const inside = u > c.x && u < c.x + c.w && v > c.y && v < c.y + c.h;
-    const mode = (nl || nr || nt || nb) ? { l: nl, r: nr, t: nt, b: nb } : inside ? "move" : null;
-    if(!mode) return;
-    snap(); drag = { mode, u, v, c: { ...c } }; stage.setPointerCapture(e.pointerId);
+    const mode = (nl || nr || nt || nb) ? { l: nl, r: nr, t: nt, b: nb } : inside ? "move" : "move";
+    snap();
+    if(mode === "move"){ drag = { mode, sx: e.clientX, sy: e.clientY, c: { ...c }, V, bw: b.width, bh: b.height }; }   /* glisser = déplacer la photo sous le cadre */
+    else { ED.Vfix = V; drag = { mode, u, v, c: { ...c } }; }
   });
   stage.addEventListener("pointermove", e => {
-    if(!drag) return; const [u, v] = pt(e), d = drag, c0 = d.c, du = u - d.u, dv = v - d.v; let { x, y, w, h } = c0;
-    const MIN = .05;
-    if(d.mode === "move"){ x = clamp(x + du, 0, 1 - w); y = clamp(y + dv, 0, 1 - h); }
-    else {
-      if(d.mode.l){ const nx = clamp(x + du, 0, x + w - MIN); w += x - nx; x = nx; }
-      if(d.mode.r){ w = clamp(w + du, MIN, 1 - x); }
-      if(d.mode.t){ const ny = clamp(y + dv, 0, y + h - MIN); h += y - ny; y = ny; }
-      if(d.mode.b){ h = clamp(h + dv, MIN, 1 - y); }
-      const r = targetRatio();
-      if(r){ const FW = geo.width, FH = geo.height; let pw = w * FW, ph = h * FH;
-        if(d.mode.l || d.mode.r){ ph = pw / r; } else { pw = ph * r; }
-        if(ph > FH){ ph = FH; pw = ph * r; } if(pw > FW){ pw = FW; ph = pw / r; }
-        const nw = pw / FW, nh = ph / FH;
-        if(d.mode.l) x = c0.x + c0.w - nw; if(d.mode.t) y = c0.y + c0.h - nh;
-        w = nw; h = nh; x = clamp(x, 0, 1 - w); y = clamp(y, 0, 1 - h); }
+    if(!PTS.has(e.pointerId)) return;
+    const p0 = PTS.get(e.pointerId); if(Math.hypot(e.clientX - p0.x, e.clientY - p0.y) > 8) moved = true;
+    PTS.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if(pinch && PTS.size === 2){
+      const s = dist() / Math.max(1, pinch.d0), m = mid();
+      if(ED.tab === "crop"){
+        if(!pinch.snapped){ snap(); pinch.snapped = true; }
+        const c0 = pinch.c0, cx = c0.x + c0.w / 2, cy = c0.y + c0.h / 2; let w = c0.w / s, h = c0.h / s;
+        const big = Math.max(w, h); if(big > 1){ w /= big; h /= big; } if(Math.min(w, h) < .05){ const k = .05 / Math.min(w, h); w *= k; h *= k; }
+        ED.P.crop = fitCrop({ x: cx - w / 2, y: cy - h / 2, w, h }); redraw();
+      } else {
+        const z = clamp(pinch.z0.z * s, 1, 6); ED.zv = { z, x: pinch.z0.x + (m.x - pinch.m0.x), y: pinch.z0.y + (m.y - pinch.m0.y) }; if(z <= 1.001) ED.zv = { z: 1, x: 0, y: 0 }; applyZoom();
+      }
+      return;
     }
+    if(!drag) return;
+    if(drag.pan){ ED.zv = { ...drag.z0, x: drag.z0.x + e.clientX - drag.sx, y: drag.z0.y + e.clientY - drag.sy }; applyZoom(); return; }
+    if(drag.mode === "move"){
+      const du = (e.clientX - drag.sx) / drag.bw * drag.V.w, dv = (e.clientY - drag.sy) / drag.bh * drag.V.h;
+      ED.P.crop = fitCrop({ ...drag.c, x: drag.c.x - du, y: drag.c.y - dv }); redraw(); return;
+    }
+    const [u, v] = toGeo(e, ED.Vfix || viewRect()), d = drag, c0 = d.c, du = u - d.u, dv = v - d.v; let { x, y, w, h } = c0;
+    const MIN = .05;
+    if(d.mode.l){ const nx = clamp(x + du, 0, x + w - MIN); w += x - nx; x = nx; }
+    if(d.mode.r){ w = clamp(w + du, MIN, 1 - x); }
+    if(d.mode.t){ const ny = clamp(y + dv, 0, y + h - MIN); h += y - ny; y = ny; }
+    if(d.mode.b){ h = clamp(h + dv, MIN, 1 - y); }
+    const r = targetRatio();
+    if(r){ const FW = geo.width, FH = geo.height; let pw = w * FW, ph = h * FH;
+      if(d.mode.l || d.mode.r){ ph = pw / r; } else { pw = ph * r; }
+      if(ph > FH){ ph = FH; pw = ph * r; } if(pw > FW){ pw = FW; ph = pw / r; }
+      const nw = pw / FW, nh = ph / FH;
+      if(d.mode.l) x = c0.x + c0.w - nw; if(d.mode.t) y = c0.y + c0.h - nh;
+      w = nw; h = nh; x = clamp(x, 0, 1 - w); y = clamp(y, 0, 1 - h); }
     ED.P.crop = { x, y, w, h }; redraw();
   });
-  const up = () => { clearTimeout(ED.lp); if(ED.cmp){ ED.cmp = false; tag.textContent = "Après"; redraw(); setTimeout(() => { if(!ED || !ED.cmp) tag.hidden = true; }, 700); } drag = null; };
+  const up = e => {
+    PTS.delete(e.pointerId);
+    if(PTS.size < 2) pinch = null;
+    if(PTS.size) return;
+    clearTimeout(ED.lp);
+    if(ED.cmp){ ED.cmp = false; tag.textContent = "Après"; redraw(); setTimeout(() => { if(!ED || !ED.cmp) tag.hidden = true; }, 700); }
+    drag = null; if(ED.Vfix){ ED.Vfix = null; redraw(); } else if(ED.tab === "crop") redraw();
+  };
   stage.addEventListener("contextmenu", e => e.preventDefault());
   stage.addEventListener("pointerup", up); stage.addEventListener("pointercancel", up);
 
@@ -583,7 +634,7 @@ export async function openEditor(photo){
     const a = e.target.closest("[data-a]"); if(!a) return;
     ({ close: tryClose, undo, redo, auto, save: askSave, hist: showHist, raw: toggleRaw })[a.dataset.a]();
   });
-  root.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; buildTools(); redraw(); });
+  root.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; ED.resetZoom && ED.resetZoom(); buildTools(); redraw(); });
   draw(); buildTools();
   if(rawDirect){ q('[data-a="raw"]').hidden = true; if(isAdmin && !target) q('[data-a="hist"]').hidden = true; await toggleRaw(); }
 }

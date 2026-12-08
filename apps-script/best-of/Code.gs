@@ -69,6 +69,8 @@ function handle_(req) {
       case 'putthumbs': // aperçus des négatifs (dossier caché _apercus)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return putThumbs_(album, req.items || []);
+      case 'delete':    // suppression récupérable (le fichier part dans _historique)
+        return delete_(album, role, req);
       case 'file':      // secours quand Drive refuse le téléchargement direct (négatifs RAW…)
         return file_(album, String(req.fileId || ''));
       case 'history':
@@ -200,7 +202,7 @@ function repoint_(album, oldId, newId, name) {
   const it = best.getFilesByType(MimeType.SHORTCUT);
   while (it.hasNext()) {
     const s = it.next(); if (s.getTargetId() !== oldId) continue;
-    const sc = DriveApp.createShortcut(newId); sc.moveTo(best); sc.setName(name); sc.setDescription(s.getDescription());
+    if (newId) { const sc = DriveApp.createShortcut(newId); sc.moveTo(best); sc.setName(name); sc.setDescription(s.getDescription()); }
     s.setTrashed(true);
   }
 }
@@ -300,6 +302,28 @@ function putThumbs_(album, items) {
     nf.setDescription(String(it.name || '').slice(0, 200)); n++;
   });
   return { ok: true, n: n };
+}
+
+function delete_(album, role, req) {
+  const ids = [String(req.fileId || '')].concat(req.twinId ? [String(req.twinId)] : []);
+  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60), out = [];
+  for (const id of ids) {
+    if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
+    const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
+    const folder = f.getParents().next(), fname = folder.getName();
+    if (fname === HIST_NAME || fname === BEST_NAME || fname === '_apercus') return { ok: false, error: 'dossier' };
+    const isRaw = /n[ée]gatif|raw/i.test(fname) || /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(f.getName());
+    if (isRaw && role !== 'admin') return { ok: false, error: 'seul le photographe peut supprimer un négatif' };
+  }
+  ids.forEach(id => {
+    const f = DriveApp.getFileById(id), folder = f.getParents().next(), name = f.getName(), at = stamp_();
+    repoint_(album, id, null, name);
+    f.moveTo(histFolder_(album)); f.setName(at + ' — ' + name);
+    f.setDescription(JSON.stringify({ name: name, folder: folder.getId(), supprimee: true, le: at }));
+    log_(album, { le: at, par: who, role: role, action: 'suppression', name: name, folder: folder.getName(), histId: id });
+    out.push(id);
+  });
+  return { ok: true, deleted: out, ...state_(album) };
 }
 
 /** Contenu d'un fichier de l'album en base64 (max ~40 Mo). */

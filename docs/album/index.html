@@ -18,6 +18,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#111312);--ink:light-dark(#1b1d1c,#ecebe8);--soft:light-dark(#6c706d,#a3a6a3);--line:light-dark(#e6e6e3,#2a2d2b);--acc:light-dark(#4a5a52,#9fb3a8)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+html,button,a,.ph{touch-action:manipulation}
 body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.6 Jost,system-ui,sans-serif;overflow-x:clip}
 a{color:inherit}
 .cover{position:relative;height:100svh;min-height:520px;display:grid;place-items:end center;overflow:hidden;background:#1b1d1c;color:#fff}
@@ -480,6 +481,28 @@ async function openLb(i){
       onInit: el => { SAVING.lb = el; el.title = "Retouche en cours d'enregistrement"; savingUI(0); }
     });
     pswp.ui.registerElement({
+      name: "mode", order: 5, isButton: true, tagName: "button", title: "Noir & blanc / couleur",
+      html: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>',
+      onInit: (el, ps) => {
+        const upd = () => { const d = ps.currSlide && ps.currSlide.data, f = d && d.fid; const ok = !!(BO.role && inBest() && f && PH.get(f) && !(KIND.get(f) === "nb" && !CP.has(f)) && !isRawName(PH.get(f).name));
+          el.style.display = ok ? "" : "none"; if(ok){ const bw = isBw(f); el.style.color = bw ? "#111" : ""; el.style.background = bw ? "#fff" : ""; el.style.borderRadius = "50%"; el.title = bw ? "En noir & blanc · repasser en couleur" : "En couleur · passer en noir & blanc"; } };
+        el.addEventListener("click", async e => { e.stopPropagation(); const d = ps.currSlide && ps.currSlide.data; if(!d || !d.fid) return;
+          const nid = await (async () => { const pr = switchMode(d.fid, "lb"); const nn = CP.has(d.fid) ? CP.get(d.fid) : d.fid; Object.assign(d, { fid: nn, src: big(nn), msrc: thumb(nn, 800), bw: BO.bw.has(nn) }); try{ ps.refreshSlideContent(ps.currIndex); }catch(err){} upd(); return pr; })();
+          if(nid !== d.fid){ Object.assign(d, { fid: nid, src: big(nid), bw: BO.bw.has(nid) }); try{ ps.refreshSlideContent(ps.currIndex); }catch(err){} } upd(); });
+        ps.on("change", upd); upd();
+      }
+    });
+    pswp.ui.registerElement({
+      name: "del", order: 7, isButton: true, tagName: "button", title: "Supprimer la photo",
+      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+      onInit: (el, ps) => {
+        const can = f => { const p = f && PH.get(f); if(!p || !BO.role) return false; return BO.role === "admin" || !isRawName(p.name); };
+        const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = can(f) ? "" : "none"; };
+        el.addEventListener("click", e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; if(can(f)) askDelete(f, ps); });
+        ps.on("change", upd); upd();
+      }
+    });
+    pswp.ui.registerElement({
       name: "edit", order: 5, isButton: true, tagName: "button", title: "Modifier la photo",
       html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span>Modifier</span>',
       onInit: (el, ps) => {
@@ -608,6 +631,9 @@ async function toggleFav(id){
   }
   const cur0 = entry, on = !cur0, fid = on ? id : cur0, wasBw = BO.bw.has(fid);
   on ? BO.favs.add(fid) : (BO.favs.delete(fid), BO.bw.delete(fid));
+  /* ancienne sélection en double (couleur ET N&B) : retirer l'une retire aussi l'autre, sinon la photo semblerait rester */
+  const twin = !on && CP.get(fid);
+  if(twin && BO.favs.has(twin)){ BO.favs.delete(twin); BO.bw.delete(twin); boSend({ action: "toggle", fileId: twin, on: false }).catch(() => {}); }
   if(!on) undoToast(fid, wasBw); else if(UNDO.fid === fid) undoHide();
   rebuildBest(); boLabel();
   try{ const j = await boSend({ action: "toggle", fileId: fid, on }); if(!BO.pending){ boApply(j); rebuildBest(); } }
@@ -672,13 +698,14 @@ async function switchMode(id, ctx){
   else { const bw = !BO.bw.has(id); body = { action: "toggle", fileId: id, on: true, bw }; bw ? BO.bw.add(id) : BO.bw.delete(id); }
   rebuildBest();
   const np = PH.get(nid);
-  if(ctx && np) tileUpdate(ctx, np); else render();
+  if(ctx === "lb") BO.dirty = true; else if(ctx && np) tileUpdate(ctx, np); else render();
   try{ const j = await boSend(body); if(!BO.pending) boApply(j); }
   catch(e){
     if(nid !== id){ BO.favs.delete(nid); BO.favs.add(id); } else { BO.bw.has(id) ? BO.bw.delete(id) : BO.bw.add(id); }
-    rebuildBest(); if(ctx && PH.get(id)) tileUpdate(ctx, PH.get(id)); else render();
-    alert("Le changement n'a pas pu être enregistré (" + boErr(e) + ")."); console.error(e);
+    rebuildBest(); if(ctx === "lb") BO.dirty = true; else if(ctx && PH.get(id)) tileUpdate(ctx, PH.get(id)); else render();
+    alert("Le changement n'a pas pu être enregistré (" + boErr(e) + ")."); console.error(e); return id;
   }
+  return nid;
 }
 function modeBtn(p, ctx){
   if(KIND.get(p.id) === "nb" && !CP.has(p.id)) return null;      // N&B sans version couleur
@@ -689,11 +716,12 @@ function modeBtn(p, ctx){
   b.addEventListener("click", e => { e.stopPropagation(); switchMode(p.id, ctx); });
   return b;
 }
-function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); b.textContent = BO.role ? "♥ Best of · " + BO.favs.size + (BO.pending ? " · enregistrement…" : "") : "♡ Best of"; }
+function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); const bs = sets.find(x => x.best); b.textContent = BO.role ? "♥ Best of · " + (bs ? bs.photos.length : BO.favs.size) + (BO.pending ? " · enregistrement…" : "") : "♡ Best of"; }
 async function boLogin(pw, quiet){
   const j = await boCall({ action: "login", pw });
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
   BO.pw = pw; BO.role = j.role; boApply(j); BO.hasCouplePw = j.hasCouplePw; BO.coupleEdit = !!j.coupleEdit;
+  setTimeout(() => { [...BO.favs].forEach(f => { const t = CP.get(f); if(t && BO.favs.has(t) && KIND.get(f) === "c"){ BO.favs.delete(f); BO.bw.delete(f); boSend({ action: "toggle", fileId: f, on: false }).catch(() => {}); } }); }, 0);
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
   rebuildBest(); boLabel(); render(); return true;
 }
@@ -708,7 +736,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "8";
+const EDV = "9";
 const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
 window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
@@ -802,6 +830,33 @@ async function batchThumbs(){
 }
 const colourSet = () => sets.find(x => !x.best && !x.video && !x.raw && /couleur|colou?r/i.test(x.name)) || sets.find(x => !x.best && !x.video && !x.raw && !/n(oir)?\s*&?\s*b|\bia\b/i.test(x.name));
 function colourFor(raw){ const cs = colourSet(); if(!cs) return null; const b = raw.name.replace(/\.[^.]+$/, "").toLowerCase(); return cs.photos.find(p => p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase() === b) || null; }
+/* Suppression récupérable : le fichier part dans l'historique (_historique) ; le photographe peut le restaurer */
+function askDelete(fid, ps){
+  const p = PH.get(fid), twin = CP.get(fid), tw = twin && PH.get(twin);
+  const d = document.createElement("div"); d.className = "bom"; d.style.zIndex = "200001";
+  d.innerHTML = `<form role="dialog" aria-label="Supprimer la photo" onsubmit="return false">
+    <h3 style="margin:0 0 8px;font-weight:400">Supprimer cette photo ?</h3>
+    <p style="margin:0 0 10px;opacity:.8;font-size:14px">${p.name}<br>Elle disparaît de l'album mais reste récupérable par le photographe (historique des retouches).</p>
+    ${tw ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="delTw" checked> Supprimer aussi la version ${KIND.get(fid) === "nb" ? "couleur" : "noir & blanc"}</label>` : ""}
+    <p id="delSt" style="font-size:13px;color:#b33;min-height:1.2em;margin:8px 0 0"></p>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px"><button type="button" class="btn" id="delNo">Annuler</button><button type="button" class="btn" id="delGo" style="background:#b33;color:#fff;border-color:#b33">Supprimer</button></div></form>`;
+  document.body.appendChild(d);
+  const close = () => d.remove();
+  d.addEventListener("click", e => { if(e.target === d) close(); });
+  d.querySelector("#delNo").onclick = close;
+  d.querySelector("#delGo").onclick = async () => {
+    const withTw = !!(tw && d.querySelector("#delTw").checked), go = d.querySelector("#delGo"); go.disabled = true; d.querySelector("#delSt").textContent = "Suppression…";
+    try{
+      const j = await boSend({ action: "delete", fileId: fid, twinId: withTw ? twin : "" });
+      const gone = new Set(j.deleted || [fid]);
+      sets.forEach(x => { x.photos = x.photos.filter(q => !gone.has(q.id)); }); gone.forEach(g => PH.delete(g));
+      if(!BO.pending) boApply(j); buildPairs(); rebuildBest(); boLabel(); close();
+      if(ps && ps.options && ps.options.dataSource){ const ds = ps.options.dataSource, k = ds.findIndex(x => x.fid === fid);
+        if(ds.length <= 1) ps.close(); else { ds.splice(k, 1); const nk = Math.min(k, ds.length - 1); ps.refreshSlideContent(nk); ps.goTo(nk); } }
+      BO.dirty = true; if(!ps) rerenderKeep();
+    }catch(e){ d.querySelector("#delSt").textContent = "Suppression impossible (" + boErr(e) + ")."; go.disabled = false; }
+  };
+}
 /* Enregistrement en arrière-plan : la retouche s'affiche tout de suite, l'envoi se fait ensuite. */
 const SAVING = { n: 0, el: null };
 /* Indicateur discret : dans la barre des onglets, et en haut du plein écran (comme « · enregistrement… » du Best of) */
@@ -897,7 +952,9 @@ async function showJournal(){
   const st = $("boNbSt"); st.textContent = "Chargement de l'historique…";
   try{ const j = await boCall({ action: "history", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
     const es = (j.entries || []).slice().reverse();
-    st.innerHTML = es.length ? '<div style="max-height:260px;overflow:auto;border-top:1px solid #ddd;margin-top:6px">' + es.map(x => `<div style="padding:6px 0;border-bottom:1px solid #eee"><b>${x.le}</b> · ${x.action} · ${x.par || ""}<br><span style="opacity:.7">${x.newName || x.name || ""}${x.ops ? " — " + x.ops : ""}</span></div>`).join("") + "</div><p style='opacity:.7'>Pour restaurer une version : ouvrez la photo ▸ Modifier ▸ 🕘.</p>" : "Aucune retouche enregistrée pour cet album.";
+    st.innerHTML = es.length ? '<div style="max-height:260px;overflow:auto;border-top:1px solid #ddd;margin-top:6px">' + es.map((x, i) => `<div style="padding:6px 0;border-bottom:1px solid #eee"><b>${x.le}</b> · ${x.action} · ${x.par || ""}<br><span style="opacity:.7">${x.newName || x.name || ""}${x.ops ? " — " + x.ops : ""}</span>${x.histId ? ` <button type="button" class="btn" data-rs="${x.histId}" style="padding:2px 10px;font-size:12px">Restaurer</button>` : ""}</div>`).join("") + "</div>" : "Aucune retouche enregistrée pour cet album.";
+    st.querySelectorAll("[data-rs]").forEach(b => b.onclick = async () => { if(!confirm("Restaurer cette version ? (la version actuelle, s'il y en a une, est elle-même conservée)")) return; b.disabled = true; b.textContent = "…";
+      try{ await boSend({ action: "restore", histId: b.dataset.rs, who: "Photographe" }); b.textContent = "Restaurée ✓ — rechargez la page"; }catch(e){ b.textContent = "Échec"; alert(boErr(e)); } });
   }catch(e){ st.textContent = "Historique indisponible (" + boErr(e) + ")."; }
 }
 function boInit(){
