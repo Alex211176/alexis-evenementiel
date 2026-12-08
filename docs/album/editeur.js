@@ -132,6 +132,62 @@ function opsText(P){
   return t.join(", ") || "aucune modification";
 }
 
+/* ---------- négatifs (RAW) ---------- */
+/* Réglages appliqués sur les données linéaires 16 bits du négatif (plus de latitude) ; le reste passe par adjust(). */
+const RAWK = ["expo", "hl", "chaleur", "teinte"];
+function adjPart(P, raw){ if(!raw) return P; const a = effAdj(P); RAWK.forEach(k => a[k] = 0); return { ...P, filtre: "", adj: a }; }
+const LUTN = 8192, LUTMAX = 8;
+function rawLUT(e){
+  const L = new Uint8ClampedArray(LUTN), ev = Math.pow(2, 1 + (e.expo || 0) * 4);
+  const hl = e.hl || 0, k = .25 + Math.max(0, -hl) * 1.25 - Math.max(0, hl) * .2;
+  for(let i = 0; i < LUTN; i++){
+    let y = i / LUTN * LUTMAX * ev; y = y * (1 + k) / (1 + k * y); if(y > 1) y = 1;
+    y = y <= .0031308 ? 12.92 * y : 1.055 * Math.pow(y, 1 / 2.4) - .055; L[i] = y * 255;
+  }
+  return L;
+}
+/* src : Float32Array RVB linéaire (0..1) ou Uint16Array (0..65535). Sortie : canvas 8 bits sRGB, redimensionné (bilinéaire) si besoin. */
+function rawStage(src, w, h, e, ow, oh){
+  ow = ow || w; oh = oh || h;
+  const L = rawLUT(e), n = src instanceof Uint16Array ? 1 / 65535 : 1, sc = LUTN / LUTMAX;
+  const gr = Math.pow(2, (e.chaleur || 0) * .6) * n * sc, gb = Math.pow(2, -(e.chaleur || 0) * .6) * n * sc, gg = Math.pow(2, -(e.teinte || 0) * .3) * n * sc, M = LUTN - 1;
+  const c = document.createElement("canvas"); c.width = ow; c.height = oh;
+  const g = c.getContext("2d"), img = g.createImageData(ow, oh), a = img.data;
+  const sx = w / ow, sy = h / oh, same = ow === w && oh === h;
+  for(let y = 0, o = 0; y < oh; y++){
+    const fy = same ? y : Math.min(h - 1.001, Math.max(0, (y + .5) * sy - .5)), y0 = fy | 0, ty = fy - y0, r0 = y0 * w, r1 = Math.min(h - 1, y0 + 1) * w;
+    for(let x = 0; x < ow; x++, o += 4){
+      let r, gg2, b;
+      if(same){ const i = (y * w + x) * 3; r = src[i]; gg2 = src[i+1]; b = src[i+2]; }
+      else { const fx = Math.min(w - 1.001, Math.max(0, (x + .5) * sx - .5)), x0 = fx | 0, tx = fx - x0, x1 = Math.min(w - 1, x0 + 1);
+        const i00 = (r0 + x0) * 3, i01 = (r0 + x1) * 3, i10 = (r1 + x0) * 3, i11 = (r1 + x1) * 3, w00 = (1-tx)*(1-ty), w01 = tx*(1-ty), w10 = (1-tx)*ty, w11 = tx*ty;
+        r = src[i00]*w00 + src[i01]*w01 + src[i10]*w10 + src[i11]*w11; gg2 = src[i00+1]*w00 + src[i01+1]*w01 + src[i10+1]*w10 + src[i11+1]*w11; b = src[i00+2]*w00 + src[i01+2]*w01 + src[i10+2]*w10 + src[i11+2]*w11; }
+      let ir = (r * gr) | 0, ig = (gg2 * gg) | 0, ib = (b * gb) | 0;
+      a[o] = L[ir > M ? M : ir]; a[o+1] = L[ig > M ? M : ig]; a[o+2] = L[ib > M ? M : ib]; a[o+3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0); return c;
+}
+/* Réduit le négatif décodé à la taille d'aperçu (moyenne de blocs), en flottants 0..1. */
+function shrinkLin(u16, w, h, maxSide){
+  const f = Math.max(1, Math.ceil(Math.max(w, h) / maxSide)), ow = Math.floor(w / f), oh = Math.floor(h / f), out = new Float32Array(ow * oh * 3), k = 1 / (f * f * 65535);
+  for(let y = 0; y < oh; y++) for(let x = 0; x < ow; x++){
+    let r = 0, g = 0, b = 0;
+    for(let j = 0; j < f; j++){ let i = ((y * f + j) * w + x * f) * 3; for(let q = 0; q < f; q++, i += 3){ r += u16[i]; g += u16[i+1]; b += u16[i+2]; } }
+    const o = (y * ow + x) * 3; out[o] = r * k; out[o+1] = g * k; out[o+2] = b * k;
+  }
+  return { w: ow, h: oh, data: out };
+}
+function decodeRaw(buf, half){
+  return new Promise((res, rej) => {
+    const wk = new Worker(new URL("./raw2/worker.js", import.meta.url), { type: "module" });
+    wk.onmessage = ({ data }) => { wk.terminate(); data.error ? rej(new Error(data.error)) : res(data); };
+    wk.onerror = e => { wk.terminate(); rej(new Error(e.message || "décodage impossible")); };
+    wk.postMessage({ buf, half }, [buf]);
+  });
+}
+const pickRaw = p => { const r = p.raws || []; if(!r.length) return null; const base = p.name.replace(/\.[^.]+$/, "").toLowerCase(); return r.find(x => x.name.replace(/\.[^.]+$/, "").toLowerCase() === base) || r[0]; };
+
 /* ---------- interface ---------- */
 let ED = null;
 const CSS = `
@@ -140,6 +196,7 @@ const CSS = `
 #ed .top{display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px 8px}
 #ed .pill{background:rgba(255,255,255,.12);border-radius:999px;padding:8px 16px}
 #ed .pill:disabled{opacity:.35}
+#ed .pill.on{background:#fff;color:#111}
 #ed .ok{background:#ffd27a;color:#111;font-weight:600}
 #ed .ic{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;font-size:18px}
 #ed .ic:disabled{opacity:.3}
@@ -190,6 +247,7 @@ export async function openEditor(photo){
       <button class="ic" data-a="redo" title="Rétablir" aria-label="Rétablir">↷</button>
       <span class="sp"></span>
       <button class="pill" data-a="auto" title="Amélioration automatique">✨ Auto</button>
+      <button class="pill" data-a="raw" title="Retoucher à partir du négatif (RAW) : plus de marge sur l'exposition, les hautes lumières et la balance des blancs" hidden>RAW</button>
       <button class="ic" data-a="hist" title="Historique des versions" aria-label="Historique des versions" hidden>🕘</button>
       <span class="sp"></span>
       <button class="pill ok" data-a="save" disabled>Enregistrer</button>
@@ -206,7 +264,7 @@ export async function openEditor(photo){
   const close = () => { root.remove(); document.body.style.overflow = ""; removeEventListener("keydown", onKey); ED = null; };
   const onKey = e => { if(e.key === "Escape" && !q(".dlg")) tryClose(); if((e.metaKey || e.ctrlKey) && e.key === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); } };
   addEventListener("keydown", onKey);
-  const dirty = () => geoChanged(ED.P) || adjChanged(ED.P);
+  const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw();
   const tryClose = () => { if(dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
 
   let full;
@@ -215,14 +273,20 @@ export async function openEditor(photo){
   const W0 = full.bmp.width, H0 = full.bmp.height;
   ED.P.ratio0 = W0 / H0;
   const PV = Math.min(1, (IOS ? 1400 : 1800) / Math.max(W0, H0));
-  const pvSrc = document.createElement("canvas"); pvSrc.width = Math.round(W0 * PV); pvSrc.height = Math.round(H0 * PV);
+  let pvSrc = document.createElement("canvas"); pvSrc.width = Math.round(W0 * PV); pvSrc.height = Math.round(H0 * PV);
   pvSrc.getContext("2d").drawImage(full.bmp, 0, 0, pvSrc.width, pvSrc.height);
+  const jpgPv = pvSrc;                               /* « Avant » = la photo telle qu'elle est dans l'album */
+  const rawFile = pickRaw(photo); let RAW = null, rawKey = "";
+  if(rawFile) q('[data-a="raw"]').hidden = false;
+  const isRaw = () => !!RAW;
+  const rawRebuild = () => { if(!RAW) return; const e = effAdj(ED.P), k = RAWK.map(x => e[x] || 0).join("|"); if(k === rawKey) return; rawKey = k; pvSrc = rawStage(RAW.pv.data, RAW.pv.w, RAW.pv.h, e); geoKey = ""; };
   msg.textContent = "";
 
   /* rendu de l'aperçu */
   let geo = null, geoKey = "", raf = 0;
   const gkey = P => [P.rot, P.flip, P.angle].join("|");
   const draw = () => { raf = 0;
+    rawRebuild();
     const P = ED.P; if(gkey(P) !== geoKey){ geo = drawGeo(pvSrc, P, 1); geoKey = gkey(P); }
     const g = cv.getContext("2d");
     if(ED.tab === "crop"){
@@ -237,9 +301,9 @@ export async function openEditor(photo){
     }
     const out = cropCanvas(geo, P);
     cv.width = out.width; cv.height = out.height;
-    if(ED.cmp){ cv.width = pvSrc.width; cv.height = pvSrc.height; g.drawImage(pvSrc, 0, 0); }
+    if(ED.cmp){ cv.width = jpgPv.width; cv.height = jpgPv.height; g.drawImage(jpgPv, 0, 0); }
     else { const tmp = out === geo ? (() => { const c = document.createElement("canvas"); c.width = geo.width; c.height = geo.height; c.getContext("2d").drawImage(geo, 0, 0); return c; })() : out;
-      const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height); adjust(d, P); g.putImageData(d, 0, 0); }
+      const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height); adjust(d, adjPart(P, isRaw())); g.putImageData(d, 0, 0); }
   };
   const redraw = () => { if(!raf) raf = requestAnimationFrame(draw); updUI(); };
 
@@ -279,7 +343,7 @@ export async function openEditor(photo){
       th.getContext("2d").drawImage(cropCanvas(geo, ED.P), 0, 0, th.width, th.height);
       FILTRES.forEach(([id, n]) => {
         const c = document.createElement("canvas"); c.width = th.width; c.height = th.height; const g = c.getContext("2d"); g.drawImage(th, 0, 0);
-        const d = g.getImageData(0, 0, c.width, c.height); adjust(d, { ...ED.P, filtre: id }); g.putImageData(d, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height); adjust(d, adjPart({ ...ED.P, filtre: id }, isRaw())); g.putImageData(d, 0, 0);
         row.appendChild(el("button", { class: "ft" + (ED.P.filtre === id ? " on" : ""), on: { click: () => { snap(); ED.P.filtre = id; buildTools(); redraw(); } } }, [c, el("span", { text: n })]));
       });
       tools.appendChild(row);
@@ -358,10 +422,30 @@ export async function openEditor(photo){
     const pct = p => { let acc = 0; for(let i = 0; i < 256; i++){ acc += H[i]; if(acc >= n * p) return i / 255; } return 1; };
     const lo = pct(.005), hi = pct(.995), mean = sum / n / 255;
     const e = ED.P.adj;
-    e.expo = clamp(Math.log2(Math.pow(.97, 2.2) / Math.pow(Math.max(hi, .2), 2.2)) / 1.6, -.5, .7);
+    const ev = Math.log2(Math.pow(.97, 2.2) / Math.pow(Math.max(hi, .2), 2.2));
+    e.expo = isRaw() ? clamp(e.expo + ev / 4, -1, 1) : clamp(ev / 1.6, -.5, .7);
     e.noir = clamp((lo - .02) / .15, -.3, .6); e.con = .1; e.vib = .15;
     e.sh = mean < .38 ? .25 : mean < .48 ? .1 : 0; e.hl = hi > .985 ? -.25 : 0;
     ED.autoOn = true; buildTools(); redraw();
+  }
+
+  /* bascule JPEG <-> négatif */
+  async function toggleRaw(){
+    const b = q('[data-a="raw"]');
+    if(RAW){ snap(); RAW = null; rawKey = ""; pvSrc = jpgPv; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; geoKey = ""; b.classList.remove("on"); b.textContent = "RAW"; buildTools(); redraw(); return; }
+    b.disabled = true; msg.textContent = "Téléchargement du négatif " + rawFile.name + "…";
+    try{
+      const buf = await (await fetch(A().media(rawFile.id))).arrayBuffer();
+      msg.textContent = "Décodage du négatif…";
+      const d = await decodeRaw(buf, true);
+      snap();
+      RAW = { file: rawFile, pv: shrinkLin(d.data, d.w, d.h, IOS ? 1400 : 1800) };
+      ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; ED.P.ratio0 = RAW.pv.w / RAW.pv.h; rawKey = ""; geoKey = "";
+      b.classList.add("on"); b.textContent = "RAW ✓"; msg.textContent = "";
+      tag.hidden = false; tag.textContent = "Négatif " + rawFile.name; setTimeout(() => { tag.hidden = true; }, 2500);
+      buildTools(); redraw();
+    }catch(e){ console.error(e); msg.textContent = ""; alert("Le négatif n'a pas pu être ouvert (" + (e.message || e) + ")."); }
+    b.disabled = false;
   }
 
   /* enregistrement */
@@ -369,7 +453,7 @@ export async function openEditor(photo){
   function askSave(){
     const P = ED.P, ALB = A(), twin = ALB.CP.get(photo.id), kind = ALB.KIND.get(photo.id);
     const twinLabel = kind === "nb" ? "couleur" : "noir & blanc";
-    const geoOn = geoChanged(P) && twin;
+    const geoOn = geoChanged(P) && twin && !isRaw();
     const needName = ALB.BO.role !== "admin";
     const savedName = (() => { try{ return localStorage.getItem("ed_who") || ""; }catch(e){ return ""; } })();
     dialog(`<h3>Enregistrer la retouche</h3>
@@ -390,13 +474,21 @@ export async function openEditor(photo){
             /* aperçu immédiat (définition écran) ; la pleine définition est calculée et envoyée en arrière-plan */
             const pv = cropCanvas(drawGeo(pvSrc, P, 1), P), pg = pv === pvSrc ? null : pv.getContext("2d");
             const pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
-            if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, P); cg.putImageData(d0, 0, 0); }
+            if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, adjPart(P, isRaw())); cg.putImageData(d0, 0, 0); }
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
-            const P0 = clone(P), bmp = full.bmp, buf = full.buf;
+            const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file;
             const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: clone(P.crop), aspect: P.aspect };
-            ALB.startSave({ photo, mode, who, ops: opsText(P0), preview, twinId: withTwin ? twin : "",
+            ALB.startSave({ photo, mode, who, ops: opsText(P0) + (rawSrc ? " — depuis le négatif " + rawSrc.name : ""), preview, twinId: withTwin ? twin : "",
               makeFull: async () => {
-                const c = renderFull(bmp, P0, true), blob = await encode(c, buf), r = { blob, data: await b64(blob), w: c.width, h: c.height };
+                let c;
+                if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
+                  const rb = await (await fetch(ALB.media(rawSrc.id))).arrayBuffer();
+                  let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
+                  const sc = Math.min(1, Math.sqrt(MAX_PX / (dd.w * dd.h)));
+                  const base = rawStage(dd.data, dd.w, dd.h, effAdj(P0), Math.round(dd.w * sc), Math.round(dd.h * sc)); dd.data = null;
+                  c = renderFull(base, adjPart(P0, true), true);
+                } else c = renderFull(bmp, P0, true);
+                const blob = await encode(c, buf), r = { blob, data: await b64(blob), w: c.width, h: c.height };
                 if(withTwin){ const tf = await loadFull(twin), tc = renderFull(tf.bmp, G, false), tb = await encode(tc, tf.buf);
                   r.pair = { blob: tb, data: await b64(tb), w: tc.width, h: tc.height, ops: opsText(G) + " (repris de la version " + (kind === "nb" ? "N&B" : "couleur") + ")" }; }
                 return r;
@@ -434,7 +526,7 @@ export async function openEditor(photo){
 
   root.querySelector(".top").addEventListener("click", e => {
     const a = e.target.closest("[data-a]"); if(!a) return;
-    ({ close: tryClose, undo, redo, auto, save: askSave, hist: showHist })[a.dataset.a]();
+    ({ close: tryClose, undo, redo, auto, save: askSave, hist: showHist, raw: toggleRaw })[a.dataset.a]();
   });
   root.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; buildTools(); redraw(); });
   draw(); buildTools();
