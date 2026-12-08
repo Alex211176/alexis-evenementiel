@@ -165,7 +165,9 @@ const CSS = `
 .tri .it .tg{position:absolute;right:6px;top:6px;width:30px;height:30px;padding:0;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);color:transparent;font:700 15px/26px system-ui;text-align:center;cursor:pointer}
 .tri .it.ok .tg{background:#4caf50;border-color:#4caf50;color:#fff}.tri .it.star .tg{background:#d9a441;border-color:#d9a441;color:#111}
 .tri .tv{position:absolute;inset:0;z-index:5;background:#000;display:flex;flex-direction:column}
-.tri .tvt{display:flex;align-items:center;gap:10px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}.tri .tvi{flex:1;font-size:12px;opacity:.85}
+.tri{touch-action:pan-x pan-y}
+.tri .tv{touch-action:none}.tri .tv .fs{touch-action:pan-x}
+.tri .tvt{display:flex;align-items:center;gap:8px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}.tri .tvi{flex:1;min-width:0;font-size:12px;opacity:.85;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .tri .tvs{flex:1;position:relative;min-height:0;overflow:hidden;touch-action:none}.tri .tvs img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:transform .15s;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .tri .tvs.zoom img{transition:none;cursor:grab}.tri .tvs.zoom .nav{display:none}
 .tri .tvl{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px;pointer-events:none}.tri .tvl:empty{display:none}
@@ -208,6 +210,7 @@ export async function openTri(){
   <div class="bar"><i></i></div><div class="st"></div><div class="chips"></div><div class="gr"></div>
   <div class="ft"><button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button><span style="flex:1"></span><button type="button" data-save class="pri" disabled>Enregistrer</button></div>`;
   document.body.appendChild(ov); document.documentElement.style.overflow = "hidden";
+  ["gesturestart", "gesturechange", "gestureend"].forEach(t => ov.addEventListener(t, e => e.preventDefault()));
   const q = s => ov.querySelector(s), st = t => q(".st").textContent = t;
   q("[data-v]").value = D.par.val; q("[data-gap]").value = D.par.gap ?? 2; q("[data-m]").value = D.par.mode; q("[data-f]").value = D.par.flow;
   let C = null, filt = "all", stop = false, running = false, dirty = false, wake = null;
@@ -323,13 +326,23 @@ export async function openTri(){
     const closeV = () => { v.remove(); removeEventListener("keydown", key); const gr = q(".gr"), y = gr.scrollTop; recompute(); gr.scrollTop = y; };
     vq("[data-c]").onclick = closeV; addEventListener("keydown", key);
     /* gestes : glisser = photo suivante (dans la rafale d'abord), double-touche / double-clic = zoom ×3 au point touché, puis glisser pour se déplacer */
-    let t0 = 0, p0 = null, z0 = null;
+    let t0 = 0, p0 = null, z0 = null; const P = new Map(); let pin = null;
+    /* Safari iOS : empêcher le zoom de la page entière (sinon la pellicule et les boutons sortent de l'écran) */
+    ["gesturestart", "gesturechange", "gestureend"].forEach(t => v.addEventListener(t, e => e.preventDefault()));
     const zoomAt = (cx, cy) => { if(Z.s > 1){ resetZ(); return; } const r = stage.getBoundingClientRect(), s = 3; Z = { s, x: (r.width / 2 - (cx - r.left)) * (s - 1), y: (r.height / 2 - (cy - r.top)) * (s - 1) }; setZ(); };
     stage.addEventListener("dblclick", e => { if(!e.target.closest(".nav")) zoomAt(e.clientX, e.clientY); });
-    stage.addEventListener("pointerdown", e => { if(e.target.closest(".nav")) return; p0 = { x: e.clientX, y: e.clientY }; z0 = { x: Z.x, y: Z.y };
+    stage.addEventListener("pointerdown", e => { if(e.target.closest(".nav")) return; P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if(P.size === 2){ const [a1, b1] = [...P.values()]; pin = { d: Math.hypot(a1.x - b1.x, a1.y - b1.y), s: Z.s, x: Z.x, y: Z.y, mx: (a1.x + b1.x) / 2, my: (a1.y + b1.y) / 2 }; p0 = null; return; }
+      p0 = { x: e.clientX, y: e.clientY }; z0 = { x: Z.x, y: Z.y };
       if(e.pointerType === "touch"){ const now = Date.now(); if(now - t0 < 300){ zoomAt(e.clientX, e.clientY); p0 = null; } t0 = now; } });
-    stage.addEventListener("pointermove", e => { if(!p0 || Z.s === 1) return; Z.x = z0.x + e.clientX - p0.x; Z.y = z0.y + e.clientY - p0.y; setZ(); });
-    stage.addEventListener("pointerup", e => { if(!p0) return; const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0 = null; if(Z.s === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) goB(dx < 0 ? 1 : -1); });
+    stage.addEventListener("pointermove", e => { if(P.has(e.pointerId)) P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if(pin && P.size === 2){ const [a1, b1] = [...P.values()], d = Math.hypot(a1.x - b1.x, a1.y - b1.y), r = stage.getBoundingClientRect();
+        const s = Math.max(1, Math.min(6, pin.s * d / pin.d)), k = s / pin.s, cx = pin.mx - r.left - r.width / 2, cy = pin.my - r.top - r.height / 2;
+        Z = s === 1 ? { s: 1, x: 0, y: 0 } : { s, x: cx - (cx - pin.x) * k + ((a1.x + b1.x) / 2 - pin.mx), y: cy - (cy - pin.y) * k + ((a1.y + b1.y) / 2 - pin.my) }; setZ(); return; }
+      if(!p0 || Z.s === 1) return; Z.x = z0.x + e.clientX - p0.x; Z.y = z0.y + e.clientY - p0.y; setZ(); });
+    const lift = e => { P.delete(e.pointerId); if(P.size < 2) pin = null; };
+    stage.addEventListener("pointercancel", e => { lift(e); p0 = null; });
+    stage.addEventListener("pointerup", e => { lift(e); if(!p0) return; const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0 = null; if(Z.s === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) goB(dx < 0 ? 1 : -1); });
     show();
   }
 
