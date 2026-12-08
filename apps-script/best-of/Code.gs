@@ -46,6 +46,10 @@ function handle_(req) {
   const role = role_(album, String(req.pw || ''));
   if (!role) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
 
+  // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
+  if (req.action === 'head') return head_(album, req);
+  if (req.action === 'file') return file_(album, String(req.fileId || ''));
+
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -347,6 +351,21 @@ function delete_(album, role, req) {
 }
 
 /** Contenu d'un fichier de l'album en base64 (max ~40 Mo). */
+/** Début d'un fichier (aperçu JPEG intégré aux RAW), quand Drive refuse le téléchargement direct. */
+function head_(album, req) {
+  const ids = (req.fileIds || [req.fileId]).map(String).slice(0, 4);
+  const n = Math.min(Math.max(+req.n || 655360, 1024), 3 * 1024 * 1024), items = [];
+  for (const id of ids) {
+    try {
+      if (!/^[\w-]{10,}$/.test(id)) throw new Error('fichier');
+      const f = inAlbum_(id, album); if (!f) throw new Error('hors album');
+      const bytes = f.getBlob().getBytes();
+      items.push({ id: id, b64: Utilities.base64Encode(bytes.length > n ? bytes.slice(0, n) : bytes) });
+    } catch (e) { items.push({ id: id, error: String(e && e.message || e) }); }
+  }
+  return { ok: true, items: items };
+}
+
 function file_(album, id) {
   if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
   const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };

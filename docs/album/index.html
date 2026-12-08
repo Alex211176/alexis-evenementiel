@@ -791,10 +791,25 @@ function parseRawPreview(b){
   for(const st of order){ const en = jpegEnd(st); if(en > 0 && (!best || en - st > best.len)) best = { st, en, len: en - st }; if(pv > 0 && best && st > pv) break; }
   return best ? { jpeg: b.subarray(best.st, best.en), ori, complete: true } : { ori, complete: false };
 }
+/* Drive refuse parfois en bloc les téléchargements anonymes (quota) : on passe alors par le service Best of
+   (action head, lecture côté serveur), par paquets de 4, pendant 10 minutes avant de réessayer Drive en direct. */
+let DRIVE_BAD = 0; const HEADQ = []; let headT = 0;
+function headCall(id, n){ return new Promise((res, rej) => { HEADQ.push({ id, n, res, rej }); if(!headT) headT = setTimeout(flushHead, 40); }); }
+function flushHead(){ headT = 0;
+  while(HEADQ.length){ const n = HEADQ[0].n, grp = []; for(let i = 0; i < HEADQ.length && grp.length < 4;){ if(HEADQ[i].n === n) grp.push(HEADQ.splice(i, 1)[0]); else i++; }
+    boCall({ action: "head", pw: BO.pw, fileIds: grp.map(x => x.id), n }).then(j => { if(!j.ok) throw new Error(j.error);
+      grp.forEach(x => { const it = (j.items || []).find(y => y.id === x.id); if(!it || it.error){ x.rej(new Error(it ? it.error : "absent")); return; }
+        const bin = atob(it.b64), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); x.res(u); }); })
+      .catch(e => grp.forEach(x => x.rej(e))); } }
 async function rawRange(id, n){
-  const r = await fetch(media(id), { headers: { Range: "bytes=0-" + (n - 1) } });
-  if(!(r.ok || r.status === 206) || /json|html|text/.test(r.headers.get("content-type") || "")) throw new Error("HTTP " + r.status);
-  return new Uint8Array(await r.arrayBuffer());
+  if(!BO.pw || Date.now() - DRIVE_BAD > 10 * 60e3){
+    try{ const ac = new AbortController(), to = setTimeout(() => ac.abort(), 9000);
+      const r = await fetch(media(id), { headers: { Range: "bytes=0-" + (n - 1) }, signal: ac.signal }); clearTimeout(to);
+      if(!(r.ok || r.status === 206) || /json|html|text/.test(r.headers.get("content-type") || "")) throw new Error("HTTP " + r.status);
+      return new Uint8Array(await r.arrayBuffer()); }
+    catch(e){ if(!BO.pw) throw e; DRIVE_BAD = Date.now(); console.warn("Drive direct refusé, passage par le service", e.message); }
+  }
+  return headCall(id, n);
 }
 async function orientedJpeg(jpeg, ori, maxSide, q){
   const bm = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }), { imageOrientation: "none" });
@@ -840,14 +855,14 @@ async function batchThumbs(){
   const todo = rs.photos.filter(p => !RAWTH.has(p.id));
   if(!todo.length){ st.textContent = "Tous les négatifs ont déjà leur aperçu."; return; }
   if(!confirm(todo.length + " aperçu(s) à créer. Compter environ 1 à 2 secondes par négatif ; laissez la page ouverte. Continuer ?")) return;
-  b.disabled = true; let ok = 0, ko = 0, pack = [];
+  b.disabled = true; let ok = 0, ko = 0, pack = [], next = 0, doneN = 0;
   const flush = async () => { if(!pack.length) return; const items = pack; pack = []; try{ const j = await boSend({ action: "putthumbs", items }); ok += j.n || 0; }catch(e){ ko += items.length; console.error(e); } };
-  for(let i = 0; i < todo.length; i++){
-    const p = todo[i]; st.textContent = "Aperçu " + (i + 1) + "/" + todo.length + " : " + p.name;
+  const worker = async () => { while(next < todo.length){ const p = todo[next++];
     try{ const r = await rawPreview(p.id, true); const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(r.blob); });
       pack.push({ rawId: p.id, name: p.name, data }); if(pack.length >= 8) await flush(); }
     catch(e){ ko++; console.warn(p.name, e); }
-  }
+    doneN++; st.textContent = "Aperçu " + doneN + "/" + todo.length + " · " + ok + " enregistré(s)" + (ko ? " · " + ko + " échec(s)" : "") + " · " + p.name; } };
+  await Promise.all([worker(), worker(), worker(), worker()]);
   await flush();
   st.textContent = ok + " aperçu(s) enregistré(s)" + (ko ? ", " + ko + " échec(s)" : "") + ". Rechargez la page pour en profiter."; b.disabled = false;
 }
