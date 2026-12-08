@@ -63,6 +63,8 @@ function handle_(req) {
       case 'addbw':     // génération par lot des N&B manquantes (ou périmées) depuis la page de l'album
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return addBw_(album, req);
+      case 'file':      // secours quand Drive refuse le téléchargement direct (négatifs RAW…)
+        return file_(album, String(req.fileId || ''));
       case 'history':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return { ok: true, entries: journal_(album).filter(x => !req.name || x.name === req.name || x.newName === req.name) };
@@ -260,6 +262,15 @@ function addBw_(album, req) {
   nf.setDescription(JSON.stringify({ nbDe: id, le: stamp_() }));
   log_(album, { le: stamp_(), par: 'Photographe', role: 'admin', action: 'N&B créée', name: name, folder: nb.getName(), newId: nf.getId() });
   return { ok: true, id: nf.getId() };
+}
+
+/** Contenu d'un fichier de l'album en base64 (max ~40 Mo). */
+function file_(album, id) {
+  if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
+  const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
+  if (f.getSize() > 40 * 1024 * 1024) return { ok: false, error: 'trop gros' };
+  const b = f.getBlob();
+  return { ok: true, name: f.getName(), mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()) };
 }
 
 /** Restaure une version de l'historique (la version actuelle est elle-même sauvegardée). */

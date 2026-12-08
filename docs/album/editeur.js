@@ -122,7 +122,7 @@ async function loadFull(id){
     try{
       let buf;
       if(pend) buf = await pend.arrayBuffer();
-      else { const r = await fetch(A().media(A().rid(id)), { cache: k ? "reload" : "default" }); if(!r.ok) throw new Error("HTTP " + r.status); buf = await r.arrayBuffer(); }
+      else buf = await A().fetchFile(A().rid(id), true);
       const bmp = await createImageBitmap(new Blob([buf], { type: "image/jpeg" }));
       return { buf, bmp };
     }catch(e){ if(k >= 2) throw e; await new Promise(r => setTimeout(r, 700 * (k + 1))); }
@@ -193,12 +193,10 @@ function decodeRaw(buf, half){
   });
 }
 /* Téléchargement avec contrôle (Drive répond parfois par une erreur JSON) et nouvel essai. */
-async function fetchBuf(id){
+async function fetchBuf(id, isImg){
   for(let k = 0; ; k++){
-    try{ const r = await fetch(A().media(id), { cache: k ? "reload" : "default" });
-      if(!r.ok || /json|html|text/.test(r.headers.get("content-type") || "")) throw new Error("HTTP " + r.status);
-      return await r.arrayBuffer(); }
-    catch(e){ if(k >= 2) throw e; await new Promise(r => setTimeout(r, 800 * (k + 1))); }
+    try{ return await A().fetchFile(A().rid(id), isImg); }
+    catch(e){ if(k >= 1) throw e; await new Promise(r => setTimeout(r, 1000)); }
   }
 }
 const pickRaw = p => { const ex = A().rawFor && A().rawFor(p); if(ex) return ex; return pickRaw0(p); };

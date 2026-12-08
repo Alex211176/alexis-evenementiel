@@ -697,13 +697,23 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "6";
+const EDV = "7";
 const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
 window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
-  startSave: o => startSave(o),
+  startSave: o => startSave(o), fetchFile: (id, isImg) => fetchFile(id, isImg),
   /* négatif portant exactement le même nom que la photo (sinon l'éditeur se rabat sur l'heure de prise de vue) */
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || null; } };
+/* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
+   (Drive limite parfois temporairement les téléchargements anonymes.) */
+async function fetchFile(id, isImg){
+  const tries = [async () => { const r = await fetch(media(id)); if(!r.ok || /json|html|text/.test(r.headers.get("content-type") || "")) throw new Error("HTTP " + r.status); return r.arrayBuffer(); }];
+  if(isImg) tries.push(async () => { const r = await fetch(`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=d`); if(!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); });
+  if(BO.pw) tries.push(async () => { const j = await boCall({ action: "file", pw: BO.pw, fileId: id }); if(!j.ok) throw new Error(j.error);
+    const bin = atob(j.b64), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; });
+  let err; for(const t of tries){ try{ return await t(); }catch(e){ err = e; } }
+  throw err || new Error("téléchargement impossible");
+}
 /* Enregistrement en arrière-plan : la retouche s'affiche tout de suite, l'envoi se fait ensuite. */
 const SAVING = { n: 0, el: null };
 /* Indicateur discret : dans la barre des onglets, et en haut du plein écran (comme « · enregistrement… » du Best of) */
