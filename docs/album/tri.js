@@ -197,7 +197,7 @@ export async function openTri(){
 
   function chips(){
     if(!C){ q(".chips").innerHTML = ""; return; }
-    const bursts = C.groups.filter(g => g.length > 1), cnt = { all: photos.length, ok: C.keep.size, no: photos.length - C.keep.size, floue: 0, yeux: 0, raf: bursts.length };
+    const bursts = C.groups.filter(g => g.length > 1), cnt = { all: photos.length, ok: C.keep.size, no: Object.values(C.rej).filter(r => r !== "attente").length, floue: 0, yeux: 0, raf: bursts.length };
     Object.values(C.rej).forEach(r => { if(cnt[r] != null) cnt[r]++; });
     const L = [["all", "Toutes"], ["ok", "Gardées"], ["no", "Rejetées"], ["floue", "Floues"], ["yeux", "Yeux fermés"], ["raf", "Rafales"]];
     q(".chips").innerHTML = L.map(([k, t]) => `<button type="button" data-c="${k}" aria-pressed="${filt === k}">${t} ${cnt[k]}</button>`).join("") +
@@ -211,7 +211,7 @@ export async function openTri(){
   function draw(){
     chips(); const gr = q(".gr"); gr.innerHTML = ""; if(!C) return;
     const raf = filt === "raf";
-    const show = id => filt === "all" || raf || (filt === "ok" ? C.keep.has(id) : filt === "no" ? !C.keep.has(id) : C.rej[id] === filt);
+    const show = id => filt === "all" || raf || (filt === "ok" ? C.keep.has(id) : filt === "no" ? !C.keep.has(id) && C.rej[id] !== "attente" : C.rej[id] === filt);
     const frag = document.createDocumentFragment();
     C.groups.forEach((g, gi) => { if(raf && g.length < 2) return; const m = g.filter(p => show(p.id)); if(!m.length) return;
       const box = document.createElement("div"); box.className = "grp" + (g.length > 1 ? " multi" : "") + (raf ? " row" : "");
