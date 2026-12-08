@@ -117,7 +117,8 @@ async function encode(canvas, origBuf){
 }
 const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
 async function loadFull(id){
-  const buf = await (await fetch(A().media(id))).arrayBuffer();
+  const pend = A().OVRB.get(id);                    /* retouche précédente pas encore envoyée : on repart d'elle */
+  const buf = pend ? await pend.arrayBuffer() : await (await fetch(A().media(A().rid(id)))).arrayBuffer();
   const bmp = await createImageBitmap(new Blob([buf]));
   return { buf, bmp };
 }
@@ -144,7 +145,7 @@ const CSS = `
 #ed .ic:disabled{opacity:.3}
 #ed .sp{flex:1}
 #ed .stage{position:relative;overflow:hidden;touch-action:none;display:grid;place-items:center}
-#ed .stage canvas{max-width:100%;max-height:100%;display:block}
+#ed .stage canvas{max-width:100%;max-height:100%;display:block;-webkit-touch-callout:none;-webkit-user-select:none}
 #ed .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ccc;pointer-events:none}
 #ed .tag{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:4px 10px;border-radius:6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;pointer-events:none}
 #ed .tools{padding:8px 0 4px;min-height:132px}
@@ -236,7 +237,7 @@ export async function openEditor(photo){
     }
     const out = cropCanvas(geo, P);
     cv.width = out.width; cv.height = out.height;
-    if(ED.cmp){ g.drawImage(out, 0, 0); }
+    if(ED.cmp){ cv.width = pvSrc.width; cv.height = pvSrc.height; g.drawImage(pvSrc, 0, 0); }
     else { const tmp = out === geo ? (() => { const c = document.createElement("canvas"); c.width = geo.width; c.height = geo.height; c.getContext("2d").drawImage(geo, 0, 0); return c; })() : out;
       const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height); adjust(d, P); g.putImageData(d, 0, 0); }
   };
@@ -314,7 +315,8 @@ export async function openEditor(photo){
   let drag = null;
   const pt = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height, b]; };
   stage.addEventListener("pointerdown", e => {
-    if(ED.tab !== "crop"){ ED.cmp = true; tag.hidden = false; tag.textContent = "Original"; redraw(); stage.setPointerCapture(e.pointerId); return; }
+    if(ED.tab !== "crop"){ clearTimeout(ED.lp); stage.setPointerCapture(e.pointerId);
+      ED.lp = setTimeout(() => { ED.cmp = true; tag.hidden = false; tag.textContent = "Avant"; redraw(); }, 220); return; }
     const [u, v, b] = pt(e), c = ED.P.crop, tol = 28 / b.width, tolY = 28 / b.height;
     const nl = Math.abs(u - c.x) < tol, nr = Math.abs(u - (c.x + c.w)) < tol, nt = Math.abs(v - c.y) < tolY, nb = Math.abs(v - (c.y + c.h)) < tolY;
     const inside = u > c.x && u < c.x + c.w && v > c.y && v < c.y + c.h;
@@ -341,7 +343,8 @@ export async function openEditor(photo){
     }
     ED.P.crop = { x, y, w, h }; redraw();
   });
-  const up = () => { if(ED.cmp){ ED.cmp = false; tag.hidden = true; redraw(); } drag = null; };
+  const up = () => { clearTimeout(ED.lp); if(ED.cmp){ ED.cmp = false; tag.textContent = "Après"; redraw(); setTimeout(() => { if(!ED || !ED.cmp) tag.hidden = true; }, 700); } drag = null; };
+  stage.addEventListener("contextmenu", e => e.preventDefault());
   stage.addEventListener("pointerup", up); stage.addEventListener("pointercancel", up);
 
   /* amélioration automatique (un second appui annule) */
@@ -384,20 +387,22 @@ export async function openEditor(photo){
           let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Photographe";
           if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Mariés") + " (mariés)"; }
           try{
-            st.textContent = "Calcul de la photo en pleine définition…"; await new Promise(r => setTimeout(r, 30));
-            const body = { action: "save", mode, who, fileId: photo.id, ops: opsText(P) };
-            body.data = await b64(await encode(renderFull(full.bmp, P, true), full.buf));
-            if(withTwin){
-              st.textContent = "Préparation de la version " + twinLabel + "…";
-              const tf = await loadFull(twin); const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: P.crop, aspect: P.aspect };
-              body.pair = { fileId: twin, ops: opsText(G) + " (repris de la version " + (kind === "nb" ? "N&B" : "couleur") + ")", data: await b64(await encode(renderFull(tf.bmp, G, false), tf.buf)) };
-            }
-            st.textContent = "Envoi…";
-            const j = await ALB.boSend(body);
-            st.textContent = "Enregistré ✓";
-            const first = j.files && j.files[0];
-            ALB.afterSave(first ? first.id : photo.id, mode);
-          }catch(e){ console.error(e); st.textContent = "Échec de l'enregistrement (" + ALB.boErr(e) + ")."; go.disabled = false; }
+            /* aperçu immédiat (définition écran) ; la pleine définition est calculée et envoyée en arrière-plan */
+            const pv = cropCanvas(drawGeo(pvSrc, P, 1), P), pg = pv === pvSrc ? null : pv.getContext("2d");
+            const pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
+            if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, P); cg.putImageData(d0, 0, 0); }
+            const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
+            const P0 = clone(P), bmp = full.bmp, buf = full.buf;
+            const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: clone(P.crop), aspect: P.aspect };
+            ALB.startSave({ photo, mode, who, ops: opsText(P0), preview, twinId: withTwin ? twin : "",
+              makeFull: async () => {
+                const c = renderFull(bmp, P0, true), blob = await encode(c, buf), r = { blob, data: await b64(blob), w: c.width, h: c.height };
+                if(withTwin){ const tf = await loadFull(twin), tc = renderFull(tf.bmp, G, false), tb = await encode(tc, tf.buf);
+                  r.pair = { blob: tb, data: await b64(tb), w: tc.width, h: tc.height, ops: opsText(G) + " (repris de la version " + (kind === "nb" ? "N&B" : "couleur") + ")" }; }
+                return r;
+              } });
+            close();
+          }catch(e){ console.error(e); st.textContent = "Échec de la préparation (" + ALB.boErr(e) + ")."; go.disabled = false; }
         };
       });
   }

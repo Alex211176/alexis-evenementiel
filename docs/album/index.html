@@ -196,7 +196,9 @@ const params = new URLSearchParams(location.search);
 const rootId = (params.get("g") || CONFIG.defaultFolder || "").trim();
 const VER = {};  // id -> version : force le navigateur à recharger une vignette quand le fichier Drive est remplacé
 const vq = (id, sep) => VER[id] ? `${sep}v=${VER[id]}` : "";
-const thumb = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}${vq(id,"?")}`;
+const OVR = new Map(), OVRB = new Map(), REMAP = new Map();   /* retouches affichées avant la fin de l'envoi */
+const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
+const thumb = (id, w) => OVR.get(id) || `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}${vq(id,"?")}`;
 const thumb2 = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}${vq(id,"&")}`;
 const dl = id => `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`;
 const dlBig = id => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`;
@@ -246,7 +248,7 @@ function showMsg(title, html){
 }
 
 const PS_URL = "https://cdn.jsdelivr.net/npm/photoswipe@5.4.4/dist/photoswipe.esm.min.js";
-const big = id => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s2560${vq(id,"?")}`;
+const big = id => OVR.get(id) || `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s2560${vq(id,"?")}`;
 const dims = p => { const m = p.imageMediaMetadata || {}; let w = m.width || 0, h = m.height || 0; if(m.rotation % 2 === 1) [w,h] = [h,w]; return w && h ? [w,h] : [3,2]; };
 const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
 const maxCols = () => innerWidth < 600 ? 4 : innerWidth < 1000 ? 5 : 8;
@@ -294,7 +296,7 @@ function render(){
     b.className = "ph"; b.setAttribute("aria-label", "Agrandir la photo " + (i+1));
     b.style.aspectRatio = w + " / " + h;
     const img = document.createElement("img");
-    img.loading = "lazy"; img.decoding = "async"; img.alt = ""; img.width = w; img.height = h;
+    img.loading = "lazy"; img.decoding = "async"; img.alt = ""; img.width = w; img.height = h; img.dataset.pid = p.id;
     p.gsrc = thumb(p.id, tw);
     setImg(img, p.id, tw);
     b.appendChild(img);
@@ -429,12 +431,12 @@ function linkRaws(){
 }
 const mo = n => n ? (n/1048576).toLocaleString("fr-FR",{maximumFractionDigits:1}) + " Mo" : "";
 
-let PS = null;
+let PS = null, LBX = null;
 async function openLb(i){
   try{ if(!PS) PS = (await import(PS_URL)).default; }
   catch(e){ window.open(big(sets[cur].photos[i].id), "_blank", "noopener"); return; }
   const ph = sets[cur].photos;
-  const pswp = new PS({
+  const pswp = LBX = new PS({
     dataSource: ph.map(p => { const [w,h] = dims(p); const sc = Math.min(1, 2560 / Math.max(w,h)); return { src: big(p.id), msrc: p.gsrc, width: Math.round(w*sc), height: Math.round(h*sc), dl: dl(p.id), raws: p.raws || [], fid: sets[cur].raw ? "" : p.id, bw: !!sets[cur].best && BO.bw.has(p.id), alt: "" }; }),
     index: i, loop: true, bgOpacity: 1, showHideAnimationType: "fade", preload: [1,2],
     wheelToZoom: true, secondaryZoomLevel: 2.5, maxZoomLevel: 5,
@@ -442,6 +444,7 @@ async function openLb(i){
     closeTitle: "Fermer", zoomTitle: "Zoom", arrowPrevTitle: "Précédente", arrowNextTitle: "Suivante",
     errorMsg: "Cette photo n'a pas pu être chargée."
   });
+  pswp.on("destroy", () => { if(LBX === pswp) LBX = null; });
   pswp.on("close", () => { if(BO.dirty){ BO.dirty = false; render(); } });
   pswp.on("contentAppend", ({ content }) => { if(content.data.bw && content.element) content.element.style.filter = "grayscale(1) contrast(1.08)"; });
   pswp.on("uiRegister", () => {
@@ -683,10 +686,64 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "1";
+const EDV = "2";
 const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
-window.ALB = { media, thumb, PH, CP, KIND, BO, boSend, boCall: b => boCall(b), boErr, oriTo1,
-  afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); } };
+window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
+  afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
+  startSave: o => startSave(o) };
+/* Enregistrement en arrière-plan : la retouche s'affiche tout de suite, l'envoi se fait ensuite. */
+const SAVING = { n: 0, el: null };
+function savingUI(d){
+  SAVING.n += d;
+  if(!SAVING.el){ SAVING.el = document.createElement("div"); SAVING.el.className = "undo"; SAVING.el.style.bottom = "auto"; SAVING.el.style.top = "14px"; document.body.appendChild(SAVING.el); }
+  SAVING.el.textContent = "⟳ Enregistrement de " + SAVING.n + " retouche" + (SAVING.n > 1 ? "s" : "") + " en arrière-plan…";
+  SAVING.el.classList.toggle("show", SAVING.n > 0);
+}
+addEventListener("beforeunload", e => { if(SAVING.n > 0){ e.preventDefault(); e.returnValue = ""; } });
+function showOn(id, url, w, h){
+  document.querySelectorAll('img[data-pid="' + id + '"]').forEach(im => { im.src = url; if(w && h){ const b = im.closest(".ph"); if(b) b.style.aspectRatio = w + " / " + h; } });
+  if(LBX && LBX.options && LBX.options.dataSource){ const ds = LBX.options.dataSource, k = ds.findIndex(x => x.fid === id);
+    if(k >= 0){ Object.assign(ds[k], { src: url, msrc: url }, w && h ? (() => { const sc = Math.min(1, 2560 / Math.max(w, h)); return { width: Math.round(w*sc), height: Math.round(h*sc) }; })() : {}); try{ LBX.refreshSlideContent(k); }catch(e){} } }
+}
+function renameId(from, to, name){
+  sets.forEach(x => x.photos.forEach(p => { if(p.id === from){ p.id = to; if(name) p.name = name; } }));
+  document.querySelectorAll('img[data-pid="' + from + '"]').forEach(im => im.dataset.pid = to);
+  if(OVR.has(from)){ OVR.set(to, OVR.get(from)); OVR.delete(from); } if(OVRB.has(from)){ OVRB.set(to, OVRB.get(from)); OVRB.delete(from); }
+  if(LBX && LBX.options && LBX.options.dataSource) LBX.options.dataSource.forEach(x => { if(x.fid === from) x.fid = to; });
+}
+const setOfPhoto = id => sets.find(x => !x.best && x.photos.some(p => p.id === id));
+function insertAfter(id, np){ const s = setOfPhoto(id); if(!s) return; const k = s.photos.findIndex(p => p.id === id); s.photos.splice(k + 1, 0, np); PH.set(np.id, np); }
+function rerenderKeep(){ const y = scrollY; render(); scrollTo(0, y); }
+async function startSave(o){
+  const p = o.photo, orig = p.id, twinOrig = o.twinId || "", url = URL.createObjectURL(o.preview.blob), dims = (w, h) => ({ ...(p.imageMediaMetadata || {}), width: w, height: h, rotation: 0 });
+  let tmp = "";
+  const oldMeta = p.imageMediaMetadata;
+  if(o.mode === "replace"){ OVR.set(orig, url); p.imageMediaMetadata = dims(o.preview.w, o.preview.h); showOn(orig, url, o.preview.w, o.preview.h); }
+  else { tmp = "tmp-" + Date.now(); OVR.set(tmp, url); insertAfter(orig, { ...p, id: tmp, name: p.name.replace(/(\.[^.]+)?$/, " (copie)$1"), imageMediaMetadata: dims(o.preview.w, o.preview.h), raws: [] }); rerenderKeep(); }
+  savingUI(+1);
+  try{
+    await new Promise(r => setTimeout(r, 60));          /* laisser l'interface se mettre à jour avant le calcul pleine définition */
+    const full = await o.makeFull();
+    OVRB.set(tmp || orig, full.blob);
+    if(full.pair && o.mode === "replace"){ const tu = URL.createObjectURL(full.pair.blob); OVR.set(twinOrig, tu); OVRB.set(twinOrig, full.pair.blob); const tp = PH.get(twinOrig); if(tp) tp.imageMediaMetadata = dims(full.pair.w, full.pair.h); showOn(twinOrig, tu, full.pair.w, full.pair.h); }
+    const body = { action: "save", mode: o.mode, who: o.who, ops: o.ops, data: full.data, get fileId(){ return rid(orig); } };
+    if(full.pair) body.pair = { ops: full.pair.ops, data: full.pair.data, get fileId(){ return rid(twinOrig); } };
+    const j = await boSend(body);
+    (j.files || []).forEach(f => {
+      if(o.mode === "replace"){ const from = f.from; REMAP.set(from, f.id); renameId(from, f.id); }
+      else if(f.from === rid(orig) || f.from === orig){ renameId(tmp, f.id, f.name); }
+      else { const tp = PH.get(rid(twinOrig)); if(tp && full.pair){ const tu = URL.createObjectURL(full.pair.blob); OVR.set(f.id, tu); OVRB.set(f.id, full.pair.blob); insertAfter(tp.id, { ...tp, id: f.id, name: f.name, imageMediaMetadata: dims(full.pair.w, full.pair.h), raws: [] }); } }
+    });
+    buildPairs(); boApply(j); rebuildBest(); boLabel();
+    if(o.mode === "copy" || sets[cur] && sets[cur].best) rerenderKeep(); else refreshHearts();
+  }catch(e){
+    console.error(e);
+    if(o.mode === "replace"){ [orig, twinOrig].forEach(k => { OVR.delete(k); OVRB.delete(k); }); p.imageMediaMetadata = oldMeta; } else { sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); }
+    rerenderKeep();
+    alert("La retouche n'a pas pu être enregistrée (" + boErr(e) + "). La photo d'origine est inchangée.");
+  }
+  savingUI(-1);
+}
 function reopenAfterSave(){
   let r = null; try{ r = JSON.parse(sessionStorage.getItem("reopen") || "null"); sessionStorage.removeItem("reopen"); }catch(e){}
   if(!r) return;
