@@ -1,0 +1,436 @@
+/* Éditeur photo de l'album — Alexis Événementiel 81
+   Ajuster (exposition, contraste…), filtres, recadrage / redressement / rotation / miroir.
+   Tout le calcul se fait dans le navigateur ; l'enregistrement passe par le service Best of
+   (Apps Script) qui garde chaque version remplacée dans « _historique » avec un journal. */
+
+const A = () => window.ALB;
+const $e = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const MAX_PX = IOS ? 16e6 : 60e6;          // limite de taille des canvas (Safari iOS : 16,7 Mpx)
+
+const ADJ = [
+  ["expo", "Exposition", "☀︎"], ["bril", "Éclat", "✦"], ["hl", "Hautes lumières", "◓"], ["sh", "Ombres", "◒"],
+  ["con", "Contraste", "◐"], ["lum", "Luminosité", "☼"], ["noir", "Point noir", "●"], ["sat", "Saturation", "◉"],
+  ["vib", "Vibrance", "❋"], ["chaleur", "Chaleur", "🌡"], ["teinte", "Teinte", "◈"], ["net", "Netteté", "△"], ["vign", "Vignette", "◎"]
+];
+const FILTRES = [
+  ["", "Original", {}],
+  ["vif", "Vif", { sat: .25, con: .12, vib: .1 }],
+  ["vifchaud", "Vif chaud", { sat: .2, con: .1, chaleur: .3 }],
+  ["viffroid", "Vif froid", { sat: .2, con: .1, chaleur: -.3 }],
+  ["spect", "Spectaculaire", { con: .35, sh: .25, hl: -.3, vib: .1 }],
+  ["doux", "Doux", { con: -.2, sh: .2, bril: .2, sat: -.1 }],
+  ["mono", "Mono", { sat: -1, con: .05 }],
+  ["argent", "Argentique", { sat: -1, con: .25, noir: .15, sh: .1 }],
+  ["noir", "Noir", { sat: -1, con: .5, noir: .25, hl: -.1 }]
+];
+const ASPECTS = [["libre", "Libre"], ["original", "Original"], ["carre", "Carré", 1], ["4:3", "4:3", 4/3], ["3:2", "3:2", 3/2], ["16:9", "16:9", 16/9], ["5:4", "5:4", 5/4]];
+
+const fresh = () => ({ adj: Object.fromEntries(ADJ.map(a => [a[0], 0])), filtre: "", rot: 0, flip: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, aspect: "libre", portrait: false });
+const clone = o => JSON.parse(JSON.stringify(o));
+const geoChanged = P => P.rot || P.flip || Math.abs(P.angle) > .01 || P.crop.x > .001 || P.crop.y > .001 || P.crop.w < .999 || P.crop.h < .999;
+const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001);
+
+/* ---------- calcul ---------- */
+function effAdj(P){ const e = { ...P.adj }, f = (FILTRES.find(x => x[0] === P.filtre) || FILTRES[0])[2]; for(const k in f) e[k] = (e[k] || 0) + f[k]; return e; }
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function toneLUT(e){
+  const L = new Float32Array(256);
+  for(let i = 0; i < 256; i++){
+    let v = i / 255;
+    if(e.expo) v = Math.pow(Math.pow(v, 2.2) * Math.pow(2, e.expo * 1.6), 1 / 2.2);
+    if(e.bril) v += e.bril * .45 * v * (1 - v) * (1 - v) - e.bril * .12 * smooth(.75, 1, v) * (v - .75);
+    if(e.hl){ const w = smooth(.45, 1, v); v += e.hl > 0 ? e.hl * .3 * w * (1 - v) : e.hl * .4 * w * (v - .45); }
+    if(e.sh){ const w = 1 - smooth(0, .55, v); v += e.sh > 0 ? e.sh * .45 * w * (.55 - v) * 1.2 : e.sh * .35 * w * v; }
+    if(e.lum) v = Math.pow(clamp(v, 0, 1), Math.pow(2, -e.lum * .9));
+    if(e.con){ const c = e.con * .9; v = v + c * (v - .5) * (e.con > 0 ? (1 - Math.abs(v - .5) * .6) : 1); }
+    if(e.noir){ const n = e.noir * .15; v = n > 0 ? (v - n) / (1 - n) : v * (1 + n) - n; }
+    L[i] = clamp(v, 0, 1) * 255;
+  }
+  return L;
+}
+/* Ajuste une ImageData sur place. */
+function adjust(img, P){
+  const e = effAdj(P); if(!Object.values(e).some(v => Math.abs(v) > .001)) return img;
+  const L = toneLUT(e), a = img.data, w = img.width, h = img.height;
+  const kr = 1 + (e.chaleur || 0) * .12, kb = 1 - (e.chaleur || 0) * .12, kg = 1 - (e.teinte || 0) * .08;
+  const sat = clamp(1 + (e.sat || 0), 0, 3), vib = e.vib || 0, vg = e.vign || 0;
+  const cx = w / 2, cy = h / 2, rr = 1 / Math.hypot(cx, cy);
+  for(let y = 0, i = 0; y < h; y++){
+    const dy = (y - cy) * (y - cy);
+    for(let x = 0; x < w; x++, i += 4){
+      let r = L[a[i]] * kr, g = L[a[i+1]] * kg, b = L[a[i+2]] * kb;
+      const l = .2126 * r + .7152 * g + .0722 * b;
+      let k = sat;
+      if(vib){ const mx = Math.max(r, g, b), mn = Math.min(r, g, b), cs = mx > 0 ? (mx - mn) / mx : 0; k *= 1 + vib * (1 - cs) * 1.2; }
+      if(k !== 1){ r = l + (r - l) * k; g = l + (g - l) * k; b = l + (b - l) * k; }
+      if(vg){ const d = Math.sqrt((x - cx) * (x - cx) + dy) * rr, f = 1 - vg * .7 * smooth(.35, 1.05, d); r *= f; g *= f; b *= f; }
+      a[i] = r; a[i+1] = g; a[i+2] = b;
+    }
+  }
+  if(e.net > .01) sharpen(img, e.net);
+  return img;
+}
+function sharpen(img, amt){
+  const w = img.width, h = img.height, s = new Uint8ClampedArray(img.data), a = img.data, k = amt * 1.2;
+  for(let y = 1; y < h - 1; y++) for(let x = 1; x < w - 1; x++){
+    const i = (y * w + x) * 4;
+    for(let c = 0; c < 3; c++){
+      const j = i + c, bl = (s[j-4] + s[j+4] + s[j-w*4] + s[j+w*4] + s[j]) / 5;
+      a[j] = s[j] + (s[j] - bl) * k;
+    }
+  }
+}
+/* Géométrie : rotation 90°, miroir, redressement (agrandi pour ne jamais laisser de coins vides). */
+function frameSize(W, H, P){ return P.rot % 2 ? [H, W] : [W, H]; }
+function drawGeo(src, P, scale){
+  const W = src.width * scale, H = src.height * scale, [FW, FH] = frameSize(W, H, P);
+  const c = document.createElement("canvas"); c.width = Math.round(FW); c.height = Math.round(FH);
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+  const t = P.angle * Math.PI / 180, ct = Math.abs(Math.cos(t)), st = Math.abs(Math.sin(t));
+  const z = Math.max((FW * ct + FH * st) / FW, (FW * st + FH * ct) / FH);
+  g.translate(c.width / 2, c.height / 2); g.rotate(t); g.scale(z, z);
+  g.rotate(-P.rot * Math.PI / 2); if(P.flip) g.scale(-1, 1);
+  g.drawImage(src, -W / 2, -H / 2, W, H);
+  return c;
+}
+function cropCanvas(geo, P){
+  const cr = P.crop, x = Math.round(cr.x * geo.width), y = Math.round(cr.y * geo.height);
+  const w = Math.max(1, Math.round(cr.w * geo.width)), h = Math.max(1, Math.round(cr.h * geo.height));
+  if(x === 0 && y === 0 && w === geo.width && h === geo.height) return geo;
+  const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(geo, x, y, w, h, 0, 0, w, h); return c;
+}
+function renderFull(src, P, withAdj){
+  const sc = Math.min(1, Math.sqrt(MAX_PX / (src.width * src.height)));
+  const out = cropCanvas(drawGeo(src, P, sc), P);
+  if(withAdj && adjChanged(P)){ const g = out.getContext("2d"), d = g.getImageData(0, 0, out.width, out.height); adjust(d, P); g.putImageData(d, 0, 0); }
+  return out;
+}
+/* JPEG avec les métadonnées d'origine (date de prise de vue…), orientation remise à 1. */
+async function encode(canvas, origBuf){
+  const u = new Uint8Array(origBuf), segs = []; let p = 2;
+  while(p < u.length && u[p] === 0xFF){ const m = u[p+1]; if(m === 0xDA || m === 0xD9) break; const len = (u[p+2] << 8) | u[p+3]; if(m === 0xE1 || m === 0xE2) segs.push(m === 0xE1 ? A().oriTo1(u.subarray(p, p+2+len)) : u.subarray(p, p+2+len)); p += 2 + len; }
+  const o = new Uint8Array(await (await new Promise(r => canvas.toBlob(r, "image/jpeg", .93))).arrayBuffer());
+  let q = 2; if(o[2] === 0xFF && o[3] === 0xE0) q = 4 + ((o[4] << 8) | o[5]);
+  return new Blob([o.subarray(0, 2), ...segs, o.subarray(q)], { type: "image/jpeg" });
+}
+const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
+async function loadFull(id){
+  const buf = await (await fetch(A().media(id))).arrayBuffer();
+  const bmp = await createImageBitmap(new Blob([buf]));
+  return { buf, bmp };
+}
+function opsText(P){
+  const t = []; const e = P.adj;
+  ADJ.forEach(([k, n]) => { if(Math.abs(e[k]) > .001) t.push(n + " " + (e[k] > 0 ? "+" : "") + Math.round(e[k] * 100)); });
+  if(P.filtre) t.push("filtre " + (FILTRES.find(f => f[0] === P.filtre) || [0, P.filtre])[1]);
+  if(P.rot) t.push("rotation " + P.rot * 90 + "°"); if(P.flip) t.push("miroir");
+  if(Math.abs(P.angle) > .01) t.push("redressement " + P.angle.toFixed(1) + "°");
+  if(P.crop.w < .999 || P.crop.h < .999) t.push("recadrage " + (ASPECTS.find(a => a[0] === P.aspect) || [0, "libre"])[1]);
+  return t.join(", ") || "aucune modification";
+}
+
+/* ---------- interface ---------- */
+let ED = null;
+const CSS = `
+#ed{position:fixed;inset:0;z-index:300000;background:#0e0e0f;color:#f2f2f2;display:grid;grid-template-rows:auto 1fr auto auto;font:15px Jost,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+#ed button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#ed .top{display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px 8px}
+#ed .pill{background:rgba(255,255,255,.12);border-radius:999px;padding:8px 16px}
+#ed .pill:disabled{opacity:.35}
+#ed .ok{background:#ffd27a;color:#111;font-weight:600}
+#ed .ic{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;font-size:18px}
+#ed .ic:disabled{opacity:.3}
+#ed .sp{flex:1}
+#ed .stage{position:relative;overflow:hidden;touch-action:none;display:grid;place-items:center}
+#ed .stage canvas{max-width:100%;max-height:100%;display:block}
+#ed .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ccc;pointer-events:none}
+#ed .tag{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:4px 10px;border-radius:6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;pointer-events:none}
+#ed .tools{padding:8px 0 4px;min-height:132px}
+#ed .row{display:flex;gap:10px;overflow-x:auto;padding:4px 14px;scrollbar-width:none;align-items:center}
+#ed .row::-webkit-scrollbar{display:none}
+#ed .tb{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;font-size:11px;color:#bbb}
+#ed .tb i{font-style:normal;width:48px;height:48px;border-radius:50%;border:1.5px solid rgba(255,255,255,.3);display:grid;place-items:center;font-size:19px;position:relative}
+#ed .tb.on i{border-color:#ffd27a;color:#ffd27a}
+#ed .tb.set i::after{content:"";position:absolute;bottom:-3px;width:5px;height:5px;border-radius:50%;background:#ffd27a}
+#ed .tb.on{color:#fff}
+#ed .sl{display:flex;align-items:center;gap:10px;padding:6px 18px}
+#ed .sl input{flex:1;accent-color:#ffd27a}
+#ed .sl b{width:44px;text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+#ed .chip{flex:0 0 auto;padding:6px 12px;border-radius:999px;font-size:13px;letter-spacing:.04em;color:#ccc}
+#ed .chip.on{background:rgba(255,255,255,.18);color:#fff}
+#ed .ft{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:#bbb}
+#ed .ft canvas{width:62px;height:62px;object-fit:cover;border-radius:8px;border:2px solid transparent}
+#ed .ft.on canvas{border-color:#ffd27a}#ed .ft.on{color:#fff}
+#ed .tabs{display:flex;justify-content:center;gap:6px;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
+#ed .tab{padding:8px 16px;border-radius:999px;color:#aaa;font-size:14px}
+#ed .tab.on{color:#fff;background:rgba(255,255,255,.12)}
+#ed .dlg{position:absolute;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:5}
+#ed .box{background:#1c1c1e;border-radius:16px;padding:20px;width:min(440px,92vw);max-height:86vh;overflow:auto}
+#ed .box h3{margin:0 0 12px;font-weight:500;font-size:19px}
+#ed .box label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;line-height:1.35}
+#ed .box input[type=text]{width:100%;padding:9px 10px;border-radius:8px;border:1px solid #444;background:#111;color:#fff;font:inherit}
+#ed .box small{color:#999;display:block;margin-top:2px}
+#ed .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#ed .hist{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #2c2c2e}
+#ed .hist img{width:64px;height:64px;object-fit:cover;border-radius:6px;background:#333}
+#ed .hist div{flex:1;font-size:13px;line-height:1.35}
+`;
+function el(tag, attrs = {}, kids = []){ const e = document.createElement(tag); for(const k in attrs){ if(k === "on") for(const ev in attrs.on) e.addEventListener(ev, attrs.on[ev]); else if(k === "text") e.textContent = attrs[k]; else if(k === "html") e.innerHTML = attrs[k]; else e.setAttribute(k, attrs[k]); } kids.forEach(c => c && e.appendChild(c)); return e; }
+
+export async function openEditor(photo){
+  if(ED) return;
+  if(!$e("edcss")){ const s = el("style", { id: "edcss" }); s.textContent = CSS; document.head.appendChild(s); }
+  const root = el("div", { id: "ed", role: "dialog", "aria-label": "Modifier la photo" });
+  root.innerHTML = `<div class="top">
+      <button class="pill" data-a="close">Annuler</button>
+      <button class="ic" data-a="undo" title="Annuler la dernière action" aria-label="Annuler la dernière action">↶</button>
+      <button class="ic" data-a="redo" title="Rétablir" aria-label="Rétablir">↷</button>
+      <span class="sp"></span>
+      <button class="pill" data-a="auto" title="Amélioration automatique">✨ Auto</button>
+      <button class="ic" data-a="hist" title="Historique des versions" aria-label="Historique des versions" hidden>🕘</button>
+      <span class="sp"></span>
+      <button class="pill ok" data-a="save" disabled>Enregistrer</button>
+    </div>
+    <div class="stage"><canvas></canvas><div class="msg">Chargement de la photo en pleine définition…</div><div class="tag" hidden></div></div>
+    <div class="tools"></div>
+    <div class="tabs"><button class="tab on" data-t="adj">Ajuster</button><button class="tab" data-t="flt">Filtres</button><button class="tab" data-t="crop">Recadrer</button></div>`;
+  document.body.appendChild(root); document.body.style.overflow = "hidden";
+  const q = s => root.querySelector(s), stage = q(".stage"), cv = q(".stage canvas"), msg = q(".msg"), tag = q(".tag"), tools = q(".tools");
+  const isAdmin = A().BO.role === "admin";
+  if(isAdmin) q('[data-a="hist"]').hidden = false;
+
+  ED = { P: fresh(), undo: [], redo: [], tab: "adj", tool: "expo", photo, cmp: false };
+  const close = () => { root.remove(); document.body.style.overflow = ""; removeEventListener("keydown", onKey); ED = null; };
+  const onKey = e => { if(e.key === "Escape" && !q(".dlg")) tryClose(); if((e.metaKey || e.ctrlKey) && e.key === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); } };
+  addEventListener("keydown", onKey);
+  const dirty = () => geoChanged(ED.P) || adjChanged(ED.P);
+  const tryClose = () => { if(dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
+
+  let full;
+  try{ full = await loadFull(photo.id); }
+  catch(e){ msg.textContent = "La photo n'a pas pu être chargée."; console.error(e); q('[data-a="close"]').onclick = close; return; }
+  const W0 = full.bmp.width, H0 = full.bmp.height;
+  ED.P.ratio0 = W0 / H0;
+  const PV = Math.min(1, (IOS ? 1400 : 1800) / Math.max(W0, H0));
+  const pvSrc = document.createElement("canvas"); pvSrc.width = Math.round(W0 * PV); pvSrc.height = Math.round(H0 * PV);
+  pvSrc.getContext("2d").drawImage(full.bmp, 0, 0, pvSrc.width, pvSrc.height);
+  msg.textContent = "";
+
+  /* rendu de l'aperçu */
+  let geo = null, geoKey = "", raf = 0;
+  const gkey = P => [P.rot, P.flip, P.angle].join("|");
+  const draw = () => { raf = 0;
+    const P = ED.P; if(gkey(P) !== geoKey){ geo = drawGeo(pvSrc, P, 1); geoKey = gkey(P); }
+    const g = cv.getContext("2d");
+    if(ED.tab === "crop"){
+      cv.width = geo.width; cv.height = geo.height; g.drawImage(geo, 0, 0);
+      const c = P.crop, x = c.x * cv.width, y = c.y * cv.height, w = c.w * cv.width, h = c.h * cv.height;
+      g.fillStyle = "rgba(0,0,0,.55)"; g.beginPath(); g.rect(0, 0, cv.width, cv.height); g.rect(x, y, w, h); g.fill("evenodd");
+      g.strokeStyle = "#fff"; g.lineWidth = Math.max(1, cv.width / 600); g.strokeRect(x, y, w, h);
+      g.strokeStyle = "rgba(255,255,255,.35)"; g.beginPath(); for(let k = 1; k < 3; k++){ g.moveTo(x + w*k/3, y); g.lineTo(x + w*k/3, y + h); g.moveTo(x, y + h*k/3); g.lineTo(x + w, y + h*k/3); } g.stroke();
+      const L = Math.max(14, cv.width / 30), T = Math.max(3, cv.width / 220); g.fillStyle = "#fff";
+      [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(([px, py, sx, sy]) => { g.fillRect(px, py, L * sx, T * sy); g.fillRect(px, py, T * sx, L * sy); });
+      return;
+    }
+    const out = cropCanvas(geo, P);
+    cv.width = out.width; cv.height = out.height;
+    if(ED.cmp){ g.drawImage(out, 0, 0); }
+    else { const tmp = out === geo ? (() => { const c = document.createElement("canvas"); c.width = geo.width; c.height = geo.height; c.getContext("2d").drawImage(geo, 0, 0); return c; })() : out;
+      const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height); adjust(d, P); g.putImageData(d, 0, 0); }
+  };
+  const redraw = () => { if(!raf) raf = requestAnimationFrame(draw); updUI(); };
+
+  /* historique local (annuler / rétablir) */
+  const snap = () => { ED.undo.push(clone(ED.P)); if(ED.undo.length > 80) ED.undo.shift(); ED.redo = []; };
+  const undo = () => { if(!ED.undo.length) return; ED.redo.push(clone(ED.P)); ED.P = ED.undo.pop(); buildTools(); redraw(); };
+  const redo = () => { if(!ED.redo.length) return; ED.undo.push(clone(ED.P)); ED.P = ED.redo.pop(); buildTools(); redraw(); };
+  const updUI = () => {
+    q('[data-a="undo"]').disabled = !ED.undo.length; q('[data-a="redo"]').disabled = !ED.redo.length;
+    q('[data-a="save"]').disabled = !dirty();
+    root.querySelectorAll(".tb[data-k]").forEach(b => b.classList.toggle("set", Math.abs(ED.P.adj[b.dataset.k]) > .001));
+  };
+
+  /* panneaux d'outils */
+  const slider = (min, max, step, val, fmt, onIn, onDone, onReset) => {
+    const r = el("input", { type: "range", min, max, step, value: val, "aria-label": "Réglage" }), b = el("b", { text: fmt(val) });
+    let started = false;
+    r.addEventListener("input", () => { if(!started){ snap(); started = true; } onIn(+r.value); b.textContent = fmt(+r.value); redraw(); });
+    r.addEventListener("change", () => { started = false; onDone && onDone(); });
+    r.addEventListener("dblclick", () => { snap(); onReset(); r.value = 0; b.textContent = fmt(0); redraw(); });
+    return el("div", { class: "sl" }, [r, b]);
+  };
+  function buildTools(){
+    tools.innerHTML = ""; root.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.t === ED.tab));
+    tag.hidden = true;
+    if(ED.tab === "adj"){
+      const row = el("div", { class: "row" });
+      ADJ.forEach(([k, n, ic]) => row.appendChild(el("button", { class: "tb" + (ED.tool === k ? " on" : ""), "data-k": k, title: n, on: { click: () => { ED.tool = k; buildTools(); } } }, [el("i", { text: ic }), el("span", { text: n })])));
+      tools.appendChild(row);
+      const k = ED.tool, name = ADJ.find(a => a[0] === k)[1];
+      tools.appendChild(slider(-100, 100, 1, Math.round(ED.P.adj[k] * 100), v => (v > 0 ? "+" : "") + v, v => { ED.P.adj[k] = v / 100; tag.hidden = false; tag.textContent = name; }, () => { tag.hidden = true; }, () => { ED.P.adj[k] = 0; }));
+      requestAnimationFrame(() => { const on = row.querySelector(".on"); on && on.scrollIntoView({ inline: "center", block: "nearest" }); });
+    }
+    else if(ED.tab === "flt"){
+      const row = el("div", { class: "row" });
+      const th = document.createElement("canvas"), s = 120 / Math.max(geo.width, geo.height); th.width = Math.round(geo.width * s); th.height = Math.round(geo.height * s);
+      th.getContext("2d").drawImage(cropCanvas(geo, ED.P), 0, 0, th.width, th.height);
+      FILTRES.forEach(([id, n]) => {
+        const c = document.createElement("canvas"); c.width = th.width; c.height = th.height; const g = c.getContext("2d"); g.drawImage(th, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height); adjust(d, { ...ED.P, filtre: id }); g.putImageData(d, 0, 0);
+        row.appendChild(el("button", { class: "ft" + (ED.P.filtre === id ? " on" : ""), on: { click: () => { snap(); ED.P.filtre = id; buildTools(); redraw(); } } }, [c, el("span", { text: n })]));
+      });
+      tools.appendChild(row);
+      tools.appendChild(el("p", { style: "margin:8px 18px 0;color:#888;font-size:12px", text: "Les réglages de l'onglet Ajuster s'ajoutent au filtre choisi." }));
+    }
+    else {
+      const asp = el("div", { class: "row" });
+      ASPECTS.forEach(([id, n]) => asp.appendChild(el("button", { class: "chip" + (ED.P.aspect === id ? " on" : ""), on: { click: () => { snap(); ED.P.aspect = id; fitAspect(); buildTools(); redraw(); } } }, [document.createTextNode(n.toUpperCase())])));
+      const acts = el("div", { class: "row", style: "justify-content:center;gap:14px" }, [
+        el("button", { class: "ic", title: "Pivoter de 90°", "aria-label": "Pivoter de 90°", text: "⟲", on: { click: () => { snap(); ED.P.rot = (ED.P.rot + 3) % 4; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; fitAspect(); redraw(); } } }),
+        el("button", { class: "ic", title: "Miroir", "aria-label": "Miroir", text: "⇋", on: { click: () => { snap(); ED.P.flip = !ED.P.flip; const c = ED.P.crop; c.x = 1 - c.x - c.w; redraw(); } } }),
+        el("button", { class: "ic", title: "Orientation du cadre (portrait / paysage)", "aria-label": "Orientation du cadre", text: "▯▭", style: "font-size:13px", on: { click: () => { snap(); ED.P.portrait = !ED.P.portrait; fitAspect(); redraw(); } } }),
+        el("button", { class: "pill", text: "Réinitialiser", on: { click: () => { snap(); Object.assign(ED.P, { rot: 0, flip: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, aspect: "libre" }); buildTools(); redraw(); } } })
+      ]);
+      tools.append(asp, acts, slider(-45, 45, .1, ED.P.angle, v => (+v).toFixed(1) + "°", v => { ED.P.angle = v; tag.hidden = false; tag.textContent = "Redresser"; }, () => { tag.hidden = true; }, () => { ED.P.angle = 0; }));
+    }
+    updUI();
+  }
+  /* rapport largeur/hauteur visé, en pixels */
+  const targetRatio = () => { const a = ASPECTS.find(x => x[0] === ED.P.aspect); let r = a && a[2]; if(ED.P.aspect === "original") r = Math.max(ED.P.ratio0, 1 / ED.P.ratio0); if(!r) return 0; const land = !ED.P.portrait; return land ? r : 1 / r; };
+  function fitAspect(){
+    const r = targetRatio(); if(!r || !geo){ if(geo) geoKey = ""; return; }
+    if(gkey(ED.P) !== geoKey){ geo = drawGeo(pvSrc, ED.P, 1); geoKey = gkey(ED.P); }
+    const c = ED.P.crop, FW = geo.width, FH = geo.height;
+    let w = c.w * FW, h = c.h * FH, cx = (c.x + c.w / 2) * FW, cy = (c.y + c.h / 2) * FH;
+    if(w / h > r) w = h * r; else h = w / r;
+    if(w > FW){ w = FW; h = w / r; } if(h > FH){ h = FH; w = h * r; }
+    const x = clamp(cx - w / 2, 0, FW - w), y = clamp(cy - h / 2, 0, FH - h);
+    ED.P.crop = { x: x / FW, y: y / FH, w: w / FW, h: h / FH };
+  }
+
+  /* recadrage à la main sur l'image */
+  let drag = null;
+  const pt = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height, b]; };
+  stage.addEventListener("pointerdown", e => {
+    if(ED.tab !== "crop"){ ED.cmp = true; tag.hidden = false; tag.textContent = "Original"; redraw(); stage.setPointerCapture(e.pointerId); return; }
+    const [u, v, b] = pt(e), c = ED.P.crop, tol = 28 / b.width, tolY = 28 / b.height;
+    const nl = Math.abs(u - c.x) < tol, nr = Math.abs(u - (c.x + c.w)) < tol, nt = Math.abs(v - c.y) < tolY, nb = Math.abs(v - (c.y + c.h)) < tolY;
+    const inside = u > c.x && u < c.x + c.w && v > c.y && v < c.y + c.h;
+    const mode = (nl || nr || nt || nb) ? { l: nl, r: nr, t: nt, b: nb } : inside ? "move" : null;
+    if(!mode) return;
+    snap(); drag = { mode, u, v, c: { ...c } }; stage.setPointerCapture(e.pointerId);
+  });
+  stage.addEventListener("pointermove", e => {
+    if(!drag) return; const [u, v] = pt(e), d = drag, c0 = d.c, du = u - d.u, dv = v - d.v; let { x, y, w, h } = c0;
+    const MIN = .05;
+    if(d.mode === "move"){ x = clamp(x + du, 0, 1 - w); y = clamp(y + dv, 0, 1 - h); }
+    else {
+      if(d.mode.l){ const nx = clamp(x + du, 0, x + w - MIN); w += x - nx; x = nx; }
+      if(d.mode.r){ w = clamp(w + du, MIN, 1 - x); }
+      if(d.mode.t){ const ny = clamp(y + dv, 0, y + h - MIN); h += y - ny; y = ny; }
+      if(d.mode.b){ h = clamp(h + dv, MIN, 1 - y); }
+      const r = targetRatio();
+      if(r){ const FW = geo.width, FH = geo.height; let pw = w * FW, ph = h * FH;
+        if(d.mode.l || d.mode.r){ ph = pw / r; } else { pw = ph * r; }
+        if(ph > FH){ ph = FH; pw = ph * r; } if(pw > FW){ pw = FW; ph = pw / r; }
+        const nw = pw / FW, nh = ph / FH;
+        if(d.mode.l) x = c0.x + c0.w - nw; if(d.mode.t) y = c0.y + c0.h - nh;
+        w = nw; h = nh; x = clamp(x, 0, 1 - w); y = clamp(y, 0, 1 - h); }
+    }
+    ED.P.crop = { x, y, w, h }; redraw();
+  });
+  const up = () => { if(ED.cmp){ ED.cmp = false; tag.hidden = true; redraw(); } drag = null; };
+  stage.addEventListener("pointerup", up); stage.addEventListener("pointercancel", up);
+
+  /* amélioration automatique (un second appui annule) */
+  function auto(){
+    snap();
+    if(ED.autoOn){ ["expo", "noir", "con", "vib", "sh", "hl"].forEach(k => ED.P.adj[k] = 0); ED.autoOn = false; buildTools(); redraw(); return; }
+    const s = 200 / Math.max(geo.width, geo.height), c = document.createElement("canvas"); c.width = Math.round(geo.width * s); c.height = Math.round(geo.height * s);
+    const g = c.getContext("2d"); g.drawImage(cropCanvas(geo, ED.P), 0, 0, c.width, c.height);
+    const a = g.getImageData(0, 0, c.width, c.height).data, H = new Uint32Array(256); let n = 0, sum = 0;
+    for(let i = 0; i < a.length; i += 4){ const l = Math.round(.2126 * a[i] + .7152 * a[i+1] + .0722 * a[i+2]); H[l]++; n++; sum += l; }
+    const pct = p => { let acc = 0; for(let i = 0; i < 256; i++){ acc += H[i]; if(acc >= n * p) return i / 255; } return 1; };
+    const lo = pct(.005), hi = pct(.995), mean = sum / n / 255;
+    const e = ED.P.adj;
+    e.expo = clamp(Math.log2(Math.pow(.97, 2.2) / Math.pow(Math.max(hi, .2), 2.2)) / 1.6, -.5, .7);
+    e.noir = clamp((lo - .02) / .15, -.3, .6); e.con = .1; e.vib = .15;
+    e.sh = mean < .38 ? .25 : mean < .48 ? .1 : 0; e.hl = hi > .985 ? -.25 : 0;
+    ED.autoOn = true; buildTools(); redraw();
+  }
+
+  /* enregistrement */
+  function dialog(html, wire){ const d = el("div", { class: "dlg" }); d.innerHTML = `<div class="box">${html}</div>`; root.appendChild(d); wire(d, () => d.remove()); return d; }
+  function askSave(){
+    const P = ED.P, ALB = A(), twin = ALB.CP.get(photo.id), kind = ALB.KIND.get(photo.id);
+    const twinLabel = kind === "nb" ? "couleur" : "noir & blanc";
+    const geoOn = geoChanged(P) && twin;
+    const needName = ALB.BO.role !== "admin";
+    const savedName = (() => { try{ return localStorage.getItem("ed_who") || ""; }catch(e){ return ""; } })();
+    dialog(`<h3>Enregistrer la retouche</h3>
+      <label><input type="radio" name="m" value="replace" checked><span>Remplacer la photo<small>La version actuelle est conservée dans l'historique : le photographe peut la récupérer à tout moment.</small></span></label>
+      <label><input type="radio" name="m" value="copy"><span>Enregistrer une copie<small>La copie se place juste après l'originale dans l'album.</small></span></label>
+      ${geoOn ? `<label><input type="checkbox" name="tw" checked><span>Appliquer aussi le recadrage / redressement à la version ${twinLabel}<small>Seuls la rotation, le redressement et le recadrage sont repris ; les réglages de couleur restent sur cette photo.</small></span></label>` : ""}
+      ${needName ? `<label style="display:block">Votre prénom (pour l'historique)<input type="text" name="who" value="${savedName.replace(/"/g, "&quot;")}" maxlength="40"></label>` : ""}
+      <p class="st" style="color:#ffd27a;min-height:1.2em;margin:8px 0 0"></p>
+      <div class="acts"><button class="pill" data-x>Annuler</button><button class="pill ok" data-go>Enregistrer</button></div>`,
+      (d, done) => {
+        d.querySelector("[data-x]").onclick = done;
+        d.querySelector("[data-go]").onclick = async () => {
+          const st = d.querySelector(".st"), go = d.querySelector("[data-go]"); go.disabled = true;
+          const mode = d.querySelector('input[name="m"]:checked').value, withTwin = geoOn && d.querySelector('input[name="tw"]').checked;
+          let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Photographe";
+          if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Mariés") + " (mariés)"; }
+          try{
+            st.textContent = "Calcul de la photo en pleine définition…"; await new Promise(r => setTimeout(r, 30));
+            const body = { action: "save", mode, who, fileId: photo.id, ops: opsText(P) };
+            body.data = await b64(await encode(renderFull(full.bmp, P, true), full.buf));
+            if(withTwin){
+              st.textContent = "Préparation de la version " + twinLabel + "…";
+              const tf = await loadFull(twin); const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: P.crop, aspect: P.aspect };
+              body.pair = { fileId: twin, ops: opsText(G) + " (repris de la version " + (kind === "nb" ? "N&B" : "couleur") + ")", data: await b64(await encode(renderFull(tf.bmp, G, false), tf.buf)) };
+            }
+            st.textContent = "Envoi…";
+            const j = await ALB.boSend(body);
+            st.textContent = "Enregistré ✓";
+            const first = j.files && j.files[0];
+            ALB.afterSave(first ? first.id : photo.id, mode);
+          }catch(e){ console.error(e); st.textContent = "Échec de l'enregistrement (" + ALB.boErr(e) + ")."; go.disabled = false; }
+        };
+      });
+  }
+  /* historique des versions (photographe) */
+  async function showHist(){
+    const ALB = A();
+    const d = dialog(`<h3>Historique de cette photo</h3><div class="lst">Chargement…</div><div class="acts"><button class="pill" data-x>Fermer</button></div>`, (d, done) => { d.querySelector("[data-x]").onclick = done; });
+    try{
+      const j = await ALB.boCall({ action: "history", pw: ALB.BO.pw, name: photo.name });
+      if(!j.ok) throw new Error(j.error);
+      const lst = d.querySelector(".lst"); lst.innerHTML = "";
+      const es = (j.entries || []).slice().reverse();
+      if(!es.length){ lst.textContent = "Aucune retouche enregistrée pour cette photo."; return; }
+      es.forEach(x => {
+        const row = el("div", { class: "hist" }, [
+          x.histId ? el("img", { src: ALB.thumb(x.histId, 200), alt: "" }) : el("img", { alt: "" }),
+          el("div", { html: `<b>${x.action}</b> · ${x.le}<br>${x.par || ""}${x.ops ? "<br><span style='color:#999'>" + x.ops + "</span>" : ""}${x.histId ? "<br><span style='color:#777'>vignette : version d'avant</span>" : ""}` })
+        ]);
+        if(x.histId){ const b = el("button", { class: "pill", text: "Restaurer" }); b.onclick = async () => {
+          if(!confirm("Restaurer la version d'avant cette retouche (" + x.le + ") ? La version actuelle sera elle-même conservée dans l'historique.")) return;
+          b.disabled = true; b.textContent = "…";
+          try{ const r = await ALB.boSend({ action: "restore", histId: x.histId, who: "Photographe" }); ALB.afterSave(r.id, "replace"); }
+          catch(e){ alert("Restauration impossible (" + ALB.boErr(e) + ")."); b.disabled = false; b.textContent = "Restaurer"; }
+        }; row.appendChild(b); }
+        lst.appendChild(row);
+      });
+    }catch(e){ d.querySelector(".lst").textContent = "Historique indisponible (" + ALB.boErr(e) + ")."; }
+  }
+
+  root.querySelector(".top").addEventListener("click", e => {
+    const a = e.target.closest("[data-a]"); if(!a) return;
+    ({ close: tryClose, undo, redo, auto, save: askSave, hist: showHist })[a.dataset.a]();
+  });
+  root.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; buildTools(); redraw(); });
+  draw(); buildTools();
+}

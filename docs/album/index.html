@@ -158,6 +158,9 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <div id="boAdm" hidden>
     <hr><p>Mot de passe des mariés pour cet album :</p>
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe des mariés"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les mariés à retoucher les photos</label>
+    <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button></div>
+    <p id="boNbSt" style="font-size:13px;margin:6px 0 0"></p>
   </div>
   <p class="err" id="boE"></p>
   <div class="row"><button type="button" class="btn" id="boOut" hidden>Se déconnecter</button><button type="button" class="btn" id="boX">Fermer</button><button type="submit" class="btn" id="boGo">Ouvrir</button></div>
@@ -225,14 +228,15 @@ async function list(folderId){
   let out = [], token = "";
   do{
     const q = {q:`'${folderId}' in parents and trashed = false`, pageSize:"1000",
-      fields:"nextPageToken, files(id, name, mimeType, version, imageMediaMetadata(width,height,rotation,time), hasThumbnail, size, videoMediaMetadata(width,height,durationMillis), shortcutDetails(targetId,targetMimeType))",
+      fields:"nextPageToken, files(id, name, mimeType, version, createdTime, imageMediaMetadata(width,height,rotation,time), hasThumbnail, size, videoMediaMetadata(width,height,durationMillis), shortcutDetails(targetId,targetMimeType))",
       supportsAllDrives:"true", includeItemsFromAllDrives:"true"};
     if(token) q.pageToken = token;
     const j = await api("", q);
     (j.files || []).forEach(f => { if(f.version) VER[f.id] = f.version; });
     out = out.concat(j.files || []); token = j.nextPageToken || "";
   } while(token);
-  return out.sort((a,b) => coll.compare(a.name, b.name));
+  const bare = n => n.replace(/\.[^.]+$/, "");   /* « photo (2).jpg » se range juste après « photo.jpg » */
+  return out.sort((a,b) => coll.compare(bare(a.name), bare(b.name)));
 }
 
 function showMsg(title, html){
@@ -451,6 +455,16 @@ async function openLb(i){
       }
     });
     pswp.ui.registerElement({
+      name: "edit", order: 5, isButton: true, tagName: "button", title: "Modifier la photo",
+      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span>Modifier</span>',
+      onInit: (el, ps) => {
+        const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = canEdit() && f && PH.get(f) ? "" : "none"; };
+        el.addEventListener("click", async e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; const p = f && PH.get(f); if(!p) return;
+          try{ const m = await import("./editeur.js?v=" + EDV); m.openEditor(p); }catch(err){ console.error(err); alert("L'éditeur n'a pas pu s'ouvrir."); } });
+        ps.on("change", upd); upd();
+      }
+    });
+    pswp.ui.registerElement({
       name: "dl", order: 8, isButton: true, tagName: "a", title: "Télécharger cette photo",
       html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Photo</span>',
       onInit: (el, ps) => { el.target = "_blank"; el.rel = "noopener"; el.setAttribute("aria-label","Télécharger cette photo");
@@ -654,7 +668,7 @@ function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); b.te
 async function boLogin(pw, quiet){
   const j = await boCall({ action: "login", pw });
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
-  BO.pw = pw; BO.role = j.role; boApply(j); BO.hasCouplePw = j.hasCouplePw;
+  BO.pw = pw; BO.role = j.role; boApply(j); BO.hasCouplePw = j.hasCouplePw; BO.coupleEdit = !!j.coupleEdit;
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
   rebuildBest(); boLabel(); render(); return true;
 }
@@ -664,9 +678,51 @@ function boOpen(){
   $("boPw").hidden = logged; $("boGo").hidden = logged; $("boOut").hidden = !logged; $("boIn").hidden = logged;
   $("boSt").hidden = !logged; $("boSt").className = "ok";
   $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant que photographe." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
-  $("boAdm").hidden = BO.role !== "admin"; $("boNew").value = "";
+  $("boAdm").hidden = BO.role !== "admin"; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
   if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe mariés n'est encore défini pour cet album.";
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
+}
+/* ---- Retouches : passerelle vers editeur.js ---- */
+const EDV = "1";
+const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
+window.ALB = { media, thumb, PH, CP, KIND, BO, boSend, boCall: b => boCall(b), boErr, oriTo1,
+  afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); } };
+function reopenAfterSave(){
+  let r = null; try{ r = JSON.parse(sessionStorage.getItem("reopen") || "null"); sessionStorage.removeItem("reopen"); }catch(e){}
+  if(!r) return;
+  const k = sets.findIndex(x => x.name === r.tab); if(k >= 0){ cur = k; render(); }
+  const go = n => { if(!BO.role && n < 25) return setTimeout(() => go(n + 1), 200);   /* attendre la reconnexion automatique */
+    scrollTo(0, r.y || 0); const i = sets[cur].photos.findIndex(p => p.id === r.id); if(i >= 0) openLb(i); };
+  setTimeout(() => go(0), 300);
+}
+/* Génère par lot les N&B manquantes (et, sur demande, celles dont la couleur a été retouchée depuis). */
+async function batchBW(){
+  const st = $("boNbSt"), b = $("boNb");
+  const col = sets.find(x => !x.best && !x.video && !x.raw && /couleur|colou?r/i.test(x.name));
+  if(!col){ st.textContent = "Pas d'onglet Couleur dans cet album."; return; }
+  const missing = col.photos.filter(p => !CP.has(p.id));
+  const stale = col.photos.filter(p => { const q = CP.has(p.id) && PH.get(CP.get(p.id)); return q && p.createdTime && q.createdTime && p.createdTime > q.createdTime; });
+  if(!missing.length && !stale.length){ st.textContent = "Toutes les photos couleur ont déjà leur version N&B à jour."; return; }
+  let list = missing;
+  if(stale.length && confirm(missing.length + " photo(s) sans N&B.\n" + stale.length + " photo(s) couleur retouchée(s) après leur N&B.\n\nOK = créer les manquantes ET refaire ces N&B (les anciennes sont gardées dans l'historique)\nAnnuler = seulement les manquantes")) list = missing.concat(stale);
+  if(!list.length){ st.textContent = "Rien à générer."; return; }
+  b.disabled = true; let ok = 0, ko = 0;
+  for(let i = 0; i < list.length; i++){
+    const p = list[i]; st.textContent = "N&B " + (i+1) + "/" + list.length + " : " + p.name;
+    try{ const buf = await (await fetch(media(p.id))).arrayBuffer(); const blob = await toBW(buf);
+      const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(blob); });
+      const j = await boSend({ action: "addbw", fileId: p.id, name: p.name, data, replace: !missing.includes(p) }); if(j.ok) ok++; else ko++; }
+    catch(e){ ko++; console.error(e); }
+  }
+  st.textContent = ok + " version(s) N&B créée(s)" + (ko ? ", " + ko + " échec(s)" : "") + ". Rechargez la page pour les voir.";
+  b.disabled = false;
+}
+async function showJournal(){
+  const st = $("boNbSt"); st.textContent = "Chargement de l'historique…";
+  try{ const j = await boCall({ action: "history", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
+    const es = (j.entries || []).slice().reverse();
+    st.innerHTML = es.length ? '<div style="max-height:260px;overflow:auto;border-top:1px solid #ddd;margin-top:6px">' + es.map(x => `<div style="padding:6px 0;border-bottom:1px solid #eee"><b>${x.le}</b> · ${x.action} · ${x.par || ""}<br><span style="opacity:.7">${x.newName || x.name || ""}${x.ops ? " — " + x.ops : ""}</span></div>`).join("") + "</div><p style='opacity:.7'>Pour restaurer une version : ouvrez la photo ▸ Modifier ▸ 🕘.</p>" : "Aucune retouche enregistrée pour cet album.";
+  }catch(e){ st.textContent = "Historique indisponible (" + boErr(e) + ")."; }
 }
 function boInit(){
   if(!CONFIG.bestApi) return;
@@ -682,6 +738,11 @@ function boInit(){
     catch(err){ $("boE").textContent = "Connexion impossible pour le moment."; console.error(err); }
     $("boGo").disabled = false; });
   $("boOut").addEventListener("click", () => { store.set(boKey(), ""); if(BO.role === "admin") store.set("bo_admin", ""); BO.pw = ""; BO.role = ""; BO.favs = new Set(); rebuildBest(); boLabel(); render(); $("bom").hidden = true; });
+  $("boEdit").addEventListener("change", async () => { const on = $("boEdit").checked;
+    try{ const j = await boCall({ action: "editcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.coupleEdit = on; $("boNbSt").textContent = on ? "Les mariés peuvent retoucher les photos (bouton Modifier en plein écran)." : "Retouche réservée au photographe."; }
+    catch(e){ $("boEdit").checked = !on; $("boNbSt").textContent = "Réglage impossible (" + boErr(e) + ")."; } });
+  $("boNb").addEventListener("click", batchBW);
+  $("boJr").addEventListener("click", showJournal);
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe des mariés enregistré : " + np; $("boNew").value = ""; }
@@ -778,6 +839,7 @@ async function start(){
     if(cid) setImg($("coverImg"), cid, 2400);
     render();
     boInit();
+    reopenAfterSave();
   }catch(err){
     showMsg("Album indisponible", "Impossible d'ouvrir cet album pour le moment. Vérifiez le lien ou réessayez plus tard.");
     console.error(err);

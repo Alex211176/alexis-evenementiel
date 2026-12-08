@@ -5,7 +5,10 @@
  * Il gère, pour chaque album (dossier Drive « 2026-09-12 Sophie et Lilian », etc.) :
  *   - les mots de passe (le tien, qui ouvre tous les albums, et celui des mariés, un par album) ;
  *   - le dossier « Best of » créé automatiquement dans l'album, qui contient des
- *     raccourcis Drive vers les photos favorites (aucune copie, aucun espace en plus).
+ *     raccourcis Drive vers les photos favorites (aucune copie, aucun espace en plus) ;
+ *   - les retouches faites depuis la page de l'album (éditeur photo) : chaque version
+ *     remplacée est conservée dans le dossier caché « _historique » de l'album, avec un
+ *     journal (qui, quand, quoi) pour pouvoir revenir à n'importe quelle version.
  *
  * Installation : voir apps-script/best-of/LISEZMOI.md
  *
@@ -16,6 +19,8 @@
  */
 
 const BEST_NAME = 'Best of';
+const HIST_NAME = '_historique';
+const JOURNAL = 'journal.json';
 
 function doPost(e) {
   let out;
@@ -46,7 +51,24 @@ function handle_(req) {
   try {
     switch (req.action) {
       case 'login':
-        return { ok: true, role: role, hasCouplePw: !!props_().getProperty('pw_' + album), ...state_(album) };
+        return { ok: true, role: role, hasCouplePw: !!props_().getProperty('pw_' + album),
+                 coupleEdit: props_().getProperty('edit_' + album) === '1', ...state_(album) };
+      case 'editcfg':   // autoriser (ou non) les mariés à retoucher les photos
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        props_().setProperty('edit_' + album, req.on ? '1' : '0');
+        return { ok: true, coupleEdit: !!req.on };
+      case 'save':      // enregistrer une retouche (remplacement ou copie), version principale + version jumelle éventuelle
+        if (role !== 'admin' && props_().getProperty('edit_' + album) !== '1') return { ok: false, error: 'retouche non autorisée' };
+        return save_(album, role, req);
+      case 'addbw':     // génération par lot des N&B manquantes (ou périmées) depuis la page de l'album
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return addBw_(album, req);
+      case 'history':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return { ok: true, entries: journal_(album).filter(x => !req.name || x.name === req.name || x.newName === req.name) };
+      case 'restore':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return restore_(album, String(req.histId || ''), String(req.who || ''));
       case 'toggle':
         return toggle_(album, String(req.fileId || ''), !!req.on, !!req.bw);
       case 'swap':   // remplace un favori par une autre version (couleur <-> N&B)
@@ -130,6 +152,135 @@ function toggle_(album, fileId, on, bw) {
     if (!on) existing.forEach(s => s.setTrashed(true));
   }
   return { ok: true, ...state_(album) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Retouches                                                           */
+/* ------------------------------------------------------------------ */
+
+function histFolder_(album) {
+  const root = DriveApp.getFolderById(album);
+  const it = root.getFoldersByName(HIST_NAME);
+  return it.hasNext() ? it.next() : root.createFolder(HIST_NAME);
+}
+
+function journal_(album) {
+  const it = histFolder_(album).getFilesByName(JOURNAL);
+  if (!it.hasNext()) return [];
+  try { return JSON.parse(it.next().getBlob().getDataAsString()) || []; } catch (e) { return []; }
+}
+
+function log_(album, entry) {
+  const h = histFolder_(album), it = h.getFilesByName(JOURNAL);
+  const list = journal_(album); list.push(entry);
+  const txt = JSON.stringify(list);
+  if (it.hasNext()) it.next().setContent(txt); else h.createFile(JOURNAL, txt, 'application/json');
+}
+
+function stamp_() { return Utilities.formatDate(new Date(), 'Europe/Paris', "yyyy-MM-dd HH'h'mm'm'ss"); }
+
+/** Nom libre « base (2).jpg », « base (3).jpg »… dans le dossier. */
+function copyName_(folder, name) {
+  const m = name.match(/^(.*?)(\.[^.]+)?$/), base = m[1].replace(/ \(\d+\)$/, ''), ext = m[2] || '.jpg';
+  for (let i = 2; i < 100; i++) { const n = base + ' (' + i + ')' + ext; if (!folder.getFilesByName(n).hasNext()) return n; }
+  return base + ' (' + Date.now() + ')' + ext;
+}
+
+/** Remet les raccourcis Best of qui visaient oldId sur newId (même réglage N&B). */
+function repoint_(album, oldId, newId, name) {
+  const best = bestFolder_(album, false); if (!best) return;
+  const it = best.getFilesByType(MimeType.SHORTCUT);
+  while (it.hasNext()) {
+    const s = it.next(); if (s.getTargetId() !== oldId) continue;
+    const sc = DriveApp.createShortcut(newId); sc.moveTo(best); sc.setName(name); sc.setDescription(s.getDescription());
+    s.setTrashed(true);
+  }
+}
+
+/** Remplace le fichier par un nouveau contenu ; l'ancien part dans _historique. Retourne le nouveau fichier. */
+function replaceFile_(album, file, blob, info) {
+  const folder = file.getParents().next(), name = file.getName(), oldId = file.getId();
+  const h = histFolder_(album), at = stamp_();
+  const nf = folder.createFile(blob.setName(name));
+  nf.setDescription(JSON.stringify({ retouche: true, par: info.who, role: info.role, le: at, ops: info.ops, precedent: oldId }));
+  file.moveTo(h);
+  file.setName(at + ' — ' + name);
+  file.setDescription(JSON.stringify({ name: name, folder: folder.getId(), remplaceePar: nf.getId(), le: at }));
+  repoint_(album, oldId, nf.getId(), name);
+  return { nf: nf, histId: oldId, at: at };
+}
+
+function save_(album, role, req) {
+  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60);
+  const mode = req.mode === 'copy' ? 'copy' : 'replace';
+  const items = [{ fileId: req.fileId, data: req.data, ops: req.ops }].concat(req.pair && req.pair.fileId ? [req.pair] : []);
+  const out = [];
+  items.forEach(it => {
+    const id = String(it.fileId || '');
+    if (!/^[\w-]{10,}$/.test(id) || !it.data) throw new Error('fichier');
+    const file = inAlbum_(id, album); if (!file) throw new Error('hors album');
+    const folder = file.getParents().next();
+    if (folder.getName() === HIST_NAME || folder.getName() === BEST_NAME) throw new Error('dossier');
+    const blob = Utilities.newBlob(Utilities.base64Decode(it.data), 'image/jpeg', file.getName());
+    const ops = String(it.ops || '').slice(0, 500);
+    if (mode === 'replace') {
+      const r = replaceFile_(album, file, blob, { who: who, role: role, ops: ops });
+      log_(album, { le: r.at, par: who, role: role, action: 'retouche', name: file.getName().replace(/^.* — /, ''), folder: folder.getName(), histId: r.histId, newId: r.nf.getId(), ops: ops });
+      out.push({ from: id, id: r.nf.getId(), name: r.nf.getName() });
+    } else {
+      const n = copyName_(folder, file.getName());
+      const nf = folder.createFile(blob.setName(n));
+      const at = stamp_();
+      nf.setDescription(JSON.stringify({ retouche: true, copieDe: id, par: who, role: role, le: at, ops: ops }));
+      log_(album, { le: at, par: who, role: role, action: 'copie', name: file.getName(), newName: n, folder: folder.getName(), newId: nf.getId(), ops: ops });
+      out.push({ from: id, id: nf.getId(), name: n });
+    }
+  });
+  return { ok: true, mode: mode, files: out, ...state_(album) };
+}
+
+/** Crée (ou remplace, avec historique) la version N&B d'une photo couleur, au même nom, dans le dossier N&B de l'album. */
+function addBw_(album, req) {
+  const id = String(req.fileId || '');
+  if (!/^[\w-]{10,}$/.test(id) || !req.data) return { ok: false, error: 'fichier' };
+  const col = inAlbum_(id, album); if (!col) return { ok: false, error: 'hors album' };
+  const root = DriveApp.getFolderById(album), fs = root.getFolders(); let nb = null;
+  while (fs.hasNext()) { const f = fs.next(); if (/\bn(oir)?\s*&?\s*b(lanc)?\b|\(n&b\)/i.test(f.getName())) { nb = f; break; } }
+  if (!nb) nb = root.createFolder(root.getName().replace(/^\d{4}-\d{2}-\d{2}\s*/, '') + ' (N&B)');
+  const name = String(req.name || col.getName());
+  const blob = Utilities.newBlob(Utilities.base64Decode(req.data), 'image/jpeg', name);
+  const cur = nb.getFilesByName(name);
+  if (cur.hasNext()) {
+    if (!req.replace) return { ok: true, skipped: true };
+    const r = replaceFile_(album, cur.next(), blob, { who: 'Photographe', role: 'admin', ops: 'N&B régénérée depuis la couleur retouchée' });
+    log_(album, { le: r.at, par: 'Photographe', role: 'admin', action: 'N&B régénérée', name: name, folder: nb.getName(), histId: r.histId, newId: r.nf.getId() });
+    return { ok: true, id: r.nf.getId() };
+  }
+  const nf = nb.createFile(blob);
+  nf.setDescription(JSON.stringify({ nbDe: id, le: stamp_() }));
+  log_(album, { le: stamp_(), par: 'Photographe', role: 'admin', action: 'N&B créée', name: name, folder: nb.getName(), newId: nf.getId() });
+  return { ok: true, id: nf.getId() };
+}
+
+/** Restaure une version de l'historique (la version actuelle est elle-même sauvegardée). */
+function restore_(album, histId, who) {
+  if (!/^[\w-]{10,}$/.test(histId)) return { ok: false, error: 'fichier' };
+  const hf = DriveApp.getFileById(histId);
+  const pf = hf.getParents().next(); if (pf.getName() !== HIST_NAME || pf.getParents().next().getId() !== album) return { ok: false, error: 'hors historique' };
+  let meta = {}; try { meta = JSON.parse(hf.getDescription() || '{}'); } catch (e) {}
+  if (!meta.name || !meta.folder) return { ok: false, error: 'version inconnue' };
+  const folder = DriveApp.getFolderById(meta.folder);
+  const cur = folder.getFilesByName(meta.name);
+  const blob = hf.getBlob();
+  let res;
+  if (cur.hasNext()) {
+    const r = replaceFile_(album, cur.next(), blob, { who: who || 'Photographe', role: 'admin', ops: 'restauration de la version du ' + meta.le });
+    res = r.nf; log_(album, { le: r.at, par: who || 'Photographe', role: 'admin', action: 'restauration', name: meta.name, folder: folder.getName(), histId: r.histId, newId: r.nf.getId(), depuis: histId, ops: 'version du ' + meta.le });
+  } else {
+    res = folder.createFile(blob.setName(meta.name));
+    log_(album, { le: stamp_(), par: who || 'Photographe', role: 'admin', action: 'restauration', name: meta.name, folder: folder.getName(), newId: res.getId(), depuis: histId });
+  }
+  return { ok: true, id: res.getId(), ...state_(album) };
 }
 
 /** À lancer une fois depuis l'éditeur pour accorder les autorisations Drive. */
