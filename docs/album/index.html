@@ -353,7 +353,7 @@ async function play(v){
   try{ if(!THREE) THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"); }catch(e){ THREE = null; }
   const video = document.createElement("video");
   const known2D = !is360(v);
-  if(!known2D) video.crossOrigin = "anonymous";
+  video.crossOrigin = "anonymous";   /* indispensable : sans lui, Drive refuse la vidéo */
   video.playsInline = true; video.setAttribute("playsinline", ""); video.preload = "auto"; video.src = media(v.web ? v.web.id : v.id);
   /* Vidéo classique : insérée tout de suite et lancée dans le geste de l'utilisateur (exigé par iPhone / Android) */
   if(known2D){ video.className = "flat"; video.controls = true; box.insertBefore(video, box.firstChild); $("vrHint").style.opacity = 0; video.play().then(() => $("vrP").textContent = "Pause").catch(() => {}); }
