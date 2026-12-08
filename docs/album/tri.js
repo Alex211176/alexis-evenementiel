@@ -178,6 +178,12 @@ export async function openTri(){
   const a = A(), rs = a.rawSet(); if(!rs){ alert("Cet album n'a pas d'onglet Négatifs."); return; }
   if(!document.getElementById("tricss")){ const s = document.createElement("style"); s.id = "tricss"; s.textContent = CSS; document.head.appendChild(s); }
   const photos = rs.photos, LK = "tri_" + a.album;
+  /* colonnes partagées avec l'album (repli si la page de l'album est une version plus ancienne, encore en cache) */
+  const mc = () => a.maxCols ? a.maxCols() : (innerWidth < 600 ? 4 : innerWidth < 1000 ? 5 : 8);
+  let lcols = Math.min(mc(), +(localStorage.getItem("albumCols") || 4));
+  const gc = () => a.getCols ? a.getCols() : lcols;
+  const sc = n => { if(a.setCols) a.setCols(n); else { lcols = Math.max(1, Math.min(mc(), n)); try{ localStorage.setItem("albumCols", lcols); }catch(e){} } };
+  const dm = p => { if(a.dims) return a.dims(p); const r = a.rawTh(p.id) ? null : null; return [3, 2]; };
   let D = a.getTri() || null;
   if(!D){ try{ const j = await a.boCall({ action: "triget", pw: a.BO.pw }); if(j.ok && j.data) D = j.data; }catch(e){} }
   let loc = null; try{ loc = JSON.parse(localStorage.getItem(LK) || "null"); }catch(e){}
@@ -204,8 +210,8 @@ export async function openTri(){
   const close = () => { if(running){ if(!confirm("L'analyse est en cours. Fermer quand même ? (elle reprendra où elle s'est arrêtée)")) return; stop = true; }
     if(dirty && !confirm("La sélection n'est pas enregistrée. Fermer quand même ?")) return;
     ov.remove(); document.documentElement.style.overflow = ""; };
-  q("[data-dm]").onclick = () => { a.setCols(a.getCols() - 1); const gr = q(".gr"), y = gr.scrollTop; draw(); gr.scrollTop = y; };
-  q("[data-dp]").onclick = () => { a.setCols(a.getCols() + 1); const gr = q(".gr"), y = gr.scrollTop; draw(); gr.scrollTop = y; };
+  q("[data-dm]").onclick = () => { sc(gc() - 1); const gr = q(".gr"), y = gr.scrollTop; draw(); gr.scrollTop = y; };
+  q("[data-dp]").onclick = () => { sc(gc() + 1); const gr = q(".gr"), y = gr.scrollTop; draw(); gr.scrollTop = y; };
   q("[data-x]").onclick = close; q("[data-cfg]").onclick = () => ov.classList.toggle("cfg");
 
   const par = () => ({ mode: q("[data-m]").value, val: Math.max(1, +q("[data-v]").value || 1), flow: q("[data-f]").value, gap: Math.max(0, +q("[data-gap]").value || 0) });
@@ -231,14 +237,14 @@ export async function openTri(){
   function redraw(){ const gr = q(".gr"), y = gr.scrollTop; recompute(); gr.scrollTop = y; touched(); }
   /* même grille que l'album : colonnes (− / +, réglage partagé), photos à leurs proportions */
   function masonry(host, items, mk){
-    const n = a.getCols(), colEls = [], hs = [];
+    const n = gc(), colEls = [], hs = [];
     host.className = "mas"; host.style.setProperty("--cols", n);
     for(let k = 0; k < n; k++){ const d = document.createElement("div"); d.className = "mcol"; host.appendChild(d); colEls.push(d); hs.push(0); }
-    items.forEach(p => { const [w, h] = a.dims(p), k = hs.indexOf(Math.min(...hs)); colEls[k].appendChild(mk(p, w, h)); hs[k] += h / w; });
+    items.forEach(p => { const [w, h] = dm(p), k = hs.indexOf(Math.min(...hs)); colEls[k].appendChild(mk(p, w, h)); hs[k] += h / w; });
   }
   function draw(){
     chips(); const gr = q(".gr"); gr.innerHTML = ""; if(!C) return;
-    q("[data-dv]").textContent = a.getCols(); q("[data-dm]").disabled = a.getCols() <= 1; q("[data-dp]").disabled = a.getCols() >= a.maxCols();
+    q("[data-dv]").textContent = gc(); q("[data-dm]").disabled = gc() <= 1; q("[data-dp]").disabled = gc() >= mc();
     const raf = filt === "raf";
     const show = id => filt === "all" || raf || (filt === "ok" ? C.keep.has(id) : filt === "no" ? !C.keep.has(id) && C.rej[id] !== "attente" : filt === "man" ? (id in D.man || !!D.pick[id]) : C.rej[id] === filt);
     const order = [];
