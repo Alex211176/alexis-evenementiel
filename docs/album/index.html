@@ -129,6 +129,11 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 .undo.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
 .undo button{background:none;border:1px solid rgba(255,255,255,.35);color:#ffd27a;font:inherit;font-weight:600;padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
 .undo .bar{position:absolute;left:0;bottom:0;height:3px;background:#ffd27a;border-radius:0 0 0 12px;width:100%;transform-origin:left}
+.svs{font-size:13px;opacity:.75;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.svs::before,.pswp__button--svs svg{content:"";width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:svr .8s linear infinite}
+.pswp__button--svs{pointer-events:none;width:auto;padding:0 10px;color:#fff;font-size:12px;display:flex;align-items:center;gap:6px;opacity:.8}
+.pswp__button--svs svg{border:0;animation:svr .8s linear infinite}
+@keyframes svr{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -146,6 +151,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <span class="count" id="count"></span>
   <div class="dens" role="group" aria-label="Photos par ligne"><span>Photos par ligne</span><button class="btn" id="dMinus" aria-label="Moins de photos par ligne">−</button><b id="dVal"></b><button class="btn" id="dPlus" aria-label="Plus de photos par ligne">+</button></div>
   <button class="btn" id="bo" hidden>♡ Best of</button>
+  <span class="svs" id="svs" hidden role="status" aria-live="polite"></span>
   <a class="btn" id="zip" href="#" target="_blank" rel="noopener">⤓ Tout télécharger</a>
 </div></nav>
 <div class="bom" id="bom" hidden><form id="boF" autocomplete="on">
@@ -458,6 +464,11 @@ async function openLb(i){
       }
     });
     pswp.ui.registerElement({
+      name: "svs", order: 4, isButton: false, tagName: "div",
+      html: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg><span></span>',
+      onInit: el => { SAVING.lb = el; el.title = "Retouche en cours d'enregistrement"; savingUI(0); }
+    });
+    pswp.ui.registerElement({
       name: "edit", order: 5, isButton: true, tagName: "button", title: "Modifier la photo",
       html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span>Modifier</span>',
       onInit: (el, ps) => {
@@ -693,11 +704,12 @@ window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => b
   startSave: o => startSave(o) };
 /* Enregistrement en arrière-plan : la retouche s'affiche tout de suite, l'envoi se fait ensuite. */
 const SAVING = { n: 0, el: null };
+/* Indicateur discret : dans la barre des onglets, et en haut du plein écran (comme « · enregistrement… » du Best of) */
 function savingUI(d){
   SAVING.n += d;
-  if(!SAVING.el){ SAVING.el = document.createElement("div"); SAVING.el.className = "undo"; SAVING.el.style.bottom = "auto"; SAVING.el.style.top = "14px"; document.body.appendChild(SAVING.el); }
-  SAVING.el.textContent = "⟳ Enregistrement de " + SAVING.n + " retouche" + (SAVING.n > 1 ? "s" : "") + " en arrière-plan…";
-  SAVING.el.classList.toggle("show", SAVING.n > 0);
+  const t = SAVING.n ? "enregistrement" + (SAVING.n > 1 ? " de " + SAVING.n + " retouches" : " de la retouche") + "…" : "";
+  const e = $("svs"); e.hidden = !SAVING.n; e.textContent = t;
+  if(SAVING.lb){ SAVING.lb.style.display = SAVING.n ? "" : "none"; SAVING.lb.querySelector("span").textContent = SAVING.n > 1 ? SAVING.n + " en cours" : "enregistrement…"; }
 }
 addEventListener("beforeunload", e => { if(SAVING.n > 0){ e.preventDefault(); e.returnValue = ""; } });
 function showOn(id, url, w, h){
