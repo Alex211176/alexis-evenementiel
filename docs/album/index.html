@@ -220,7 +220,7 @@ const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
 const RAWTH = new Map(), RAWBLOB = new Map();
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "";
-const TRIV = "10";
+const TRIV = "11";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };
@@ -761,12 +761,12 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "10";
+const EDV = "11";
 const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
 window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
   startSave: o => startSave(o), fetchFile: (id, isImg) => fetchFile(id, isImg), rawPreview: (id, big) => rawPreview(id, big), colourFor: r => colourFor(r), isRawName,
-  album: rootId, rawTh: id => RAWTH.has(id), dims: p => dims(p), getCols: () => cols, maxCols: () => maxCols(), setCols: n => setCols(n), rawSet: () => sets.find(x => x.raw), getTri: () => TRI, setTri: d => { TRI = d; if(sets[cur] && sets[cur].raw) render(); },
+  album: rootId, EDV, rawTh: id => RAWTH.has(id), dims: p => dims(p), getCols: () => cols, maxCols: () => maxCols(), setCols: n => setCols(n), rawSet: () => sets.find(x => x.raw), getTri: () => TRI, setTri: d => { TRI = d; if(sets[cur] && sets[cur].raw) render(); },
   /* négatif portant exactement le même nom que la photo (sinon l'éditeur se rabat sur l'heure de prise de vue) */
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.

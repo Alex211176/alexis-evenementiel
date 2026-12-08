@@ -166,10 +166,17 @@ const CSS = `
 .tri .it.ok .tg{background:#4caf50;border-color:#4caf50;color:#fff}.tri .it.star .tg{background:#d9a441;border-color:#d9a441;color:#111}
 .tri .tv{position:absolute;inset:0;z-index:5;background:#000;display:flex;flex-direction:column}
 .tri .tvt{display:flex;align-items:center;gap:10px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}.tri .tvi{flex:1;font-size:12px;opacity:.85}
-.tri .tvs{flex:1;position:relative;min-height:0}.tri .tvs img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.tri .tvs{flex:1;position:relative;min-height:0;overflow:hidden;touch-action:none}.tri .tvs img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:transform .15s;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.tri .tvs.zoom img{transition:none;cursor:grab}.tri .tvs.zoom .nav{display:none}
+.tri .tvl{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:12px;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px;pointer-events:none}.tri .tvl:empty{display:none}
+.tri .fs{display:flex;gap:4px;overflow-x:auto;padding:6px 10px 0;scrollbar-width:none;scroll-snap-type:x proximity}.tri .fs::-webkit-scrollbar{display:none}
+.tri .fs button{flex:0 0 auto;width:52px;height:68px;padding:0;border-radius:4px;border:2px solid transparent;background:#222;position:relative;overflow:hidden;opacity:.55;scroll-snap-align:center}
+.tri .fs button img{width:100%;height:100%;object-fit:cover;display:block}
+.tri .fs button.ok{opacity:.85}.tri .fs button.cur{opacity:1;border-color:#fff;width:60px}
+.tri .fs button.star::after{content:"★";position:absolute;right:2px;bottom:0;color:#d9a441;font-size:14px;text-shadow:0 0 3px #000}
 .tri .tvs .nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.35);border:0;font-size:28px;padding:10px 14px}.tri [data-p]{left:4px}.tri [data-n]{right:4px}
 .tri .tva{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:10px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
-.tri .tva .on{background:#eee;color:#111}.tri .tva [data-k].on{background:#4caf50;border-color:#4caf50;color:#fff}.tri .tva [data-s].on{background:#d9a441;border-color:#d9a441;color:#111}
+.tri .tva .on{background:#eee;color:#111}.tri .tva [data-k].on{background:#4caf50;border-color:#4caf50;color:#fff}.tri .tva [data-s].on{background:#d9a441;border-color:#d9a441;color:#111}.tri .tvt [data-z]{padding:5px 11px;font-size:13px}
 .tri .ft{display:flex;gap:10px;justify-content:flex-end;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid #333}
 @media (max-width:700px){.tri .it .tg{width:26px;height:26px;line-height:22px;right:4px;top:4px;font-size:13px}.tri header h2 small{display:none}.tri header h2{font-size:14px}}
 `;
@@ -268,28 +275,61 @@ export async function openTri(){
   function quick(p){ const raf = filt === "raf", g = C.groups[C.info.get(p.id).g];
     if(raf){ const was = !!D.pick[p.id]; g.forEach(q2 => { delete D.pick[q2.id]; delete D.man[q2.id]; }); if(!was) D.pick[p.id] = 1; }
     else if(p.id in D.man) delete D.man[p.id]; else D.man[p.id] = !C.keep.has(p.id); }
-  /* visionneuse plein écran : la liste reste figée pendant qu'on décide, la grille se met à jour à la fermeture */
+  /* visionneuse plein écran : la liste reste figée pendant qu'on décide, la grille se met à jour à la fermeture.
+     Image : aperçu rapide, puis l'aperçu 1600 px du négatif ; « 🔍 Détail » décode le RAW pour juger la netteté.
+     Rafale : pellicule en bas, comme sur iPhone — on fait défiler, on touche, « ★ Retenir celle-ci ». */
   function viewer(list, i){
     const v = document.createElement("div"); v.className = "tv";
-    v.innerHTML = `<div class="tvt"><span class="tvi"></span><button type="button" data-c>Fermer</button></div><div class="tvs"><img alt=""><button type="button" class="nav" data-p>‹</button><button type="button" class="nav" data-n>›</button></div>
-      <div class="tva"><button type="button" data-k>✓ Garder</button><button type="button" data-r>✕ Écarter</button><button type="button" data-a>Auto</button><button type="button" data-s>★ Choisir dans la rafale</button></div>`;
-    ov.appendChild(v); const vq = x => v.querySelector(x), img = vq("img"); let tok = 0;
-    const show = () => { const p = list[i], x = C.info.get(p.id), g = C.groups[x.g], ok = C.keep.has(p.id), man = p.id in D.man || !!D.pick[p.id];
-      vq(".tvi").textContent = `${i + 1}/${list.length} · ${p.name.replace(/^\d{4}-\d{2}-\d{2}\s*/, "").replace(/\.cr3$/i, "")} · ` + (ok ? "gardée" : "écartée (" + REASON[C.rej[p.id]] + ")") + (x.sc != null ? " · note " + Math.round(x.sc * 100) : "") + (man ? " · ✋ ton choix" : " · automatique") + (g.length > 1 ? ` · rafale de ${g.length}` : "");
-      vq("[data-k]").classList.toggle("on", ok); vq("[data-r]").classList.toggle("on", !ok); vq("[data-a]").disabled = !man; vq("[data-s]").hidden = g.length < 2; vq("[data-s]").classList.toggle("on", !!D.pick[p.id]);
-      const t = ++tok; if(a.rawTh(p.id)) img.src = a.thumb(p.id, 1600); else { img.removeAttribute("src"); a.rawPreview(p.id, true).then(r => { if(t === tok) img.src = URL.createObjectURL(r.blob); }).catch(() => {}); } };
+    v.innerHTML = `<div class="tvt"><span class="tvi"></span><button type="button" data-z>🔍 Détail</button><button type="button" data-c>Fermer</button></div>
+      <div class="tvs"><img alt="" draggable="false"><button type="button" class="nav" data-p>‹</button><button type="button" class="nav" data-n>›</button><span class="tvl"></span></div>
+      <div class="fs"></div>
+      <div class="tva"><button type="button" data-k>✓ Garder</button><button type="button" data-r>✕ Écarter</button><button type="button" data-a>Auto</button><button type="button" data-s>★ Retenir celle-ci</button></div>`;
+    ov.appendChild(v); const vq = x => v.querySelector(x), img = vq("img"), stage = vq(".tvs");
+    let cur = list[i], tok = 0, Z = { s: 1, x: 0, y: 0 };
+    const setZ = () => { img.style.transform = Z.s > 1 ? `translate(${Z.x}px,${Z.y}px) scale(${Z.s})` : ""; stage.classList.toggle("zoom", Z.s > 1); };
+    const resetZ = () => { Z = { s: 1, x: 0, y: 0 }; setZ(); };
+    const load = p => { const t = ++tok; vq(".tvl").textContent = ""; resetZ();
+      img.src = a.rawTh(p.id) ? a.thumb(p.id, 1600) : ""; if(!img.getAttribute("src")) img.removeAttribute("src");
+      a.rawPreview(p.id, true).then(r => { if(t === tok) img.src = URL.createObjectURL(r.blob); }).catch(() => {}); };
+    const strip = g => { const fs = vq(".fs"); if(g.length < 2){ fs.hidden = true; fs.innerHTML = ""; return; }
+      fs.hidden = false;
+      if(fs.dataset.g !== String(C.info.get(g[0].id).g)){ fs.dataset.g = C.info.get(g[0].id).g; fs.innerHTML = "";
+        g.forEach(p => { const b = document.createElement("button"); b.type = "button"; b.dataset.id = p.id; b.innerHTML = `<img alt="" loading="lazy">`;
+          const im = b.firstChild; if(a.rawTh(p.id)) im.src = a.thumb(p.id, 240); else a.rawPreview(p.id, false).then(r => im.src = URL.createObjectURL(r.blob)).catch(() => {});
+          b.onclick = () => { cur = p; const k = list.indexOf(p); if(k >= 0) i = k; show(); }; fs.appendChild(b); }); }
+      const w = C.winners[C.info.get(g[0].id).g];
+      fs.querySelectorAll("button").forEach(b => { b.classList.toggle("cur", b.dataset.id === cur.id); b.classList.toggle("star", !!w && b.dataset.id === w.id); b.classList.toggle("ok", C.keep.has(b.dataset.id)); });
+      const c = fs.querySelector(".cur"); if(c) c.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }); };
+    const show = () => { const p = cur, x = C.info.get(p.id), g = C.groups[x.g], ok = C.keep.has(p.id), man = p.id in D.man || !!D.pick[p.id], w = C.winners[x.g];
+      const pos = list.indexOf(p) >= 0 ? `${list.indexOf(p) + 1}/${list.length}` : "rafale";
+      vq(".tvi").textContent = `${pos} · ${p.name.replace(/^\d{4}-\d{2}-\d{2}\s*/, "").replace(/\.cr3$/i, "")} · ` + (ok ? "gardée" : "écartée (" + REASON[C.rej[p.id]] + ")") + (x.sc != null ? " · note " + Math.round(x.sc * 100) : "") + (man ? " · ✋ ton choix" : " · automatique") + (g.length > 1 ? ` · rafale ${g.indexOf(p) + 1}/${g.length}` + (w === p ? " ★" : "") : "");
+      vq("[data-k]").classList.toggle("on", ok); vq("[data-r]").classList.toggle("on", !ok); vq("[data-a]").disabled = !man;
+      vq("[data-s]").hidden = g.length < 2; vq("[data-s]").classList.toggle("on", w === p); vq("[data-s]").textContent = w === p ? "★ Retenue dans la rafale" : "★ Retenir celle-ci";
+      if(img.dataset.id !== p.id){ img.dataset.id = p.id; load(p); } strip(g); };
     const upd = () => { C = compute(photos, D.r, D.par, D.man, D.pick); touched(); show(); };
-    const go = d => { i = (i + d + list.length) % list.length; show(); };
+    const go = d => { i = (Math.max(0, list.indexOf(cur)) + d + list.length) % list.length; cur = list[i]; show(); };
+    const goB = d => { const g = C.groups[C.info.get(cur.id).g]; if(g.length < 2) return go(d); const k = g.indexOf(cur) + d; if(k < 0 || k >= g.length) return go(d); cur = g[k]; const j = list.indexOf(cur); if(j >= 0) i = j; show(); };
     vq("[data-p]").onclick = () => go(-1); vq("[data-n]").onclick = () => go(1);
-    vq("[data-k]").onclick = () => { const id = list[i].id; D.man[id] = true; upd(); };
-    vq("[data-r]").onclick = () => { const id = list[i].id; delete D.pick[id]; D.man[id] = false; upd(); };
-    vq("[data-a]").onclick = () => { const id = list[i].id; delete D.man[id]; delete D.pick[id]; upd(); };
-    vq("[data-s]").onclick = () => { const p = list[i], g = C.groups[C.info.get(p.id).g], was = !!D.pick[p.id]; g.forEach(q2 => { delete D.pick[q2.id]; delete D.man[q2.id]; }); if(!was) D.pick[p.id] = 1; upd(); };
-    const key = e => { if(e.key === "ArrowLeft") go(-1); else if(e.key === "ArrowRight") go(1); else if(e.key === "Escape") closeV(); };
+    vq("[data-k]").onclick = () => { D.man[cur.id] = true; upd(); };
+    vq("[data-r]").onclick = () => { delete D.pick[cur.id]; D.man[cur.id] = false; upd(); };
+    vq("[data-a]").onclick = () => { delete D.man[cur.id]; delete D.pick[cur.id]; upd(); };
+    vq("[data-s]").onclick = () => { const g = C.groups[C.info.get(cur.id).g], was = !!D.pick[cur.id]; g.forEach(q2 => { delete D.pick[q2.id]; delete D.man[q2.id]; }); if(!was) D.pick[cur.id] = 1; upd(); };
+    vq("[data-z]").onclick = async () => { const p = cur, t = tok, b = vq("[data-z]"); b.disabled = true; vq(".tvl").textContent = "Chargement du négatif… (20 à 40 s)";
+      try{ const m = await import("./editeur.js?v=" + (a.EDV || "")), c = await m.rawDetail(p.id); if(t !== tok) return;
+        img.src = await new Promise(r => c.toBlob(bl => r(URL.createObjectURL(bl)), "image/jpeg", .9)); vq(".tvl").textContent = "Négatif · double-touche pour zoomer"; }
+      catch(e){ if(t === tok) vq(".tvl").textContent = "Négatif illisible (" + (e.message || e) + ")"; }
+      b.disabled = false; };
+    const key = e => { if(e.key === "ArrowLeft") goB(-1); else if(e.key === "ArrowRight") goB(1); else if(e.key === "ArrowUp") go(-1); else if(e.key === "ArrowDown") go(1); else if(e.key === "Escape") closeV(); };
     const closeV = () => { v.remove(); removeEventListener("keydown", key); const gr = q(".gr"), y = gr.scrollTop; recompute(); gr.scrollTop = y; };
     vq("[data-c]").onclick = closeV; addEventListener("keydown", key);
-    let x0 = null; vq(".tvs").addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
-    vq(".tvs").addEventListener("touchend", e => { if(x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if(Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); });
+    /* gestes : glisser = photo suivante (dans la rafale d'abord), double-touche / double-clic = zoom ×3 au point touché, puis glisser pour se déplacer */
+    let t0 = 0, p0 = null, z0 = null;
+    const zoomAt = (cx, cy) => { if(Z.s > 1){ resetZ(); return; } const r = stage.getBoundingClientRect(), s = 3; Z = { s, x: (r.width / 2 - (cx - r.left)) * (s - 1), y: (r.height / 2 - (cy - r.top)) * (s - 1) }; setZ(); };
+    stage.addEventListener("dblclick", e => { if(!e.target.closest(".nav")) zoomAt(e.clientX, e.clientY); });
+    stage.addEventListener("pointerdown", e => { if(e.target.closest(".nav")) return; p0 = { x: e.clientX, y: e.clientY }; z0 = { x: Z.x, y: Z.y };
+      if(e.pointerType === "touch"){ const now = Date.now(); if(now - t0 < 300){ zoomAt(e.clientX, e.clientY); p0 = null; } t0 = now; } });
+    stage.addEventListener("pointermove", e => { if(!p0 || Z.s === 1) return; Z.x = z0.x + e.clientX - p0.x; Z.y = z0.y + e.clientY - p0.y; setZ(); });
+    stage.addEventListener("pointerup", e => { if(!p0) return; const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0 = null; if(Z.s === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) goB(dx < 0 ? 1 : -1); });
     show();
   }
 

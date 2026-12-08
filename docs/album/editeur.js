@@ -199,6 +199,11 @@ async function fetchBuf(id, isImg){
     catch(e){ if(k >= 1) throw e; await new Promise(r => setTimeout(r, 1000)); }
   }
 }
+/* Pour le tri : négatif décodé en demi-définition (≈ 3000 px), développement neutre, rendu dans un canvas. */
+export async function rawDetail(id){
+  const d = await decodeRaw(await fetchBuf(id, false), true), mx = IOS ? 2400 : 3200, sc = Math.min(1, mx / Math.max(d.w, d.h));
+  return rawStage(d.data, d.w, d.h, { expo: .12 }, Math.round(d.w * sc), Math.round(d.h * sc));
+}
 const pickRaw = p => { const ex = A().rawFor && A().rawFor(p); if(ex) return ex; return pickRaw0(p); };
 const pickRaw0 = p => { const r = p.raws || []; if(!r.length) return null; const base = p.name.replace(/\.[^.]+$/, "").toLowerCase(); return r.find(x => x.name.replace(/\.[^.]+$/, "").toLowerCase() === base) || r[0]; };
 
