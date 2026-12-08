@@ -10,7 +10,7 @@
 const A = () => window.ALB;
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-const REASON = { floue: "floue", yeux: "yeux fermés", rafale: "rafale", note: "note" };
+const REASON = { floue: "floue", yeux: "yeux fermés", rafale: "rafale", note: "note", attente: "à analyser" };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 let FL = null, FLtry = false;
@@ -86,11 +86,14 @@ const ham = (a, b) => { let n = 0; for(let i = 0; i < 16; i++){ let x = parseInt
 function stats(v){ const s = v.slice().sort((a, b) => a - b), med = s[s.length >> 1] || 0, mad = (v.map(x => Math.abs(x - med)).sort((a, b) => a - b)[v.length >> 1]) || .1;
   return { s, med, mad, rank: x => { let lo = 0, hi = s.length; while(lo < hi){ const m = (lo + hi) >> 1; if(s[m] <= x) lo = m + 1; else hi = m; } return s.length ? lo / s.length : .5; } }; }
 
-export function compute(photos, R, par, man){
+export function compute(photos, R, par, man, pick){
+  man = man || {}; pick = pick || {};
   const P = photos.filter(p => R[p.id]);
   const S = stats(P.map(p => R[p.id][2])), F = stats(P.filter(p => R[p.id][3] != null).map(p => R[p.id][3]));
   const info = new Map();
-  for(const p of P){ const [t, hash, ls, fs, mu, hi, lo, nf, nc, fa] = R[p.id];
+  for(const p of photos){ const t = R[p.id] && R[p.id][0] != null ? R[p.id][0] : shotTime(p.name);
+    if(!R[p.id]){ info.set(p.id, { sc: null, t }); continue; }
+    const [, hash, ls, fs, mu, hi, lo, nf, nc, fa] = R[p.id];
     const sharp = fs != null && F.s.length > 5 ? .5 * S.rank(ls) + .5 * F.rank(fs) : S.rank(ls);
     const floue = ls < S.med - 2.5 * S.mad || (fs != null && F.s.length > 5 && fs < F.med - 2.5 * F.mad);
     const eyes = nf ? (nf - nc) / nf : .6;
@@ -98,22 +101,24 @@ export function compute(photos, R, par, man){
     let sc = .45 * sharp + .30 * eyes + .15 * expo + .10 * (nf ? Math.min(1, .5 + fa * 8) : .3);
     if(floue) sc *= .5; if(nc && nc === nf) sc *= .8;
     info.set(p.id, { sc, floue, yeux: nc > 0, nf, nc, t, hash }); }
-  /* rafales : photos consécutives très proches dans le temps et visuellement */
-  const ord = P.slice().sort((a, b) => (info.get(a.id).t ?? 0) - (info.get(b.id).t ?? 0) || a.name.localeCompare(b.name));
+  /* rafales : regroupement sur l'heure de prise de vue (à la seconde), écart réglable entre deux déclenchements */
+  const gap = par.gap ?? 2;
+  const ord = photos.slice().sort((a, b) => (info.get(a.id).t ?? 1e12) - (info.get(b.id).t ?? 1e12) || a.name.localeCompare(b.name));
   const groups = []; let gp = null;
   for(const p of ord){ const x = info.get(p.id);
-    if(gp){ const y = info.get(gp[gp.length - 1].id), dt = x.t != null && y.t != null ? x.t - y.t : 1e9, dh = ham(x.hash, y.hash);
-      if((dt <= 2.5 && dh <= 14) || (dt <= 40 && dh <= 6) || dh <= 2){ gp.push(p); x.g = groups.length - 1; continue; } }
+    if(gp){ const y = info.get(gp[gp.length - 1].id); if(x.t != null && y.t != null && x.t - y.t <= gap + .05){ gp.push(p); x.g = groups.length - 1; continue; } }
     gp = [p]; groups.push(gp); x.g = groups.length - 1; }
-  const winners = groups.map(g => g.reduce((a, b) => info.get(b.id).sc > info.get(a.id).sc ? b : a));
-  const N = Math.max(1, Math.min(P.length, par.mode === "p" ? Math.round(P.length * par.val / 100) : Math.round(par.val)));
-  const w = winners.slice().sort((a, b) => info.get(b.id).sc - info.get(a.id).sc);
-  const keep = new Set(w.slice(0, N).map(p => p.id));
-  if(keep.size < N){ const wid = new Set(winners.map(p => p.id)); P.filter(p => !wid.has(p.id)).sort((a, b) => info.get(b.id).sc - info.get(a.id).sc).slice(0, N - keep.size).forEach(p => keep.add(p.id)); }
-  for(const [id, v] of Object.entries(man || {})) if(info.has(id)){ if(v) keep.add(id); else keep.delete(id); }
+  const scv = p => info.get(p.id).sc ?? -1;
+  const winners = groups.map(g => g.find(p => pick[p.id]) || (g.some(p => info.get(p.id).sc != null) ? g.reduce((a, b) => scv(b) > scv(a) ? b : a) : null));
+  const N = Math.max(1, Math.min(P.length || 1, par.mode === "p" ? Math.round(P.length * par.val / 100) : Math.round(par.val)));
+  const keep = new Set(winners.filter(p => p && pick[p.id]).map(p => p.id));
+  winners.filter(p => p && !pick[p.id]).sort((a, b) => scv(b) - scv(a)).forEach(p => { if(keep.size < N) keep.add(p.id); });
+  if(keep.size < N){ const wid = new Set(winners.filter(Boolean).map(p => p.id)); P.filter(p => !wid.has(p.id) && !groups[info.get(p.id).g].some(q => pick[q.id])).sort((a, b) => scv(b) - scv(a)).slice(0, N - keep.size).forEach(p => keep.add(p.id)); }
+  for(const [id, v] of Object.entries(man)) if(info.has(id)){ if(v) keep.add(id); else keep.delete(id); }
   const rej = {};
-  for(const p of P) if(!keep.has(p.id)){ const x = info.get(p.id); rej[p.id] = x.floue ? "floue" : x.yeux ? "yeux" : groups[x.g].length > 1 && winners[x.g] !== p ? "rafale" : "note"; }
-  return { info, groups, keep, rej, N };
+  for(const p of photos) if(!keep.has(p.id)){ const x = info.get(p.id), inB = groups[x.g].length > 1 && winners[x.g] !== p;
+    rej[p.id] = x.sc == null ? (inB && winners[x.g] ? "rafale" : "attente") : x.floue ? "floue" : x.yeux ? "yeux" : inB ? "rafale" : "note"; }
+  return { info, groups, winners, keep, rej, N, nA: P.length };
 }
 
 /* ---------- interface ---------- */
@@ -134,6 +139,9 @@ const CSS = `
 .tri .gr{flex:1;overflow:auto;padding:6px 10px 40px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;-webkit-overflow-scrolling:touch}
 .tri .grp{display:flex;flex-wrap:wrap;gap:4px;padding:3px;border-radius:8px}
 .tri .grp.multi{background:#262626;outline:1px dashed #555}
+.tri .grp.row{flex-basis:100%}
+.tri .gh{flex-basis:100%;font-size:12px;opacity:.8;padding:2px 4px 4px}
+.tri .it.star{box-shadow:inset 0 0 0 3px #d9a441}.tri .it.star b{background:#d9a441;color:#111}
 .tri .it{position:relative;width:96px;height:96px;border-radius:6px;overflow:hidden;background:#222;border:0;padding:0;cursor:pointer}
 @media (min-width:900px){.tri .it{width:132px;height:132px}}
 .tri .it img{width:100%;height:100%;object-fit:cover;display:block}
@@ -155,12 +163,13 @@ export async function openTri(){
   let loc = null; try{ loc = JSON.parse(localStorage.getItem(LK) || "null"); }catch(e){}
   D = D || { v: 1, r: {}, man: {}, par: { mode: "p", val: 25, flow: "valider" } };
   if(loc && loc.r && Object.keys(loc.r).length > Object.keys(D.r).length) D.r = Object.assign({}, loc.r, D.r);
-  D.man = D.man || {}; D.par = Object.assign({ mode: "p", val: 25, flow: "valider" }, D.par || {});
+  D.man = D.man || {}; D.pick = D.pick || {}; D.par = Object.assign({ mode: "p", val: 25, flow: "valider", gap: 2 }, D.par || {});
 
   const ov = document.createElement("div"); ov.className = "tri";
   ov.innerHTML = `<header><h2>Tri automatique · ${photos.length} négatifs</h2><button type="button" data-x>Fermer</button></header>
   <div class="set">
     <label>Garder <input type="number" min="1" data-v> <select data-m><option value="p">% des photos</option><option value="n">photos</option></select></label>
+    <label>Rafale : écart ≤ <input type="number" min="0" max="30" step="0.5" data-gap style="width:58px"> s</label>
     <label>Après le tri <select data-f><option value="valider">je valide la grille</option><option value="auto">développer directement (étape 2, bientôt)</option></select></label>
     <button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button>
   </div>
@@ -168,7 +177,7 @@ export async function openTri(){
   <div class="ft"><button type="button" data-save class="pri" disabled>Enregistrer la sélection</button></div>`;
   document.body.appendChild(ov); document.documentElement.style.overflow = "hidden";
   const q = s => ov.querySelector(s), st = t => q(".st").textContent = t;
-  q("[data-v]").value = D.par.val; q("[data-m]").value = D.par.mode; q("[data-f]").value = D.par.flow;
+  q("[data-v]").value = D.par.val; q("[data-gap]").value = D.par.gap ?? 2; q("[data-m]").value = D.par.mode; q("[data-f]").value = D.par.flow;
   let C = null, filt = "all", stop = false, running = false, dirty = false, wake = null;
 
   const done = () => photos.filter(p => D.r[p.id]).length;
@@ -178,41 +187,53 @@ export async function openTri(){
     ov.remove(); document.documentElement.style.overflow = ""; };
   q("[data-x]").onclick = close;
 
-  const par = () => ({ mode: q("[data-m]").value, val: Math.max(1, +q("[data-v]").value || 1), flow: q("[data-f]").value });
+  const par = () => ({ mode: q("[data-m]").value, val: Math.max(1, +q("[data-v]").value || 1), flow: q("[data-f]").value, gap: Math.max(0, +q("[data-gap]").value || 0) });
   q("[data-f]").onchange = () => { if(q("[data-f]").value === "auto"){ alert("Le développement automatique arrive à l'étape 2. Pour l'instant, la sélection est enregistrée et tu la valides dans la grille."); q("[data-f]").value = "valider"; } };
-  const recompute = () => { if(!done()) return; D.par = par(); C = compute(photos, D.r, D.par, D.man); draw(); };
-  q("[data-v]").oninput = () => { recompute(); dirty = true; q("[data-save]").disabled = false; };
-  q("[data-m]").onchange = () => { q("[data-v]").value = q("[data-m]").value === "p" ? Math.round(100 * (C ? C.N : 25) / photos.length) || 25 : (C ? C.N : 100); recompute(); dirty = true; q("[data-save]").disabled = false; };
+  const touched = () => { dirty = true; q("[data-save]").disabled = false; };
+  const recompute = () => { D.par = par(); C = compute(photos, D.r, D.par, D.man, D.pick); draw(); };
+  q("[data-v]").oninput = () => { recompute(); touched(); };
+  q("[data-gap]").oninput = () => { recompute(); touched(); };
+  q("[data-m]").onchange = () => { q("[data-v]").value = q("[data-m]").value === "p" ? Math.round(100 * (C ? C.N : 25) / Math.max(1, C ? C.nA : photos.length)) || 25 : (C ? C.N : 100); recompute(); touched(); };
 
   function chips(){
     if(!C){ q(".chips").innerHTML = ""; return; }
-    const cnt = { all: C.info.size, ok: C.keep.size, no: C.info.size - C.keep.size, floue: 0, yeux: 0, rafale: 0 };
+    const bursts = C.groups.filter(g => g.length > 1), cnt = { all: photos.length, ok: C.keep.size, no: photos.length - C.keep.size, floue: 0, yeux: 0, raf: bursts.length };
     Object.values(C.rej).forEach(r => { if(cnt[r] != null) cnt[r]++; });
-    const L = [["all", "Toutes"], ["ok", "Gardées"], ["no", "Rejetées"], ["floue", "Floues"], ["yeux", "Yeux fermés"], ["rafale", "Rafales"]];
+    const L = [["all", "Toutes"], ["ok", "Gardées"], ["no", "Rejetées"], ["floue", "Floues"], ["yeux", "Yeux fermés"], ["raf", "Rafales"]];
     q(".chips").innerHTML = L.map(([k, t]) => `<button type="button" data-c="${k}" aria-pressed="${filt === k}">${t} ${cnt[k]}</button>`).join("") +
-      `<span style="align-self:center;font-size:12px;opacity:.7;margin-left:6px">${C.groups.filter(g => g.length > 1).length} rafales · touche une photo pour la garder / l'écarter</span>`;
-    q(".chips").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { filt = b.dataset.c; draw(); });
+      `<span style="align-self:center;font-size:12px;opacity:.7;margin-left:6px">${filt === "raf" ? `${bursts.reduce((n, g) => n + g.length, 0)} photos en rafale · touche la photo à retenir dans chaque rafale (★)` : "touche une photo pour la garder / l'écarter"}</span>`;
+    q(".chips").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { filt = b.dataset.c; draw(); q(".gr").scrollTop = 0; });
   }
   const io = new IntersectionObserver(es => es.forEach(e => { if(!e.isIntersecting) return; io.unobserve(e.target); const img = e.target, id = img.dataset.id;
     if(a.rawTh(id)) img.src = a.thumb(id, 280); else a.rawPreview(id, false).then(r => img.src = URL.createObjectURL(r.blob)).catch(() => {}); }), { root: null, rootMargin: "400px" });
+  const hhmmss = t => t == null ? "" : new Date(t * 1000).toISOString().slice(11, 19).replace(/:/g, ".");
+  function redraw(){ const gr = q(".gr"), y = gr.scrollTop; recompute(); gr.scrollTop = y; touched(); }
   function draw(){
     chips(); const gr = q(".gr"); gr.innerHTML = ""; if(!C) return;
-    const show = id => filt === "all" || (filt === "ok" ? C.keep.has(id) : filt === "no" ? !C.keep.has(id) : C.rej[id] === filt);
+    const raf = filt === "raf";
+    const show = id => filt === "all" || raf || (filt === "ok" ? C.keep.has(id) : filt === "no" ? !C.keep.has(id) : C.rej[id] === filt);
     const frag = document.createDocumentFragment();
-    C.groups.forEach(g => { const m = g.filter(p => show(p.id)); if(!m.length) return;
-      const box = document.createElement("div"); box.className = "grp" + (g.length > 1 ? " multi" : "");
-      m.forEach(p => { const x = C.info.get(p.id), ok = C.keep.has(p.id), b = document.createElement("button"); b.type = "button";
-        b.className = "it " + (ok ? "ok" : "no") + (p.id in D.man ? " man" : ""); b.title = p.name;
-        b.innerHTML = `<img alt="" loading="lazy" data-id="${p.id}"><b>${ok ? "✓ " + Math.round(x.sc * 100) : REASON[C.rej[p.id]]}</b>${x.nf ? `<i>${x.nc ? "😑" : "🙂"}${x.nf > 1 ? x.nf : ""}</i>` : ""}`;
-        b.onclick = () => { D.man[p.id] = !C.keep.has(p.id); dirty = true; q("[data-save]").disabled = false; const y = gr.scrollTop; C = compute(photos, D.r, D.par, D.man); draw(); gr.scrollTop = y; };
+    C.groups.forEach((g, gi) => { if(raf && g.length < 2) return; const m = g.filter(p => show(p.id)); if(!m.length) return;
+      const box = document.createElement("div"); box.className = "grp" + (g.length > 1 ? " multi" : "") + (raf ? " row" : "");
+      if(raf){ const w = C.winners[gi], h = document.createElement("div"); h.className = "gh";
+        h.textContent = `Rafale de ${g.length} · ${hhmmss(C.info.get(g[0].id).t)}` + (w ? (D.pick[w.id] ? " · ★ ton choix" : " · ★ choix automatique") : " · à analyser pour un choix automatique"); box.appendChild(h); }
+      m.forEach(p => { const x = C.info.get(p.id), ok = C.keep.has(p.id), star = raf && C.winners[gi] === p, b = document.createElement("button"); b.type = "button";
+        b.className = "it " + (ok ? "ok" : "no") + (p.id in D.man || D.pick[p.id] ? " man" : "") + (star ? " star" : ""); b.title = p.name;
+        const lab = star ? "★ " + (x.sc != null ? Math.round(x.sc * 100) : "") : ok ? "✓ " + (x.sc != null ? Math.round(x.sc * 100) : "") : REASON[C.rej[p.id]];
+        b.innerHTML = `<img alt="" loading="lazy" data-id="${p.id}"><b>${lab}</b>${x.nf ? `<i>${x.nc ? "😑" : "🙂"}${x.nf > 1 ? x.nf : ""}</i>` : ""}`;
+        b.onclick = () => {
+          if(raf){ const was = !!D.pick[p.id]; g.forEach(q2 => { delete D.pick[q2.id]; delete D.man[q2.id]; }); if(!was) D.pick[p.id] = 1; }
+          else D.man[p.id] = !C.keep.has(p.id);
+          redraw(); };
         io.observe(b.firstChild); box.appendChild(b); });
       frag.appendChild(box); });
     gr.appendChild(frag);
-    st(`${C.keep.size} gardées sur ${C.info.size} analysées` + (C.info.size < photos.length ? ` (${photos.length - C.info.size} restent à analyser)` : "") + (Object.keys(D.man).length ? ` · ${Object.keys(D.man).length} choix manuels` : ""));
+    const nm = Object.keys(D.man).length + Object.keys(D.pick).length;
+    st(`${C.keep.size} gardées sur ${C.nA} analysées` + (C.nA < photos.length ? ` (${photos.length - C.nA} restent à analyser)` : "") + ` · ${C.groups.filter(g => g.length > 1).length} rafales` + (nm ? ` · ${nm} choix manuels` : ""));
   }
 
   async function save(quiet){
-    D.par = par(); if(C){ D.keep = [...C.keep]; D.rej = C.rej; } D.at = new Date().toISOString();
+    D.par = par(); if(C){ D.keep = [...C.keep]; D.rej = Object.fromEntries(Object.entries(C.rej).filter(([, r]) => r !== "attente")); } D.at = new Date().toISOString();
     try{ localStorage.setItem(LK, JSON.stringify({ r: D.r })); }catch(e){}
     try{ await a.boSend({ action: "triput", data: D }); a.setTri(D); dirty = false; q("[data-save]").disabled = true; if(!quiet) st("Sélection enregistrée ✓ — visible dans l'onglet Négatifs (filtres Gardées / Rejetées)."); }
     catch(e){ if(!quiet) alert("Enregistrement impossible : " + a.boErr(e)); }
@@ -235,7 +256,7 @@ export async function openTri(){
       catch(e){ ko++; console.warn("tri", p.name, e); }
       if(i % 5 === 4 || i === todo.length - 1){ const n = done(), sp = (Date.now() - t0) / (i + 1) / 1000, rest = Math.round((todo.length - i - 1) * sp / 60);
         q(".bar i").style.width = (100 * n / photos.length) + "%"; st(`Analyse ${n}/${photos.length} · ${p.name.replace(/^\d{4}-\d{2}-\d{2}\s*/, "")}` + (rest ? ` · environ ${rest} min restantes` : "") + (ko ? ` · ${ko} illisible(s)` : "")); }
-      if(i % 25 === 24){ try{ localStorage.setItem(LK, JSON.stringify({ r: D.r })); }catch(e){} recompute(); }
+      if(i % 100 === 99){ try{ localStorage.setItem(LK, JSON.stringify({ r: D.r })); }catch(e){} recompute(); }
       if(i % 200 === 199) await save(true);
     }
     try{ localStorage.setItem(LK, JSON.stringify({ r: D.r })); }catch(e){}
@@ -243,5 +264,5 @@ export async function openTri(){
     refreshGo(); recompute(); await save(true); if(!stop && ko) st(q(".st").textContent + ` · ${ko} négatif(s) illisible(s)`);
   };
 
-  refreshGo(); if(done()) recompute(); else st("Choisis l'objectif puis lance l'analyse. Laisse l'écran allumé ; tu peux mettre en pause et reprendre plus tard.");
+  refreshGo(); recompute(); if(!done()) st("Les rafales sont déjà regroupées (onglet Rafales) : tu peux y choisir tes photos avant l'analyse. Choisis l'objectif puis lance l'analyse. Laisse l'écran allumé ; tu peux mettre en pause et reprendre plus tard.");
 }
