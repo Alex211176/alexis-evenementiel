@@ -261,7 +261,7 @@ async function list(folderId){
     if(token) q.pageToken = token;
     const j = await api("", q);
     (j.files || []).forEach(f => { if(f.version) VER[f.id] = f.version; });
-    out = out.concat(j.files || []); token = j.nextPageToken || "";
+    out = out.concat((j.files || []).filter(f => !/^\./.test(f.name))); token = j.nextPageToken || "";   /* fichiers cachés « .xxx » (temporaires) ignorés */
   } while(token);
   const bare = n => n.replace(/\.[^.]+$/, "");   /* « photo (2).jpg » se range juste après « photo.jpg » */
   return out.sort((a,b) => coll.compare(bare(a.name), bare(b.name)));
