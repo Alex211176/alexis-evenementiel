@@ -135,6 +135,8 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 .pswp__button--svs{pointer-events:none;width:auto;padding:0 10px;color:#fff;font-size:12px;display:flex;align-items:center;gap:6px;opacity:.8}
 .pswp__button--svs svg{border:0;animation:svr .8s linear infinite}
 @keyframes svr{to{transform:rotate(360deg)}}
+.ph.rawph{background:#2a2a2a}
+.ph.rawph:not(.ok)::after{content:attr(data-name);position:absolute;inset:auto 0 0 0;padding:6px;font-size:11px;color:#bbb;text-align:center}
 </style>
 </head>
 <body>
@@ -166,7 +168,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
     <hr><p>Mot de passe des mariés pour cet album :</p>
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe des mariés"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les mariés à retoucher les photos</label>
-    <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button></div>
+    <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button></div>
     <p id="boNbSt" style="font-size:13px;margin:6px 0 0"></p>
   </div>
   <p class="err" id="boE"></p>
@@ -205,7 +207,11 @@ const VER = {};  // id -> version : force le navigateur à recharger une vignett
 const vq = (id, sep) => VER[id] ? `${sep}v=${VER[id]}` : "";
 const OVR = new Map(), OVRB = new Map(), REMAP = new Map();   /* retouches affichées avant la fin de l'envoi */
 const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
-const thumb = (id, w) => OVR.get(id) || `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}${vq(id,"?")}`;
+/* Négatifs : aperçus stockés dans _apercus (RAWTH) ou extraits à la volée du fichier RAW (RAWBLOB) */
+const RAWTH = new Map(), RAWBLOB = new Map();
+const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
+const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };
+const thumb = (id, w) => OVR.get(id) || (RAWTH.has(id) || RAWBLOB.has(id) ? rawThumb(id, w) : "") || `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}${vq(id,"?")}`;
 const thumb2 = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}${vq(id,"&")}`;
 const dl = id => `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`;
 const dlBig = id => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(id)}&export=download&confirm=t`;
@@ -255,8 +261,9 @@ function showMsg(title, html){
 }
 
 const PS_URL = "https://cdn.jsdelivr.net/npm/photoswipe@5.4.4/dist/photoswipe.esm.min.js";
-const big = id => OVR.get(id) || `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s2560${vq(id,"?")}`;
-const dims = p => { const m = p.imageMediaMetadata || {}; let w = m.width || 0, h = m.height || 0; if(m.rotation % 2 === 1) [w,h] = [h,w]; return w && h ? [w,h] : [3,2]; };
+const big = id => OVR.get(id) || (RAWTH.has(id) || RAWBLOB.has(id) ? rawThumb(id, 2560) : "") || `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s2560${vq(id,"?")}`;
+const dims = p => { const rt = RAWTH.get(p.id) || RAWBLOB.get(p.id); if(rt) return [rt.w, rt.h]; if(isRawName(p.name)) return [2, 3];
+  const m = p.imageMediaMetadata || {}; let w = m.width || 0, h = m.height || 0; if(m.rotation % 2 === 1) [w,h] = [h,w]; return w && h ? [w,h] : [3,2]; };
 const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
 const maxCols = () => innerWidth < 600 ? 4 : innerWidth < 1000 ? 5 : 8;
 const defCols = () => innerWidth < 600 ? 2 : innerWidth < 1000 ? 3 : 4;
@@ -292,7 +299,8 @@ function render(){
   if(s.video){ renderVideos(s); return; }
   if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
-  if(s.raw && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }
+  if(s.raw && !BO.role && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }
+  if(s.raw && BO.role){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Aperçus des négatifs (vous êtes connecté). Touchez une photo puis ✎ Modifier pour la développer à partir du RAW."; $("status").appendChild(n); }
   g.style.setProperty("--cols", cols);
   const tw = Math.min(1600, Math.ceil(Math.min(innerWidth, 1400) / cols * (devicePixelRatio || 1) / 100) * 100);
   const colEls = [], hs = [];
@@ -305,11 +313,12 @@ function render(){
     const img = document.createElement("img");
     img.loading = "lazy"; img.decoding = "async"; img.alt = ""; img.width = w; img.height = h; img.dataset.pid = p.id;
     p.gsrc = thumb(p.id, tw);
-    setImg(img, p.id, tw);
+    if(s.raw && !RAWTH.has(p.id) && !RAWBLOB.has(p.id)){ img.alt = p.name; b.classList.add("rawph"); b.dataset.name = p.name.replace(/^\d{4}-\d{2}-\d{2}\s*/, ""); rawLazy(img, p, b); }
+    else setImg(img, p.id, tw);
     b.appendChild(img);
     b.addEventListener("click", () => { const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
-    if(BO.role && !s.raw) cell.appendChild(heartBtn(p.id));
+    if(BO.role) cell.appendChild(heartBtn(p.id));
     if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p, { cell, img, tw }); if(mb) cell.appendChild(mb); }
     const k = hs.indexOf(Math.min(...hs));
     colEls[k].appendChild(cell); hs[k] += h / w;
@@ -444,7 +453,7 @@ async function openLb(i){
   catch(e){ window.open(big(sets[cur].photos[i].id), "_blank", "noopener"); return; }
   const ph = sets[cur].photos;
   const pswp = LBX = new PS({
-    dataSource: ph.map(p => { const [w,h] = dims(p); const sc = Math.min(1, 2560 / Math.max(w,h)); return { src: big(p.id), msrc: p.gsrc, width: Math.round(w*sc), height: Math.round(h*sc), dl: dl(p.id), raws: p.raws || [], fid: sets[cur].raw ? "" : p.id, bw: !!sets[cur].best && BO.bw.has(p.id), alt: "" }; }),
+    dataSource: ph.map(p => { const [w,h] = dims(p); const sc = Math.min(1, 2560 / Math.max(w,h)); return { src: big(p.id), msrc: p.gsrc, width: Math.round(w*sc), height: Math.round(h*sc), dl: dl(p.id), raws: p.raws || [], fid: p.id, rawp: isRawName(p.name), bw: !!sets[cur].best && BO.bw.has(p.id), alt: "" }; }),
     index: i, loop: true, bgOpacity: 1, showHideAnimationType: "fade", preload: [1,2],
     wheelToZoom: true, secondaryZoomLevel: 2.5, maxZoomLevel: 5,
     padding: { top: 48, bottom: 24, left: 0, right: 0 },
@@ -452,6 +461,7 @@ async function openLb(i){
     errorMsg: "Cette photo n'a pas pu être chargée."
   });
   pswp.on("destroy", () => { if(LBX === pswp) LBX = null; });
+  pswp.on("change", () => rawBigForSlide(pswp)); pswp.on("afterInit", () => rawBigForSlide(pswp));
   pswp.on("close", () => { if(BO.dirty){ BO.dirty = false; render(); } });
   pswp.on("contentAppend", ({ content }) => { if(content.data.bw && content.element) content.element.style.filter = "grayscale(1) contrast(1.08)"; });
   pswp.on("uiRegister", () => {
@@ -559,7 +569,7 @@ function rebuildBest(){
   sets = sets.filter(x => !x.best);
   if(BO.role){
     const seen = new Set(), ph = [];
-    sets.forEach(x => { if(x.video || x.raw) return; x.photos.forEach(p => { if(BO.favs.has(p.id) && !seen.has(p.id) && !(CP.has(p.id) && BO.favs.has(CP.get(p.id)) && KIND.get(p.id) === "c")){ seen.add(p.id); ph.push(p); } }); });
+    sets.forEach(x => { if(x.video) return; x.photos.forEach(p => { if(BO.favs.has(p.id) && !seen.has(p.id) && !(CP.has(p.id) && BO.favs.has(CP.get(p.id)) && KIND.get(p.id) === "c")){ seen.add(p.id); ph.push(p); } }); });
     ph.sort((a,b) => coll.compare(a.name, b.name));
     sets.push({ id: BO.bestId || rootId, name: "Best of", photos: ph, best: true });
     sets.sort((a,b) => rank(a) - rank(b));
@@ -698,11 +708,11 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "7";
+const EDV = "8";
 const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
 window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
-  startSave: o => startSave(o), fetchFile: (id, isImg) => fetchFile(id, isImg),
+  startSave: o => startSave(o), fetchFile: (id, isImg) => fetchFile(id, isImg), rawPreview: (id, big) => rawPreview(id, big), colourFor: r => colourFor(r), isRawName,
   /* négatif portant exactement le même nom que la photo (sinon l'éditeur se rabat sur l'heure de prise de vue) */
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
@@ -715,6 +725,83 @@ async function fetchFile(id, isImg){
   let err; for(const t of tries){ try{ return await t(); }catch(e){ err = e; } }
   throw err || new Error("téléchargement impossible");
 }
+/* ---- Aperçus des négatifs : le JPEG intégré au RAW (1620×1080 pour un CR3) est lu avec une requête partielle ---- */
+function parseRawPreview(b){
+  const find = (str, from = 0) => { const c = [...str].map(x => x.charCodeAt(0)); outer: for(let i = from; i < b.length - c.length; i++){ for(let k = 0; k < c.length; k++) if(b[i+k] !== c[k]) continue outer; return i; } return -1; };
+  const jpegEnd = st => { let q = st + 2; while(q < b.length - 3){ if(b[q] !== 0xFF){ q++; continue; } const m = b[q+1];
+      if(m === 0xD9) return q + 2; if(m === 0xDA){ for(let i = q + 2; i < b.length - 1; i++) if(b[i] === 0xFF && b[i+1] === 0xD9) return i + 2; return -1; }
+      if(m === 0xD8 || (m >= 0xD0 && m <= 0xD7) || m === 0x01 || m === 0xFF){ q++; continue; } q += 2 + ((b[q+2] << 8) | b[q+3]); } return -1; };
+  let ori = 1; const c1 = find("CMT1");
+  if(c1 > 0){ const t = c1 + 4, le = b[t] === 0x49, r16 = i => le ? b[i] | (b[i+1] << 8) : (b[i] << 8) | b[i+1], r32 = i => (le ? (b[i] | (b[i+1] << 8) | (b[i+2] << 16) | (b[i+3] << 24)) : ((b[i] << 24) | (b[i+1] << 16) | (b[i+2] << 8) | b[i+3])) >>> 0;
+    const ifd = t + r32(t + 4), n = r16(ifd); for(let k = 0; k < n && n < 200; k++){ const e = ifd + 2 + k * 12; if(r16(e) === 0x112) ori = r16(e + 8); } }
+  let best = null; const pv = find("PRVW");
+  const cands = []; for(let i = 0; i < b.length - 3; i++) if(b[i] === 0xFF && b[i+1] === 0xD8 && b[i+2] === 0xFF) cands.push(i);
+  const order = pv > 0 ? cands.filter(x => x > pv).concat(cands.filter(x => x <= pv)) : cands;
+  for(const st of order){ const en = jpegEnd(st); if(en > 0 && (!best || en - st > best.len)) best = { st, en, len: en - st }; if(pv > 0 && best && st > pv) break; }
+  return best ? { jpeg: b.subarray(best.st, best.en), ori, complete: true } : { ori, complete: false };
+}
+async function rawRange(id, n){
+  const r = await fetch(media(id), { headers: { Range: "bytes=0-" + (n - 1) } });
+  if(!(r.ok || r.status === 206) || /json|html|text/.test(r.headers.get("content-type") || "")) throw new Error("HTTP " + r.status);
+  return new Uint8Array(await r.arrayBuffer());
+}
+async function orientedJpeg(jpeg, ori, maxSide, q){
+  const bm = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }), { imageOrientation: "none" });
+  const rot = ori === 6 ? 90 : ori === 8 ? -90 : ori === 3 ? 180 : 0, sw = rot % 180 ? bm.height : bm.width, sh = rot % 180 ? bm.width : bm.height;
+  const sc = Math.min(1, maxSide / Math.max(sw, sh)), w = Math.round(sw * sc), h = Math.round(sh * sc);
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
+  g.translate(w / 2, h / 2); g.rotate(rot * Math.PI / 180); const dw = (rot % 180 ? h : w), dh = (rot % 180 ? w : h); g.drawImage(bm, -dw / 2, -dh / 2, dw, dh); if(bm.close) bm.close();
+  return { blob: await new Promise(r => c.toBlob(r, "image/jpeg", q)), w, h };
+}
+const RAWQ = { n: 0, q: [] };
+async function rawPreview(id, big){
+  let cache = null; try{ cache = await caches.open("negatifs-v1"); }catch(e){}
+  const key = "/negatif/" + id + (big ? "/l" : "/s");
+  if(cache){ const hit = await cache.match(key); if(hit){ const bl = await hit.blob(); const d = (hit.headers.get("x-dims") || "").split("x").map(Number); return { blob: bl, w: d[0], h: d[1] }; } }
+  let b = await rawRange(id, 640 * 1024), pr = parseRawPreview(b);
+  if(!pr.complete){ b = await rawRange(id, 3 * 1024 * 1024); pr = parseRawPreview(b); }
+  if(!pr.complete) throw new Error("pas d'aperçu dans ce fichier");
+  const L = await orientedJpeg(pr.jpeg, pr.ori, 1600, .85), S = await orientedJpeg(pr.jpeg, pr.ori, 480, .8);
+  if(cache){ for(const [k, v] of [["/l", L], ["/s", S]]) try{ await cache.put("/negatif/" + id + k, new Response(v.blob, { headers: { "content-type": "image/jpeg", "x-dims": v.w + "x" + v.h } })); }catch(e){} }
+  return big ? L : S;
+}
+function rawLazy(img, p, box){
+  const go = async () => {
+    if(RAWQ.n >= 3){ RAWQ.q.push(go); return; } RAWQ.n++;
+    try{ const r = await rawPreview(p.id, false); const u = URL.createObjectURL(r.blob);
+      RAWBLOB.set(p.id, Object.assign(RAWBLOB.get(p.id) || {}, { s: u, w: r.w, h: r.h })); img.src = u; box.style.aspectRatio = r.w + " / " + r.h; box.classList.add("ok"); p.gsrc = u; }
+    catch(e){ console.warn("aperçu", p.name, e.message); }
+    RAWQ.n--; const nx = RAWQ.q.shift(); if(nx) nx();
+  };
+  const io = new IntersectionObserver(es => { if(es.some(e => e.isIntersecting)){ io.disconnect(); go(); } }, { rootMargin: "600px" });
+  io.observe(box);
+}
+/* Plein écran : charge l'aperçu 1600 px du négatif affiché */
+async function rawBigForSlide(ps){
+  const d = ps.currSlide && ps.currSlide.data; if(!d || !d.rawp || d.rawBig || RAWTH.has(d.fid)) return;
+  try{ const r = await rawPreview(d.fid, true); const u = URL.createObjectURL(r.blob); const e = RAWBLOB.get(d.fid) || {}; e.l = u; e.w = e.w || r.w; e.h = e.h || r.h; RAWBLOB.set(d.fid, e);
+    const ds = ps.options.dataSource, k = ds.indexOf(d); if(k < 0) return; Object.assign(d, { src: u, msrc: d.msrc || u, width: r.w, height: r.h, rawBig: true }); ps.refreshSlideContent(k); }catch(e){ console.warn(e); }
+}
+/* Photographe : génère et range dans Drive les aperçus de tous les négatifs (une fois pour toutes) */
+async function batchThumbs(){
+  const st = $("boNbSt"), b = $("boTh"), rs = sets.find(x => x.raw);
+  if(!rs){ st.textContent = "Pas d'onglet Négatifs dans cet album."; return; }
+  const todo = rs.photos.filter(p => !RAWTH.has(p.id));
+  if(!todo.length){ st.textContent = "Tous les négatifs ont déjà leur aperçu."; return; }
+  if(!confirm(todo.length + " aperçu(s) à créer. Compter environ 1 à 2 secondes par négatif ; laissez la page ouverte. Continuer ?")) return;
+  b.disabled = true; let ok = 0, ko = 0, pack = [];
+  const flush = async () => { if(!pack.length) return; const items = pack; pack = []; try{ const j = await boSend({ action: "putthumbs", items }); ok += j.n || 0; }catch(e){ ko += items.length; console.error(e); } };
+  for(let i = 0; i < todo.length; i++){
+    const p = todo[i]; st.textContent = "Aperçu " + (i + 1) + "/" + todo.length + " : " + p.name;
+    try{ const r = await rawPreview(p.id, true); const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(r.blob); });
+      pack.push({ rawId: p.id, name: p.name, data }); if(pack.length >= 8) await flush(); }
+    catch(e){ ko++; console.warn(p.name, e); }
+  }
+  await flush();
+  st.textContent = ok + " aperçu(s) enregistré(s)" + (ko ? ", " + ko + " échec(s)" : "") + ". Rechargez la page pour en profiter."; b.disabled = false;
+}
+const colourSet = () => sets.find(x => !x.best && !x.video && !x.raw && /couleur|colou?r/i.test(x.name)) || sets.find(x => !x.best && !x.video && !x.raw && !/n(oir)?\s*&?\s*b|\bia\b/i.test(x.name));
+function colourFor(raw){ const cs = colourSet(); if(!cs) return null; const b = raw.name.replace(/\.[^.]+$/, "").toLowerCase(); return cs.photos.find(p => p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase() === b) || null; }
 /* Enregistrement en arrière-plan : la retouche s'affiche tout de suite, l'envoi se fait ensuite. */
 const SAVING = { n: 0, el: null };
 /* Indicateur discret : dans la barre des onglets, et en haut du plein écran (comme « · enregistrement… » du Best of) */
@@ -743,7 +830,9 @@ async function startSave(o){
   const p = o.photo, orig = p.id, twinOrig = o.twinId || "", url = URL.createObjectURL(o.preview.blob), dims = (w, h) => ({ ...(p.imageMediaMetadata || {}), width: w, height: h, rotation: 0 });
   let tmp = "";
   const oldMeta = p.imageMediaMetadata;
-  if(o.mode === "replace"){ OVR.set(orig, url); p.imageMediaMetadata = dims(o.preview.w, o.preview.h); showOn(orig, url, o.preview.w, o.preview.h); }
+  if(o.mode === "create"){ tmp = "tmp-" + Date.now(); OVR.set(tmp, url); const cs = colourSet();
+    if(cs){ const np = { id: tmp, name: o.name, mimeType: "image/jpeg", imageMediaMetadata: dims(o.preview.w, o.preview.h), raws: [p] }; let k = cs.photos.findIndex(q => coll.compare(q.name.replace(/\.[^.]+$/, ""), o.name.replace(/\.[^.]+$/, "")) > 0); if(k < 0) k = cs.photos.length; cs.photos.splice(k, 0, np); PH.set(tmp, np); } }
+  else if(o.mode === "replace"){ OVR.set(orig, url); p.imageMediaMetadata = dims(o.preview.w, o.preview.h); showOn(orig, url, o.preview.w, o.preview.h); }
   else { tmp = "tmp-" + Date.now(); OVR.set(tmp, url); insertAfter(orig, { ...p, id: tmp, name: p.name.replace(/(\.[^.]+)?$/, " (copie)$1"), imageMediaMetadata: dims(o.preview.w, o.preview.h), raws: [] }); rerenderKeep(); }
   savingUI(+1);
   try{
@@ -751,19 +840,24 @@ async function startSave(o){
     const full = await o.makeFull();
     OVRB.set(tmp || orig, full.blob);
     if(full.pair && o.mode === "replace"){ const tu = URL.createObjectURL(full.pair.blob); OVR.set(twinOrig, tu); OVRB.set(twinOrig, full.pair.blob); const tp = PH.get(twinOrig); if(tp) tp.imageMediaMetadata = dims(full.pair.w, full.pair.h); showOn(twinOrig, tu, full.pair.w, full.pair.h); }
-    const body = { action: "save", mode: o.mode, who: o.who, ops: o.ops, data: full.data, get fileId(){ return rid(orig); } };
+    const body = o.mode === "create" ? { action: "create", who: o.who, ops: o.ops, data: full.data, fileId: orig, name: o.name }
+      : { action: "save", mode: o.mode, who: o.who, ops: o.ops, data: full.data, get fileId(){ return rid(orig); } };
     if(full.pair) body.pair = { ops: full.pair.ops, data: full.pair.data, get fileId(){ return rid(twinOrig); } };
     const j = await boSend(body);
     (j.files || []).forEach(f => {
+      if(o.mode === "create"){ if(PH.has(tmp)) renameId(tmp, f.id, f.name);
+        else { const np = { id: f.id, name: f.name, mimeType: "image/jpeg", imageMediaMetadata: dims(full.w, full.h), raws: [p] }; OVR.set(f.id, url); OVRB.set(f.id, full.blob);
+          sets.push({ id: f.folder, name: (window.__label || (x => x))(f.folderName), photos: [np] }); sets.sort((a, b) => rank(a) - rank(b)); PH.set(f.id, np); } return; }
       if(o.mode === "replace"){ const from = f.from; REMAP.set(from, f.id); renameId(from, f.id); }
       else if(f.from === rid(orig) || f.from === orig){ renameId(tmp, f.id, f.name); }
       else { const tp = PH.get(rid(twinOrig)); if(tp && full.pair){ const tu = URL.createObjectURL(full.pair.blob); OVR.set(f.id, tu); OVRB.set(f.id, full.pair.blob); insertAfter(tp.id, { ...tp, id: f.id, name: f.name, imageMediaMetadata: dims(full.pair.w, full.pair.h), raws: [] }); } }
     });
     buildPairs(); boApply(j); rebuildBest(); boLabel();
-    if(o.mode === "copy" || sets[cur] && sets[cur].best) rerenderKeep(); else refreshHearts();
+    if(o.mode !== "replace" || sets[cur] && sets[cur].best) rerenderKeep(); else refreshHearts();
   }catch(e){
     console.error(e);
-    if(o.mode === "replace"){ [orig, twinOrig].forEach(k => { OVR.delete(k); OVRB.delete(k); }); p.imageMediaMetadata = oldMeta; } else { sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); }
+    if(o.mode === "create"){ sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); }
+    else if(o.mode === "replace"){ [orig, twinOrig].forEach(k => { OVR.delete(k); OVRB.delete(k); }); p.imageMediaMetadata = oldMeta; } else { sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); }
     rerenderKeep();
     alert("La retouche n'a pas pu être enregistrée (" + boErr(e) + "). La photo d'origine est inchangée.");
   }
@@ -825,6 +919,7 @@ function boInit(){
     catch(e){ $("boEdit").checked = !on; $("boNbSt").textContent = "Réglage impossible (" + boErr(e) + ")."; } });
   $("boNb").addEventListener("click", batchBW);
   $("boJr").addEventListener("click", showJournal);
+  $("boTh").addEventListener("click", batchThumbs);
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe des mariés enregistré : " + np; $("boNew").value = ""; }
@@ -914,6 +1009,9 @@ async function start(){
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && isRaw(x.name));
     sets.sort((a,b) => rank(a) - rank(b));
+    window.__label = label;
+    const apf = items.find(f => f.name === "_apercus" && f.mimeType === "application/vnd.google-apps.folder");
+    if(apf && sets.some(x => x.raw)){ try{ (await list(apf.id)).forEach(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
     linkRaws();
     if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); return; }
     const first = (sets.find(x => !x.video && !x.raw) || sets[0]).photos[0];

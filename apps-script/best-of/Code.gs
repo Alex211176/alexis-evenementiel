@@ -63,6 +63,12 @@ function handle_(req) {
       case 'addbw':     // génération par lot des N&B manquantes (ou périmées) depuis la page de l'album
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return addBw_(album, req);
+      case 'create':    // nouvelle photo couleur créée à partir d'un négatif
+        if (role !== 'admin' && props_().getProperty('edit_' + album) !== '1') return { ok: false, error: 'retouche non autorisée' };
+        return create_(album, role, req);
+      case 'putthumbs': // aperçus des négatifs (dossier caché _apercus)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return putThumbs_(album, req.items || []);
       case 'file':      // secours quand Drive refuse le téléchargement direct (négatifs RAW…)
         return file_(album, String(req.fileId || ''));
       case 'history':
@@ -262,6 +268,38 @@ function addBw_(album, req) {
   nf.setDescription(JSON.stringify({ nbDe: id, le: stamp_() }));
   log_(album, { le: stamp_(), par: 'Photographe', role: 'admin', action: 'N&B créée', name: name, folder: nb.getName(), newId: nf.getId() });
   return { ok: true, id: nf.getId() };
+}
+
+function subFolder_(album, name) {
+  const root = DriveApp.getFolderById(album), it = root.getFoldersByName(name);
+  return it.hasNext() ? it.next() : root.createFolder(name);
+}
+function colourFolder_(album) {
+  const root = DriveApp.getFolderById(album), fs = root.getFolders();
+  while (fs.hasNext()) { const f = fs.next(); if (/couleur|colou?r/i.test(f.getName())) return f; }
+  return root.createFolder(root.getName().replace(/^\d{4}-\d{2}-\d{2}\s*/, '') + ' (Couleur)');
+}
+function create_(album, role, req) {
+  const raw = inAlbum_(String(req.fileId || ''), album); if (!raw || !req.data) return { ok: false, error: 'fichier' };
+  const folder = colourFolder_(album);
+  let name = String(req.name || raw.getName().replace(/\.[^.]+$/, '') + '.jpg').replace(/[\/\\]/g, '-');
+  if (folder.getFilesByName(name).hasNext()) name = copyName_(folder, name);
+  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60), at = stamp_();
+  const nf = folder.createFile(Utilities.newBlob(Utilities.base64Decode(req.data), 'image/jpeg', name));
+  nf.setDescription(JSON.stringify({ retouche: true, depuisNegatif: raw.getId(), par: who, role: role, le: at, ops: String(req.ops || '').slice(0, 500) }));
+  log_(album, { le: at, par: who, role: role, action: 'création depuis le négatif', name: name, folder: folder.getName(), newId: nf.getId(), ops: String(req.ops || '').slice(0, 500) });
+  return { ok: true, files: [{ from: raw.getId(), id: nf.getId(), name: name, folder: folder.getId(), folderName: folder.getName() }], ...state_(album) };
+}
+function putThumbs_(album, items) {
+  const f = subFolder_(album, '_apercus'); let n = 0;
+  items.slice(0, 20).forEach(it => {
+    const id = String(it.rawId || ''); if (!/^[\w-]{10,}$/.test(id) || !it.data) return;
+    const name = id + '.jpg', ex = f.getFilesByName(name);
+    while (ex.hasNext()) ex.next().setTrashed(true);
+    const nf = f.createFile(Utilities.newBlob(Utilities.base64Decode(it.data), 'image/jpeg', name));
+    nf.setDescription(String(it.name || '').slice(0, 200)); n++;
+  });
+  return { ok: true, n: n };
 }
 
 /** Contenu d'un fichier de l'album en base64 (max ~40 Mo). */

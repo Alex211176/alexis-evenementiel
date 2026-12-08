@@ -281,8 +281,13 @@ export async function openEditor(photo){
   const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw();
   const tryClose = () => { if(dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
 
+  /* Négatif ouvert directement (onglet Négatifs) : l'aperçu intégré sert d'« Avant », la photo couleur du même nom (si elle existe) est la cible */
+  const rawDirect = A().isRawName(photo.name), target = rawDirect ? A().colourFor(photo) : photo;
   let full;
-  try{ full = await loadFull(photo.id); }
+  try{
+    if(rawDirect){ const pv = await A().rawPreview(photo.id, true); full = { buf: new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]).buffer, bmp: await createImageBitmap(pv.blob) }; }
+    else full = await loadFull(photo.id);
+  }
   catch(e){ msg.textContent = "La photo n'a pas pu être chargée."; console.error(e); q('[data-a="close"]').onclick = close; return; }
   const W0 = full.bmp.width, H0 = full.bmp.height;
   ED.P.ratio0 = W0 / H0;
@@ -290,7 +295,7 @@ export async function openEditor(photo){
   let pvSrc = document.createElement("canvas"); pvSrc.width = Math.round(W0 * PV); pvSrc.height = Math.round(H0 * PV);
   pvSrc.getContext("2d").drawImage(full.bmp, 0, 0, pvSrc.width, pvSrc.height);
   const jpgPv = pvSrc;                               /* « Avant » = la photo telle qu'elle est dans l'album */
-  const rawFile = pickRaw(photo); let RAW = null, rawKey = "";
+  const rawFile = rawDirect ? photo : pickRaw(photo); let RAW = null, rawKey = "";
   if(rawFile) q('[data-a="raw"]').hidden = false;
   const isRaw = () => !!RAW;
   const rawRebuild = () => { if(!RAW) return; const e = effAdj(ED.P), k = RAWK.map(x => e[x] || 0).join("|"); if(k === rawKey) return; rawKey = k; pvSrc = rawStage(RAW.pv.data, RAW.pv.w, RAW.pv.h, e); geoKey = ""; };
@@ -465,6 +470,8 @@ export async function openEditor(photo){
   /* enregistrement */
   function dialog(html, wire){ const d = el("div", { class: "dlg" }); d.innerHTML = `<div class="box">${html}</div>`; root.appendChild(d); wire(d, () => d.remove()); return d; }
   function askSave(){
+    if(rawDirect && !target) return askCreate();
+    const photo = target;
     const P = ED.P, ALB = A(), twin = ALB.CP.get(photo.id), kind = ALB.KIND.get(photo.id);
     const twinLabel = kind === "nb" ? "couleur" : "noir & blanc";
     const geoOn = geoChanged(P) && twin && !isRaw();
@@ -512,12 +519,46 @@ export async function openEditor(photo){
         };
       });
   }
+  /* négatif sans photo couleur : on propose de la créer */
+  function askCreate(){
+    const P = ED.P, ALB = A(), name = photo.name.replace(/\.[^.]+$/, "") + ".jpg";
+    const needName = ALB.BO.role !== "admin", savedName = (() => { try{ return localStorage.getItem("ed_who") || ""; }catch(e){ return ""; } })();
+    dialog(`<h3>Créer la photo couleur ?</h3>
+      <p style="margin:0 0 8px;line-height:1.4">Ce négatif n'a pas encore de photo développée. La photo <b>${name}</b> sera créée dans l'onglet Couleur (créé s'il n'existe pas), à sa place dans la chronologie, en pleine définition.</p>
+      ${needName ? `<label style="display:block">Votre prénom (pour l'historique)<input type="text" name="who" value="${savedName.replace(/"/g, "&quot;")}" maxlength="40"></label>` : ""}
+      <p class="st" style="color:#ffd27a;min-height:1.2em;margin:8px 0 0"></p>
+      <div class="acts"><button class="pill" data-x>Annuler</button><button class="pill ok" data-go>Créer la photo</button></div>`,
+      (d, done) => {
+        d.querySelector("[data-x]").onclick = done;
+        d.querySelector("[data-go]").onclick = async () => {
+          const st = d.querySelector(".st"), go = d.querySelector("[data-go]"); go.disabled = true;
+          let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Photographe";
+          if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Mariés") + " (mariés)"; }
+          try{
+            const pv = cropCanvas(drawGeo(pvSrc, P, 1), P), pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
+            if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, adjPart(P, true)); cg.putImageData(d0, 0, 0); }
+            const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
+            const P0 = clone(P);
+            ALB.startSave({ photo, mode: "create", name, who, ops: opsText(P0) + " — depuis le négatif " + photo.name, preview,
+              makeFull: async () => {
+                const rb = await fetchBuf(photo.id);
+                let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
+                const sc = Math.min(1, Math.sqrt(MAX_PX / (dd.w * dd.h)));
+                const base = rawStage(dd.data, dd.w, dd.h, effAdj(P0), Math.round(dd.w * sc), Math.round(dd.h * sc)); dd.data = null;
+                const c = renderFull(base, adjPart(P0, true), true), blob = await encode(c, new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]).buffer);
+                return { blob, data: await b64(blob), w: c.width, h: c.height };
+              } });
+            close();
+          }catch(e){ console.error(e); st.textContent = "Échec de la préparation (" + ALB.boErr(e) + ")."; go.disabled = false; }
+        };
+      });
+  }
   /* historique des versions (photographe) */
   async function showHist(){
     const ALB = A();
     const d = dialog(`<h3>Historique de cette photo</h3><div class="lst">Chargement…</div><div class="acts"><button class="pill" data-x>Fermer</button></div>`, (d, done) => { d.querySelector("[data-x]").onclick = done; });
     try{
-      const j = await ALB.boCall({ action: "history", pw: ALB.BO.pw, name: photo.name });
+      const j = await ALB.boCall({ action: "history", pw: ALB.BO.pw, name: (target || photo).name });
       if(!j.ok) throw new Error(j.error);
       const lst = d.querySelector(".lst"); lst.innerHTML = "";
       const es = (j.entries || []).slice().reverse();
@@ -544,4 +585,5 @@ export async function openEditor(photo){
   });
   root.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; buildTools(); redraw(); });
   draw(); buildTools();
+  if(rawDirect){ q('[data-a="raw"]').hidden = true; if(isAdmin && !target) q('[data-a="hist"]').hidden = true; await toggleRaw(); }
 }
