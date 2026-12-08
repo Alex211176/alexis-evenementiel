@@ -165,6 +165,14 @@ const CSS = `
  .tri .it b{font-size:9px;padding:2px 4px}
  .tri .ft{padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom))}.tri .ft button{padding:6px 12px;font-size:13px}
 }
+.tri .it .tg{position:absolute;right:4px;bottom:4px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.45);color:transparent;font:700 13px/20px system-ui;text-align:center}
+.tri .it.ok .tg{background:#4caf50;border-color:#4caf50;color:#fff}.tri .it.star .tg{background:#d9a441;border-color:#d9a441;color:#111}
+.tri .tv{position:absolute;inset:0;z-index:5;background:#000;display:flex;flex-direction:column}
+.tri .tvt{display:flex;align-items:center;gap:10px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}.tri .tvi{flex:1;font-size:12px;opacity:.85}
+.tri .tvs{flex:1;position:relative;min-height:0}.tri .tvs img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.tri .tvs .nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.35);border:0;font-size:28px;padding:10px 14px}.tri [data-p]{left:4px}.tri [data-n]{right:4px}
+.tri .tva{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:10px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.tri .tva .on{background:#eee;color:#111}.tri .tva [data-k].on{background:#4caf50;border-color:#4caf50;color:#fff}.tri .tva [data-s].on{background:#d9a441;border-color:#d9a441;color:#111}
 .tri .ft{display:flex;gap:10px;justify-content:flex-end;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid #333}
 `;
 
@@ -212,9 +220,9 @@ export async function openTri(){
     if(!C){ q(".chips").innerHTML = ""; return; }
     const bursts = C.groups.filter(g => g.length > 1), cnt = { all: photos.length, ok: C.keep.size, no: Object.values(C.rej).filter(r => r !== "attente").length, floue: 0, yeux: 0, raf: bursts.length };
     Object.values(C.rej).forEach(r => { if(cnt[r] != null) cnt[r]++; });
-    const L = [["all", "Toutes"], ["ok", "Gardées"], ["no", "Rejetées"], ["floue", "Floues"], ["yeux", "Yeux fermés"], ["raf", "Rafales"]];
+    const L = [["all", "Toutes"], ["ok", "Gardées"], ["no", "Rejetées"], ["floue", "Floues"], ["yeux", "Yeux fermés"], ["raf", "Rafales"], ["man", "✋ Mes choix"]]; cnt.man = Object.keys(D.man).length + Object.keys(D.pick).length;
     q(".chips").innerHTML = L.map(([k, t]) => `<button type="button" data-c="${k}" aria-pressed="${filt === k}">${t} ${cnt[k]}</button>`).join("") +
-      `<span style="align-self:center;font-size:12px;opacity:.7;margin-left:6px">${filt === "raf" ? `${bursts.reduce((n, g) => n + g.length, 0)} photos en rafale · touche la photo à retenir dans chaque rafale (★)` : "touche une photo pour inverser le choix (✋) · retouche-la pour revenir au choix automatique"}</span>`;
+      `<span style="align-self:center;font-size:12px;opacity:.7;margin-left:6px">${filt === "raf" ? `${bursts.reduce((n, g) => n + g.length, 0)} photos en rafale · le rond ★ choisit la photo retenue de la rafale` : "touche une photo pour l'agrandir · le rond ✓ en bas à droite inverse le choix (✋), retouché il revient à l'automatique"}</span>`;
     q(".chips").querySelectorAll("[data-c]").forEach(b => b.onclick = () => { filt = b.dataset.c; draw(); q(".gr").scrollTop = 0; });
   }
   const io = new IntersectionObserver(es => es.forEach(e => { if(!e.isIntersecting) return; io.unobserve(e.target); const img = e.target, id = img.dataset.id;
@@ -224,8 +232,8 @@ export async function openTri(){
   function draw(){
     chips(); const gr = q(".gr"); gr.innerHTML = ""; if(!C) return;
     const raf = filt === "raf";
-    const show = id => filt === "all" || raf || (filt === "ok" ? C.keep.has(id) : filt === "no" ? !C.keep.has(id) && C.rej[id] !== "attente" : C.rej[id] === filt);
-    const frag = document.createDocumentFragment();
+    const show = id => filt === "all" || raf || (filt === "ok" ? C.keep.has(id) : filt === "no" ? !C.keep.has(id) && C.rej[id] !== "attente" : filt === "man" ? (id in D.man || !!D.pick[id]) : C.rej[id] === filt);
+    const frag = document.createDocumentFragment(), order = [];
     C.groups.forEach((g, gi) => { if(raf && g.length < 2) return; const m = g.filter(p => show(p.id)); if(!m.length) return;
       const box = document.createElement("div"); box.className = "grp" + (g.length > 1 ? " multi" : "") + (raf ? " row" : "");
       if(raf){ const w = C.winners[gi], h = document.createElement("div"); h.className = "gh";
@@ -233,16 +241,43 @@ export async function openTri(){
       m.forEach(p => { const x = C.info.get(p.id), ok = C.keep.has(p.id), star = raf && C.winners[gi] === p, b = document.createElement("button"); b.type = "button";
         b.className = "it " + (ok ? "ok" : "no") + (p.id in D.man || D.pick[p.id] ? " man" : "") + (star ? " star" : ""); b.title = p.name;
         const lab = star ? "★ " + (x.sc != null ? Math.round(x.sc * 100) : "") : ok ? "✓ " + (x.sc != null ? Math.round(x.sc * 100) : "") : REASON[C.rej[p.id]];
-        b.innerHTML = `<img alt="" loading="lazy" data-id="${p.id}"><b>${lab}</b>${x.nf ? `<i>${x.nc ? "😑" : "🙂"}${x.nf > 1 ? x.nf : ""}</i>` : ""}`;
-        b.onclick = () => {
-          if(raf){ const was = !!D.pick[p.id]; g.forEach(q2 => { delete D.pick[q2.id]; delete D.man[q2.id]; }); if(!was) D.pick[p.id] = 1; }
-          else if(p.id in D.man) delete D.man[p.id]; else D.man[p.id] = !C.keep.has(p.id);
-          redraw(); };
+        b.innerHTML = `<img alt="" loading="lazy" data-id="${p.id}"><b>${lab}</b>${x.nf ? `<i>${x.nc ? "😑" : "🙂"}${x.nf > 1 ? x.nf : ""}</i>` : ""}<span class="tg" title="${raf ? "Choisir dans la rafale" : "Garder / écarter"}">${raf ? "★" : "✓"}</span>`;
+        const k = order.length; order.push(p);
+        b.onclick = e => { if(e.target.closest(".tg")){ quick(p); redraw(); } else viewer(order, k); };
         io.observe(b.firstChild); box.appendChild(b); });
       frag.appendChild(box); });
     gr.appendChild(frag);
     const nm = Object.keys(D.man).length + Object.keys(D.pick).length;
     st(`${C.keep.size} gardées sur ${C.nA} analysées` + (C.nA < photos.length ? ` (${photos.length - C.nA} restent à analyser)` : "") + ` · ${C.groups.filter(g => g.length > 1).length} rafales` + (nm ? ` · ${nm} choix manuels` : ""));
+  }
+
+  /* choix rapide (rond en bas à droite) : rafale = choisir cette photo ; sinon inverser, puis retour à l'automatique */
+  function quick(p){ const raf = filt === "raf", g = C.groups[C.info.get(p.id).g];
+    if(raf){ const was = !!D.pick[p.id]; g.forEach(q2 => { delete D.pick[q2.id]; delete D.man[q2.id]; }); if(!was) D.pick[p.id] = 1; }
+    else if(p.id in D.man) delete D.man[p.id]; else D.man[p.id] = !C.keep.has(p.id); }
+  /* visionneuse plein écran : la liste reste figée pendant qu'on décide, la grille se met à jour à la fermeture */
+  function viewer(list, i){
+    const v = document.createElement("div"); v.className = "tv";
+    v.innerHTML = `<div class="tvt"><span class="tvi"></span><button type="button" data-c>Fermer</button></div><div class="tvs"><img alt=""><button type="button" class="nav" data-p>‹</button><button type="button" class="nav" data-n>›</button></div>
+      <div class="tva"><button type="button" data-k>✓ Garder</button><button type="button" data-r>✕ Écarter</button><button type="button" data-a>Auto</button><button type="button" data-s>★ Choisir dans la rafale</button></div>`;
+    ov.appendChild(v); const vq = x => v.querySelector(x), img = vq("img"); let tok = 0;
+    const show = () => { const p = list[i], x = C.info.get(p.id), g = C.groups[x.g], ok = C.keep.has(p.id), man = p.id in D.man || !!D.pick[p.id];
+      vq(".tvi").textContent = `${i + 1}/${list.length} · ${p.name.replace(/^\d{4}-\d{2}-\d{2}\s*/, "").replace(/\.cr3$/i, "")} · ` + (ok ? "gardée" : "écartée (" + REASON[C.rej[p.id]] + ")") + (x.sc != null ? " · note " + Math.round(x.sc * 100) : "") + (man ? " · ✋ ton choix" : " · automatique") + (g.length > 1 ? ` · rafale de ${g.length}` : "");
+      vq("[data-k]").classList.toggle("on", ok); vq("[data-r]").classList.toggle("on", !ok); vq("[data-a]").disabled = !man; vq("[data-s]").hidden = g.length < 2; vq("[data-s]").classList.toggle("on", !!D.pick[p.id]);
+      const t = ++tok; if(a.rawTh(p.id)) img.src = a.thumb(p.id, 1600); else { img.removeAttribute("src"); a.rawPreview(p.id, true).then(r => { if(t === tok) img.src = URL.createObjectURL(r.blob); }).catch(() => {}); } };
+    const upd = () => { C = compute(photos, D.r, D.par, D.man, D.pick); touched(); show(); };
+    const go = d => { i = (i + d + list.length) % list.length; show(); };
+    vq("[data-p]").onclick = () => go(-1); vq("[data-n]").onclick = () => go(1);
+    vq("[data-k]").onclick = () => { const id = list[i].id; D.man[id] = true; upd(); };
+    vq("[data-r]").onclick = () => { const id = list[i].id; delete D.pick[id]; D.man[id] = false; upd(); };
+    vq("[data-a]").onclick = () => { const id = list[i].id; delete D.man[id]; delete D.pick[id]; upd(); };
+    vq("[data-s]").onclick = () => { const p = list[i], g = C.groups[C.info.get(p.id).g], was = !!D.pick[p.id]; g.forEach(q2 => { delete D.pick[q2.id]; delete D.man[q2.id]; }); if(!was) D.pick[p.id] = 1; upd(); };
+    const key = e => { if(e.key === "ArrowLeft") go(-1); else if(e.key === "ArrowRight") go(1); else if(e.key === "Escape") closeV(); };
+    const closeV = () => { v.remove(); removeEventListener("keydown", key); redraw(); };
+    vq("[data-c]").onclick = closeV; addEventListener("keydown", key);
+    let x0 = null; vq(".tvs").addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
+    vq(".tvs").addEventListener("touchend", e => { if(x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if(Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); });
+    show();
   }
 
   async function save(quiet){
