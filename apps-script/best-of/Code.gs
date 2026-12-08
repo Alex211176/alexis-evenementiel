@@ -56,7 +56,12 @@ function handle_(req) {
     switch (req.action) {
       case 'login':
         return { ok: true, role: role, hasCouplePw: !!props_().getProperty('pw_' + album),
-                 coupleEdit: props_().getProperty('edit_' + album) === '1', ...state_(album) };
+                 coupleEdit: props_().getProperty('edit_' + album) === '1', settings: settings_(), ...state_(album) };
+      case 'settings':  // réglages généraux du photographe (valables pour tous les albums)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        const cur = Object.assign(settings_(), req.settings || {});
+        props_().setProperty('SETTINGS', JSON.stringify(cur).slice(0, 8000));
+        return { ok: true, settings: cur };
       case 'editcfg':   // autoriser (ou non) les mariés à retoucher les photos
         if (role !== 'admin') return { ok: false, error: 'admin' };
         props_().setProperty('edit_' + album, req.on ? '1' : '0');
@@ -108,6 +113,9 @@ function handle_(req) {
   }
 }
 
+function settings_() {
+  try { return JSON.parse(props_().getProperty('SETTINGS') || '{}') || {}; } catch (e) { return {}; }
+}
 function props_() { return PropertiesService.getScriptProperties(); }
 
 function role_(album, pw) {

@@ -174,7 +174,10 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
     <hr><p>Mot de passe des mariés pour cet album :</p>
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe des mariés"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les mariés à retoucher les photos</label>
-    <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button><button type="button" class="btn" id="boTri">Tri automatique des négatifs</button></div>
+    <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button><button type="button" class="btn" id="boTri">Tri automatique des négatifs</button><button type="button" class="btn" id="boCfgB">⚙︎ Réglages</button></div>
+    <div id="boCfg" hidden style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px"><b>Réglages</b> <span style="opacity:.6;font-size:12px">(valables pour tous les albums, sur tous tes appareils)</span>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-set="autoOpen"> Éditeur : appliquer ✨ Auto à l'ouverture d'une photo</label>
+      <p id="boCfgSt" style="font-size:12px;margin:6px 0 0;opacity:.7"></p></div>
     <p id="boNbSt" style="font-size:13px;margin:6px 0 0"></p>
   </div>
   <p class="err" id="boE"></p>
@@ -740,7 +743,7 @@ function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); cons
 async function boLogin(pw, quiet){
   const j = await boCall({ action: "login", pw });
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
-  BO.pw = pw; BO.role = j.role; boApply(j); BO.hasCouplePw = j.hasCouplePw; BO.coupleEdit = !!j.coupleEdit;
+  BO.pw = pw; BO.role = j.role; boApply(j); BO.hasCouplePw = j.hasCouplePw; BO.coupleEdit = !!j.coupleEdit; BO.settings = Object.assign({ autoOpen: true }, j.settings || {});
   setTimeout(() => { [...BO.favs].forEach(f => { const t = CP.get(f); if(t && BO.favs.has(t) && KIND.get(f) === "c"){ BO.favs.delete(f); BO.bw.delete(f); boSend({ action: "toggle", fileId: f, on: false }).catch(() => {}); } }); }, 0);
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
   rebuildBest(); boLabel(); render();
@@ -758,7 +761,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "9";
+const EDV = "10";
 const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
 window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
@@ -1016,6 +1019,10 @@ function boInit(){
   $("boJr").addEventListener("click", showJournal);
   $("boTh").addEventListener("click", batchThumbs);
   $("boTri").addEventListener("click", openTri);
+  $("boCfgB").addEventListener("click", () => { const c = $("boCfg"); c.hidden = !c.hidden; c.querySelectorAll("[data-set]").forEach(i => i.checked = !!(BO.settings || {})[i.dataset.set]); $("boCfgSt").textContent = ""; });
+  $("boCfg").querySelectorAll("[data-set]").forEach(i => i.addEventListener("change", async () => { const k = i.dataset.set, v = i.checked; BO.settings = Object.assign({ autoOpen: true }, BO.settings, { [k]: v });
+    try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
+    catch(e){ i.checked = !v; BO.settings[k] = !v; $("boCfgSt").textContent = "Enregistrement impossible (" + boErr(e) + ")."; } }));
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe des mariés enregistré : " + np; $("boNew").value = ""; }

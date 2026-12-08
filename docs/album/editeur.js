@@ -279,7 +279,7 @@ export async function openEditor(photo){
   const onKey = e => { if(e.key === "Escape" && !q(".dlg")) tryClose(); if((e.metaKey || e.ctrlKey) && e.key === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); } };
   addEventListener("keydown", onKey);
   const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw();
-  const tryClose = () => { if(dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
+  const tryClose = () => { const mod = ED.openP ? JSON.stringify(ED.P) !== ED.openP : true; if(mod && dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
 
   /* Négatif ouvert directement (onglet Négatifs) : l'aperçu intégré sert d'« Avant », la photo couleur du même nom (si elle existe) est la cible */
   const rawDirect = A().isRawName(photo.name), target = rawDirect ? A().colourFor(photo) : photo;
@@ -637,4 +637,7 @@ export async function openEditor(photo){
   root.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; ED.resetZoom && ED.resetZoom(); buildTools(); redraw(); });
   draw(); buildTools();
   if(rawDirect){ q('[data-a="raw"]').hidden = true; if(isAdmin && !target) q('[data-a="hist"]').hidden = true; await toggleRaw(); }
+  /* réglage du photographe : ✨ Auto appliqué d'office (le bouton l'annule) */
+  if(((A().BO.settings) || { autoOpen: true }).autoOpen !== false){ try{ auto(); }catch(e){ console.warn("auto", e); } }
+  ED.openP = JSON.stringify(ED.P);
 }
