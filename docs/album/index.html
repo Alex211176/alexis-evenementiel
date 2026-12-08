@@ -220,7 +220,7 @@ const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
 const RAWTH = new Map(), RAWBLOB = new Map();
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "";
-const TRIV = "4";
+const TRIV = "5";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };
@@ -327,7 +327,7 @@ function render(){
   const tw = Math.min(1600, Math.ceil(Math.min(innerWidth, 1400) / cols * (devicePixelRatio || 1) / 100) * 100);
   const colEls = [], hs = [];
   for(let k = 0; k < cols; k++){ const d = document.createElement("div"); d.className = "col"; g.appendChild(d); colEls.push(d); hs.push(0); }
-  const TK = s.raw && BO.role === "admin" && TRI && TRI.keep ? new Set(TRI.keep) : null, TR = (TRI && TRI.rej) || {}, TRL = { floue: "floue", yeux: "yeux fermés", rafale: "rafale", note: "note" };
+  const TK = s.raw && BO.role === "admin" && TRI && TRI.keep ? new Set(TRI.keep) : null, TR = (TRI && TRI.rej) || {}, TRL = { floue: "floue", yeux: "yeux fermés", rafale: "rafale", note: "note basse" };
   list.forEach((p,i) => {
     const [w,h] = dims(p);
     const b = document.createElement("button");

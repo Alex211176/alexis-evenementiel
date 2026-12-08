@@ -10,7 +10,7 @@
 const A = () => window.ALB;
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-const REASON = { floue: "floue", yeux: "yeux fermés", rafale: "rafale", note: "note", attente: "à analyser" };
+const REASON = { floue: "floue", yeux: "yeux fermés", rafale: "rafale", note: "note basse", attente: "à analyser" };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 let FL = null, FLtry = false;
@@ -151,6 +151,20 @@ const CSS = `
 .tri .it.ok b{background:#4caf50}
 .tri .it i{position:absolute;right:3px;top:3px;font:600 10px/1 system-ui;background:rgba(0,0,0,.6);border-radius:6px;padding:3px 4px;font-style:normal}
 .tri .it.man::after{content:"✋";position:absolute;left:3px;top:2px;font-size:12px}
+.tri header h2 small{font-size:12px;font-weight:400;opacity:.6;margin-left:6px}
+.tri [data-cfg]{display:none}
+@media (max-width:700px){
+ .tri header{padding:8px 10px;gap:6px}.tri header h2{font-size:15px}.tri header button{padding:5px 11px;font-size:13px}
+ .tri [data-cfg]{display:inline-block}.tri:not(.cfg) .set{display:none}.tri.cfg [data-cfg]{background:#eee;color:#111}
+ .tri .set{padding:8px 10px;gap:8px 12px;font-size:13px}
+ .tri .st{padding:4px 10px;font-size:12px;min-height:0}
+ .tri .chips{flex-wrap:nowrap;overflow-x:auto;padding:2px 10px 6px;scrollbar-width:none}.tri .chips::-webkit-scrollbar{display:none}
+ .tri .chips button{flex:0 0 auto;font-size:12px;padding:3px 9px}.tri .chips span{display:none}
+ .tri .gr{padding:4px 6px 30px;gap:6px}
+ .tri .it{width:calc((100vw - 40px) / 4);height:calc((100vw - 40px) / 4)}
+ .tri .it b{font-size:9px;padding:2px 4px}
+ .tri .ft{padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom))}.tri .ft button{padding:6px 12px;font-size:13px}
+}
 .tri .ft{display:flex;gap:10px;justify-content:flex-end;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid #333}
 `;
 
@@ -166,15 +180,14 @@ export async function openTri(){
   D.man = D.man || {}; D.pick = D.pick || {}; D.par = Object.assign({ mode: "p", val: 25, flow: "valider", gap: 2 }, D.par || {});
 
   const ov = document.createElement("div"); ov.className = "tri";
-  ov.innerHTML = `<header><h2>Tri automatique · ${photos.length} négatifs</h2><button type="button" data-x>Fermer</button></header>
+  ov.innerHTML = `<header><h2>Tri automatique <small>${photos.length} négatifs</small></h2><button type="button" data-cfg>⚙︎ Réglages</button><button type="button" data-x>Fermer</button></header>
   <div class="set">
     <label>Garder <input type="number" min="1" data-v> <select data-m><option value="p">% des photos</option><option value="n">photos</option></select></label>
     <label>Rafale : écart ≤ <input type="number" min="0" max="30" step="0.5" data-gap style="width:58px"> s</label>
     <label>Après le tri <select data-f><option value="valider">je valide la grille</option><option value="auto">développer directement (étape 2, bientôt)</option></select></label>
-    <button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button>
   </div>
   <div class="bar"><i></i></div><div class="st"></div><div class="chips"></div><div class="gr"></div>
-  <div class="ft"><button type="button" data-save class="pri" disabled>Enregistrer la sélection</button></div>`;
+  <div class="ft"><button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button><span style="flex:1"></span><button type="button" data-save class="pri" disabled>Enregistrer</button></div>`;
   document.body.appendChild(ov); document.documentElement.style.overflow = "hidden";
   const q = s => ov.querySelector(s), st = t => q(".st").textContent = t;
   q("[data-v]").value = D.par.val; q("[data-gap]").value = D.par.gap ?? 2; q("[data-m]").value = D.par.mode; q("[data-f]").value = D.par.flow;
@@ -185,7 +198,7 @@ export async function openTri(){
   const close = () => { if(running){ if(!confirm("L'analyse est en cours. Fermer quand même ? (elle reprendra où elle s'est arrêtée)")) return; stop = true; }
     if(dirty && !confirm("La sélection n'est pas enregistrée. Fermer quand même ?")) return;
     ov.remove(); document.documentElement.style.overflow = ""; };
-  q("[data-x]").onclick = close;
+  q("[data-x]").onclick = close; q("[data-cfg]").onclick = () => ov.classList.toggle("cfg");
 
   const par = () => ({ mode: q("[data-m]").value, val: Math.max(1, +q("[data-v]").value || 1), flow: q("[data-f]").value, gap: Math.max(0, +q("[data-gap]").value || 0) });
   q("[data-f]").onchange = () => { if(q("[data-f]").value === "auto"){ alert("Le développement automatique arrive à l'étape 2. Pour l'instant, la sélection est enregistrée et tu la valides dans la grille."); q("[data-f]").value = "valider"; } };
