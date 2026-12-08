@@ -445,7 +445,7 @@ async function openLb(i){
       name: "fav", order: 6, isButton: true, tagName: "button", title: "Ajouter au Best of",
       html: HEART,
       onInit: (el, ps) => {
-        const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = BO.role && f ? "" : "none"; const on = !!f && !!favOf(f); el.classList.toggle("on", on); el.title = on ? "Retirer du Best of" : "Ajouter au Best of"; el.setAttribute("aria-pressed", on); };
+        const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = BO.role && f ? "" : "none"; const on = !!f && (inBest() ? !!favOf(f) : shownFav(f)); el.classList.toggle("on", on); el.title = on ? "Retirer du Best of" : "Ajouter au Best of"; el.setAttribute("aria-pressed", on); };
         el.addEventListener("click", async e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; if(!f) return; BO.dirty = true; const pr = toggleFav(f); upd(); await pr; upd(); });
         ps.on("change", upd); upd(); BO.lbUpd = upd;
       }
@@ -510,6 +510,14 @@ function buildPairs(){
 }
 const favOf = id => BO.favs.has(id) ? id : (CP.has(id) && BO.favs.has(CP.get(id)) ? CP.get(id) : "");
 const isBw = id => KIND.get(id) === "nb" || BO.bw.has(id);
+/* Cœur affiché selon la VERSION : onglet Couleur = favori en couleur ; onglet N&B = favori en N&B (vrai fichier N&B, ou couleur basculée en N&B) */
+const shownFav = id => {
+  const k = KIND.get(id), pair = CP.get(id);
+  if(k === "c") return BO.favs.has(id) && !BO.bw.has(id);
+  if(k === "nb") return BO.favs.has(id) || (!!pair && BO.favs.has(pair) && BO.bw.has(pair));
+  return BO.favs.has(id);
+};
+const inBest = () => !!(sets[cur] && sets[cur].best);
 const boKey = () => "bo_" + rootId;
 async function boCall(body){
   const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album: rootId }, body)) });
@@ -531,7 +539,7 @@ function rebuildBest(){
 }
 function heartBtn(id){
   const h = document.createElement("button"); h.className = "hrt"; h.type = "button";
-  const upd = () => { const on = !!favOf(id); h.classList.toggle("on", on); h.innerHTML = on ? HEART : HEART0; h.setAttribute("aria-pressed", on); h.title = on ? "Retirer du Best of" : "Ajouter au Best of"; h.setAttribute("aria-label", h.title); };
+  const upd = () => { const on = inBest() ? !!favOf(id) : shownFav(id); h.classList.toggle("on", on); h.innerHTML = on ? HEART : HEART0; h.setAttribute("aria-pressed", on); h.title = on ? "Retirer du Best of" : "Ajouter au Best of"; h.setAttribute("aria-label", h.title); };
   h._upd = upd;
   h.addEventListener("click", async e => { e.stopPropagation(); const p = toggleFav(id); upd(); if(sets[cur] && sets[cur].best) render(); await p; upd(); });
   upd(); return h;
@@ -546,7 +554,20 @@ function boSend(body){
 }
 const boErr = e => { const m = String(e && e.message || e); return m === "pw" ? "mot de passe refusé — reconnectez-vous" : m; };
 async function toggleFav(id){
-  const cur0 = favOf(id), on = !cur0, fid = on ? id : cur0, wasBw = BO.bw.has(fid);
+  const entry = favOf(id);
+  /* La photo est déjà au Best of dans l'autre version (couleur ↔ N&B) : on bascule vers la version touchée, sans doublon */
+  if(entry && !inBest() && !shownFav(id)){
+    let body, undoFn;
+    if(entry === id){ BO.bw.delete(id); body = { action: "toggle", fileId: id, on: true, bw: false }; undoFn = () => BO.bw.add(id); }
+    else if(KIND.get(id) === "nb" && BO.bw.has(entry)){ return; }
+    else { const wasBw = BO.bw.has(entry); BO.favs.delete(entry); BO.bw.delete(entry); BO.favs.add(id); body = { action: "swap", from: entry, to: id, bw: false };
+      undoFn = () => { BO.favs.delete(id); BO.favs.add(entry); if(wasBw) BO.bw.add(entry); }; }
+    rebuildBest(); boLabel(); refreshHearts();
+    try{ const j = await boSend(body); if(!BO.pending){ boApply(j); rebuildBest(); } }
+    catch(e){ undoFn(); rebuildBest(); alert("Le changement n'a pas pu être enregistré (" + boErr(e) + ")."); console.error(e); }
+    boLabel(); refreshHearts(); return;
+  }
+  const cur0 = entry, on = !cur0, fid = on ? id : cur0, wasBw = BO.bw.has(fid);
   on ? BO.favs.add(fid) : (BO.favs.delete(fid), BO.bw.delete(fid));
   if(!on) undoToast(fid, wasBw); else if(UNDO.fid === fid) undoHide();
   rebuildBest(); boLabel();
