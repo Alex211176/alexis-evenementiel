@@ -192,7 +192,17 @@ function decodeRaw(buf, half){
     wk.postMessage({ buf, half }, [buf]);
   });
 }
-const pickRaw = p => { const r = p.raws || []; if(!r.length) return null; const base = p.name.replace(/\.[^.]+$/, "").toLowerCase(); return r.find(x => x.name.replace(/\.[^.]+$/, "").toLowerCase() === base) || r[0]; };
+/* Téléchargement avec contrôle (Drive répond parfois par une erreur JSON) et nouvel essai. */
+async function fetchBuf(id){
+  for(let k = 0; ; k++){
+    try{ const r = await fetch(A().media(id), { cache: k ? "reload" : "default" });
+      if(!r.ok || /json|html|text/.test(r.headers.get("content-type") || "")) throw new Error("HTTP " + r.status);
+      return await r.arrayBuffer(); }
+    catch(e){ if(k >= 2) throw e; await new Promise(r => setTimeout(r, 800 * (k + 1))); }
+  }
+}
+const pickRaw = p => { const ex = A().rawFor && A().rawFor(p); if(ex) return ex; return pickRaw0(p); };
+const pickRaw0 = p => { const r = p.raws || []; if(!r.length) return null; const base = p.name.replace(/\.[^.]+$/, "").toLowerCase(); return r.find(x => x.name.replace(/\.[^.]+$/, "").toLowerCase() === base) || r[0]; };
 
 /* ---------- interface ---------- */
 let ED = null;
@@ -441,7 +451,7 @@ export async function openEditor(photo){
     if(RAW){ snap(); RAW = null; rawKey = ""; pvSrc = jpgPv; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; geoKey = ""; b.classList.remove("on"); b.textContent = "RAW"; buildTools(); redraw(); return; }
     b.disabled = true; msg.textContent = "Téléchargement du négatif " + rawFile.name + "…";
     try{
-      const buf = await (await fetch(A().media(rawFile.id))).arrayBuffer();
+      const buf = await fetchBuf(rawFile.id);
       msg.textContent = "Décodage du négatif…";
       const d = await decodeRaw(buf, true);
       snap();
@@ -488,7 +498,7 @@ export async function openEditor(photo){
               makeFull: async () => {
                 let c;
                 if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
-                  const rb = await (await fetch(ALB.media(rawSrc.id))).arrayBuffer();
+                  const rb = await fetchBuf(rawSrc.id);
                   let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
                   const sc = Math.min(1, Math.sqrt(MAX_PX / (dd.w * dd.h)));
                   const base = rawStage(dd.data, dd.w, dd.h, effAdj(P0), Math.round(dd.w * sc), Math.round(dd.h * sc)); dd.data = null;
