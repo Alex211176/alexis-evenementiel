@@ -769,7 +769,7 @@ function rawLazy(img, p, box){
   const go = async () => {
     if(RAWQ.n >= 3){ RAWQ.q.push(go); return; } RAWQ.n++;
     try{ const r = await rawPreview(p.id, false); const u = URL.createObjectURL(r.blob);
-      RAWBLOB.set(p.id, Object.assign(RAWBLOB.get(p.id) || {}, { s: u, w: r.w, h: r.h })); img.src = u; box.style.aspectRatio = r.w + " / " + r.h; box.classList.add("ok"); p.gsrc = u; }
+      RAWBLOB.set(p.id, Object.assign(RAWBLOB.get(p.id) || {}, { s: u, w: r.w, h: r.h })); img.onload = () => img.classList.add("on"); img.src = u; box.style.aspectRatio = r.w + " / " + r.h; box.classList.add("ok"); p.gsrc = u; }
     catch(e){ console.warn("aperçu", p.name, e.message); }
     RAWQ.n--; const nx = RAWQ.q.shift(); if(nx) nx();
   };
