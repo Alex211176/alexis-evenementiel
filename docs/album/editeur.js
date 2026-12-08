@@ -201,8 +201,8 @@ const CSS = `
 #ed .ic{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;font-size:18px}
 #ed .ic:disabled{opacity:.3}
 #ed .sp{flex:1}
-#ed .stage{position:relative;overflow:hidden;touch-action:none;display:grid;place-items:center}
-#ed .stage canvas{max-width:100%;max-height:100%;display:block;-webkit-touch-callout:none;-webkit-user-select:none}
+#ed .stage{position:relative;overflow:hidden;touch-action:none;min-height:0}
+#ed .stage canvas{position:absolute;inset:0;margin:auto;max-width:calc(100% - 8px);max-height:calc(100% - 8px);display:block;-webkit-touch-callout:none;-webkit-user-select:none}
 #ed .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ccc;pointer-events:none}
 #ed .tag{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:4px 10px;border-radius:6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;pointer-events:none}
 #ed .tools{padding:8px 0 4px;min-height:132px}
