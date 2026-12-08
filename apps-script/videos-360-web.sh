@@ -46,12 +46,13 @@ while IFS= read -r -d '' f; do
 
   echo "▶  [$kind] $name  (${w}×${h}, $codec)"
   [ -n "$TEST" ] && continue
-  tmp="$dir/.${name%.*}.web-en-cours.mp4"
+  # encodage dans un dossier temporaire du Mac (hors Drive), puis copie à côté de l'original une fois terminé
+  tmp="${TMPDIR:-/tmp}/web-en-cours-$$.mp4"
   # </dev/null : sinon ffmpeg « mange » la liste des fichiers suivants
   if ffmpeg -nostdin -hide_banner -loglevel error -stats -i "$f" -vf "$vf" \
        -c:v h264_videotoolbox -b:v $vb -maxrate $mx -bufsize $mx -profile:v high -level $lvl \
        -c:a aac -b:a 160k -movflags +faststart -map_metadata 0 -y "$tmp" </dev/null; then
-    mv "$tmp" "$out"; [ "$kind" = "360°" ] && n360=$((n360+1)) || nflat=$((nflat+1))
+    mv -f "$tmp" "$out" && touch "$out"; [ "$kind" = "360°" ] && n360=$((n360+1)) || nflat=$((nflat+1))
   else
     rm -f "$tmp"; echo "⚠  échec : $name"; nerr=$((nerr+1))
   fi
