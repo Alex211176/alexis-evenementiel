@@ -69,6 +69,12 @@ function handle_(req) {
       case 'putthumbs': // aperçus des négatifs (dossier caché _apercus)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return putThumbs_(album, req.items || []);
+      case 'triget':    // tri automatique des négatifs : sélection enregistrée (_apercus/_tri.json)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return triGet_(album);
+      case 'triput':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return triPut_(album, req.data);
       case 'delete':    // suppression récupérable (le fichier part dans _historique)
         return delete_(album, role, req);
       case 'file':      // secours quand Drive refuse le téléchargement direct (négatifs RAW…)
@@ -302,6 +308,20 @@ function putThumbs_(album, items) {
     nf.setDescription(String(it.name || '').slice(0, 200)); n++;
   });
   return { ok: true, n: n };
+}
+
+function triGet_(album) {
+  const root = DriveApp.getFolderById(album), it = root.getFoldersByName('_apercus');
+  if (!it.hasNext()) return { ok: true, data: null };
+  const fs = it.next().getFilesByName('_tri.json');
+  return { ok: true, data: fs.hasNext() ? JSON.parse(fs.next().getBlob().getDataAsString() || 'null') : null };
+}
+function triPut_(album, data) {
+  if (!data || typeof data !== 'object') return { ok: false, error: 'données' };
+  const txt = JSON.stringify(data); if (txt.length > 8e6) return { ok: false, error: 'trop gros' };
+  const f = subFolder_(album, '_apercus'), fs = f.getFilesByName('_tri.json');
+  if (fs.hasNext()) fs.next().setContent(txt); else f.createFile('_tri.json', txt, 'application/json');
+  return { ok: true };
 }
 
 function delete_(album, role, req) {

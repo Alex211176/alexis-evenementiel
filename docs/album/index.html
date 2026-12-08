@@ -45,6 +45,11 @@ nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,t
 .files .fn{flex:1;overflow-wrap:anywhere}
 .files .fs{color:var(--soft);font-size:14px;white-space:nowrap}
 .rawnote{max-width:760px;margin:0 auto 22px;text-align:center;color:var(--soft);font-size:14px}
+.tribar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:-10px auto 18px}
+.tribar .chip{font:inherit;font-size:13px;border:1px solid var(--line,#ccc);background:transparent;color:inherit;border-radius:16px;padding:4px 12px;cursor:pointer}
+.tribar .chip[aria-pressed=true]{background:#222;color:#fff;border-color:#222}
+.tritag{position:absolute;left:6px;bottom:6px;font:600 11px/1 system-ui,sans-serif;background:rgba(0,0,0,.65);color:#fff;border-radius:8px;padding:4px 6px;pointer-events:none}
+.tritag.ok{background:#3c9a4a}
 main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 60px}
 .grid{--gap:10px;display:grid;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));gap:var(--gap);align-items:start}
 .col{display:flex;flex-direction:column;gap:var(--gap)}
@@ -169,7 +174,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
     <hr><p>Mot de passe des mariés pour cet album :</p>
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe des mariés"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les mariés à retoucher les photos</label>
-    <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button></div>
+    <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button><button type="button" class="btn" id="boTri">Tri automatique des négatifs</button></div>
     <p id="boNbSt" style="font-size:13px;margin:6px 0 0"></p>
   </div>
   <p class="err" id="boE"></p>
@@ -210,6 +215,10 @@ const OVR = new Map(), OVRB = new Map(), REMAP = new Map();   /* retouches affic
 const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
 /* Négatifs : aperçus stockés dans _apercus (RAWTH) ou extraits à la volée du fichier RAW (RAWBLOB) */
 const RAWTH = new Map(), RAWBLOB = new Map();
+/* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
+let TRI = null, rawFilter = "";
+const TRIV = "1";
+async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };
 const thumb = (id, w) => OVR.get(id) || (RAWTH.has(id) || RAWBLOB.has(id) ? rawThumb(id, w) : "") || `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}${vq(id,"?")}`;
@@ -302,11 +311,21 @@ function render(){
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
   if(s.raw && !BO.role && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }
   if(s.raw && BO.role){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Aperçus des négatifs (vous êtes connecté). Touchez une photo puis ✎ Modifier pour la développer à partir du RAW."; $("status").appendChild(n); }
+  let list = s.photos;
+  if(s.raw && BO.role === "admin"){ const bar = document.createElement("div"); bar.className = "tribar";
+    const keep = TRI && TRI.keep ? new Set(TRI.keep) : null, rej = (TRI && TRI.rej) || {};
+    const mk = (t, f) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = t; if(f !== undefined){ b.setAttribute("aria-pressed", rawFilter === f); b.onclick = () => { rawFilter = f; render(); }; } return b; };
+    const tb = mk("✨ Tri automatique"); tb.onclick = openTri; bar.appendChild(tb);
+    if(keep){ const nk = s.photos.filter(p => keep.has(p.id)).length, nr = s.photos.filter(p => rej[p.id]).length;
+      bar.append(mk("Toutes " + s.photos.length, ""), mk("Gardées " + nk, "ok"), mk("Rejetées " + nr, "no"));
+      if(rawFilter === "ok") list = s.photos.filter(p => keep.has(p.id)); else if(rawFilter === "no") list = s.photos.filter(p => rej[p.id]); }
+    $("status").appendChild(bar); }
   g.style.setProperty("--cols", cols);
   const tw = Math.min(1600, Math.ceil(Math.min(innerWidth, 1400) / cols * (devicePixelRatio || 1) / 100) * 100);
   const colEls = [], hs = [];
   for(let k = 0; k < cols; k++){ const d = document.createElement("div"); d.className = "col"; g.appendChild(d); colEls.push(d); hs.push(0); }
-  s.photos.forEach((p,i) => {
+  const TK = s.raw && BO.role === "admin" && TRI && TRI.keep ? new Set(TRI.keep) : null, TR = (TRI && TRI.rej) || {}, TRL = { floue: "floue", yeux: "yeux fermés", rafale: "rafale", note: "note" };
+  list.forEach((p,i) => {
     const [w,h] = dims(p);
     const b = document.createElement("button");
     b.className = "ph"; b.setAttribute("aria-label", "Agrandir la photo " + (i+1));
@@ -320,6 +339,7 @@ function render(){
     b.addEventListener("click", () => { const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
     if(BO.role) cell.appendChild(heartBtn(p.id));
+    if(TK && (TK.has(p.id) || TR[p.id])){ const t = document.createElement("span"); t.className = "tritag" + (TK.has(p.id) ? " ok" : ""); t.textContent = TK.has(p.id) ? "✓ gardée" : "✕ " + (TRL[TR[p.id]] || ""); cell.appendChild(t); }
     if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p, { cell, img, tw }); if(mb) cell.appendChild(mb); }
     const k = hs.indexOf(Math.min(...hs));
     colEls[k].appendChild(cell); hs[k] += h / w;
@@ -723,7 +743,9 @@ async function boLogin(pw, quiet){
   BO.pw = pw; BO.role = j.role; boApply(j); BO.hasCouplePw = j.hasCouplePw; BO.coupleEdit = !!j.coupleEdit;
   setTimeout(() => { [...BO.favs].forEach(f => { const t = CP.get(f); if(t && BO.favs.has(t) && KIND.get(f) === "c"){ BO.favs.delete(f); BO.bw.delete(f); boSend({ action: "toggle", fileId: f, on: false }).catch(() => {}); } }); }, 0);
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
-  rebuildBest(); boLabel(); render(); return true;
+  rebuildBest(); boLabel(); render();
+  if(j.role === "admin" && sets.some(x => x.raw)) boCall({ action: "triget", pw }).then(t => { if(t.ok && t.data){ TRI = t.data; if(sets[cur] && sets[cur].raw) render(); } }).catch(() => {});
+  return true;
 }
 function boOpen(){
   const logged = !!BO.role;
@@ -741,6 +763,7 @@ const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleE
 window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
   startSave: o => startSave(o), fetchFile: (id, isImg) => fetchFile(id, isImg), rawPreview: (id, big) => rawPreview(id, big), colourFor: r => colourFor(r), isRawName,
+  album: rootId, rawTh: id => RAWTH.has(id), rawSet: () => sets.find(x => x.raw), getTri: () => TRI, setTri: d => { TRI = d; if(sets[cur] && sets[cur].raw) render(); },
   /* négatif portant exactement le même nom que la photo (sinon l'éditeur se rabat sur l'heure de prise de vue) */
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
@@ -977,6 +1000,7 @@ function boInit(){
   $("boNb").addEventListener("click", batchBW);
   $("boJr").addEventListener("click", showJournal);
   $("boTh").addEventListener("click", batchThumbs);
+  $("boTri").addEventListener("click", openTri);
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe des mariés enregistré : " + np; $("boNew").value = ""; }
