@@ -273,7 +273,7 @@ export async function openTri(){
     vq("[data-a]").onclick = () => { const id = list[i].id; delete D.man[id]; delete D.pick[id]; upd(); };
     vq("[data-s]").onclick = () => { const p = list[i], g = C.groups[C.info.get(p.id).g], was = !!D.pick[p.id]; g.forEach(q2 => { delete D.pick[q2.id]; delete D.man[q2.id]; }); if(!was) D.pick[p.id] = 1; upd(); };
     const key = e => { if(e.key === "ArrowLeft") go(-1); else if(e.key === "ArrowRight") go(1); else if(e.key === "Escape") closeV(); };
-    const closeV = () => { v.remove(); removeEventListener("keydown", key); redraw(); };
+    const closeV = () => { v.remove(); removeEventListener("keydown", key); const gr = q(".gr"), y = gr.scrollTop; recompute(); gr.scrollTop = y; };
     vq("[data-c]").onclick = closeV; addEventListener("keydown", key);
     let x0 = null; vq(".tvs").addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
     vq(".tvs").addEventListener("touchend", e => { if(x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if(Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); });
