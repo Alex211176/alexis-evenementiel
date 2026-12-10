@@ -13,6 +13,31 @@ const isOGM = f => /\bOGM\b|annonce|accueil/i.test(f.name);
 const nice = n => n.replace(/\.[^.]+$/, "").replace(/^\s*\d+\s*[-–_.]\s*/, "").trim() || n;
 const num = n => (n.match(/^\s*(\d+)/) || [])[1] || "";
 
+/* Certains répondeurs enregistrent en MPEG Layer II (« MP2 ») avec l'extension .MP3 : ni Safari ni Chrome ne savent le lire.
+   On décode alors avec mpg123 (WebAssembly) et on fournit un WAV, lisible partout. */
+const PB = new Map();
+function wav(ch, sr){
+  const n = ch.length, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  for(let i = 0; i < n; i++){ const x = Math.max(-1, Math.min(1, ch[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7FFF, true); }
+  return new Blob([b], { type: "audio/wav" });
+}
+async function decodePcm(u8){
+  try{ const ctx = new (window.AudioContext || window.webkitAudioContext)(), ab = await ctx.decodeAudioData(u8.buffer.slice(0)); ctx.close(); return { native: true, ch: ab.getChannelData(0), sr: ab.sampleRate }; }
+  catch(e){ const M = await import("https://cdn.jsdelivr.net/npm/mpg123-decoder@1.0.3/+esm"), d = new M.MPEGDecoder(); await d.ready; const r = d.decode(u8); d.free();
+    if(!r.samplesDecoded) throw new Error("format audio non reconnu"); return { native: false, ch: r.channelData[0], sr: r.sampleRate }; }
+}
+/* { blob, name, ch, sr } : le fichier d'origine s'il est lisible, sinon un WAV converti */
+async function playable(f){
+  if(PB.has(f.id)) return PB.get(f.id);
+  const p = (async () => { const r = await fetch(A().media(f.id)); if(!r.ok) throw new Error("HTTP " + r.status);
+    const u8 = new Uint8Array(await r.arrayBuffer()), d = await decodePcm(u8);
+    return d.native ? { blob: new Blob([u8], { type: r.headers.get("content-type") || "audio/mpeg" }), name: f.name, ch: d.ch, sr: d.sr }
+      : { blob: wav(d.ch, d.sr), name: f.name.replace(/\.[^.]+$/, "") + ".wav", ch: d.ch, sr: d.sr }; })();
+  PB.set(f.id, p); p.catch(() => PB.delete(f.id)); return p;
+}
+
 const CSS = `
 .lo{grid-column:1/-1;width:100%;max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .lo .lobar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:-6px 0 6px}
@@ -77,9 +102,9 @@ function card(s, f, d){
     <div class="tx${it.t ? "" : " none"}">${it.t ? esc(it.t) : "Transcription à venir."}</div>
     <div class="meta"></div>`;
   const au = c.querySelector("audio"); au.crossOrigin = "anonymous"; au.src = a.media(f.id);
-  /* iPhone : si la lecture directe depuis Drive échoue, on charge le fichier puis on le lit localement */
+  /* lecture directe impossible (format MP2, ou iPhone) : on prépare une version lisible ; un second appui sur ▶ la lance */
   let fb = false; au.addEventListener("error", async () => { if(fb) return; fb = true;
-    try{ const r = await fetch(a.media(f.id)); if(!r.ok) throw new Error(r.status); const b = await r.blob(); au.src = URL.createObjectURL(new Blob([b], { type: "audio/mpeg" })); au.load(); au.play().catch(() => {}); }
+    try{ const p = await playable(f); au.src = URL.createObjectURL(p.blob); au.load(); au.play().catch(() => {}); }
     catch(e){ console.warn("lecture", f.name, e); } });
   au.addEventListener("loadedmetadata", () => { if(!it.dur && isFinite(au.duration)){ it.dur = au.duration; c.querySelector(".hd small").textContent = (num(f.name) ? "n° " + num(f.name) + " · " : "") + mmss(au.duration); } }, { once: true });
   if(a.BO.role && !ogm) c.appendChild(a.heartBtn(f.id));
@@ -122,7 +147,7 @@ async function saveBlob(blob, name){
 }
 async function saveOne(f, btn){
   const t = btn.textContent; btn.textContent = "Téléchargement…"; btn.disabled = true;
-  try{ const r = await fetch(A().media(f.id)); if(!r.ok) throw new Error(r.status); await saveBlob(await r.blob(), f.name); }
+  try{ const p = await playable(f); await saveBlob(p.blob, p.name); }
   catch(e){ alert("Téléchargement impossible (" + (e.message || e) + ")."); }
   btn.textContent = t; btn.disabled = false;
 }
@@ -145,12 +170,12 @@ async function asr(st){
   catch(e){ console.warn("WebGPU indisponible, passage au mode standard", e); ASR = await pipeline("automatic-speech-recognition", MODEL, { dtype: "q8", progress_callback: progress }); }
   return ASR;
 }
-async function pcm16k(id){
-  const buf = await (await fetch(A().media(id))).arrayBuffer();
-  const ctx = new (window.AudioContext || window.webkitAudioContext)(), ab = await ctx.decodeAudioData(buf); ctx.close();
-  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(ab.duration * 16000)), 16000), src = off.createBufferSource();
-  src.buffer = ab; src.connect(off.destination); src.start();
-  const out = await off.startRendering(); return { pcm: out.getChannelData(0), dur: ab.duration };
+async function pcm16k(f){
+  const p = await playable(f), dur = p.ch.length / p.sr;
+  if(p.sr === 16000) return { pcm: p.ch, dur };
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(dur * 16000)), 16000), ab = off.createBuffer(1, p.ch.length, p.sr);
+  ab.copyToChannel(p.ch, 0); const src = off.createBufferSource(); src.buffer = ab; src.connect(off.destination); src.start();
+  return { pcm: (await off.startRendering()).getChannelData(0), dur };
 }
 async function transcribeAll(s, files, d, st, btn){
   const todo = files.filter(f => !(d.items[f.id] || {}).t && !(d.items[f.id] || {}).hide);
@@ -162,7 +187,7 @@ async function transcribeAll(s, files, d, st, btn){
     for(const f of todo){
       k++; st(`Transcription ${k}/${todo.length} : ${nice(f.name)}…`);
       try{
-        const { pcm, dur } = await pcm16k(f.id);
+        const { pcm, dur } = await pcm16k(f);
         let t = "";
         if(dur >= 1){ const r = await run(pcm, { language: "french", task: "transcribe", chunk_length_s: 30, stride_length_s: 5 }); t = String((r && r.text) || "").trim(); }
         const empty = !t || dur < 1.5 || /^[\s.…,!?-]*$/.test(t);
@@ -194,7 +219,7 @@ async function downloadAll(s, files, d, st){
     st("Téléchargement des messages…");
     const { downloadZip } = await import("https://cdn.jsdelivr.net/npm/client-zip@2.4.5/index.js");
     const items = [{ name: "Livre d'or - transcriptions.pdf", input: pdfBlob }];
-    let k = 0; for(const f of files){ k++; st(`Téléchargement des messages ${k}/${files.length}…`); const r = await fetch(A().media(f.id)); if(r.ok) items.push({ name: f.name, input: await r.blob() }); }
+    let k = 0; for(const f of files){ k++; st(`Préparation des messages ${k}/${files.length}…`); try{ const p = await playable(f); items.push({ name: p.name, input: p.blob }); }catch(e){ console.warn(f.name, e); } }
     st("Création du fichier ZIP…");
     const blob = await downloadZip(items).blob();
     const zip = new Blob([blob], { type: "application/zip" }), zn = (title + " - Livre d'or.zip").replace(/[\\/:*?"<>|]/g, "-");
