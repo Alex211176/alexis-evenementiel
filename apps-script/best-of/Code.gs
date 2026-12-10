@@ -84,6 +84,8 @@ function handle_(req) {
       case 'triput':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return triPut_(album, req.data);
+      case 'lo_put':    // livre d'or audio : transcriptions, noms, masquage (photographe et mariés)
+        return loPut_(album, role, req);
       case 'delete':    // suppression récupérable (le fichier part dans _historique)
         return delete_(album, role, req);
       case 'file':      // secours quand Drive refuse le téléchargement direct (négatifs RAW…)
@@ -328,6 +330,34 @@ function putThumbs_(album, items) {
     nf.setDescription(String(it.name || '').slice(0, 200)); n++;
   });
   return { ok: true, n: n };
+}
+
+/** Livre d'or audio : un fichier « _livredor.json » dans le dossier Audio de l'album.
+    items[idFichier] = { t: transcription, who: signé par, hide: masqué, dur: durée (s), auto: transcrit automatiquement }. */
+function loPut_(album, role, req) {
+  const items = req.items || {}; const ids = Object.keys(items).slice(0, 80);
+  if (!ids.length) return { ok: false, error: 'vide' };
+  const first = inAlbum_(String(ids[0]), album); if (!first) return { ok: false, error: 'hors album' };
+  const folder = first.getParents().next();
+  const fs = folder.getFilesByName('_livredor.json'), f = fs.hasNext() ? fs.next() : null;
+  let data = { v: 1, items: {}, log: [] };
+  if (f) { try { data = JSON.parse(f.getBlob().getDataAsString() || '{}'); } catch (e) {} }
+  data.items = data.items || {}; data.log = data.log || [];
+  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60), at = stamp_();
+  ids.forEach(id => {
+    if (!/^[\w-]{10,}$/.test(id)) return;
+    const cur = data.items[id] || {}, p = items[id] || {}, n = Object.assign({}, cur);
+    ['t', 'who'].forEach(k => { if (typeof p[k] === 'string') n[k] = p[k].slice(0, 5000); });
+    if (typeof p.hide === 'boolean') n.hide = p.hide;
+    if (typeof p.dur === 'number') n.dur = Math.round(p.dur * 10) / 10;
+    if (typeof p.auto === 'boolean') n.auto = p.auto;
+    if (('t' in p && p.t !== cur.t) || ('who' in p && p.who !== cur.who)) data.log.push({ le: at, par: who, id: id, avant: { t: cur.t || '', who: cur.who || '' } });
+    data.items[id] = n;
+  });
+  if (data.log.length > 2000) data.log = data.log.slice(-2000);
+  const txt = JSON.stringify(data);
+  if (f) f.setContent(txt); else folder.createFile('_livredor.json', txt, 'application/json');
+  return { ok: true, items: data.items };
 }
 
 function triGet_(album) {
