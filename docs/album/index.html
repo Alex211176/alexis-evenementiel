@@ -746,7 +746,7 @@ function modeBtn(p, ctx){
   b.addEventListener("click", e => { e.stopPropagation(); switchMode(p.id, ctx); });
   return b;
 }
-function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); const bs = sets.find(x => x.best); b.textContent = BO.role ? "♥ Best of · " + (bs ? bs.photos.length : BO.favs.size) + (BO.pending ? " · enregistrement…" : "") : "♡ Best of"; }
+function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); const bs = sets.find(x => x.best); b.textContent = BO.role ? "♥ Best of · " + (bs ? bs.photos.length + ((bs.audioFavs || []).length) : BO.favs.size) + (BO.pending ? " · enregistrement…" : "") : "♡ Best of"; }
 async function boLogin(pw, quiet){
   const j = await boCall({ action: "login", pw });
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
