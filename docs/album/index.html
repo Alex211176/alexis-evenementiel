@@ -221,7 +221,7 @@ const RAWTH = new Map(), RAWBLOB = new Map();
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "";
 const TRIV = "13";
-const LOV = "3";
+const LOV = "4";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };
@@ -304,7 +304,7 @@ function render(){
   });
   $("count").textContent = s.photos.length + (s.audio ? " message" : s.video ? " vidéo" : s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");
   document.querySelector(".dens").style.display = s.video || s.audio ? "none" : "";
-  $("zip").href = s.best ? "#" : folderUrl(s.id);
+  $("zip").href = s.best || s.audio ? "#" : folderUrl(s.id);
   $("zip").textContent = s.best ? "⤓ Télécharger la sélection" : "⤓ Tout télécharger";
   $("dVal").textContent = cols;
   $("dMinus").disabled = cols <= 1; $("dPlus").disabled = cols >= maxCols();
@@ -1033,7 +1033,8 @@ function boInit(){
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe des mariés enregistré : " + np; $("boNew").value = ""; }
     catch(err){ $("boE").textContent = "Enregistrement impossible."; console.error(err); } });
-  $("zip").addEventListener("click", e => { if(sets[cur] && sets[cur].best){ e.preventDefault(); zipBest(); } });
+  $("zip").addEventListener("click", e => { if(sets[cur] && sets[cur].best){ e.preventDefault(); zipBest(); }
+    else if(sets[cur] && sets[cur].audio){ e.preventDefault(); import("./livredor.js?v=" + LOV).then(m => m.downloadSet(sets[cur])); } });
   const saved = store.get(boKey()) || store.get("bo_admin");
   if(saved) boLogin(saved, true).then(ok => { const bi = sets.findIndex(x => x.best); if(ok && !BO.picked && bi >= 0 && sets[bi].photos.length && cur !== bi){ cur = bi; render(); } }).catch(() => {});
 }

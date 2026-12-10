@@ -76,10 +76,15 @@ function card(s, f, d){
     <audio controls preload="none"></audio>
     <div class="tx${it.t ? "" : " none"}">${it.t ? esc(it.t) : "Transcription à venir."}</div>
     <div class="meta"></div>`;
-  const au = c.querySelector("audio"); au.src = a.media(f.id);
+  const au = c.querySelector("audio"); au.crossOrigin = "anonymous"; au.src = a.media(f.id);
+  /* iPhone : si la lecture directe depuis Drive échoue, on charge le fichier puis on le lit localement */
+  let fb = false; au.addEventListener("error", async () => { if(fb) return; fb = true;
+    try{ const r = await fetch(a.media(f.id)); if(!r.ok) throw new Error(r.status); const b = await r.blob(); au.src = URL.createObjectURL(new Blob([b], { type: "audio/mpeg" })); au.load(); au.play().catch(() => {}); }
+    catch(e){ console.warn("lecture", f.name, e); } });
   au.addEventListener("loadedmetadata", () => { if(!it.dur && isFinite(au.duration)){ it.dur = au.duration; c.querySelector(".hd small").textContent = (num(f.name) ? "n° " + num(f.name) + " · " : "") + mmss(au.duration); } }, { once: true });
   if(a.BO.role && !ogm) c.appendChild(a.heartBtn(f.id));
   const meta = c.querySelector(".meta");
+  const dl = document.createElement("button"); dl.type = "button"; dl.textContent = "⤓ Télécharger"; dl.onclick = () => saveOne(f, dl); meta.appendChild(dl);
   if(it.auto) meta.insertAdjacentHTML("beforeend", "<span>transcription automatique</span>");
   if(canEdit()){
     const eb = document.createElement("button"); eb.type = "button"; eb.textContent = "✎ Corriger"; eb.onclick = () => edit(s, f, d, c); meta.appendChild(eb);
@@ -108,6 +113,23 @@ function edit(s, f, d, c){
     const who = box.querySelector("input").value.trim(), t = box.querySelector("textarea").value.trim();
     try{ await put(s, d, { [f.id]: { who, t, auto: false } }); A().rerender(); }
     catch(err){ e.target.disabled = false; alert("Enregistrement impossible (" + A().boErr(err) + ")."); } };
+}
+
+async function saveBlob(blob, name){
+  const file = new File([blob], name, { type: blob.type || "application/octet-stream" });
+  if(navigator.canShare && /iP(hone|ad|od)/.test(navigator.userAgent) && navigator.canShare({ files: [file] })){ try{ await navigator.share({ files: [file] }); return; }catch(e){ if(e.name === "AbortError") return; } }
+  const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+async function saveOne(f, btn){
+  const t = btn.textContent; btn.textContent = "Téléchargement…"; btn.disabled = true;
+  try{ const r = await fetch(A().media(f.id)); if(!r.ok) throw new Error(r.status); await saveBlob(await r.blob(), f.name); }
+  catch(e){ alert("Téléchargement impossible (" + (e.message || e) + ")."); }
+  btn.textContent = t; btn.disabled = false;
+}
+/* bouton « Tout télécharger » de la barre de l'album */
+export async function downloadSet(s){
+  const d = await loadData(s), files = s.photos.filter(f => s.loShowHidden || !autoHidden(f, d.items[f.id] || {}));
+  const st = document.querySelector(".lo .lost"); await downloadAll(s, files, d, t => { if(st) st.textContent = t; });
 }
 
 /* ---------- transcription automatique (Whisper dans le navigateur) ---------- */
@@ -172,9 +194,14 @@ async function downloadAll(s, files, d, st){
     st("Téléchargement des messages…");
     const { downloadZip } = await import("https://cdn.jsdelivr.net/npm/client-zip@2.4.5/index.js");
     const items = [{ name: "Livre d'or - transcriptions.pdf", input: pdfBlob }];
-    for(const f of files){ const r = await fetch(A().media(f.id)); if(r.ok) items.push({ name: f.name, input: await r.blob() }); }
-    const blob = await downloadZip(items).blob(), u = URL.createObjectURL(blob), l = document.createElement("a");
-    l.href = u; l.download = (title + " - Livre d'or.zip").replace(/[\\/:*?"<>|]/g, "-"); document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
-    st("");
+    let k = 0; for(const f of files){ k++; st(`Téléchargement des messages ${k}/${files.length}…`); const r = await fetch(A().media(f.id)); if(r.ok) items.push({ name: f.name, input: await r.blob() }); }
+    st("Création du fichier ZIP…");
+    const blob = await downloadZip(items).blob();
+    const zip = new Blob([blob], { type: "application/zip" }), zn = (title + " - Livre d'or.zip").replace(/[\\/:*?"<>|]/g, "-");
+    const lost = document.querySelector(".lo .lost");
+    if(/iP(hone|ad|od)/.test(navigator.userAgent) && lost){   /* iPhone : l'enregistrement doit partir d'un appui */
+      st(""); const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = "⤓ Enregistrer le fichier ZIP (" + Math.round(zip.size / 1e6) + " Mo)";
+      b.style.cssText = "font:inherit;border:1px solid #222;background:#222;color:#fff;border-radius:16px;padding:6px 14px"; b.onclick = () => saveBlob(zip, zn); lost.appendChild(b); lost.scrollIntoView({ block: "center" });
+    } else { await saveBlob(zip, zn); st(""); }
   }catch(e){ console.error(e); st("Téléchargement impossible (" + (e.message || e) + ")."); }
 }
