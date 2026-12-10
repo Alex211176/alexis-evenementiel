@@ -132,6 +132,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 @media(max-width:600px){.grid{--gap:5px}.count{width:100%;margin:0;order:3}.dens span{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .undo{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);z-index:200000;display:flex;align-items:center;gap:14px;background:#1d1d1f;color:#fff;padding:12px 14px 12px 18px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100vw - 24px)}
+.undo .msg{margin:0;max-width:none;text-align:left;color:#fff;font-size:15px}
 .undo.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
 .undo button{background:none;border:1px solid rgba(255,255,255,.35);color:#ffd27a;font:inherit;font-weight:600;padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
 .undo .bar{position:absolute;left:0;bottom:0;height:3px;background:#ffd27a;border-radius:0 0 0 12px;width:100%;transform-origin:left}
@@ -697,7 +698,8 @@ function undoToast(fid, bw){
 }
 function undoRun(n){
   const d = UNDO.el, bar = d.querySelector(".bar"); clearTimeout(UNDO.t); UNDO.n = n;
-  const tick = () => { d.querySelector(".msg").textContent = "Photo retirée du Best of · " + UNDO.n + " s"; };
+  const isAud = sets.some(x => x.audio && x.photos.some(p => p.id === UNDO.fid));
+  const tick = () => { d.querySelector(".msg").textContent = (isAud ? "Message retiré" : "Photo retirée") + " du Best of · " + UNDO.n + " s"; };
   tick(); void bar.offsetWidth;
   bar.style.transition = "transform " + n + "s linear"; bar.style.transform = "scaleX(0)";
   const step = () => { UNDO.n--; if(UNDO.n <= 0){ undoHide(); return; } tick(); UNDO.t = setTimeout(step, 1000); };
