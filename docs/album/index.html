@@ -222,7 +222,7 @@ const RAWTH = new Map(), RAWBLOB = new Map();
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "";
 const TRIV = "13";
-const LOV = "6";
+const LOV = "7";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };
@@ -310,11 +310,11 @@ function render(){
   $("dVal").textContent = cols;
   $("dMinus").disabled = cols <= 1; $("dPlus").disabled = cols >= maxCols();
   const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = ""; document.querySelectorAll(".boaudio").forEach(x => x.remove());
-  if(s.best && s.audioFavs && s.audioFavs.length){ const host = document.createElement("div"); host.className = "boaudio"; host.style.cssText = "margin-top:30px"; const h = document.createElement("h3"); h.textContent = "Livre d'or"; h.style.cssText = "text-align:center;font-weight:400;margin:0 0 12px";
+  if(s.best && s.audioFavs && s.audioFavs.length){ const host = document.createElement("div"); host.className = "boaudio"; host.style.cssText = "margin-top:30px"; const h = document.createElement("h3"); h.textContent = "Livre d'or audio"; h.style.cssText = "text-align:center;font-weight:400;margin:0 0 12px";
     host.appendChild(h); setTimeout(() => g.after(host), 0); import("./livredor.js?v=" + LOV).then(m => m.renderAudio({ ...s.audioSet, photos: s.audioFavs }, host, { embedded: true })); }
   if(!s.photos.length && !(s.best && s.audioFavs && s.audioFavs.length)){ s.best ? showMsg("Votre Best of", "Touchez le cœur ♡ sur vos photos préférées, dans n'importe quel onglet : elles apparaîtront ici.") : showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
   if(s.video){ renderVideos(s); return; }
-  if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or indisponible", "Réessayez dans un instant."); }); return; }
+  if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or audio indisponible", "Réessayez dans un instant."); }); return; }
   if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
   if(s.raw && !BO.role && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }
@@ -1113,7 +1113,7 @@ async function start(){
       if(au.length && au.length > ph.length && au.length >= vi.length){   /* livre d'or audio */
         const lo = fi.find(x => x.name === "_livredor.json");
         const nm = label(f.name);
-        sets.push({ id: f.id, name: /^(audio|sons?|messages?)$/i.test(nm) ? "Livre d'or" : nm, photos: au, audio: true, loFile: lo ? lo.id : "" }); }
+        sets.push({ id: f.id, name: /^(audio|sons?|messages?|livre d.or)$/i.test(nm) ? "Livre d'or audio" : nm, photos: au, audio: true, loFile: lo ? lo.id : "" }); }
       else if(vi.length && vi.length >= ph.length){
         /* « Titre (web).mp4 » = version allégée pour la lecture en ligne (téléphones) ; l'original reste au téléchargement */
         const isWeb = n => /[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i.test(n.replace(/\.[^.]+$/,""));

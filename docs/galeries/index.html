@@ -157,7 +157,7 @@ async function loadAlbum(f){
     if(k === "other" || k === "vid" || k === "aud"){ const au = files.filter(x => /^audio\//.test(x.mimeType || "") || /\.(mp3|m4a|wav|aac|ogg|opus)$/i.test(x.name)).length, vi = files.filter(x => /^video\//.test(x.mimeType || "")).length;
       k = au && au > imgs.length && au >= vi ? "aud" : vi && vi >= imgs.length ? "vid" : imgs.length ? "ph" : k === "other" ? "ph" : k; }
     const n = k === "vid" ? files.filter(x => /^video\//.test(x.mimeType || "")).length : k === "aud" ? files.filter(x => /^audio\//.test(x.mimeType || "") || /\.(mp3|m4a|wav|aac|ogg|opus)$/i.test(x.name)).length : k === "best" ? files.filter(x => x.mimeType === "application/vnd.google-apps.shortcut").length : imgs.length;
-    a.subs.push({id:s.id, name:s.name, label:k === "best" ? "Best of" : k === "aud" ? "Livre d'or" : label(s.name), kind:k, n, first:imgs.sort((p,q) => coll.compare(p.name, q.name))[0]});
+    a.subs.push({id:s.id, name:s.name, label:k === "best" ? "Best of" : k === "aud" ? (/audio/i.test(label(s.name)) || /^(audio|sons?|messages?|livre d.or)$/i.test(label(s.name)) ? "Livre d'or audio" : label(s.name)) : label(s.name), kind:k, n, first:imgs.sort((p,q) => coll.compare(p.name, q.name))[0]});
   }
   a.subs.sort((x,y) => ORDER[x.kind] - ORDER[y.kind]);
   const coverId = sc ? sc.shortcutDetails.targetId : (a.subs.find(s => s.kind === "col") || a.subs[0] || {}).first?.id;
@@ -204,7 +204,7 @@ function render(){
     const t = document.createElement("h2"); t.className = "ttl"; t.textContent = a.title;
     const d = document.createElement("div"); d.className = "date"; d.textContent = a.date;
     const st = document.createElement("div"); st.className = "stats";
-    a.subs.forEach(s => { const sp = document.createElement("span"); const bb = document.createElement("b"); bb.textContent = s.n; sp.append(bb, " " + (s.kind === "raw" ? "négatifs" : s.kind === "best" ? "dans le Best of" : s.kind === "ia" ? "retouches IA" : s.kind === "aud" ? "messages au livre d'or" : s.label.toLowerCase())); st.appendChild(sp); });
+    a.subs.forEach(s => { const sp = document.createElement("span"); const bb = document.createElement("b"); bb.textContent = s.n; sp.append(bb, " " + (s.kind === "raw" ? "négatifs" : s.kind === "best" ? "dans le Best of" : s.kind === "ia" ? "retouches IA" : s.kind === "aud" ? "messages au livre d'or audio" : s.label.toLowerCase())); st.appendChild(sp); });
     b.append(t, d, st);
     if(a.warns.length){ const w = document.createElement("div"); w.className = "warn"; a.warns.forEach(x => { const l = document.createElement("div"); l.textContent = "⚠ " + x; w.appendChild(l); }); b.appendChild(w); }
     else { const ok = document.createElement("div"); ok.className = "ok"; ok.textContent = "✓ Prêt à partager"; b.appendChild(ok); }

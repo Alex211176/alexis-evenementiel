@@ -209,9 +209,9 @@ async function downloadAll(s, files, d, st){
   try{
     st("Préparation du PDF…");
     if(!window.jspdf) await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
-    const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: "mm", format: "a4" }), W = 170, title = document.getElementById("title").textContent || "Livre d'or";
+    const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: "mm", format: "a4" }), W = 170, title = document.getElementById("title").textContent || "Livre d'or audio";
     const clean = t => String(t || "").replace(/[^\u0000-ÿ«»’…–—œŒ€]/g, "");
-    let y = 22; pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text(clean(title) + " — Livre d'or", 20, y); y += 12;
+    let y = 22; pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text(clean(title) + " — Livre d'or audio", 20, y); y += 12;
     files.forEach(f => { const it = d.items[f.id] || {}; const head = (isOGM(f) ? "Annonce d'accueil" : clean(it.who || nice(f.name))) + (it.dur ? "  (" + mmss(it.dur) + ")" : "");
       const body = pdf.splitTextToSize(clean(it.t || "(sans transcription)"), W);
       if(y + 8 + body.length * 5.2 > 280){ pdf.addPage(); y = 20; }
@@ -224,7 +224,7 @@ async function downloadAll(s, files, d, st){
     let k = 0; for(const f of files){ k++; st(`Préparation des messages ${k}/${files.length}…`); try{ const p = await playable(f); items.push({ name: p.name, input: p.blob }); }catch(e){ console.warn(f.name, e); } }
     st("Création du fichier ZIP…");
     const blob = await downloadZip(items).blob();
-    const zip = new Blob([blob], { type: "application/zip" }), zn = (title + " - Livre d'or.zip").replace(/[\\/:*?"<>|]/g, "-");
+    const zip = new Blob([blob], { type: "application/zip" }), zn = (title + " - Livre d'or audio.zip").replace(/[\\/:*?"<>|]/g, "-");
     const lost = document.querySelector(".lo .lost");
     if(/iP(hone|ad|od)/.test(navigator.userAgent) && lost){   /* iPhone : l'enregistrement doit partir d'un appui */
       st(""); const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = "⤓ Enregistrer le fichier ZIP (" + Math.round(zip.size / 1e6) + " Mo)";
