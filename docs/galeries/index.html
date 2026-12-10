@@ -138,7 +138,7 @@ function showLogin(){
 
 const label = n => { const m = n.match(/\(([^)]+)\)\s*$/); let s = (m ? m[1] : n).trim(); if(/^n\s*&?\s*b$/i.test(s)) s = "Noir & blanc"; return s; };
 const kind = n => /n[ée]gatif|raw/i.test(n) ? "raw" : /^(audio|sons?|messages?|livre d.or.*)$/i.test(label(n)) ? "aud" : /^best\s*of$/i.test(n.trim()) ? "best" : /vid[ée]o|360/i.test(n) ? "vid" : /retouches?\s*ia|\(ia\)/i.test(n) ? "ia" : /n(oir)?\s*&?\s*b\b|\bn&b\b/i.test(n) ? "nb" : /couleur|color/i.test(n) ? "col" : "other";
-const ORDER = {col:0, best:1, nb:2, vid:3, aud:3.5, ia:4, raw:5, other:6};
+const ORDER = {col:0, best:1, nb:2, ph:2.5, vid:3, aud:3.5, ia:4, raw:5, other:6};
 const fmtDate = n => { const m = n.match(/^(\d{4})-(\d{2})-(\d{2})\s+(.+)$/); if(!m) return {title:n, date:""}; return {title:m[4], date:new Date(+m[1], +m[2]-1, +m[3]).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"})}; };
 const isPublic = f => (f.permissions || []).some(p => p.type === "anyone");
 
@@ -152,7 +152,10 @@ async function loadAlbum(f){
     if(s.name.startsWith("_")) continue;
     const files = await list(s.id, "id,name,mimeType,thumbnailLink");
     const imgs = files.filter(x => /^image\//.test(x.mimeType || ""));
-    const k = kind(s.name);
+    /* un dossier sans « _ » est visible : son comportement dépend de ce qu'il contient (comme dans l'album) */
+    let k = kind(s.name);
+    if(k === "other" || k === "vid" || k === "aud"){ const au = files.filter(x => /^audio\//.test(x.mimeType || "") || /\.(mp3|m4a|wav|aac|ogg|opus)$/i.test(x.name)).length, vi = files.filter(x => /^video\//.test(x.mimeType || "")).length;
+      k = au && au > imgs.length && au >= vi ? "aud" : vi && vi >= imgs.length ? "vid" : imgs.length ? "ph" : k === "other" ? "ph" : k; }
     const n = k === "vid" ? files.filter(x => /^video\//.test(x.mimeType || "")).length : k === "aud" ? files.filter(x => /^audio\//.test(x.mimeType || "") || /\.(mp3|m4a|wav|aac|ogg|opus)$/i.test(x.name)).length : k === "best" ? files.filter(x => x.mimeType === "application/vnd.google-apps.shortcut").length : imgs.length;
     a.subs.push({id:s.id, name:s.name, label:k === "best" ? "Best of" : k === "aud" ? "Livre d'or" : label(s.name), kind:k, n, first:imgs.sort((p,q) => coll.compare(p.name, q.name))[0]});
   }
@@ -163,7 +166,6 @@ async function loadAlbum(f){
   if(!a.shared) a.warns.push("Pas encore partagé par lien : les clients ne pourront pas ouvrir l'album.");
   if(!a.subs.length) a.warns.push("Aucune photo dans cet album.");
   if(col && nb && col.n !== nb.n) a.warns.push(`Écart : ${col.n} en couleur, ${nb.n} en noir & blanc.`);
-  a.subs.filter(s => s.kind === "other").forEach(s => a.warns.push(`Le dossier « ${s.name} » est visible par les clients (préfixez-le par _ pour le masquer).`));
   a.subs.filter(s => s.kind !== "raw" && s.kind !== "best" && s.n === 0).forEach(s => a.warns.push(`Le dossier « ${s.label} » est vide${s.kind === "vid" ? " (l'onglet affichera « Bientôt disponible »)" : ""}.`));
   return a;
 }
