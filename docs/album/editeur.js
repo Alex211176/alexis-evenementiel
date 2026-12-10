@@ -370,9 +370,11 @@ export async function openEditor(photo){
       FILTRES.forEach(([id, n]) => {
         const c = document.createElement("canvas"); c.width = th.width; c.height = th.height; const g = c.getContext("2d"); g.drawImage(th, 0, 0);
         const d = g.getImageData(0, 0, c.width, c.height); adjust(d, adjPart({ ...ED.P, filtre: id }, isRaw())); g.putImageData(d, 0, 0);
-        row.appendChild(el("button", { class: "ft" + (ED.P.filtre === id ? " on" : ""), on: { click: () => { snap(); ED.P.filtre = id; buildTools(); redraw(); } } }, [c, el("span", { text: n })]));
+        /* pas de reconstruction de la rangée : le défilement des filtres reste où il est */
+        row.appendChild(el("button", { class: "ft" + (ED.P.filtre === id ? " on" : ""), on: { click: e => { snap(); ED.P.filtre = id; row.querySelectorAll(".ft").forEach(b => b.classList.toggle("on", b === e.currentTarget)); redraw(); } } }, [c, el("span", { text: n })]));
       });
       tools.appendChild(row);
+      requestAnimationFrame(() => { const on = row.querySelector(".on"); on && on.scrollIntoView({ inline: "center", block: "nearest" }); });
       tools.appendChild(el("p", { style: "margin:8px 18px 0;color:#888;font-size:12px", text: "Les réglages de l'onglet Ajuster s'ajoutent au filtre choisi." }));
     }
     else {
