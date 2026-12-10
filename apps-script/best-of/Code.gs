@@ -113,6 +113,11 @@ function handle_(req) {
   }
 }
 
+/** « Recette » de développement (réglages non destructifs) gardée dans la description du fichier, pour pouvoir la rouvrir et la modifier. */
+function recipe_(desc, r) {
+  if (r && typeof r === 'object') { const t = JSON.stringify(r); if (t.length < 3000) desc.recette = r; }
+  return desc;
+}
 function settings_() {
   try { return JSON.parse(props_().getProperty('SETTINGS') || '{}') || {}; } catch (e) { return {}; }
 }
@@ -230,7 +235,7 @@ function replaceFile_(album, file, blob, info) {
   const folder = file.getParents().next(), name = file.getName(), oldId = file.getId();
   const h = histFolder_(album), at = stamp_();
   const nf = folder.createFile(blob.setName(name));
-  nf.setDescription(JSON.stringify({ retouche: true, par: info.who, role: info.role, le: at, ops: info.ops, precedent: oldId }));
+  nf.setDescription(JSON.stringify(recipe_({ retouche: true, par: info.who, role: info.role, le: at, ops: info.ops, precedent: oldId }, info.recette)));
   file.moveTo(h);
   file.setName(at + ' — ' + name);
   file.setDescription(JSON.stringify({ name: name, folder: folder.getId(), remplaceePar: nf.getId(), le: at }));
@@ -241,7 +246,7 @@ function replaceFile_(album, file, blob, info) {
 function save_(album, role, req) {
   const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60);
   const mode = req.mode === 'copy' ? 'copy' : 'replace';
-  const items = [{ fileId: req.fileId, data: req.data, ops: req.ops }].concat(req.pair && req.pair.fileId ? [req.pair] : []);
+  const items = [{ fileId: req.fileId, data: req.data, ops: req.ops, recette: req.recette }].concat(req.pair && req.pair.fileId ? [req.pair] : []);
   const out = [];
   items.forEach(it => {
     const id = String(it.fileId || '');
@@ -252,7 +257,7 @@ function save_(album, role, req) {
     const blob = Utilities.newBlob(Utilities.base64Decode(it.data), 'image/jpeg', file.getName());
     const ops = String(it.ops || '').slice(0, 500);
     if (mode === 'replace') {
-      const r = replaceFile_(album, file, blob, { who: who, role: role, ops: ops });
+      const r = replaceFile_(album, file, blob, { who: who, role: role, ops: ops, recette: it.recette });
       log_(album, { le: r.at, par: who, role: role, action: 'retouche', name: file.getName().replace(/^.* — /, ''), folder: folder.getName(), histId: r.histId, newId: r.nf.getId(), ops: ops });
       out.push({ from: id, id: r.nf.getId(), name: r.nf.getName() });
     } else {
@@ -303,10 +308,13 @@ function create_(album, role, req) {
   const raw = inAlbum_(String(req.fileId || ''), album); if (!raw || !req.data) return { ok: false, error: 'fichier' };
   const folder = colourFolder_(album);
   let name = String(req.name || raw.getName().replace(/\.[^.]+$/, '') + '.jpg').replace(/[\/\\]/g, '-');
-  if (folder.getFilesByName(name).hasNext()) name = copyName_(folder, name);
+  if (folder.getFilesByName(name).hasNext()) {
+    if (req.skipExisting) { const ex = folder.getFilesByName(name).next(); return { ok: true, skipped: true, files: [{ from: raw.getId(), id: ex.getId(), name: name, folder: folder.getId(), folderName: folder.getName() }] }; }
+    name = copyName_(folder, name);
+  }
   const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60), at = stamp_();
   const nf = folder.createFile(Utilities.newBlob(Utilities.base64Decode(req.data), 'image/jpeg', name));
-  nf.setDescription(JSON.stringify({ retouche: true, depuisNegatif: raw.getId(), par: who, role: role, le: at, ops: String(req.ops || '').slice(0, 500) }));
+  nf.setDescription(JSON.stringify(recipe_({ retouche: true, depuisNegatif: raw.getId(), par: who, role: role, le: at, ops: String(req.ops || '').slice(0, 500) }, req.recette)));
   log_(album, { le: at, par: who, role: role, action: 'création depuis le négatif', name: name, folder: folder.getName(), newId: nf.getId(), ops: String(req.ops || '').slice(0, 500) });
   return { ok: true, files: [{ from: raw.getId(), id: nf.getId(), name: name, folder: folder.getId(), folderName: folder.getName() }], ...state_(album) };
 }

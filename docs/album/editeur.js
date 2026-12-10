@@ -204,6 +204,71 @@ export async function rawDetail(id){
   const d = await decodeRaw(await fetchBuf(id, false), true), mx = IOS ? 2400 : 3200, sc = Math.min(1, mx / Math.max(d.w, d.h));
   return rawStage(d.data, d.w, d.h, { expo: .12 }, Math.round(d.w * sc), Math.round(d.h * sc));
 }
+/* ✨ Auto : calcul commun à l'éditeur et au développement par lot.
+   Plus retenu qu'avant sur l'éclaircissement : une scène volontairement sombre (soirée, contre-jour) reste sombre. */
+function autoAdj(c, raw, prevExpo){
+  const g = c.getContext("2d"), a = g.getImageData(0, 0, c.width, c.height).data, H = new Uint32Array(256); let n = 0, sum = 0;
+  for(let i = 0; i < a.length; i += 4){ const l = Math.round(.2126 * a[i] + .7152 * a[i+1] + .0722 * a[i+2]); H[l]++; n++; sum += l; }
+  const pct = p => { let acc = 0; for(let i = 0; i < 256; i++){ acc += H[i]; if(acc >= n * p) return i / 255; } return 1; };
+  const lo = pct(.005), hi = pct(.995), mid = pct(.5), mean = sum / n / 255;
+  let ev = Math.log2(Math.pow(.97, 2.2) / Math.pow(Math.max(hi, .2), 2.2));
+  const lowKey = mean < .3 && hi > .75;                  /* sombre mais avec de vraies lumières : ambiance voulue */
+  ev = ev > 0 ? Math.min(ev, lowKey ? .25 : mid > .45 ? .3 : .8) : ev;
+  const e = {};
+  e.expo = raw ? clamp((prevExpo || 0) + ev / 4, -1, 1) : clamp(ev / 1.6, -.5, .5);
+  e.noir = clamp((lo - .02) / .15, -.2, .5); e.con = .1; e.vib = .15;
+  e.sh = lowKey ? 0 : mean < .38 ? .2 : mean < .48 ? .08 : 0; e.hl = hi > .985 ? -.25 : 0;
+  return e;
+}
+/* Horizon : orientation des lignes franches (Sobel), proches de l'horizontale ou de la verticale.
+   Renvoie l'angle de correction (degrés, sens de P.angle) et une confiance 0..1 ; null si rien de net. */
+function horizonAngle(c){
+  const s = Math.min(1, 900 / Math.max(c.width, c.height)), w = Math.round(c.width * s), h = Math.round(c.height * s);
+  const t = document.createElement("canvas"); t.width = w; t.height = h; const g = t.getContext("2d", { willReadFrequently: true }); g.drawImage(c, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+  for(let i = 0, j = 0; j < L.length; i += 4, j++) L[j] = .299 * d[i] + .587 * d[i+1] + .114 * d[i+2];
+  const B = 81, hist = new Float32Array(B);                 /* -10°..+10° par pas de 0,25° */
+  let total = 0;
+  for(let y = 2; y < h - 2; y++) for(let x = 2; x < w - 2; x++){
+    const i = y * w + x;
+    const gx = L[i-w+1] + 2 * L[i+1] + L[i+w+1] - L[i-w-1] - 2 * L[i-1] - L[i+w-1];
+    const gy = L[i+w-1] + 2 * L[i+w] + L[i+w+1] - L[i-w-1] - 2 * L[i-w] - L[i-w+1];
+    const m = gx * gx + gy * gy; if(m < 6000) continue;
+    total += m;
+    let phi = Math.atan2(gy, gx) * 180 / Math.PI - 90;       /* angle de la ligne (y vers le bas) */
+    while(phi <= -90) phi += 180; while(phi > 90) phi -= 180;
+    let dev = phi; if(phi > 45) dev = phi - 90; else if(phi < -45) dev = phi + 90;
+    if(Math.abs(dev) > 10) continue;
+    const k = Math.round((dev + 10) * 4); hist[k] += m * (Math.abs(phi) > 45 ? 1.2 : 1);   /* les verticales (façades) comptent un peu plus */
+  }
+  const sm = hist.map((v, k) => (hist[k-2] || 0) * .5 + (hist[k-1] || 0) + v * 1.5 + (hist[k+1] || 0) + (hist[k+2] || 0) * .5);
+  let best = 0; for(let k = 1; k < B; k++) if(sm[k] > sm[best]) best = k;
+  const band = sm.reduce((a, b) => a + b, 0) || 1, conf = sm[best] / band * B / 9;     /* pic net = concentré */
+  const dev = best / 4 - 10;
+  if(total === 0 || conf < 1.4 || Math.abs(dev) < .5 || Math.abs(dev) > 8) return null;
+  return { angle: Math.round(-dev * 10) / 10, conf: Math.round(conf * 100) / 100 };
+}
+/* Développement complet d'un négatif, sans interface (tri : développement par lot).
+   opts : { auto, horizon }. Renvoie la photo pleine définition + la « recette » (réglages) gardée avec le fichier. */
+export async function developRaw(raw, opts = {}){
+  const buf = await fetchBuf(raw.id);
+  let dd; try{ dd = await decodeRaw(buf.slice(0), false); }catch(err){ console.warn("pleine définition impossible, demi-définition", err); dd = await decodeRaw(buf, true); }
+  const P = fresh(); P.ratio0 = dd.w / dd.h;
+  const pv = shrinkLin(dd.data, dd.w, dd.h, 1200), pc = rawStage(pv.data, pv.w, pv.h, {});
+  let hz = null;
+  if(opts.horizon){ hz = horizonAngle(pc); if(hz) P.angle = hz.angle; }
+  if(opts.auto){ const t = cropCanvas(drawGeo(pc, P, 1), P), sc = 200 / Math.max(t.width, t.height), sm = document.createElement("canvas");
+    sm.width = Math.round(t.width * sc); sm.height = Math.round(t.height * sc); sm.getContext("2d").drawImage(t, 0, 0, sm.width, sm.height);
+    Object.assign(P.adj, autoAdj(sm, true, 0)); }
+  const sc = Math.min(1, Math.sqrt(MAX_PX / (dd.w * dd.h)));
+  const base = rawStage(dd.data, dd.w, dd.h, effAdj(P), Math.round(dd.w * sc), Math.round(dd.h * sc)); dd.data = null;
+  const c = renderFull(base, adjPart(P, true), true), blob = await encode(c, new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]).buffer);
+  const pvOut = document.createElement("canvas"), ps = 1200 / Math.max(c.width, c.height); pvOut.width = Math.round(c.width * ps); pvOut.height = Math.round(c.height * ps); pvOut.getContext("2d").drawImage(c, 0, 0, pvOut.width, pvOut.height);
+  const preview = { blob: await new Promise(r => pvOut.toBlob(r, "image/jpeg", .88)), w: pvOut.width, h: pvOut.height };
+  return { blob, data: await b64(blob), w: c.width, h: c.height, preview, P, horizon: hz,
+    recette: { v: 1, raw: raw.id, auto: !!opts.auto, P: { adj: P.adj, filtre: P.filtre, rot: 0, flip: false, angle: P.angle, crop: P.crop, aspect: "libre" } },
+    ops: (opts.auto ? "✨ Auto" : "neutre") + (hz ? " · horizon " + (hz.angle > 0 ? "+" : "") + hz.angle + "°" : "") + " — développement par lot depuis le négatif " + raw.name };
+}
 const pickRaw = p => { const ex = A().rawFor && A().rawFor(p); if(ex) return ex; return pickRaw0(p); };
 const pickRaw0 = p => { const r = p.raws || []; if(!r.length) return null; const base = p.name.replace(/\.[^.]+$/, "").toLowerCase(); return r.find(x => x.name.replace(/\.[^.]+$/, "").toLowerCase() === base) || r[0]; };
 
@@ -491,19 +556,11 @@ export async function openEditor(photo){
   /* amélioration automatique (un second appui annule) */
   function auto(){
     snap();
-    if(ED.autoOn){ ["expo", "noir", "con", "vib", "sh", "hl"].forEach(k => ED.P.adj[k] = 0); ED.autoOn = false; buildTools(); redraw(); return; }
+    if(ED.autoOn){ ["expo", "noir", "con", "vib", "sh", "hl"].forEach(k => ED.P.adj[k] = 0); ED.autoOn = false; q('[data-a="auto"]').classList.remove("on"); buildTools(); redraw(); return; }
     const s = 200 / Math.max(geo.width, geo.height), c = document.createElement("canvas"); c.width = Math.round(geo.width * s); c.height = Math.round(geo.height * s);
-    const g = c.getContext("2d"); g.drawImage(cropCanvas(geo, ED.P), 0, 0, c.width, c.height);
-    const a = g.getImageData(0, 0, c.width, c.height).data, H = new Uint32Array(256); let n = 0, sum = 0;
-    for(let i = 0; i < a.length; i += 4){ const l = Math.round(.2126 * a[i] + .7152 * a[i+1] + .0722 * a[i+2]); H[l]++; n++; sum += l; }
-    const pct = p => { let acc = 0; for(let i = 0; i < 256; i++){ acc += H[i]; if(acc >= n * p) return i / 255; } return 1; };
-    const lo = pct(.005), hi = pct(.995), mean = sum / n / 255;
-    const e = ED.P.adj;
-    const ev = Math.log2(Math.pow(.97, 2.2) / Math.pow(Math.max(hi, .2), 2.2));
-    e.expo = isRaw() ? clamp(e.expo + ev / 4, -1, 1) : clamp(ev / 1.6, -.5, .7);
-    e.noir = clamp((lo - .02) / .15, -.3, .6); e.con = .1; e.vib = .15;
-    e.sh = mean < .38 ? .25 : mean < .48 ? .1 : 0; e.hl = hi > .985 ? -.25 : 0;
-    ED.autoOn = true; buildTools(); redraw();
+    c.getContext("2d").drawImage(cropCanvas(geo, ED.P), 0, 0, c.width, c.height);
+    Object.assign(ED.P.adj, autoAdj(c, isRaw(), ED.P.adj.expo));
+    ED.autoOn = true; q('[data-a="auto"]').classList.add("on"); buildTools(); redraw();
   }
 
   /* bascule JPEG <-> négatif */
@@ -558,6 +615,7 @@ export async function openEditor(photo){
             const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file;
             const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: clone(P.crop), aspect: P.aspect };
             ALB.startSave({ photo, mode, who, ops: opsText(P0) + (rawSrc ? " — depuis le négatif " + rawSrc.name : ""), preview, twinId: withTwin ? twin : "",
+              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect } } : null,
               makeFull: async () => {
                 let c;
                 if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
@@ -598,6 +656,7 @@ export async function openEditor(photo){
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
             const P0 = clone(P);
             ALB.startSave({ photo, mode: "create", name, who, ops: opsText(P0) + " — depuis le négatif " + photo.name, preview,
+              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect } },
               makeFull: async () => {
                 const rb = await fetchBuf(photo.id);
                 let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
@@ -644,7 +703,14 @@ export async function openEditor(photo){
   root.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; ED.resetZoom && ED.resetZoom(); buildTools(); redraw(); });
   draw(); buildTools();
   if(rawDirect){ q('[data-a="raw"]').hidden = true; if(isAdmin && !target) q('[data-a="hist"]').hidden = true; await toggleRaw(); }
+  /* photo développée depuis le négatif avec une « recette » : on rouvre le négatif avec les mêmes réglages (✨ Auto reste désactivable) */
+  let rec = null; try{ rec = JSON.parse(photo.description || "{}").recette || null; }catch(e){}
+  if(rec && !rawDirect && rawFile && !q('[data-a="raw"]').hidden){
+    await toggleRaw();
+    if(RAW){ Object.assign(ED.P, clone(rec.P), { crop: ED.P.crop, ratio0: ED.P.ratio0 }); ED.P.crop = rec.P.crop || ED.P.crop; ED.autoOn = !!rec.auto; q('[data-a="auto"]').classList.toggle("on", ED.autoOn);
+      ED.undo = []; geoKey = ""; rawKey = ""; buildTools(); redraw(); tag.hidden = false; tag.textContent = "Réglages du développement repris" + (rec.auto ? " · ✨ Auto actif" : ""); setTimeout(() => { tag.hidden = true; }, 3000); }
+  }
   /* réglage du photographe : ✨ Auto appliqué d'office (le bouton l'annule) */
-  if(((A().BO.settings) || { autoOpen: true }).autoOpen !== false){ try{ auto(); }catch(e){ console.warn("auto", e); } }
+  else if(((A().BO.settings) || { autoOpen: true }).autoOpen !== false){ try{ auto(); }catch(e){ console.warn("auto", e); } }
   ED.openP = JSON.stringify(ED.P);
 }

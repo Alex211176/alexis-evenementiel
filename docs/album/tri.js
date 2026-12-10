@@ -179,6 +179,8 @@ const CSS = `
 .tri .tvs .nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.35);border:0;font-size:28px;padding:10px 14px}.tri [data-p]{left:4px}.tri [data-n]{right:4px}
 .tri .tva{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:10px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 .tri .tva .on{background:#eee;color:#111}.tri .tva [data-k].on{background:#4caf50;border-color:#4caf50;color:#fff}.tri .tva [data-s].on{background:#d9a441;border-color:#d9a441;color:#111}.tri .tvt [data-z]{padding:5px 11px;font-size:13px}
+.tri .dvb{flex:1;overflow:auto;padding:4px 14px 20px;font-size:14px}.tri .dvb label{display:flex;gap:8px;align-items:center;margin:8px 0}.tri .dvb p{line-height:1.4}
+.tri .dvg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}.tri .dvg figure{margin:0}.tri .dvg img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:4px;background:#222}.tri .dvg figcaption{font-size:11px;opacity:.8;margin-top:3px}
 .tri .ft{display:flex;gap:10px;justify-content:flex-end;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid #333}
 @media (max-width:700px){.tri .it .tg{width:26px;height:26px;line-height:22px;right:4px;top:4px;font-size:13px}.tri header h2 small{display:none}.tri header h2{font-size:14px}}
 `;
@@ -208,7 +210,7 @@ export async function openTri(){
     <label>Après le tri <select data-f><option value="valider">je valide la grille</option><option value="auto">développer directement (étape 2, bientôt)</option></select></label>
   </div>
   <div class="bar"><i></i></div><div class="st"></div><div class="chips"></div><div class="gr"></div>
-  <div class="ft"><button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button><span style="flex:1"></span><button type="button" data-save class="pri" disabled>Enregistrer</button></div>`;
+  <div class="ft"><button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button><span style="flex:1"></span><button type="button" data-dev>🎞 Développer</button><button type="button" data-save class="pri" disabled>Enregistrer</button></div>`;
   document.body.appendChild(ov); document.documentElement.style.overflow = "hidden";
   ["gesturestart", "gesturechange", "gestureend"].forEach(t => ov.addEventListener(t, e => e.preventDefault()));
   const q = s => ov.querySelector(s), st = t => q(".st").textContent = t;
@@ -344,6 +346,57 @@ export async function openTri(){
     stage.addEventListener("pointercancel", e => { lift(e); p0 = null; });
     stage.addEventListener("pointerup", e => { lift(e); if(!p0) return; const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0 = null; if(Z.s === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) goB(dx < 0 ? 1 : -1); });
     show();
+  }
+
+  /* ---------- développement par lot : négatifs → photos couleur (✨ Auto, horizon), recette gardée pour pouvoir tout rouvrir ---------- */
+  q("[data-dev]").onclick = () => devDialog();
+  function devDialog(){
+    if(!C || !C.keep.size){ alert("Lance d'abord l'analyse du tri : le développement part des photos gardées."); return; }
+    const keepL = photos.filter(p => C.keep.has(p.id)).sort((x, y) => (C.info.get(x.id).t ?? 0) - (C.info.get(y.id).t ?? 0));
+    const favL = photos.filter(p => a.BO.favs && a.BO.favs.has(p.id));
+    const sample = n => { if(keepL.length <= n) return keepL.slice(); const out = []; for(let k = 0; k < n; k++) out.push(keepL[Math.floor((k + .5) * keepL.length / n)]); return out; };
+    const v = document.createElement("div"); v.className = "tv dv";
+    v.innerHTML = `<div class="tvt"><b style="flex:1">Développer en couleur</b><button type="button" data-c>Fermer</button></div>
+      <div class="dvb">
+        <p>Chaque négatif est développé en pleine définition puis ajouté à l'onglet <b>Couleur</b>. Les réglages restent modifiables : en ouvrant la photo dans l'éditeur, le négatif est repris avec ces réglages et ✨ Auto peut être désactivé.</p>
+        <label><input type="radio" name="src" value="s" checked> Échantillon : 20 photos réparties sur la journée</label>
+        <label><input type="radio" name="src" value="f"> Mes favoris ♥ (${favL.length})</label>
+        <label><input type="radio" name="src" value="k"> Toutes les gardées (${keepL.length})</label>
+        <label><input type="checkbox" name="auto" checked> ✨ Auto (exposition, contraste) — plus retenu sur les scènes sombres</label>
+        <label><input type="checkbox" name="hz" checked> Redresser l'horizon quand une ligne nette est penchée (0,5° à 8°)</label>
+        <p class="dvs" style="opacity:.8"></p>
+        <div class="dvg"></div>
+      </div>
+      <div class="tva"><button type="button" class="pri" data-go>Lancer</button><button type="button" data-stop hidden>Pause</button></div>`;
+    ov.appendChild(v); const vq = x => v.querySelector(x), st = t => vq(".dvs").textContent = t;
+    let stop = false, running = false;
+    vq("[data-c]").onclick = () => { if(running && !confirm("Le développement est en cours. Arrêter et fermer ?")) return; stop = true; v.remove(); };
+    vq("[data-stop]").onclick = () => { stop = true; vq("[data-stop]").disabled = true; st("Pause après la photo en cours…"); };
+    vq("[data-go]").onclick = async () => {
+      const src = v.querySelector('input[name="src"]:checked').value, opts = { auto: vq('[name="auto"]').checked, horizon: vq('[name="hz"]').checked };
+      const list = (src === "s" ? sample(20) : src === "f" ? favL : keepL).filter(p => !(a.colourFor && a.colourFor(p)));
+      if(!list.length){ st("Rien à développer : ces négatifs ont déjà leur photo couleur."); return; }
+      running = true; stop = false; vq("[data-go]").disabled = true; vq("[data-stop]").hidden = false; vq("[data-stop]").disabled = false;
+      let wake = null; try{ wake = await navigator.wakeLock.request("screen"); }catch(e){}
+      const m = await import("./editeur.js?v=" + (a.EDV || "")), t0 = Date.now(); let ok = 0, ko = 0, hz = 0, pending = null;
+      for(let k = 0; k < list.length && !stop; k++){
+        const p = list[k]; st(`Développement ${k + 1}/${list.length} · ${p.name}` + (k ? ` · environ ${Math.round((Date.now() - t0) / k * (list.length - k) / 60000)} min restantes` : ""));
+        try{
+          const r = await m.developRaw(p, opts);
+          if(r.horizon) hz++;
+          const card = document.createElement("figure"); card.innerHTML = `<img alt=""><figcaption>${p.name.replace(/^\d{4}-\d{2}-\d{2}\s*/, "").replace(/\.cr3$/i, "")}${r.horizon ? ` · ↻ ${r.horizon.angle > 0 ? "+" : ""}${r.horizon.angle}°` : ""}<span> · envoi…</span></figcaption>`;
+          card.firstChild.src = URL.createObjectURL(r.preview.blob); vq(".dvg").prepend(card);
+          if(pending) await pending;
+          const cap = card.querySelector("span");
+          pending = a.boSend({ action: "create", who: "Photographe", ops: r.ops, data: r.data, fileId: p.id, name: p.name.replace(/\.[^.]+$/, "") + ".jpg", recette: r.recette, skipExisting: true })
+            .then(j => { ok++; cap.textContent = j.skipped ? " · existait déjà" : " · ✓"; }).catch(e => { ko++; cap.textContent = " · échec de l'envoi"; console.warn(e); });
+        }catch(e){ ko++; console.warn("développement", p.name, e); }
+      }
+      if(pending) await pending;
+      running = false; try{ wake && wake.release(); }catch(e){}
+      vq("[data-go]").disabled = false; vq("[data-go]").textContent = "Continuer"; vq("[data-stop]").hidden = true;
+      st(`${ok} photo(s) couleur créée(s)` + (hz ? `, dont ${hz} redressée(s)` : "") + (ko ? ` · ${ko} échec(s)` : "") + (stop ? " · en pause" : "") + ". Recharge la page pour les voir dans l'onglet Couleur.");
+    };
   }
 
   async function save(quiet){
