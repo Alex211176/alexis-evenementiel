@@ -221,7 +221,7 @@ const RAWTH = new Map(), RAWBLOB = new Map();
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "";
 const TRIV = "13";
-const LOV = "2";
+const LOV = "3";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };
@@ -313,7 +313,7 @@ function render(){
     host.appendChild(h); setTimeout(() => g.after(host), 0); import("./livredor.js?v=" + LOV).then(m => m.renderAudio({ ...s.audioSet, photos: s.audioFavs }, host, { embedded: true })); }
   if(!s.photos.length && !(s.best && s.audioFavs && s.audioFavs.length)){ s.best ? showMsg("Votre Best of", "Touchez le cœur ♡ sur vos photos préférées, dans n'importe quel onglet : elles apparaîtront ici.") : showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
   if(s.video){ renderVideos(s); return; }
-  if(s.audio){ import("./livredor.js?v=" + LOV).then(m => m.renderAudio(s, g)).catch(e => { console.error(e); showMsg("Livre d'or indisponible", "Réessayez dans un instant."); }); return; }
+  if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or indisponible", "Réessayez dans un instant."); }); return; }
   if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
   if(s.raw && !BO.role && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }

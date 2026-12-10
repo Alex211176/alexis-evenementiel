@@ -14,7 +14,7 @@ const nice = n => n.replace(/\.[^.]+$/, "").replace(/^\s*\d+\s*[-–_.]\s*/, "")
 const num = n => (n.match(/^\s*(\d+)/) || [])[1] || "";
 
 const CSS = `
-.lo{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.lo{grid-column:1/-1;width:100%;max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .lo .lobar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:-6px 0 6px}
 .lo .lobar .chip{font:inherit;font-size:13px;border:1px solid var(--line,#ccc);background:transparent;color:inherit;border-radius:16px;padding:5px 13px;cursor:pointer}
 .lo .lobar .chip:disabled{opacity:.5}
