@@ -114,12 +114,12 @@ function edit(s, f, d, c){
 let ASR = null;
 async function asr(st){
   if(ASR) return ASR;
-  st("Chargement du modèle de transcription (≈ 250 Mo la première fois, ensuite gardé en cache)…");
+  st("Chargement du modèle de transcription (≈ 400 Mo la première fois, ensuite gardé en cache par le navigateur)…");
   const { pipeline, env } = await import(TF);
   env.allowLocalModels = false;
-  const gpu = !!navigator.gpu;
+  let gpu = false, f16 = false; try{ const ad = navigator.gpu && await navigator.gpu.requestAdapter(); gpu = !!ad; f16 = !!ad && ad.features.has("shader-f16"); }catch(e){}
   const progress = p => { if(p.status === "progress" && p.total) st(`Chargement du modèle : ${Math.round(p.loaded / p.total * 100)} % (${p.file})`); };
-  try{ ASR = await pipeline("automatic-speech-recognition", MODEL, gpu ? { device: "webgpu", dtype: { encoder_model: "fp32", decoder_model_merged: "q4" }, progress_callback: progress } : { dtype: "q8", progress_callback: progress }); }
+  try{ ASR = await pipeline("automatic-speech-recognition", MODEL, gpu ? { device: "webgpu", dtype: { encoder_model: f16 ? "fp16" : "fp32", decoder_model_merged: "q4" }, progress_callback: progress } : { dtype: "q8", progress_callback: progress }); }
   catch(e){ console.warn("WebGPU indisponible, passage au mode standard", e); ASR = await pipeline("automatic-speech-recognition", MODEL, { dtype: "q8", progress_callback: progress }); }
   return ASR;
 }
