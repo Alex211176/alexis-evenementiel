@@ -104,7 +104,9 @@ function card(s, f, d){
   const au = c.querySelector("audio"); au.crossOrigin = "anonymous"; au.src = a.media(f.id);
   /* lecture directe impossible (format MP2, ou iPhone) : on prépare une version lisible ; un second appui sur ▶ la lance */
   let fb = false; au.addEventListener("error", async () => { if(fb) return; fb = true;
-    try{ const p = await playable(f); au.src = URL.createObjectURL(p.blob); au.load(); au.play().catch(() => {}); }
+    const note = document.createElement("small"); note.style.cssText = "display:block;color:var(--soft,#888);margin:-2px 0 4px"; note.textContent = "Préparation de l'audio…"; au.after(note);
+    try{ const p = await playable(f); au.src = URL.createObjectURL(p.blob); au.load(); note.textContent = "";
+      au.play().catch(() => { note.textContent = "Prêt : touchez ▶ pour écouter."; }); }
     catch(e){ console.warn("lecture", f.name, e); } });
   au.addEventListener("loadedmetadata", () => { if(!it.dur && isFinite(au.duration)){ it.dur = au.duration; c.querySelector(".hd small").textContent = (num(f.name) ? "n° " + num(f.name) + " · " : "") + mmss(au.duration); } }, { once: true });
   if(a.BO.role && !ogm) c.appendChild(a.heartBtn(f.id));
