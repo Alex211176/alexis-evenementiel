@@ -390,8 +390,14 @@ function renderVideos(s){
     const meta = document.createElement("div"); meta.className = "vm"; meta.textContent = [m.durationMillis ? hms(+m.durationMillis) : "", go(+v.size), m.width ? m.width + "×" + m.height : ""].filter(Boolean).join(" · ");
     const a = document.createElement("div"); a.className = "va";
     const pb = document.createElement("button"); pb.className = "btn"; pb.textContent = is360(v) ? "▶ Regarder en 360°" : "▶ Regarder"; pb.addEventListener("click", () => play(v));
-    const db = document.createElement("a"); db.className = "btn"; db.href = dlBig(v.id); db.target = "_blank"; db.rel = "noopener"; db.textContent = "⤓ Télécharger"; db.title = "Fichier original (" + go(+v.size) + ")";
-    a.append(pb, db); b.append(nm, meta, a); c.append(t, b); wrap.appendChild(c);
+    /* deux téléchargements quand une version allégée « (web) » existe : l'original (HD, lourd) et la version légère (téléphone) */
+    const dl = (id, txt, tip) => { const d = document.createElement("a"); d.className = "btn"; d.href = dlBig(id); d.target = "_blank"; d.rel = "noopener"; d.textContent = txt; d.title = tip; return d; };
+    a.append(pb);
+    if(v.web && v.web.id !== v.id){
+      a.append(dl(v.id, "⤓ Original HD · " + go(+v.size), "Fichier original en pleine définition, pour l'ordinateur ou YouTube"),
+               dl(v.web.id, "⤓ Version légère · " + go(+v.web.size), "Version allégée, idéale sur téléphone"));
+      meta.textContent += " · lecture ici en version légère";
+    } else a.append(dl(v.id, "⤓ Télécharger · " + go(+v.size), "Fichier original (" + go(+v.size) + ")")); b.append(nm, meta, a); c.append(t, b); wrap.appendChild(c);
   });
   g.appendChild(wrap);
 }
