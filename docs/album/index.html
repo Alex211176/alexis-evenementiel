@@ -278,7 +278,9 @@ async function list(folderId){
       supportsAllDrives:"true", includeItemsFromAllDrives:"true"};
     if(token) q.pageToken = token;
     const j = await api("", q);
-    (j.files || []).forEach(f => { if(f.version) VER[f.id] = f.version; });
+    /* noms en forme Unicode unique : le Mac écrit « é » en deux caractères (e + accent), Windows et le web en un seul ;
+       sans cela, « Cérémonie.mp4 » et « Cérémonie (web).mp4 » ne se reconnaissent pas */
+    (j.files || []).forEach(f => { if(f.version) VER[f.id] = f.version; if(f.name) f.name = f.name.normalize("NFC"); });
     out = out.concat((j.files || []).filter(f => !/^\./.test(f.name))); token = j.nextPageToken || "";   /* fichiers cachés « .xxx » (temporaires) ignorés */
   } while(token);
   const bare = n => n.replace(/\.[^.]+$/, "");   /* « photo (2).jpg » se range juste après « photo.jpg » */
