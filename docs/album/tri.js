@@ -214,7 +214,7 @@ export async function openTri(){
     <label>Après le tri <select data-f><option value="valider">je valide la grille</option><option value="auto">développer directement (étape 2, bientôt)</option></select></label>
   </div>
   <div class="bar"><i></i></div><div class="st"></div><div class="chips"></div><div class="gr"></div>
-  <div class="ft"><button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button><span style="flex:1"></span><button type="button" data-mv hidden>📁 Ranger les rejetés</button><button type="button" data-dev>🎞 Développer</button><button type="button" data-save class="pri" disabled>Enregistrer</button></div>`;
+  <div class="ft"><button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button><span style="flex:1"></span><button type="button" data-fx hidden>🔄 Aperçus flous</button><button type="button" data-mv hidden>📁 Ranger les rejetés</button><button type="button" data-dev>🎞 Développer</button><button type="button" data-save class="pri" disabled>Enregistrer</button></div>`;
   document.body.appendChild(ov); document.documentElement.style.overflow = "hidden";
   ["gesturestart", "gesturechange", "gestureend"].forEach(t => ov.addEventListener(t, e => e.preventDefault()));
   const q = s => ov.querySelector(s), st = t => q(".st").textContent = t;
@@ -492,6 +492,31 @@ export async function openTri(){
     try{ localStorage.setItem(LK, JSON.stringify({ r: D.r })); }catch(e){}
     running = false; q("[data-go]").disabled = false; q("[data-stop]").hidden = true; try{ wake && wake.release(); }catch(e){}
     refreshGo(); recompute(); await save(true); if(!stop && ko) st(q(".st").textContent + ` · ${ko} négatif(s) illisible(s)`);
+  };
+
+  /* ---------- aperçus flous : l'ancienne version prenait parfois la vignette 160 px du CR3 ; on les refait et on réanalyse ---------- */
+  let BAD = [];
+  (async () => { if(!a.badPreview) return; const out = [];
+    for(let k = 0; k < photos.length; k += 50) (await Promise.all(photos.slice(k, k + 50).map(p => a.badPreview(p.id)))).forEach((b, j) => { if(b) out.push(photos[k + j]); });
+    BAD = out; const b = q("[data-fx]"); if(BAD.length){ b.hidden = false; b.textContent = `🔄 Refaire ${BAD.length} aperçus flous`; } })();
+  q("[data-fx]").onclick = async () => {
+    if(running || !BAD.length) return;
+    if(!confirm(`${BAD.length} négatifs ont été analysés sur une vignette floue (160 px). Refaire leur aperçu en 1620 px depuis le CR3, l'enregistrer dans Drive, puis les réanalyser ?\n\nTes choix manuels sont conservés. Laisse l'écran allumé.`)) return;
+    const b = q("[data-fx]"); b.disabled = true; running = true; let ok = 0, ko = 0, next = 0, pack = [];
+    try{ wake = await navigator.wakeLock.request("screen"); }catch(e){}
+    const flush = async () => { if(!pack.length) return; const it = pack; pack = []; try{ await a.putThumbs(it); }catch(e){ console.warn("aperçus", e); } };
+    const worker = async () => { while(next < BAD.length){ const p = BAD[next++];
+      try{ const r = await a.rawPreview(p.id, true); if(Math.max(r.w, r.h) < 1000) throw new Error("toujours petit");
+        const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(r.blob); });
+        pack.push({ rawId: p.id, name: p.name, data }); a.clearBad && a.clearBad(p.id); delete D.r[p.id]; ok++; if(pack.length >= 8) await flush(); }
+      catch(e){ ko++; console.warn(p.name, e); }
+      st(`Aperçus refaits ${ok + ko}/${BAD.length}` + (ko ? ` · ${ko} échec(s)` : "") + ` · ${p.name}`); q(".bar i").style.width = (100 * (ok + ko) / BAD.length) + "%"; } };
+    await Promise.all([worker(), worker(), worker()]); await flush();
+    running = false; b.hidden = true; BAD = [];
+    try{ localStorage.setItem(LK, JSON.stringify({ r: D.r })); }catch(e){}
+    refreshGo(); recompute(); touched();
+    st(`${ok} aperçu(s) refait(s) en 1620 px` + (ko ? `, ${ko} échec(s)` : "") + ". Réanalyse de ces photos…");
+    q("[data-go]").onclick();
   };
 
   refreshGo(); recompute(); if(!done()) st("Les rafales sont déjà regroupées (onglet Rafales) : tu peux y choisir tes photos avant l'analyse. Choisis l'objectif puis lance l'analyse. Laisse l'écran allumé ; tu peux mettre en pause et reprendre plus tard.");
