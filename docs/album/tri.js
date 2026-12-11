@@ -181,6 +181,10 @@ const CSS = `
 .tri .tva .on{background:#eee;color:#111}.tri .tva [data-k].on{background:#4caf50;border-color:#4caf50;color:#fff}.tri .tva [data-s].on{background:#d9a441;border-color:#d9a441;color:#111}.tri .tvt [data-z]{padding:5px 11px;font-size:13px}
 .tri .dvb{flex:1;overflow:auto;padding:4px 14px 20px;font-size:14px}.tri .dvb label{display:flex;gap:8px;align-items:center;margin:8px 0}.tri .dvb p{line-height:1.4}
 .tri .dvg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}.tri .dvg figure{margin:0}.tri .dvg img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:4px;background:#222}.tri .dvg figcaption{font-size:11px;opacity:.8;margin-top:3px}
+.tri .cmpg{display:block}.tri .cmpr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 16px}.tri .cmph{grid-column:1/-1;font-size:12px;opacity:.85}
+.tri .cmpr figure{margin:0}.tri .cmpr img{width:100%;aspect-ratio:auto;object-fit:contain;background:#000;border-radius:3px;cursor:zoom-in}.tri .cmpr figcaption{font-size:11px;text-align:center;opacity:.85}
+.tri .cmpz{position:absolute;inset:0;z-index:9;background:#000;display:flex;align-items:center;justify-content:center}.tri .cmpz img{max-width:100%;max-height:100%;object-fit:contain}
+@media (max-width:700px){.tri .cmpr{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tri .ft{display:flex;flex-wrap:wrap;gap:8px 10px;justify-content:flex-end;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid #333}
 @media (max-width:700px){.tri .it .tg{width:26px;height:26px;line-height:22px;right:4px;top:4px;font-size:13px}.tri header h2 small{display:none}.tri header h2{font-size:14px}}
 `;
@@ -362,18 +366,41 @@ export async function openTri(){
         <label><input type="radio" name="src" value="s" checked> Échantillon : 20 photos réparties sur la journée</label>
         <label><input type="radio" name="src" value="f"> Mes favoris ♥ (${favL.length})</label>
         <label><input type="radio" name="src" value="k"> Toutes les gardées (${keepL.length})</label>
-        <label><input type="checkbox" name="auto" checked> ✨ Auto (exposition, contraste) — plus retenu sur les scènes sombres</label>
+        <label>Correction <select name="mode"><option value="ia">✨ Auto IA (visages, carnations, lumière)</option><option value="auto">✨ Auto simple (exposition, contraste)</option><option value="">Aucune (neutre)</option></select></label>
+        <label>Proposition IA <select name="prop"><option value="naturel">Naturel</option><option value="recadre">Recadré sur les sujets</option><option value="eclat">Éclatant</option></select></label>
         <label><input type="checkbox" name="hz" checked> Redresser l'horizon quand une ligne nette est penchée (0,5° à 8°)</label>
         <p class="dvs" style="opacity:.8"></p>
         <div class="dvg"></div>
       </div>
-      <div class="tva"><button type="button" class="pri" data-go>Lancer</button><button type="button" data-stop hidden>Pause</button></div>`;
+      <div class="tva"><button type="button" data-cmp>🧪 Comparer sur 8 photos (rien n'est enregistré)</button><button type="button" class="pri" data-go>Lancer</button><button type="button" data-stop hidden>Pause</button></div>`;
     ov.appendChild(v); const vq = x => v.querySelector(x), st = t => vq(".dvs").textContent = t;
     let stop = false, running = false;
     vq("[data-c]").onclick = () => { if(running && !confirm("Le développement est en cours. Arrêter et fermer ?")) return; stop = true; v.remove(); };
     vq("[data-stop]").onclick = () => { stop = true; vq("[data-stop]").disabled = true; st("Pause après la photo en cours…"); };
+    /* comparaison : ✨ Auto simple et les 3 propositions IA, côte à côte, sans rien envoyer */
+    vq("[data-cmp]").onclick = async () => {
+      if(running) return; running = true; stop = false; vq("[data-cmp]").disabled = true; vq("[data-go]").disabled = true; vq("[data-stop]").hidden = false; vq("[data-stop]").disabled = false;
+      let wake = null; try{ wake = await navigator.wakeLock.request("screen"); }catch(e){}
+      const m = await import("./editeur.js?v=" + (a.EDV || "")), list = sample(8), g = vq(".dvg"); g.innerHTML = ""; g.className = "dvg cmpg";
+      for(let k = 0; k < list.length && !stop; k++){
+        const p = list[k]; st(`Comparaison ${k + 1}/${list.length} · ${p.name} (téléchargement et décodage du négatif…)`);
+        try{ const r = await m.compareRaw(p, { horizon: vq('[name="hz"]').checked });
+          const row = document.createElement("div"); row.className = "cmpr";
+          const nm = p.name.replace(/^\d{4}-\d{2}-\d{2}\s*/, "").replace(/\.cr3$/i, "");
+          row.innerHTML = `<div class="cmph">${nm} · ${r.info.faces} visage(s)` + (r.info.peau ? ` · peau : chaleur ${r.info.peau.chaleur > 0 ? "+" : ""}${r.info.peau.chaleur}, teinte ${r.info.peau.teinte > 0 ? "+" : ""}${r.info.peau.teinte}` : "") + (r.info.ev != null ? ` · visages ${r.info.ev > 0 ? "+" : ""}${r.info.ev} IL` : "") + `</div>`;
+          [["✨ Auto simple", r.v1], ...r.props.map(x => [x.label, x.c])].forEach(([lb, c]) => { const fg = document.createElement("figure"), im = new Image();
+            c.toBlob(b => im.src = URL.createObjectURL(b), "image/jpeg", .85); fg.appendChild(im); const cp = document.createElement("figcaption"); cp.textContent = lb; fg.appendChild(cp);
+            im.onclick = () => { const z = document.createElement("div"); z.className = "cmpz"; const zi = new Image(); zi.src = im.src; z.appendChild(zi); z.onclick = () => z.remove(); v.appendChild(z); };
+            row.appendChild(fg); });
+          g.appendChild(row); }
+        catch(e){ console.warn("comparaison", p.name, e); }
+      }
+      running = false; try{ wake && wake.release(); }catch(e){}
+      vq("[data-cmp]").disabled = false; vq("[data-go]").disabled = false; vq("[data-stop]").hidden = true;
+      st("Comparaison terminée. Touche une image pour l'agrandir. Choisis ensuite la proposition qui te plaît pour le développement.");
+    };
     vq("[data-go]").onclick = async () => {
-      const src = v.querySelector('input[name="src"]:checked').value, opts = { auto: vq('[name="auto"]').checked, horizon: vq('[name="hz"]').checked };
+      const src = v.querySelector('input[name="src"]:checked').value, md = vq('[name="mode"]').value, opts = { auto: md === "auto", ia: md === "ia" ? vq('[name="prop"]').value : "", horizon: vq('[name="hz"]').checked };
       const list = (src === "s" ? sample(20) : src === "f" ? favL : keepL).filter(p => !(a.colourFor && a.colourFor(p)));
       if(!list.length){ st("Rien à développer : ces négatifs ont déjà leur photo couleur."); return; }
       running = true; stop = false; vq("[data-go]").disabled = true; vq("[data-stop]").hidden = false; vq("[data-stop]").disabled = false;

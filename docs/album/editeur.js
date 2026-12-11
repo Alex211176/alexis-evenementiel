@@ -30,7 +30,7 @@ const ASPECTS = [["libre", "Libre"], ["original", "Original"], ["carre", "Carré
 const fresh = () => ({ adj: Object.fromEntries(ADJ.map(a => [a[0], 0])), filtre: "", rot: 0, flip: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, aspect: "libre", portrait: false });
 const clone = o => JSON.parse(JSON.stringify(o));
 const geoChanged = P => P.rot || P.flip || Math.abs(P.angle) > .01 || P.crop.x > .001 || P.crop.y > .001 || P.crop.w < .999 || P.crop.h < .999;
-const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001);
+const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001) || !!(P.lights && P.lights.length);
 
 /* ---------- calcul ---------- */
 function effAdj(P){ const e = { ...P.adj }, f = (FILTRES.find(x => x[0] === P.filtre) || FILTRES[0])[2]; for(const k in f) e[k] = (e[k] || 0) + f[k]; return e; }
@@ -52,8 +52,10 @@ function toneLUT(e){
 }
 /* Ajuste une ImageData sur place. */
 function adjust(img, P){
-  const e = effAdj(P); if(!Object.values(e).some(v => Math.abs(v) > .001)) return img;
+  const e = effAdj(P), LT = P.lights || []; if(!LT.length && !Object.values(e).some(v => Math.abs(v) > .001)) return img;
   const L = toneLUT(e), a = img.data, w = img.width, h = img.height;
+  /* « lumière visage » : éclaircissement doux autour des visages (coordonnées dans l'image avant recadrage) */
+  const cr = P.crop || { x: 0, y: 0, w: 1, h: 1 }, lts = LT.map(l => ({ x: (l.x - cr.x) / cr.w * w, y: (l.y - cr.y) / cr.h * h, r2: Math.pow(l.r * Math.hypot(w / cr.w, h / cr.h), 2), g: Math.pow(1 + l.k, 1 / 2.2) - 1 }));
   const kr = 1 + (e.chaleur || 0) * .12, kb = 1 - (e.chaleur || 0) * .12, kg = 1 - (e.teinte || 0) * .08;
   const sat = clamp(1 + (e.sat || 0), 0, 3), vib = e.vib || 0, vg = e.vign || 0;
   const cx = w / 2, cy = h / 2, rr = 1 / Math.hypot(cx, cy);
@@ -66,6 +68,8 @@ function adjust(img, P){
       if(vib){ const mx = Math.max(r, g, b), mn = Math.min(r, g, b), cs = mx > 0 ? (mx - mn) / mx : 0; k *= 1 + vib * (1 - cs) * 1.2; }
       if(k !== 1){ r = l + (r - l) * k; g = l + (g - l) * k; b = l + (b - l) * k; }
       if(vg){ const d = Math.sqrt((x - cx) * (x - cx) + dy) * rr, f = 1 - vg * .7 * smooth(.35, 1.05, d); r *= f; g *= f; b *= f; }
+      if(lts.length){ let m = 1; for(const l of lts){ const d2 = (x - l.x) * (x - l.x) + (y - l.y) * (y - l.y); if(d2 < l.r2 * 4) m += l.g * Math.exp(-d2 / l.r2); }
+        if(m !== 1){ const mx = Math.max(r, g, b), lim = mx * m > 250 ? Math.max(1, 250 / mx) : m; r *= lim; g *= lim; b *= lim; } }
       a[i] = r; a[i+1] = g; a[i+2] = b;
     }
   }
@@ -248,6 +252,91 @@ function horizonAngle(c){
   if(total === 0 || conf < 1.4 || Math.abs(dev) < .5 || Math.abs(dev) > 8) return null;
   return { angle: Math.round(-dev * 10) / 10, conf: Math.round(conf * 100) / 100 };
 }
+/* ---------- ✨ Auto IA : visages, carnations, lumière sur les sujets, recadrage ---------- */
+const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0";
+const FMODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+let FLP = null;
+function faceModel(){
+  if(!FLP) FLP = (async () => { try{
+    const v = await import(MP + "/vision_bundle.mjs"), fs = await v.FilesetResolver.forVisionTasks(MP + "/wasm");
+    const opt = d => ({ baseOptions: { modelAssetPath: FMODEL, delegate: d }, runningMode: "IMAGE", numFaces: 10, minFaceDetectionConfidence: .35, minFacePresenceConfidence: .35 });
+    try{ return await v.FaceLandmarker.createFromOptions(fs, opt("GPU")); }catch(e){ return await v.FaceLandmarker.createFromOptions(fs, opt("CPU")); }
+  }catch(e){ console.warn("visages indisponibles", e); return null; } })();
+  return FLP;
+}
+async function findFaces(c){
+  const fl = await faceModel(); if(!fl) return [];
+  try{ return (fl.detect(c).faceLandmarks || []).map(lm => { let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    lm.forEach(q => { if(q.x < x0) x0 = q.x; if(q.x > x1) x1 = q.x; if(q.y < y0) y0 = q.y; if(q.y > y1) y1 = q.y; });
+    return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 }; }).filter(f => f.w > .025).sort((a, b) => b.w * b.h - a.w * a.h); }
+  catch(e){ console.warn("visages", e); return []; }
+}
+/* Moyenne linéaire de la peau (centre des joues) des visages, pondérée par leur taille. */
+function skinStats(c, faces){
+  const g = c.getContext("2d", { willReadFrequently: true }), W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data, lin = v => Math.pow(v / 255, 2.2);
+  let R = 0, G = 0, B = 0, n = 0;
+  faces.slice(0, 6).forEach(f => { const wt = f.w * f.h;
+    for(let y = Math.round((f.y0 + f.h * .42) * H); y < (f.y0 + f.h * .78) * H; y++) for(let x = Math.round((f.x0 + f.w * .22) * W); x < (f.x1 - f.w * .22) * W; x++){
+      const i = (y * W + x) * 4, l = .3 * d[i] + .59 * d[i+1] + .11 * d[i+2]; if(l < 12 || l > 248) continue;
+      R += lin(d[i]) * wt; G += lin(d[i+1]) * wt; B += lin(d[i+2]) * wt; n += wt; } });
+  return n ? { R: R / n, G: G / n, B: B / n } : null;
+}
+/* Recadrage : sujets sur le tiers supérieur, même format que la photo, jamais moins de 62 % de chaque côté. */
+function smartCrop(faces){
+  if(!faces.length) return null;
+  const big = faces[0].w * faces[0].h, F = faces.filter(f => f.w * f.h > big * .18);
+  let x0 = 1, y0 = 1, x1 = 0, y1 = 0, cx = 0, cy = 0, tw = 0;
+  F.forEach(f => { x0 = Math.min(x0, f.x0); y0 = Math.min(y0, f.y0); x1 = Math.max(x1, f.x1); y1 = Math.max(y1, f.y1); const wt = f.w * f.h; cx += (f.x0 + f.x1) / 2 * wt; cy += (f.y0 + f.y1) / 2 * wt; tw += wt; });
+  cx /= tw; cy /= tw;
+  const s = clamp(Math.max((x1 - x0) / .62, (y1 - y0 + faces[0].h * 1.5) / .75, .62), .62, .92);
+  if(s > .9) return null;
+  const x = clamp(cx - s / 2, 0, 1 - s), y = clamp(cy - s * .36, 0, 1 - s);
+  return { x, y, w: s, h: s };
+}
+/* Trois propositions à partir du négatif développé « neutre » (canvas sRGB, horizon déjà redressé). */
+async function iaProposals(t, P0){
+  const sm = document.createElement("canvas"), k = 200 / Math.max(t.width, t.height); sm.width = Math.round(t.width * k); sm.height = Math.round(t.height * k);
+  sm.getContext("2d").drawImage(t, 0, 0, sm.width, sm.height);
+  const base = autoAdj(sm, true, 0), faces = await findFaces(t), info = { faces: faces.length };
+  const A0 = { ...P0.adj, ...base, net: .15 }, lights = [];
+  const sk0 = faces.length ? skinStats(t, faces) : null, inv = y => y / (1.25 - .25 * Math.min(y, .999)) / 2;   /* retour au signal du négatif (t : gain ×2 + courbe douce) */
+  const sk = sk0 && { R: inv(sk0.R), G: inv(sk0.G), B: inv(sk0.B) };
+  if(sk && sk.G > 1e-4){
+    /* carnations : rapprocher la peau d'un ton chair neutre, à moitié seulement sous des éclairages colorés (ambiance gardée) */
+    const rb = Math.log2(sk.R / sk.B), gn = Math.log2(sk.G / Math.sqrt(sk.R * sk.B)), tRB = 1.5, tGN = -.1;
+    const s = Math.abs(rb - tRB) > 1.3 || Math.abs(gn - tGN) > .35 ? .45 : .7;
+    A0.chaleur = clamp((tRB - rb) / 1.2 * s, -.6, .6); A0.teinte = clamp((gn - tGN) / .3 * s, -.5, .5);
+    info.peau = { chaleur: Math.round(A0.chaleur * 100), teinte: Math.round(A0.teinte * 100) };
+    /* exposition des visages : cible ≈ 55 % en sRGB ; une partie en global, le reste en lumière locale */
+    const gr = Math.pow(2, A0.chaleur * .6), gb = Math.pow(2, -A0.chaleur * .6), gg = Math.pow(2, -A0.teinte * .3);
+    const Y = .2126 * sk.R * gr + .7152 * sk.G * gg + .0722 * sk.B * gb;
+    const need = Math.log2(.219 / Math.max(Y, 1e-4)) - 1, dEV = (need - base.expo * 4);
+    const glob = dEV > 0 ? Math.min(dEV, .6) : Math.max(dEV, -.7);
+    A0.expo = clamp(base.expo + glob / 4, -1, 1);
+    const rest = dEV - glob;
+    if(rest > .15) faces.slice(0, 6).forEach(f => { if(f.w * f.h < faces[0].w * faces[0].h * .15) return;
+      lights.push({ x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2 + f.h * .15, r: Math.max(f.w, f.h) * .9 / Math.SQRT2, k: Math.min(1, Math.pow(2, rest * .8) - 1) }); });
+    info.ev = Math.round(dEV * 10) / 10;
+  }
+  const crop = smartCrop(faces), mk = (adj, cr, lt) => ({ ...P0, adj: { ...P0.adj, ...adj }, crop: cr || { x: 0, y: 0, w: 1, h: 1 }, aspect: cr ? "original" : "libre", lights: lt });
+  const naturel = mk(A0, null, lights), recadre = mk(A0, crop, lights);
+  const eclat = mk({ ...A0, vib: (A0.vib || 0) + .18, con: (A0.con || 0) + .08, sh: (A0.sh || 0) + .12, sat: .06, chaleur: (A0.chaleur || 0) + .06 }, crop, lights);
+  return { props: [["naturel", "Naturel", naturel], ["recadre", crop ? "Recadré" : "Naturel +", crop ? recadre : mk({ ...A0, con: (A0.con || 0) + .05 }, null, lights)], ["eclat", "Éclatant", eclat]], info };
+}
+/* Comparaison sans rien enregistrer : ✨ Auto actuel et les 3 propositions IA, en aperçu (≈ 1000 px). */
+export async function compareRaw(raw, opts = {}){
+  const dd = await decodeRaw(await fetchBuf(raw.id), true), pv = shrinkLin(dd.data, dd.w, dd.h, 1000); dd.data = null;
+  const P = fresh(); P.ratio0 = pv.w / pv.h;
+  const pc = rawStage(pv.data, pv.w, pv.h, {});
+  if(opts.horizon !== false){ const hz = horizonAngle(pc); if(hz) P.angle = hz.angle; }
+  const t = cropCanvas(drawGeo(pc, P, 1), P);
+  const render = Q => renderFull(rawStage(pv.data, pv.w, pv.h, effAdj(Q)), adjPart(Q, true), true);
+  const sm = document.createElement("canvas"), k = 200 / Math.max(t.width, t.height); sm.width = Math.round(t.width * k); sm.height = Math.round(t.height * k); sm.getContext("2d").drawImage(t, 0, 0, sm.width, sm.height);
+  const v1 = { ...P, adj: { ...P.adj, ...autoAdj(sm, true, 0) } };
+  const ia = await iaProposals(t, P);
+  return { v1: render(v1), props: ia.props.map(([id, label, Q]) => ({ id, label, c: render(Q) })), info: ia.info };
+}
+
 /* Développement complet d'un négatif, sans interface (tri : développement par lot).
    opts : { auto, horizon }. Renvoie la photo pleine définition + la « recette » (réglages) gardée avec le fichier. */
 export async function developRaw(raw, opts = {}){
@@ -257,7 +346,10 @@ export async function developRaw(raw, opts = {}){
   const pv = shrinkLin(dd.data, dd.w, dd.h, 1200), pc = rawStage(pv.data, pv.w, pv.h, {});
   let hz = null;
   if(opts.horizon){ hz = horizonAngle(pc); if(hz) P.angle = hz.angle; }
-  if(opts.auto){ const t = cropCanvas(drawGeo(pc, P, 1), P), sc = 200 / Math.max(t.width, t.height), sm = document.createElement("canvas");
+  let iaInfo = null;
+  if(opts.ia){ const t = cropCanvas(drawGeo(pc, P, 1), P), r = await iaProposals(t, P), pr = r.props.find(x => x[0] === opts.ia) || r.props[0];
+    Object.assign(P, pr[2]); iaInfo = { ...r.info, prop: pr[1] }; }
+  else if(opts.auto){ const t = cropCanvas(drawGeo(pc, P, 1), P), sc = 200 / Math.max(t.width, t.height), sm = document.createElement("canvas");
     sm.width = Math.round(t.width * sc); sm.height = Math.round(t.height * sc); sm.getContext("2d").drawImage(t, 0, 0, sm.width, sm.height);
     Object.assign(P.adj, autoAdj(sm, true, 0)); }
   const sc = Math.min(1, Math.sqrt(MAX_PX / (dd.w * dd.h)));
@@ -266,8 +358,8 @@ export async function developRaw(raw, opts = {}){
   const pvOut = document.createElement("canvas"), ps = 1200 / Math.max(c.width, c.height); pvOut.width = Math.round(c.width * ps); pvOut.height = Math.round(c.height * ps); pvOut.getContext("2d").drawImage(c, 0, 0, pvOut.width, pvOut.height);
   const preview = { blob: await new Promise(r => pvOut.toBlob(r, "image/jpeg", .88)), w: pvOut.width, h: pvOut.height };
   return { blob, data: await b64(blob), w: c.width, h: c.height, preview, P, horizon: hz,
-    recette: { v: 1, raw: raw.id, auto: !!opts.auto, P: { adj: P.adj, filtre: P.filtre, rot: 0, flip: false, angle: P.angle, crop: P.crop, aspect: "libre" } },
-    ops: (opts.auto ? "✨ Auto" : "neutre") + (hz ? " · horizon " + (hz.angle > 0 ? "+" : "") + hz.angle + "°" : "") + " — développement par lot depuis le négatif " + raw.name };
+    recette: { v: 1, raw: raw.id, auto: !!(opts.auto || opts.ia), ia: iaInfo, P: { adj: P.adj, filtre: P.filtre, rot: 0, flip: false, angle: P.angle, crop: P.crop, aspect: P.aspect || "libre", lights: P.lights || [] } },
+    ops: (iaInfo ? "✨ Auto IA " + iaInfo.prop : opts.auto ? "✨ Auto" : "neutre") + (hz ? " · horizon " + (hz.angle > 0 ? "+" : "") + hz.angle + "°" : "") + " — développement par lot depuis le négatif " + raw.name };
 }
 const pickRaw = p => { const ex = A().rawFor && A().rawFor(p); if(ex) return ex; return pickRaw0(p); };
 const pickRaw0 = p => { const r = p.raws || []; if(!r.length) return null; const base = p.name.replace(/\.[^.]+$/, "").toLowerCase(); return r.find(x => x.name.replace(/\.[^.]+$/, "").toLowerCase() === base) || r[0]; };
@@ -615,7 +707,7 @@ export async function openEditor(photo){
             const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file;
             const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: clone(P.crop), aspect: P.aspect };
             ALB.startSave({ photo, mode, who, ops: opsText(P0) + (rawSrc ? " — depuis le négatif " + rawSrc.name : ""), preview, twinId: withTwin ? twin : "",
-              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect } } : null,
+              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [] } } : null,
               makeFull: async () => {
                 let c;
                 if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
@@ -656,7 +748,7 @@ export async function openEditor(photo){
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
             const P0 = clone(P);
             ALB.startSave({ photo, mode: "create", name, who, ops: opsText(P0) + " — depuis le négatif " + photo.name, preview,
-              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect } },
+              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [] } },
               makeFull: async () => {
                 const rb = await fetchBuf(photo.id);
                 let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
