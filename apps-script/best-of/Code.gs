@@ -84,6 +84,9 @@ function handle_(req) {
       case 'triput':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return triPut_(album, req.data);
+      case 'rawmove':   // ranger les négatifs rejetés par le tri dans « Négatifs/Rejetés » (ou les remettre)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return rawMove_(album, req);
       case 'lo_put':    // livre d'or audio : transcriptions, noms, masquage (photographe et mariés)
         return loPut_(album, role, req);
       case 'delete':    // suppression récupérable (le fichier part dans _historique)
@@ -372,6 +375,38 @@ function triPut_(album, data) {
   const f = subFolder_(album, '_apercus'), fs = f.getFilesByName('_tri.json');
   if (fs.hasNext()) fs.next().setContent(txt); else f.createFile('_tri.json', txt, 'application/json');
   return { ok: true };
+}
+
+/** Négatifs rejetés par le tri : déplacés dans le sous-dossier « Rejetés » du dossier des négatifs
+    (l'album n'affiche que les fichiers posés directement dans Négatifs), ou remis à leur place (back). */
+const REJ_NAME = 'Rejetés';
+function rawMove_(album, req) {
+  const fid = String(req.folder || '');
+  if (!/^[\w-]{10,}$/.test(fid)) return { ok: false, error: 'dossier' };
+  const folder = DriveApp.getFolderById(fid);
+  let inA = false; const ps = folder.getParents(); while (ps.hasNext()) if (ps.next().getId() === album) inA = true;
+  if (!inA || !/n[ée]gatif|raw|cr[23w]?\b/i.test(folder.getName())) return { ok: false, error: 'pas le dossier des négatifs' };
+  const it = folder.getFoldersByName(REJ_NAME), rej = it.hasNext() ? it.next() : folder.createFolder(REJ_NAME);
+  const t0 = Date.now(), moved = [], at = stamp_();
+  if (req.back) {
+    const fs = rej.getFiles();
+    while (fs.hasNext() && Date.now() - t0 < 25000) { const f = fs.next(); f.moveTo(folder); moved.push(f.getId()); }
+    const more = fs.hasNext();
+    if (moved.length) log_(album, { le: at, par: 'Photographe', role: 'admin', action: 'négatifs rejetés remis', n: moved.length, folder: folder.getName() });
+    return { ok: true, moved: moved, more: more };
+  }
+  const ids = (req.ids || []).map(String).filter(id => /^[\w-]{10,}$/.test(id)).slice(0, 80);
+  for (const id of ids) {
+    if (Date.now() - t0 > 25000) break;
+    try {
+      const f = DriveApp.getFileById(id), pp = f.getParents(); let ok = false;
+      while (pp.hasNext()) if (pp.next().getId() === fid) ok = true;
+      if (!ok) continue;
+      f.moveTo(rej); moved.push(id);
+    } catch (e) { console.warn('rawmove', id, e); }
+  }
+  if (moved.length) log_(album, { le: at, par: 'Photographe', role: 'admin', action: 'négatifs rejetés rangés', n: moved.length, folder: folder.getName() + '/' + REJ_NAME });
+  return { ok: true, moved: moved, rejId: rej.getId() };
 }
 
 function delete_(album, role, req) {

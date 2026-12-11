@@ -181,7 +181,7 @@ const CSS = `
 .tri .tva .on{background:#eee;color:#111}.tri .tva [data-k].on{background:#4caf50;border-color:#4caf50;color:#fff}.tri .tva [data-s].on{background:#d9a441;border-color:#d9a441;color:#111}.tri .tvt [data-z]{padding:5px 11px;font-size:13px}
 .tri .dvb{flex:1;overflow:auto;padding:4px 14px 20px;font-size:14px}.tri .dvb label{display:flex;gap:8px;align-items:center;margin:8px 0}.tri .dvb p{line-height:1.4}
 .tri .dvg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}.tri .dvg figure{margin:0}.tri .dvg img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:4px;background:#222}.tri .dvg figcaption{font-size:11px;opacity:.8;margin-top:3px}
-.tri .ft{display:flex;gap:10px;justify-content:flex-end;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid #333}
+.tri .ft{display:flex;flex-wrap:wrap;gap:8px 10px;justify-content:flex-end;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));border-top:1px solid #333}
 @media (max-width:700px){.tri .it .tg{width:26px;height:26px;line-height:22px;right:4px;top:4px;font-size:13px}.tri header h2 small{display:none}.tri header h2{font-size:14px}}
 `;
 
@@ -210,7 +210,7 @@ export async function openTri(){
     <label>Après le tri <select data-f><option value="valider">je valide la grille</option><option value="auto">développer directement (étape 2, bientôt)</option></select></label>
   </div>
   <div class="bar"><i></i></div><div class="st"></div><div class="chips"></div><div class="gr"></div>
-  <div class="ft"><button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button><span style="flex:1"></span><button type="button" data-dev>🎞 Développer</button><button type="button" data-save class="pri" disabled>Enregistrer</button></div>`;
+  <div class="ft"><button type="button" class="pri" data-go>Analyser</button><button type="button" data-stop hidden>Pause</button><span style="flex:1"></span><button type="button" data-mv hidden>📁 Ranger les rejetés</button><button type="button" data-dev>🎞 Développer</button><button type="button" data-save class="pri" disabled>Enregistrer</button></div>`;
   document.body.appendChild(ov); document.documentElement.style.overflow = "hidden";
   ["gesturestart", "gesturechange", "gestureend"].forEach(t => ov.addEventListener(t, e => e.preventDefault()));
   const q = s => ov.querySelector(s), st = t => q(".st").textContent = t;
@@ -229,7 +229,7 @@ export async function openTri(){
   const par = () => ({ mode: q("[data-m]").value, val: Math.max(1, +q("[data-v]").value || 1), flow: q("[data-f]").value, gap: Math.max(0, +q("[data-gap]").value || 0) });
   q("[data-f]").onchange = () => { if(q("[data-f]").value === "auto"){ alert("Le développement automatique arrive à l'étape 2. Pour l'instant, la sélection est enregistrée et tu la valides dans la grille."); q("[data-f]").value = "valider"; } };
   const touched = () => { dirty = true; q("[data-save]").disabled = false; };
-  const recompute = () => { D.par = par(); C = compute(photos, D.r, D.par, D.man, D.pick); draw(); };
+  const recompute = () => { D.par = par(); C = compute(photos, D.r, D.par, D.man, D.pick); draw(); mvLabel(); };
   q("[data-v]").oninput = () => { recompute(); touched(); };
   q("[data-gap]").oninput = () => { recompute(); touched(); };
   q("[data-m]").onchange = () => { q("[data-v]").value = q("[data-m]").value === "p" ? Math.round(100 * (C ? C.N : 25) / Math.max(1, C ? C.nA : photos.length)) || 25 : (C ? C.N : 100); recompute(); touched(); };
@@ -398,6 +398,42 @@ export async function openTri(){
       st(`${ok} photo(s) couleur créée(s)` + (hz ? `, dont ${hz} redressée(s)` : "") + (ko ? ` · ${ko} échec(s)` : "") + (stop ? " · en pause" : "") + ". Recharge la page pour les voir dans l'onglet Couleur.");
     };
   }
+
+  /* ---------- ranger les négatifs rejetés dans « Négatifs/Rejetés » : le dossier racine ne garde que la sélection ---------- */
+  const rejIds = () => C ? Object.entries(C.rej).filter(([, r]) => r !== "attente").map(([id]) => id) : [];
+  function mvLabel(){ const b = q("[data-mv]"); if(!b) return; const n = rejIds().length;
+    if(n){ b.hidden = false; b.dataset.k = "out"; b.textContent = `📁 Ranger les rejetés (${n})`; }
+    else if(D.range && D.range.n){ b.hidden = false; b.dataset.k = "back"; b.textContent = `↩ Remettre les rejetés (${D.range.n})`; }
+    else b.hidden = true; }
+  q("[data-mv]").onclick = async () => {
+    const b = q("[data-mv]"); if(running) return;
+    if(b.dataset.k === "back"){
+      if(!confirm(`Remettre les ${D.range.n} négatifs du dossier « Rejetés » dans le dossier Négatifs ? Ils reviennent dans l'album et dans le tri.`)) return;
+      b.disabled = true; let n = 0;
+      try{ for(;;){ st(`Remise en place… ${n}`); const j = await a.boSend({ action: "rawmove", folder: rs.id, back: true }); n += j.moved.length; if(!j.more) break; }
+        const pv = (D.range && D.range.par) || { mode: "p", val: 25 }; D.range = null; D.par.mode = pv.mode; D.par.val = pv.val; await save(true); alert(`${n} négatif(s) remis dans le dossier Négatifs. La page va se recharger.`); location.reload(); }
+      catch(e){ alert("Remise impossible : " + a.boErr(e)); b.disabled = false; }
+      return; }
+    const ids = rejIds();
+    if(C.nA < photos.length && !confirm(`${photos.length - C.nA} négatifs ne sont pas encore analysés : ils resteront dans le dossier. Continuer ?`)) return;
+    if(!confirm(`Déplacer les ${ids.length} négatifs rejetés dans le sous-dossier « Rejetés » du dossier Négatifs ?\n\nLe dossier Négatifs ne contiendra plus que tes ${C.keep.size} photos gardées. Rien n'est supprimé, et le bouton « Remettre les rejetés » les ramène à tout moment.`)) return;
+    if(dirty) await save(true);
+    running = true; b.disabled = true; const keepN = C.keep.size, moved = new Set(); let ko = 0;
+    try{
+      for(let k = 0; k < ids.length; k += 60){
+        st(`Rangement des rejetés… ${moved.size}/${ids.length}`); q(".bar i").style.width = (100 * moved.size / ids.length) + "%";
+        const part = ids.slice(k, k + 60), j = await a.boSend({ action: "rawmove", folder: rs.id, ids: part });
+        j.moved.forEach(id => moved.add(id)); ko += part.length - j.moved.length; }
+    }catch(e){ alert("Rangement interrompu : " + a.boErr(e) + `\n${moved.size} négatif(s) déjà rangé(s) ; relance le bouton pour finir.`); }
+    running = false; b.disabled = false;
+    for(let k = photos.length - 1; k >= 0; k--) if(moved.has(photos[k].id)) photos.splice(k, 1);
+    moved.forEach(id => { delete D.man[id]; delete D.pick[id]; });
+    D.range = { n: ((D.range && D.range.n) || 0) + moved.size, le: new Date().toISOString(), par: (D.range && D.range.par) || { mode: D.par.mode, val: D.par.val } };
+    /* il ne reste que la sélection : l'objectif passe à 100 % pour que rien ne soit rejeté une seconde fois */
+    q("[data-m]").value = "p"; q("[data-v]").value = 100; recompute(); await save(true);
+    q("header small").textContent = photos.length + " négatifs"; refreshGo(); try{ a.rerender && a.rerender(); }catch(e){}
+    st(`${moved.size} négatif(s) rangé(s) dans « Négatifs/Rejetés »` + (ko ? ` · ${ko} non déplacé(s)` : "") + ` · le dossier Négatifs contient tes ${keepN} photos gardées.`);
+  };
 
   async function save(quiet){
     D.par = par(); if(C){ D.keep = [...C.keep]; D.rej = Object.fromEntries(Object.entries(C.rej).filter(([, r]) => r !== "attente")); } D.at = new Date().toISOString();
