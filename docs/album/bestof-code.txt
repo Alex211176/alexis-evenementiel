@@ -436,6 +436,13 @@ function rawMove_(album, req) {
   if (!inA || !/n[ée]gatif|raw|cr[23w]?\b/i.test(folder.getName())) return { ok: false, error: 'pas le dossier des négatifs' };
   const it = folder.getFoldersByName(REJ_NAME), rej = it.hasNext() ? it.next() : folder.createFolder(REJ_NAME);
   const t0 = Date.now(), moved = [], at = stamp_();
+  if (req.back && req.ids) {   // remettre seulement certains négatifs
+    for (const id of req.ids.map(String).slice(0, 80)) { if (Date.now() - t0 > 25000) break;
+      try { const f = DriveApp.getFileById(id), pp = f.getParents(); let ok = false; while (pp.hasNext()) if (pp.next().getId() === rej.getId()) ok = true;
+        if (ok) { f.moveTo(folder); moved.push(id); } } catch (e) {} }
+    if (moved.length) log_(album, { le: at, par: 'Photographe', role: 'admin', action: 'négatifs rejetés remis', n: moved.length, folder: folder.getName() });
+    return { ok: true, moved: moved, more: false };
+  }
   if (req.back) {
     const fs = rej.getFiles();
     while (fs.hasNext() && Date.now() - t0 < 25000) { const f = fs.next(); f.moveTo(folder); moved.push(f.getId()); }
