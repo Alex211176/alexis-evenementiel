@@ -84,9 +84,9 @@ function handle_(req) {
       case 'triput':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return triPut_(album, req.data);
-      case 'importurls': // photos d'un album Google Photos partagé copiées dans un sous-dossier de l'album (ex. Photobooth)
+      case 'putfiles':  // photos ajoutées depuis la page dans un sous-dossier de l'album (ex. Photobooth)
         if (role !== 'admin') return { ok: false, error: 'admin' };
-        return importUrls_(album, req);
+        return putFiles_(album, req);
       case 'setexp':    // date de fin d'accès à l'album (gestion manuelle des prolongations)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return setExp_(album, String(req.date || ''));
@@ -386,21 +386,13 @@ function triPut_(album, data) {
   return { ok: true };
 }
 
-function importUrls_(album, req) {
-  const name = String(req.folderName || 'Photobooth').replace(/[\/\\]/g, '-').slice(0, 60), folder = subFolder_(album, name), t0 = Date.now(), out = [];
-  (req.items || []).slice(0, 12).forEach(it => {
-    if (Date.now() - t0 > 22000) return;
-    const url = String(it.url || ''); if (!/^https:\/\/lh3\.googleusercontent\.com\/pw\/[\w-]+$/.test(url)) return;
-    let fname = String(it.name || '').replace(/[\/\\]/g, '-');
-    if (fname && folder.getFilesByName(fname).hasNext()) { out.push({ url: url, skipped: true }); return; }
-    try {
-      const r = UrlFetchApp.fetch(url + '=d', { muteHttpExceptions: true, followRedirects: true });
-      if (r.getResponseCode() !== 200) { out.push({ url: url, error: r.getResponseCode() }); return; }
-      const cd = String(r.getHeaders()['Content-Disposition'] || r.getHeaders()['content-disposition'] || ''), m = cd.match(/filename="?([^";]+)"?/);
-      const blob = r.getBlob(); fname = (m ? m[1] : fname) || ('photo-' + Date.now() + '.jpg');
-      if (folder.getFilesByName(fname).hasNext()) { out.push({ url: url, skipped: true, name: fname }); return; }
-      blob.setName(fname); const f = folder.createFile(blob); out.push({ url: url, id: f.getId(), name: fname });
-    } catch (e) { out.push({ url: url, error: String(e.message || e) }); }
+/** Photos envoyées par la page (ex. Photobooth copié d'un album Google Photos) rangées dans un sous-dossier de l'album. */
+function putFiles_(album, req) {
+  const name = String(req.folderName || 'Photobooth').replace(/[\/\\]/g, '-').slice(0, 60), folder = subFolder_(album, name), out = [];
+  (req.items || []).slice(0, 10).forEach(it => {
+    const fname = String(it.name || '').replace(/[\/\\]/g, '-').slice(0, 120); if (!fname || !it.data) return;
+    if (folder.getFilesByName(fname).hasNext()) { out.push({ name: fname, skipped: true }); return; }
+    const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(it.data), 'image/jpeg', fname)); out.push({ name: fname, id: f.getId() });
   });
   return { ok: true, folderId: folder.getId(), items: out };
 }
