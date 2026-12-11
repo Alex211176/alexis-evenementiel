@@ -126,8 +126,8 @@ export function compute(photos, R, par, man, pick){
        un peu plus quand la scène dure ; le nombre final en découle */
     const WO = W.slice().sort((a, b) => (info.get(a.id).t ?? 0) - (info.get(b.id).t ?? 0)), scenes = []; let sc0 = null;
     for(const p of WO){ const x = info.get(p.id), y = sc0 && info.get(sc0[sc0.length - 1].id);
-      if(y && x.slot === y.slot && x.t - y.t <= 90 && ham(x.hash, y.hash) <= 16) sc0.push(p); else { sc0 = [p]; scenes.push(sc0); } }
-    scenes.forEach(g => { const best = g.filter(p => !info.get(p.id).floue).sort((a, b) => scv(b) - scv(a)), k = Math.max(1, Math.round(g.length / 5));
+      if(y && x.slot === y.slot && x.t - y.t <= 120 && ham(x.hash, y.hash) <= 18) sc0.push(p); else { sc0 = [p]; scenes.push(sc0); } }
+    scenes.forEach(g => { const best = g.filter(p => !info.get(p.id).floue).sort((a, b) => scv(b) - scv(a)), k = 1 + Math.floor(g.length / 8);
       (best.length ? best : g.slice().sort((a, b) => scv(b) - scv(a))).slice(0, k).forEach(p => keep.add(p.id)); });
     N = keep.size;
   } else {
