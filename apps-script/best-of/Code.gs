@@ -84,6 +84,9 @@ function handle_(req) {
       case 'triput':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return triPut_(album, req.data);
+      case 'setexp':    // date de fin d'accès à l'album (gestion manuelle des prolongations)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return setExp_(album, String(req.date || ''));
       case 'setcover':  // photo de couverture de l'album : un raccourci « Couverture » à la racine de l'album
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return setCover_(album, String(req.fileId || ''));
@@ -380,6 +383,14 @@ function triPut_(album, data) {
   return { ok: true };
 }
 
+/** Validité gardée dans la description du dossier de l'album (lisible par la page sans mot de passe). */
+function setExp_(album, date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'date' };
+  const root = DriveApp.getFolderById(album), d = root.getDescription() || '', line = 'Validité : ' + date;
+  root.setDescription(/validit[ée]\s*:\s*\d{4}-\d{2}-\d{2}/i.test(d) ? d.replace(/validit[ée]\s*:\s*\d{4}-\d{2}-\d{2}/i, line) : (d ? d + '\n' : '') + line);
+  log_(album, { le: stamp_(), par: 'Photographe', role: 'admin', action: 'validité de l\'album', name: date });
+  return { ok: true, date: date };
+}
 function setCover_(album, fileId) {
   const f = inAlbum_(fileId, album); if (!f) return { ok: false, error: 'hors album' };
   if (!/^image\//.test(f.getMimeType())) return { ok: false, error: 'pas une photo' };

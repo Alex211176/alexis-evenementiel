@@ -143,6 +143,9 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 .pswp__button--svs svg{border:0;animation:svr .8s linear infinite}
 @keyframes svr{to{transform:rotate(360deg)}}
 .ph.rawph{background:#2a2a2a}
+.valid{font-size:12px;opacity:.6;margin-top:6px}
+.vnote{max-width:760px;margin:14px auto 0;padding:10px 16px;border:1px solid rgba(128,128,128,.3);border-radius:12px;font-size:14px;line-height:1.45;text-align:center;opacity:.9}
+.vnote a{color:inherit}
 .ph.rawph:not(.ok)::after{content:attr(data-name);position:absolute;inset:auto 0 0 0;padding:6px;font-size:11px;color:#bbb;text-align:center}
 </style>
 </head>
@@ -175,6 +178,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
     <hr><p>Mot de passe des mariés pour cet album :</p>
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe des mariés"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les mariés à retoucher les photos</label>
+    <div class="row" style="justify-content:flex-start;gap:8px;margin-top:10px;flex-wrap:wrap"><span>Album en ligne jusqu'au</span><input type="date" id="boExp" aria-label="Album en ligne jusqu'au"><button type="button" class="btn" id="boExpSet">Enregistrer</button><span id="boExpSt" style="font-size:12px;opacity:.7"></span></div>
     <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button><button type="button" class="btn" id="boTri">Tri automatique des négatifs</button><button type="button" class="btn" id="boCfgB">⚙︎ Réglages</button></div>
     <div id="boCfg" hidden style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px"><b>Réglages</b> <span style="opacity:.6;font-size:12px">(valables pour tous les albums, sur tous tes appareils)</span>
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-set="autoOpen"> Éditeur : appliquer ✨ Auto à l'ouverture d'une photo</label>
@@ -218,7 +222,19 @@ const vq = (id, sep) => VER[id] ? `${sep}v=${VER[id]}` : "";
 const OVR = new Map(), OVRB = new Map(), REMAP = new Map();   /* retouches affichées avant la fin de l'envoi */
 const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
 /* Négatifs : aperçus stockés dans _apercus (RAWTH) ou extraits à la volée du fichier RAW (RAWBLOB) */
-const RAWTH = new Map(), RAWBLOB = new Map(); let COVER = "";
+const RAWTH = new Map(), RAWBLOB = new Map(); let COVER = "", VALID = null;
+const frDate = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+/* information discrète : une ligne en pied de page ; un encart poli à partir de 2 mois avant la fin */
+function showValid(){
+  document.querySelectorAll(".valid,.vnote").forEach(x => x.remove()); if(!VALID) return;
+  const days = Math.ceil((VALID - new Date()) / 864e5), link = `<a href="${CONFIG.site}" target="_blank" rel="noopener">${CONFIG.brand}</a>`;
+  const p = document.createElement("p"); p.className = "valid"; p.textContent = (days >= 0 ? "Album en ligne jusqu'au " : "Période d'accès terminée le ") + frDate(VALID); $("foot").appendChild(p);
+  if(days <= 60){ const n = document.createElement("div"); n.className = "vnote";
+    n.innerHTML = days >= 0 ? `Votre album reste en ligne jusqu'au <b>${frDate(VALID)}</b>. Pensez à télécharger vos photos préférées ; pour prolonger l'accès, il suffit de contacter ${link}.`
+      : `La période d'accès à cet album s'est terminée le <b>${frDate(VALID)}</b>. Pour le garder en ligne, contactez ${link}.`;
+    const g = $("grid"); g.parentNode.insertBefore(n, g); }
+}
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "";
 const TRIV = "18";
@@ -786,7 +802,7 @@ function boOpen(){
   $("boPw").hidden = logged; $("boGo").hidden = logged; $("boOut").hidden = !logged; $("boIn").hidden = logged;
   $("boSt").hidden = !logged; $("boSt").className = "ok";
   $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant que photographe." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
-  $("boAdm").hidden = BO.role !== "admin"; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
+  $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
   if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe mariés n'est encore défini pour cet album.";
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
@@ -1061,6 +1077,10 @@ function boInit(){
   $("boNb").addEventListener("click", batchBW);
   $("boJr").addEventListener("click", showJournal);
   $("boTh").addEventListener("click", batchThumbs);
+  $("boExpSet").addEventListener("click", async () => { const v = $("boExp").value; if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){ $("boExpSt").textContent = "Date invalide"; return; }
+    $("boExpSt").textContent = "Enregistrement…";
+    try{ await boSend({ action: "setexp", date: v }); const [y, m, d] = v.split("-").map(Number); VALID = new Date(y, m - 1, d); showValid(); $("boExpSt").textContent = "✓ Enregistré : " + frDate(VALID); }
+    catch(e){ $("boExpSt").textContent = "Échec : " + boErr(e); } });
   $("boTri").addEventListener("click", openTri);
   $("boCfgB").addEventListener("click", () => { const c = $("boCfg"); c.hidden = !c.hidden; c.querySelectorAll("[data-set]").forEach(i => i.checked = !!(BO.settings || {})[i.dataset.set]); $("boCfgSt").textContent = ""; });
   $("boCfg").querySelectorAll("[data-set]").forEach(i => i.addEventListener("change", async () => { const k = i.dataset.set, v = i.checked; BO.settings = Object.assign({ autoOpen: true }, BO.settings, { [k]: v });
@@ -1127,11 +1147,15 @@ async function start(){
   if(!rootId){ showMsg("Lien incomplet", "Ce lien de galerie ne précise pas de dossier. Merci de contacter votre photographe."); return; }
   showMsg("Chargement…", "Ouverture de votre album.");
   try{
-    const root = await api("/" + encodeURIComponent(rootId), {fields:"id,name", supportsAllDrives:"true"});
+    const root = await api("/" + encodeURIComponent(rootId), {fields:"id,name,description", supportsAllDrives:"true"});
     let [title, date] = root.name.split("|").map(s => s.trim());
     const iso = title.match(/^(\d{4})-(\d{2})-(\d{2})\s+(.+)$/);
     if(iso && !date){ title = iso[4]; date = new Date(+iso[1], +iso[2]-1, +iso[3]).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"}); }
     $("title").textContent = title; $("date").textContent = date || "";
+    /* validité : 1 an après la date de l'événement, ou la date réglée par le photographe (description du dossier « Validité : AAAA-MM-JJ ») */
+    { const m = (root.description || "").match(/validit[ée]\s*:\s*(\d{4})-(\d{2})-(\d{2})/i);
+      const MO = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"], fr = (date || "").toLowerCase().match(/(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})/), fm = fr ? MO.indexOf(fr[2]) : -1;
+      VALID = m ? new Date(+m[1], m[2] - 1, +m[3]) : iso ? new Date(+iso[1] + 1, +iso[2] - 1, +iso[3]) : fm >= 0 ? new Date(+fr[3] + 1, fm, +fr[1]) : null; showValid(); }
     document.title = title + (CONFIG.brand ? " · " + CONFIG.brand : "");
     const items = await list(rootId);
     const isImg = f => (f.mimeType || "").startsWith("image/");
