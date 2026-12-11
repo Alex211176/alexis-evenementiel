@@ -264,12 +264,22 @@ function faceModel(){
   }catch(e){ console.warn("visages indisponibles", e); return null; } })();
   return FLP;
 }
+/* Visages : image entière puis 6 tuiles qui se chevauchent (le détecteur rate les visages petits dans le cadre). */
 async function findFaces(c){
   const fl = await faceModel(); if(!fl) return [];
-  try{ return (fl.detect(c).faceLandmarks || []).map(lm => { let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
-    lm.forEach(q => { if(q.x < x0) x0 = q.x; if(q.x > x1) x1 = q.x; if(q.y < y0) y0 = q.y; if(q.y > y1) y1 = q.y; });
-    return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 }; }).filter(f => f.w > .025).sort((a, b) => b.w * b.h - a.w * a.h); }
-  catch(e){ console.warn("visages", e); return []; }
+  const W = c.width, H = c.height, out = [], tile = document.createElement("canvas");
+  const run = (sx, sy, sw, sh) => { const k = Math.min(1.6, 900 / Math.max(sw, sh)); tile.width = Math.round(sw * k); tile.height = Math.round(sh * k);
+    tile.getContext("2d").drawImage(c, sx, sy, sw, sh, 0, 0, tile.width, tile.height);
+    try{ (fl.detect(tile).faceLandmarks || []).forEach(lm => { let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+      lm.forEach(q => { if(q.x < x0) x0 = q.x; if(q.x > x1) x1 = q.x; if(q.y < y0) y0 = q.y; if(q.y > y1) y1 = q.y; });
+      const f = { x0: (sx + x0 * sw) / W, y0: (sy + y0 * sh) / H, x1: (sx + x1 * sw) / W, y1: (sy + y1 * sh) / H }; f.w = f.x1 - f.x0; f.h = f.y1 - f.y0;
+      if(f.w > .012) out.push(f); }); }catch(e){ console.warn("visages", e); } };
+  run(0, 0, W, H);
+  const tw = W / 2.4, th = H / 1.7;
+  for(let j = 0; j < 2; j++) for(let i = 0; i < 3; i++) run(Math.round(i * (W - tw) / 2), Math.round(j * (H - th)), Math.round(tw), Math.round(th));
+  const iou = (a, b) => { const ix = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)), iy = Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)), I = ix * iy; return I / Math.min(a.w * a.h, b.w * b.h); };
+  const keep = []; out.sort((a, b) => b.w * b.h - a.w * a.h).forEach(f => { if(!keep.some(k => iou(k, f) > .35)) keep.push(f); });
+  return keep;
 }
 /* Moyenne linéaire de la peau (centre des joues) des visages, pondérée par leur taille. */
 function skinStats(c, faces){
@@ -288,8 +298,8 @@ function smartCrop(faces){
   let x0 = 1, y0 = 1, x1 = 0, y1 = 0, cx = 0, cy = 0, tw = 0;
   F.forEach(f => { x0 = Math.min(x0, f.x0); y0 = Math.min(y0, f.y0); x1 = Math.max(x1, f.x1); y1 = Math.max(y1, f.y1); const wt = f.w * f.h; cx += (f.x0 + f.x1) / 2 * wt; cy += (f.y0 + f.y1) / 2 * wt; tw += wt; });
   cx /= tw; cy /= tw;
-  const s = clamp(Math.max((x1 - x0) / .62, (y1 - y0 + faces[0].h * 1.5) / .75, .62), .62, .92);
-  if(s > .9) return null;
+  const s = clamp(Math.max((x1 - x0) / .7, (y1 - y0 + faces[0].h * 2) / .8, .62), .62, .95);
+  if(s > .93) return null;
   const x = clamp(cx - s / 2, 0, 1 - s), y = clamp(cy - s * .36, 0, 1 - s);
   return { x, y, w: s, h: s };
 }
@@ -303,9 +313,9 @@ async function iaProposals(t, P0){
   const sk = sk0 && { R: inv(sk0.R), G: inv(sk0.G), B: inv(sk0.B) };
   if(sk && sk.G > 1e-4){
     /* carnations : rapprocher la peau d'un ton chair neutre, à moitié seulement sous des éclairages colorés (ambiance gardée) */
-    const rb = Math.log2(sk.R / sk.B), gn = Math.log2(sk.G / Math.sqrt(sk.R * sk.B)), tRB = 1.5, tGN = -.1;
-    const s = Math.abs(rb - tRB) > 1.3 || Math.abs(gn - tGN) > .35 ? .45 : .7;
-    A0.chaleur = clamp((tRB - rb) / 1.2 * s, -.6, .6); A0.teinte = clamp((gn - tGN) / .3 * s, -.5, .5);
+    const rb = Math.log2(sk.R / sk.B), gn = Math.log2(sk.G / Math.sqrt(sk.R * sk.B)), tRB = 1.15, tGN = -.17;
+    const s = Math.abs(rb - tRB) > 1.2 || Math.abs(gn - tGN) > .3 ? .3 : .5;
+    A0.chaleur = clamp((tRB - rb) / 1.2 * s, -.4, .4); A0.teinte = clamp((gn - tGN) / .3 * s, -.25, .25);
     info.peau = { chaleur: Math.round(A0.chaleur * 100), teinte: Math.round(A0.teinte * 100) };
     /* exposition des visages : cible ≈ 55 % en sRGB ; une partie en global, le reste en lumière locale */
     const gr = Math.pow(2, A0.chaleur * .6), gb = Math.pow(2, -A0.chaleur * .6), gg = Math.pow(2, -A0.teinte * .3);
@@ -325,15 +335,15 @@ async function iaProposals(t, P0){
 }
 /* Comparaison sans rien enregistrer : ✨ Auto actuel et les 3 propositions IA, en aperçu (≈ 1000 px). */
 export async function compareRaw(raw, opts = {}){
-  const dd = await decodeRaw(await fetchBuf(raw.id), true), pv = shrinkLin(dd.data, dd.w, dd.h, 1000); dd.data = null;
+  const dd = await decodeRaw(await fetchBuf(raw.id), true), pv = shrinkLin(dd.data, dd.w, dd.h, 1000), pd = shrinkLin(dd.data, dd.w, dd.h, 2000); dd.data = null;
   const P = fresh(); P.ratio0 = pv.w / pv.h;
   const pc = rawStage(pv.data, pv.w, pv.h, {});
   if(opts.horizon !== false){ const hz = horizonAngle(pc); if(hz) P.angle = hz.angle; }
-  const t = cropCanvas(drawGeo(pc, P, 1), P);
+  const t = cropCanvas(drawGeo(pc, P, 1), P), td = cropCanvas(drawGeo(rawStage(pd.data, pd.w, pd.h, {}), P, 1), P);
   const render = Q => renderFull(rawStage(pv.data, pv.w, pv.h, effAdj(Q)), adjPart(Q, true), true);
   const sm = document.createElement("canvas"), k = 200 / Math.max(t.width, t.height); sm.width = Math.round(t.width * k); sm.height = Math.round(t.height * k); sm.getContext("2d").drawImage(t, 0, 0, sm.width, sm.height);
   const v1 = { ...P, adj: { ...P.adj, ...autoAdj(sm, true, 0) } };
-  const ia = await iaProposals(t, P);
+  const ia = await iaProposals(td, P);
   return { v1: render(v1), props: ia.props.map(([id, label, Q]) => ({ id, label, c: render(Q) })), info: ia.info };
 }
 
@@ -347,7 +357,7 @@ export async function developRaw(raw, opts = {}){
   let hz = null;
   if(opts.horizon){ hz = horizonAngle(pc); if(hz) P.angle = hz.angle; }
   let iaInfo = null;
-  if(opts.ia){ const t = cropCanvas(drawGeo(pc, P, 1), P), r = await iaProposals(t, P), pr = r.props.find(x => x[0] === opts.ia) || r.props[0];
+  if(opts.ia){ const pd = shrinkLin(dd.data, dd.w, dd.h, 2000), t = cropCanvas(drawGeo(rawStage(pd.data, pd.w, pd.h, {}), P, 1), P), r = await iaProposals(t, P), pr = r.props.find(x => x[0] === opts.ia) || r.props[0];
     Object.assign(P, pr[2]); iaInfo = { ...r.info, prop: pr[1] }; }
   else if(opts.auto){ const t = cropCanvas(drawGeo(pc, P, 1), P), sc = 200 / Math.max(t.width, t.height), sm = document.createElement("canvas");
     sm.width = Math.round(t.width * sc); sm.height = Math.round(t.height * sc); sm.getContext("2d").drawImage(t, 0, 0, sm.width, sm.height);
