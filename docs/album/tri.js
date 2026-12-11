@@ -461,7 +461,7 @@ export async function openTri(){
   const rejIds = () => C ? Object.entries(C.rej).filter(([, r]) => r !== "attente").map(([id]) => id) : [];
   function mvLabel(){ const b = q("[data-mv]"); if(!b) return; const n = rejIds().length;
     if(n){ b.hidden = false; b.dataset.k = "out"; b.textContent = `📁 Ranger les rejetés (${n})`; }
-    else if(D.range && D.range.n){ b.hidden = false; b.dataset.k = "back"; b.textContent = `↩ Remettre les rejetés (${D.range.n})`; }
+    else if(D.range && D.range.n){ b.hidden = false; b.dataset.k = "back"; b.textContent = "↩ Remettre les rejetés"; }
     else b.hidden = true; }
   q("[data-mv]").onclick = async () => {
     const b = q("[data-mv]"); if(running) return;
@@ -482,12 +482,14 @@ export async function openTri(){
       let left = ids.slice(), fails = 0;
       while(left.length){
         st(`Rangement des rejetés… ${moved.size}/${ids.length}`); q(".bar i").style.width = (100 * moved.size / ids.length) + "%";
+        b.textContent = `⏳ Rangement… ${moved.size}/${ids.length}`;
+        if(moved.size && moved.size % 60 < 15){ D.job = { quoi: "Rangement des rejetés", fait: moved.size, total: ids.length, le: new Date().toISOString() }; save(true).catch(() => {}); }
         const part = left.slice(0, 15);
         try{ const j = await a.boSend({ action: "rawmove", folder: rs.id, ids: part }); j.moved.forEach(id => moved.add(id)); left = left.slice(part.length); ko += part.length - j.moved.length; fails = 0; }
         catch(e){ if(++fails > 2) throw e; await new Promise(r => setTimeout(r, 4000 * fails)); }
       }
     }catch(e){ alert("Rangement interrompu : " + a.boErr(e) + `\n${moved.size} négatif(s) déjà rangé(s) ; relance le bouton pour finir.`); }
-    running = false; b.disabled = false;
+    running = false; b.disabled = false; D.job = null;
     for(let k = photos.length - 1; k >= 0; k--) if(moved.has(photos[k].id)) photos.splice(k, 1);
     moved.forEach(id => { delete D.man[id]; delete D.pick[id]; });
     if(!moved.size){ running = false; b.disabled = false; st("Aucun négatif déplacé : la sélection n'a pas changé."); return; }
@@ -545,16 +547,19 @@ export async function openTri(){
       try{ const r = await a.rawPreview(p.id, true); if(Math.max(r.w, r.h) < 1000) throw new Error("toujours petit");
         const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(r.blob); });
         pack.push({ rawId: p.id, name: p.name, data }); a.clearBad && a.clearBad(p.id); delete D.r[p.id]; ok++; if(pack.length >= 8) await flush();
-        if(ok % 40 === 0) await save(true); }
+        if(ok % 40 === 0){ D.job = { quoi: "Réfection des aperçus flous", fait: ok, total: BAD.length, le: new Date().toISOString() }; await save(true); } }
       catch(e){ ko++; console.warn(p.name, e); }
-      st(`Aperçus refaits ${ok + ko}/${BAD.length}` + (ko ? ` · ${ko} échec(s)` : "") + ` · ${p.name}`); q(".bar i").style.width = (100 * (ok + ko) / BAD.length) + "%"; } };
+      st(`Aperçus refaits ${ok + ko}/${BAD.length}` + (ko ? ` · ${ko} échec(s)` : "") + ` · ${p.name}`); q(".bar i").style.width = (100 * (ok + ko) / BAD.length) + "%"; b.textContent = `⏳ Aperçus ${ok + ko}/${BAD.length}`; } };
     await Promise.all([worker(), worker(), worker(), worker()]); await flush();
-    running = false; b.hidden = true; BAD = [];
+    running = false; b.hidden = true; BAD = []; D.job = null;
     try{ localStorage.setItem(LK, JSON.stringify({ r: D.r })); }catch(e){}
     refreshGo(); recompute(); touched();
     st(`${ok} aperçu(s) refait(s) en 1620 px` + (ko ? `, ${ko} échec(s)` : "") + ". Réanalyse de ces photos…");
     q("[data-go]").onclick();
   };
 
+  /* travail lancé depuis un autre appareil (ex. le Mac) : on le signale, avec son avancement et l'heure du dernier point */
+  if(D.job && D.job.le){ const mn = Math.round((Date.now() - new Date(D.job.le)) / 60000);
+    if(mn < 15) setTimeout(() => st(`⏳ ${D.job.quoi} en cours sur un autre appareil : ${D.job.fait}/${D.job.total} (point il y a ${mn ? mn + " min" : "moins d'1 min"}). Laisse-le finir avant de modifier la sélection.`), 300); }
   refreshGo(); recompute(); if(!done()) st("Les rafales sont déjà regroupées (onglet Rafales) : tu peux y choisir tes photos avant l'analyse. Choisis l'objectif puis lance l'analyse. Laisse l'écran allumé ; tu peux mettre en pause et reprendre plus tard.");
 }
