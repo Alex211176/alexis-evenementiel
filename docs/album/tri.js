@@ -447,17 +447,22 @@ export async function openTri(){
     if(dirty) await save(true);
     running = true; b.disabled = true; const keepN = C.keep.size, moved = new Set(); let ko = 0;
     try{
-      for(let k = 0; k < ids.length; k += 60){
+      /* petits paquets (Drive déplace ≈ 1 fichier/s) ; un paquet refusé est retenté deux fois */
+      let left = ids.slice(), fails = 0;
+      while(left.length){
         st(`Rangement des rejetés… ${moved.size}/${ids.length}`); q(".bar i").style.width = (100 * moved.size / ids.length) + "%";
-        const part = ids.slice(k, k + 60), j = await a.boSend({ action: "rawmove", folder: rs.id, ids: part });
-        j.moved.forEach(id => moved.add(id)); ko += part.length - j.moved.length; }
+        const part = left.slice(0, 15);
+        try{ const j = await a.boSend({ action: "rawmove", folder: rs.id, ids: part }); j.moved.forEach(id => moved.add(id)); left = left.slice(part.length); ko += part.length - j.moved.length; fails = 0; }
+        catch(e){ if(++fails > 2) throw e; await new Promise(r => setTimeout(r, 4000 * fails)); }
+      }
     }catch(e){ alert("Rangement interrompu : " + a.boErr(e) + `\n${moved.size} négatif(s) déjà rangé(s) ; relance le bouton pour finir.`); }
     running = false; b.disabled = false;
     for(let k = photos.length - 1; k >= 0; k--) if(moved.has(photos[k].id)) photos.splice(k, 1);
     moved.forEach(id => { delete D.man[id]; delete D.pick[id]; });
+    if(!moved.size){ running = false; b.disabled = false; st("Aucun négatif déplacé : la sélection n'a pas changé."); return; }
     D.range = { n: ((D.range && D.range.n) || 0) + moved.size, le: new Date().toISOString(), par: (D.range && D.range.par) || { mode: D.par.mode, val: D.par.val } };
-    /* il ne reste que la sélection : l'objectif passe à 100 % pour que rien ne soit rejeté une seconde fois */
-    q("[data-m]").value = "p"; q("[data-v]").value = 100; recompute(); await save(true);
+    /* l'objectif devient le nombre de photos gardées : la sélection reste la même, même si une partie des rejetés est encore là */
+    q("[data-m]").value = "n"; q("[data-v]").value = keepN; recompute(); await save(true);
     q("header small").textContent = photos.length + " négatifs"; refreshGo(); try{ a.rerender && a.rerender(); }catch(e){}
     st(`${moved.size} négatif(s) rangé(s) dans « Négatifs/Rejetés »` + (ko ? ` · ${ko} non déplacé(s)` : "") + ` · le dossier Négatifs contient tes ${keepN} photos gardées.`);
   };
