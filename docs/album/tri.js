@@ -115,7 +115,9 @@ export function compute(photos, R, par, man, pick){
     if(gp){ const y = info.get(gp[gp.length - 1].id); if(x.t != null && y.t != null && x.t - y.t <= gap + .05){ gp.push(p); x.g = groups.length - 1; continue; } }
     gp = [p]; groups.push(gp); x.g = groups.length - 1; }
   const scv = p => info.get(p.id).sc ?? -1;
-  const winners = groups.map(g => g.find(p => pick[p.id]) || (g.some(p => info.get(p.id).sc != null) ? g.reduce((a, b) => scv(b) > scv(a) ? b : a) : null));
+  /* une photo écartée à la main ne revient jamais, même si l'objectif augmente : elle n'est plus candidate */
+  const cand = g => g.filter(p => man[p.id] !== false);
+  const winners = groups.map(g => g.find(p => pick[p.id]) || (cand(g).some(p => info.get(p.id).sc != null) ? cand(g).reduce((a, b) => scv(b) > scv(a) ? b : a) : null));
   const W = winners.filter(p => p && info.get(p.id).sc != null);
   const keep = new Set(winners.filter(p => p && pick[p.id]).map(p => p.id));
   let N;
@@ -136,7 +138,7 @@ export function compute(photos, R, par, man, pick){
     let rest = N - q0.reduce((a, b) => a + b, 0); quota.map((q, k) => [q - q0[k], k]).sort((a, b) => b[0] - a[0]).forEach(([, k]) => { if(rest > 0){ q0[k]++; rest--; } });
     bySlot.forEach((l, k) => { const already = l.filter(p => keep.has(p.id)).length;
       l.filter(p => !keep.has(p.id)).sort((a, b) => scv(b) - scv(a)).slice(0, Math.max(0, q0[k] - already)).forEach(p => keep.add(p.id)); });
-    if(keep.size < N){ const wid = new Set(W.map(p => p.id)); P.filter(p => !wid.has(p.id) && !keep.has(p.id) && !groups[info.get(p.id).g].some(q => pick[q.id])).sort((a, b) => scv(b) - scv(a)).slice(0, N - keep.size).forEach(p => keep.add(p.id)); }
+    if(keep.size < N){ const wid = new Set(W.map(p => p.id)); P.filter(p => !wid.has(p.id) && !keep.has(p.id) && man[p.id] !== false && !groups[info.get(p.id).g].some(q => pick[q.id])).sort((a, b) => scv(b) - scv(a)).slice(0, N - keep.size).forEach(p => keep.add(p.id)); }
   }
   for(const [id, v] of Object.entries(man)) if(info.has(id)){ if(v) keep.add(id); else keep.delete(id); }
   const rej = {};
