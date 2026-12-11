@@ -43,6 +43,12 @@ function doGet() {
 function handle_(req) {
   const album = String(req.album || '');
   if (!/^[\w-]{10,}$/.test(album)) return { ok: false, error: 'album' };
+  /* jeton d'envoi temporaire (30 min) créé par le photographe : n'autorise que l'ajout de photos (putfiles) */
+  if (req.action === 'putfiles' && req.token) {
+    const tk = props_().getProperty('upl_' + album);
+    if (!tk || tk.split('|')[0] !== String(req.token) || Date.now() > +tk.split('|')[1]) return { ok: false, error: 'jeton' };
+    const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
+  }
   const role = role_(album, String(req.pw || ''));
   if (!role) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
 
@@ -84,6 +90,9 @@ function handle_(req) {
       case 'triput':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return triPut_(album, req.data);
+      case 'mktoken':   // jeton d'envoi de photos, valable 30 minutes
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const tk = Utilities.getUuid(); props_().setProperty('upl_' + album, tk + '|' + (Date.now() + 30 * 60e3)); return { ok: true, token: tk }; }
       case 'putfiles':  // photos ajoutées depuis la page dans un sous-dossier de l'album (ex. Photobooth)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return putFiles_(album, req);
