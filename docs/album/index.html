@@ -218,7 +218,7 @@ const vq = (id, sep) => VER[id] ? `${sep}v=${VER[id]}` : "";
 const OVR = new Map(), OVRB = new Map(), REMAP = new Map();   /* retouches affichées avant la fin de l'envoi */
 const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
 /* Négatifs : aperçus stockés dans _apercus (RAWTH) ou extraits à la volée du fichier RAW (RAWBLOB) */
-const RAWTH = new Map(), RAWBLOB = new Map();
+const RAWTH = new Map(), RAWBLOB = new Map(); let COVER = "";
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "";
 const TRIV = "18";
@@ -414,7 +414,7 @@ async function play(v){
   video.playsInline = true; video.setAttribute("playsinline", ""); video.preload = "auto"; video.src = media(v.web ? v.web.id : v.id);
   /* Vidéo classique : insérée tout de suite et lancée dans le geste de l'utilisateur (exigé par iPhone / Android) */
   if(known2D){ video.className = "flat"; video.controls = true; box.insertBefore(video, box.firstChild); $("vrHint").style.opacity = 0; video.play().then(() => $("vrP").textContent = "Pause").catch(() => {}); }
-  let lon = 0, lat = 0, fov = 75, raf = 0, renderer = null, cam = null, scene = null, flat = false, gyro = null;
+  let lon = 0, lat = 0, fov = 75, raf = 0, renderer = null, cam = null, scene = null, flat = false, gyro = null, goff = null;
   const fail = () => { msg.innerHTML = '<div>Cette vidéo ne peut pas être lue directement ' + (/iPhone|iPad|Android/i.test(navigator.userAgent) ? 'sur ce téléphone' : 'dans votre navigateur') + ' (fichier 360° en très haute définition).<br><br>Téléchargez-la et ouvrez-la avec <b>VLC</b>, qui sait la lire en 360°.<br><br><a class="btn" style="color:#fff;border-color:rgba(255,255,255,.4)" target="_blank" rel="noopener" href="' + dlBig(v.id) + '">⤓ Télécharger la vidéo</a></div>'; };
   video.addEventListener("error", fail);
   video.addEventListener("waiting", () => { if(!video.paused) msg.innerHTML = "<div>Chargement…</div>"; });
@@ -432,17 +432,21 @@ async function play(v){
       const tex = new THREE.VideoTexture(video); tex.colorSpace = THREE.SRGBColorSpace;
       scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:tex})));
       const el = renderer.domElement; let drag = null; const pts = new Map(); let pinch = 0;
-      el.addEventListener("pointerdown", e => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = {x:e.clientX, y:e.clientY, lon, lat}; el.style.cursor = "grabbing"; });
+      el.addEventListener("pointerdown", e => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = {x:e.clientX, y:e.clientY, lon, lat, off: goff ? {...goff} : null}; el.style.cursor = "grabbing"; });
       el.addEventListener("pointermove", e => { if(!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
         if(pts.size === 2){ const [a,b] = [...pts.values()]; const d = Math.hypot(a[0]-b[0], a[1]-b[1]); if(pinch) fov = Math.max(30, Math.min(100, fov * pinch / d)); pinch = d; return; }
-        if(drag){ const k = fov / innerHeight; lon = drag.lon - (e.clientX - drag.x) * k; lat = Math.max(-85, Math.min(85, drag.lat + (e.clientY - drag.y) * k)); } });
+        if(drag){ const k = fov / innerHeight, dx = (e.clientX - drag.x) * k, dy = (e.clientY - drag.y) * k;
+          /* gyroscope actif : le doigt décale la vue par rapport au téléphone */
+          if(gyro && goff && drag.off){ goff.lon = drag.off.lon - dx; goff.lat = drag.off.lat + dy; }
+          else { lon = drag.lon - dx; lat = Math.max(-85, Math.min(85, drag.lat + dy)); } } });
       const up = e => { pts.delete(e.pointerId); pinch = 0; if(!pts.size){ drag = null; el.style.cursor = "grab"; } };
       el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
       el.addEventListener("wheel", e => { e.preventDefault(); fov = Math.max(30, Math.min(100, fov + e.deltaY * .05)); }, {passive:false});
       if(window.DeviceOrientationEvent && navigator.maxTouchPoints > 0) $("vrG").hidden = false;
       const loop = () => { raf = requestAnimationFrame(loop);
         cam.fov = fov; cam.updateProjectionMatrix();
-        if(gyro){ lon = gyro.lon; lat = gyro.lat; }
+        if(gyro){ if(!goff) goff = { lon: lon - gyro.lon, lat: lat - gyro.lat };   /* on garde la vue du moment où le gyroscope s'active */
+          lon = gyro.lon + goff.lon; lat = Math.max(-85, Math.min(85, gyro.lat + goff.lat)); }
         const p = THREE.MathUtils.degToRad(90 - lat), t = THREE.MathUtils.degToRad(lon);
         cam.lookAt(500*Math.sin(p)*Math.cos(t), 500*Math.cos(p), 500*Math.sin(p)*Math.sin(t));
         renderer.render(scene, cam); };
@@ -457,9 +461,9 @@ async function play(v){
   const close = () => { cancelAnimationFrame(raf); video.pause(); video.removeAttribute("src"); video.load(); removeEventListener("resize", onResize); removeEventListener("deviceorientation", onOri);
     if(renderer){ renderer.dispose(); renderer.domElement.remove(); } video.remove(); box.classList.remove("on"); document.body.style.overflow = ""; if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); VR = null; $("vrG").hidden = true; $("vrP").textContent = "Lecture"; $("vrS").value = 0; $("vrC").textContent = "0:00"; };
   VR = {video, close, seeking:false,
-    gyroToggle: async () => { if(gyro){ gyro = null; removeEventListener("deviceorientation", onOri); $("vrG").textContent = "Gyroscope"; return; }
+    gyroToggle: async () => { if(gyro){ gyro = null; goff = null; removeEventListener("deviceorientation", onOri); $("vrG").textContent = "Gyroscope"; return; }
       try{ if(DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== "granted") return; }catch(e){ return; }
-      addEventListener("deviceorientation", onOri); $("vrG").textContent = "Gyroscope ✓"; }};
+      goff = null; addEventListener("deviceorientation", onOri); $("vrG").textContent = "Gyroscope ✓"; }};
 }
 $("vrX").addEventListener("click", () => VR && VR.close());
 addEventListener("keydown", e => { if(VR && e.key === "Escape") VR.close(); if(VR && e.key === " " && e.target === document.body){ e.preventDefault(); $("vrP").click(); } });
@@ -533,6 +537,19 @@ async function openLb(i){
         const can = f => { const p = f && PH.get(f); if(!p || !BO.role) return false; return BO.role === "admin" || !isRawName(p.name); };
         const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = can(f) ? "" : "none"; };
         el.addEventListener("click", e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; if(can(f)) askDelete(f, ps); });
+        ps.on("change", upd); upd();
+      }
+    });
+    pswp.ui.registerElement({
+      name: "cover", order: 6, isButton: true, tagName: "button", title: "Choisir comme photo de couverture de l'album",
+      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
+      onInit: (el, ps) => {
+        const cur = () => { const d = ps.currSlide && ps.currSlide.data; return d && d.fid; };
+        const ok = f => { const p = f && PH.get(f); return !!(p && BO.role === "admin" && !isRawName(p.name) && (p.mimeType || "").startsWith("image/")); };
+        const upd = () => { const f = cur(); el.style.display = ok(f) ? "" : "none"; const on = f && f === COVER; el.style.color = on ? "#d9a441" : ""; el.title = on ? "Photo de couverture de l'album" : "Choisir comme photo de couverture de l'album"; };
+        el.addEventListener("click", async e => { e.stopPropagation(); const f = cur(); if(!ok(f) || f === COVER) return;
+          if(!confirm("Utiliser cette photo comme couverture de l'album ? (elle remplace l'actuelle, pour tout le monde)")) return;
+          try{ await boSend({ action: "setcover", fileId: f }); COVER = f; setImg($("coverImg"), f, 2400); upd(); }catch(err){ alert("Impossible de changer la couverture : " + boErr(err)); } });
         ps.on("change", upd); upd();
       }
     });
@@ -1151,7 +1168,7 @@ async function start(){
     if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); return; }
     const first = (sets.find(x => !x.video && !x.raw) || sets[0]).photos[0];
     const cid = coverId || (first && first.id);
-    if(cid) setImg($("coverImg"), cid, 2400);
+    COVER = cid; if(cid) setImg($("coverImg"), cid, 2400);
     render();
     boInit();
     reopenAfterSave();

@@ -84,6 +84,9 @@ function handle_(req) {
       case 'triput':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return triPut_(album, req.data);
+      case 'setcover':  // photo de couverture de l'album : un raccourci « Couverture » à la racine de l'album
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return setCover_(album, String(req.fileId || ''));
       case 'rawmove':   // ranger les négatifs rejetés par le tri dans « Négatifs/Rejetés » (ou les remettre)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return rawMove_(album, req);
@@ -375,6 +378,17 @@ function triPut_(album, data) {
   const f = subFolder_(album, '_apercus'), fs = f.getFilesByName('_tri.json');
   if (fs.hasNext()) fs.next().setContent(txt); else f.createFile('_tri.json', txt, 'application/json');
   return { ok: true };
+}
+
+function setCover_(album, fileId) {
+  const f = inAlbum_(fileId, album); if (!f) return { ok: false, error: 'hors album' };
+  if (!/^image\//.test(f.getMimeType())) return { ok: false, error: 'pas une photo' };
+  const root = DriveApp.getFolderById(album), it = root.getFilesByType(MimeType.SHORTCUT);
+  while (it.hasNext()) { const s = it.next(); const t = s.getTargetId(); if (!t) continue;
+    try { if (/^image\//.test(DriveApp.getFileById(t).getMimeType())) s.setTrashed(true); } catch (e) {} }
+  const sc = root.createShortcut(fileId); sc.setName('Couverture');
+  log_(album, { le: stamp_(), par: 'Photographe', role: 'admin', action: 'couverture choisie', name: f.getName() });
+  return { ok: true, coverId: fileId };
 }
 
 /** Négatifs rejetés par le tri : déplacés dans le sous-dossier « Rejetés » du dossier des négatifs
