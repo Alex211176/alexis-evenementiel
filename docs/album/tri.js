@@ -507,16 +507,17 @@ export async function openTri(){
   q("[data-fx]").onclick = async () => {
     if(running || !BAD.length) return;
     if(!confirm(`${BAD.length} négatifs ont été analysés sur une vignette floue (160 px). Refaire leur aperçu en 1620 px depuis le CR3, l'enregistrer dans Drive, puis les réanalyser ?\n\nTes choix manuels sont conservés. Laisse l'écran allumé.`)) return;
-    const b = q("[data-fx]"); b.disabled = true; running = true; let ok = 0, ko = 0, next = 0, pack = [];
+    const b = q("[data-fx]"); b.disabled = true; running = true; stop = false; let ok = 0, ko = 0, next = 0, pack = [];
     try{ wake = await navigator.wakeLock.request("screen"); }catch(e){}
     const flush = async () => { if(!pack.length) return; const it = pack; pack = []; try{ await a.putThumbs(it); }catch(e){ console.warn("aperçus", e); } };
-    const worker = async () => { while(next < BAD.length){ const p = BAD[next++];
+    const worker = async () => { while(next < BAD.length && !stop){ const p = BAD[next++];
       try{ const r = await a.rawPreview(p.id, true); if(Math.max(r.w, r.h) < 1000) throw new Error("toujours petit");
         const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(r.blob); });
-        pack.push({ rawId: p.id, name: p.name, data }); a.clearBad && a.clearBad(p.id); delete D.r[p.id]; ok++; if(pack.length >= 8) await flush(); }
+        pack.push({ rawId: p.id, name: p.name, data }); a.clearBad && a.clearBad(p.id); delete D.r[p.id]; ok++; if(pack.length >= 8) await flush();
+        if(ok % 40 === 0) await save(true); }
       catch(e){ ko++; console.warn(p.name, e); }
       st(`Aperçus refaits ${ok + ko}/${BAD.length}` + (ko ? ` · ${ko} échec(s)` : "") + ` · ${p.name}`); q(".bar i").style.width = (100 * (ok + ko) / BAD.length) + "%"; } };
-    await Promise.all([worker(), worker(), worker()]); await flush();
+    await Promise.all([worker(), worker(), worker(), worker()]); await flush();
     running = false; b.hidden = true; BAD = [];
     try{ localStorage.setItem(LK, JSON.stringify({ r: D.r })); }catch(e){}
     refreshGo(); recompute(); touched();
