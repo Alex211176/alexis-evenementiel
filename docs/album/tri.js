@@ -10,7 +10,7 @@
 const A = () => window.ALB;
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-const REASON = { floue: "floue", yeux: "yeux fermés", rafale: "rafale", note: "note basse", attente: "à analyser" };
+const REASON = { floue: "floue", yeux: "yeux fermés", rafale: "rafale", note: "note basse", scene: "scène déjà couverte", attente: "à analyser" };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 let FL = null, FLtry = false;
@@ -88,19 +88,25 @@ function stats(v){ const s = v.slice().sort((a, b) => a - b), med = s[s.length >
 
 export function compute(photos, R, par, man, pick){
   man = man || {}; pick = pick || {};
-  const P = photos.filter(p => R[p.id]);
-  const S = stats(P.map(p => R[p.id][2])), F = stats(P.filter(p => R[p.id][3] != null).map(p => R[p.id][3]));
+  const P = photos.filter(p => R[p.id]), tOf = p => R[p.id] && R[p.id][0] != null ? R[p.id][0] : shotTime(p.name);
+  /* tranches horaires (≈ 1 h, au moins 40 photos) : netteté et exposition sont jugées par rapport au même moment de la journée,
+     pour que la soirée (plus sombre, plus de bruit) ne soit pas écrasée par les photos de jour */
+  const PO = P.slice().sort((x, y) => (tOf(x) ?? 0) - (tOf(y) ?? 0)), slots = []; let cur = null;
+  for(const p of PO){ const t = tOf(p) ?? 0; if(!cur || (t - cur.t0 > 3600 && cur.ps.length >= 40)){ cur = { t0: t, ps: [] }; slots.push(cur); } cur.ps.push(p); }
+  if(slots.length > 1 && slots[slots.length - 1].ps.length < 40){ const l = slots.pop(); slots[slots.length - 1].ps.push(...l.ps); }
+  const slotOf = new Map(); slots.forEach((sl, k) => { sl.S = stats(sl.ps.map(p => R[p.id][2])); sl.F = stats(sl.ps.filter(p => R[p.id][3] != null).map(p => R[p.id][3]));
+    sl.mu = clamp(stats(sl.ps.map(p => R[p.id][4])).med, 55, 125); sl.ps.forEach(p => slotOf.set(p.id, k)); });
   const info = new Map();
-  for(const p of photos){ const t = R[p.id] && R[p.id][0] != null ? R[p.id][0] : shotTime(p.name);
+  for(const p of photos){ const t = tOf(p);
     if(!R[p.id]){ info.set(p.id, { sc: null, t }); continue; }
-    const [, hash, ls, fs, mu, hi, lo, nf, nc, fa] = R[p.id];
+    const [, hash, ls, fs, mu, hi, lo, nf, nc, fa] = R[p.id], sl = slots[slotOf.get(p.id)], S = sl.S, F = sl.F;
     const sharp = fs != null && F.s.length > 5 ? .5 * S.rank(ls) + .5 * F.rank(fs) : S.rank(ls);
     const floue = ls < S.med - 2.5 * S.mad || (fs != null && F.s.length > 5 && fs < F.med - 2.5 * F.mad);
     const eyes = nf ? (nf - nc) / nf : .6;
-    const expo = clamp(1 - Math.max(0, Math.abs(mu - 118) - 45) / 80 - Math.min(.5, hi * 4) - Math.min(.5, lo * 3), 0, 1);
+    const expo = clamp(1 - Math.max(0, Math.abs(mu - sl.mu) - 40) / 70 - Math.min(.5, hi * 4) - Math.min(.4, Math.max(0, lo - .05) * 3), 0, 1);
     let sc = .45 * sharp + .30 * eyes + .15 * expo + .10 * (nf ? Math.min(1, .5 + fa * 8) : .3);
     if(floue) sc *= .5; if(nc && nc === nf) sc *= .8;
-    info.set(p.id, { sc, floue, yeux: nc > 0, nf, nc, t, hash }); }
+    info.set(p.id, { sc, floue, yeux: nc > 0, nf, nc, t, hash, slot: slotOf.get(p.id) }); }
   /* rafales : regroupement sur l'heure de prise de vue (à la seconde), écart réglable entre deux déclenchements */
   const gap = par.gap ?? 2;
   const ord = photos.slice().sort((a, b) => (info.get(a.id).t ?? 1e12) - (info.get(b.id).t ?? 1e12) || a.name.localeCompare(b.name));
@@ -110,14 +116,32 @@ export function compute(photos, R, par, man, pick){
     gp = [p]; groups.push(gp); x.g = groups.length - 1; }
   const scv = p => info.get(p.id).sc ?? -1;
   const winners = groups.map(g => g.find(p => pick[p.id]) || (g.some(p => info.get(p.id).sc != null) ? g.reduce((a, b) => scv(b) > scv(a) ? b : a) : null));
-  const N = Math.max(1, Math.min(P.length || 1, par.mode === "p" ? Math.round(P.length * par.val / 100) : Math.round(par.val)));
+  const W = winners.filter(p => p && info.get(p.id).sc != null);
   const keep = new Set(winners.filter(p => p && pick[p.id]).map(p => p.id));
-  winners.filter(p => p && !pick[p.id]).sort((a, b) => scv(b) - scv(a)).forEach(p => { if(keep.size < N) keep.add(p.id); });
-  if(keep.size < N){ const wid = new Set(winners.filter(Boolean).map(p => p.id)); P.filter(p => !wid.has(p.id) && !groups[info.get(p.id).g].some(q => pick[q.id])).sort((a, b) => scv(b) - scv(a)).slice(0, N - keep.size).forEach(p => keep.add(p.id)); }
+  let N;
+  if(par.mode === "s"){
+    /* « selon les scènes » : les meilleures des rafales, puis une seule par scène (photos voisines dans le temps et qui se ressemblent),
+       un peu plus quand la scène dure ; le nombre final en découle */
+    const WO = W.slice().sort((a, b) => (info.get(a.id).t ?? 0) - (info.get(b.id).t ?? 0)), scenes = []; let sc0 = null;
+    for(const p of WO){ const x = info.get(p.id), y = sc0 && info.get(sc0[sc0.length - 1].id);
+      if(y && x.slot === y.slot && x.t - y.t <= 90 && ham(x.hash, y.hash) <= 16) sc0.push(p); else { sc0 = [p]; scenes.push(sc0); } }
+    scenes.forEach(g => { const best = g.filter(p => !info.get(p.id).floue).sort((a, b) => scv(b) - scv(a)), k = Math.max(1, Math.round(g.length / 5));
+      (best.length ? best : g.slice().sort((a, b) => scv(b) - scv(a))).slice(0, k).forEach(p => keep.add(p.id)); });
+    N = keep.size;
+  } else {
+    N = Math.max(1, Math.min(P.length || 1, par.mode === "p" ? Math.round(P.length * par.val / 100) : Math.round(par.val)));
+    /* échantillon de tout l'événement : l'objectif est réparti entre les tranches horaires, au prorata de leurs rafales */
+    const bySlot = slots.map(() => []); W.forEach(p => bySlot[info.get(p.id).slot].push(p));
+    const tot = W.length || 1, quota = bySlot.map(l => N * l.length / tot), q0 = quota.map(Math.floor);
+    let rest = N - q0.reduce((a, b) => a + b, 0); quota.map((q, k) => [q - q0[k], k]).sort((a, b) => b[0] - a[0]).forEach(([, k]) => { if(rest > 0){ q0[k]++; rest--; } });
+    bySlot.forEach((l, k) => { const already = l.filter(p => keep.has(p.id)).length;
+      l.filter(p => !keep.has(p.id)).sort((a, b) => scv(b) - scv(a)).slice(0, Math.max(0, q0[k] - already)).forEach(p => keep.add(p.id)); });
+    if(keep.size < N){ const wid = new Set(W.map(p => p.id)); P.filter(p => !wid.has(p.id) && !keep.has(p.id) && !groups[info.get(p.id).g].some(q => pick[q.id])).sort((a, b) => scv(b) - scv(a)).slice(0, N - keep.size).forEach(p => keep.add(p.id)); }
+  }
   for(const [id, v] of Object.entries(man)) if(info.has(id)){ if(v) keep.add(id); else keep.delete(id); }
   const rej = {};
   for(const p of photos) if(!keep.has(p.id)){ const x = info.get(p.id), inB = groups[x.g].length > 1 && winners[x.g] !== p;
-    rej[p.id] = x.sc == null ? (inB && winners[x.g] ? "rafale" : "attente") : x.floue ? "floue" : x.yeux ? "yeux" : inB ? "rafale" : "note"; }
+    rej[p.id] = x.sc == null ? (inB && winners[x.g] ? "rafale" : "attente") : x.floue ? "floue" : x.yeux ? "yeux" : inB ? "rafale" : par.mode === "s" ? "scene" : "note"; }
   return { info, groups, winners, keep, rej, N, nA: P.length };
 }
 
@@ -204,12 +228,12 @@ export async function openTri(){
   let loc = null; try{ loc = JSON.parse(localStorage.getItem(LK) || "null"); }catch(e){}
   D = D || { v: 1, r: {}, man: {}, par: { mode: "p", val: 25, flow: "valider" } };
   if(loc && loc.r && Object.keys(loc.r).length > Object.keys(D.r).length) D.r = Object.assign({}, loc.r, D.r);
-  D.man = D.man || {}; D.pick = D.pick || {}; D.par = Object.assign({ mode: "p", val: 25, flow: "valider", gap: 2 }, D.par || {});
+  D.man = D.man || {}; D.pick = D.pick || {}; D.par = Object.assign({ mode: "s", val: 25, flow: "valider", gap: 2 }, D.par || {});
 
   const ov = document.createElement("div"); ov.className = "tri";
   ov.innerHTML = `<header><h2>Tri automatique <small>${photos.length} négatifs</small></h2><span class="dn"><button type="button" data-dm aria-label="Moins de photos par ligne">−</button><b data-dv></b><button type="button" data-dp aria-label="Plus de photos par ligne">+</button></span><button type="button" data-cfg>⚙︎ Réglages</button><button type="button" data-x>Fermer</button></header>
   <div class="set">
-    <label>Garder <input type="number" min="1" data-v> <select data-m><option value="p">% des photos</option><option value="n">photos</option></select></label>
+    <label>Garder <input type="number" min="1" data-v> <select data-m><option value="s">selon les scènes (auto)</option><option value="p">% des photos</option><option value="n">photos</option></select></label>
     <label>Rafale : écart ≤ <input type="number" min="0" max="30" step="0.5" data-gap style="width:58px"> s</label>
     <label>Après le tri <select data-f><option value="valider">je valide la grille</option><option value="auto">développer directement (étape 2, bientôt)</option></select></label>
   </div>
@@ -236,7 +260,9 @@ export async function openTri(){
   const recompute = () => { D.par = par(); C = compute(photos, D.r, D.par, D.man, D.pick); draw(); mvLabel(); };
   q("[data-v]").oninput = () => { recompute(); touched(); };
   q("[data-gap]").oninput = () => { recompute(); touched(); };
-  q("[data-m]").onchange = () => { q("[data-v]").value = q("[data-m]").value === "p" ? Math.round(100 * (C ? C.N : 25) / Math.max(1, C ? C.nA : photos.length)) || 25 : (C ? C.N : 100); recompute(); touched(); };
+  const vState = () => { const sm = q("[data-m]").value === "s"; q("[data-v]").hidden = sm; };
+  vState();
+  q("[data-m]").onchange = () => { vState(); if(q("[data-m]").value === "s"){ recompute(); touched(); return; } q("[data-v]").value = q("[data-m]").value === "p" ? Math.round(100 * (C ? C.N : 25) / Math.max(1, C ? C.nA : photos.length)) || 25 : (C ? C.N : 100); recompute(); touched(); };
 
   function chips(){
     if(!C){ q(".chips").innerHTML = ""; return; }
