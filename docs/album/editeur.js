@@ -313,7 +313,7 @@ async function iaProposals(t, P0){
   const sk = sk0 && { R: inv(sk0.R), G: inv(sk0.G), B: inv(sk0.B) };
   if(sk && sk.G > 1e-4){
     /* carnations : rapprocher la peau d'un ton chair neutre, à moitié seulement sous des éclairages colorés (ambiance gardée) */
-    const rb = Math.log2(sk.R / sk.B), gn = Math.log2(sk.G / Math.sqrt(sk.R * sk.B)), tRB = 1.15, tGN = -.17;
+    const rb = Math.log2(sk.R / sk.B), gn = Math.log2(sk.G / Math.sqrt(sk.R * sk.B)), tRB = 1.0, tGN = -.3;
     const s = Math.abs(rb - tRB) > 1.2 || Math.abs(gn - tGN) > .3 ? .3 : .5;
     A0.chaleur = clamp((tRB - rb) / 1.2 * s, -.4, .4); A0.teinte = clamp((gn - tGN) / .3 * s, -.25, .25);
     info.peau = { chaleur: Math.round(A0.chaleur * 100), teinte: Math.round(A0.teinte * 100) };
