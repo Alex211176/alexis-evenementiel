@@ -179,7 +179,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe des mariés"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les mariés à retoucher les photos</label>
     <div class="row" style="justify-content:flex-start;gap:8px;margin-top:10px;flex-wrap:wrap"><span>Album en ligne jusqu'au</span><input type="date" id="boExp" aria-label="Album en ligne jusqu'au"><button type="button" class="btn" id="boExpSet">Enregistrer</button><span id="boExpSt" style="font-size:12px;opacity:.7"></span></div>
-    <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button><button type="button" class="btn" id="boTri">Tri automatique des négatifs</button><button type="button" class="btn" id="boCfgB">⚙︎ Réglages</button></div>
+    <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boImp">Importer des retouches</button><input type="file" id="boImpF" accept="image/jpeg,.jpg,.jpeg" multiple hidden><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button><button type="button" class="btn" id="boTri">Tri automatique des négatifs</button><button type="button" class="btn" id="boCfgB">⚙︎ Réglages</button></div>
     <div id="boCfg" hidden style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px"><b>Réglages</b> <span style="opacity:.6;font-size:12px">(valables pour tous les albums, sur tous tes appareils)</span>
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-set="autoOpen"> Éditeur : appliquer ✨ Auto à l'ouverture d'une photo</label>
       <p id="boCfgSt" style="font-size:12px;margin:6px 0 0;opacity:.7"></p></div>
@@ -237,7 +237,7 @@ function showValid(){
 }
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "";
-const TRIV = "21";
+const TRIV = "22";
 const LOV = "7";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
@@ -809,7 +809,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "16";
+const EDV = "17";
 const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
 window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
@@ -1079,6 +1079,23 @@ function boInit(){
   $("boNb").addEventListener("click", batchBW);
   $("boJr").addEventListener("click", showJournal);
   $("boTh").addEventListener("click", batchThumbs);
+  /* retouches faites ailleurs (Google Photos…) : chaque JPEG est rattaché à son négatif d'après le nom et ajouté à l'onglet Couleur */
+  $("boImp").addEventListener("click", () => { if(!sets.some(x => x.raw)){ $("boNbSt").textContent = "Pas d'onglet Négatifs dans cet album : impossible de rattacher les retouches."; return; } $("boImpF").value = ""; $("boImpF").click(); });
+  $("boImpF").addEventListener("change", async () => {
+    const files = [...$("boImpF").files], rs = sets.find(x => x.raw), st = $("boNbSt"); if(!files.length) return;
+    const stem = n => n.normalize("NFC").replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)$/, "").replace(/[-_ ]?(edited|modifi[ée]e?|retouch[ée]e?|google)$/i, "").trim().toLowerCase();
+    const byName = new Map(rs.photos.map(p => [stem(p.name), p]));
+    const todo = files.map(f => ({ f, raw: byName.get(stem(f.name)) })), miss = todo.filter(x => !x.raw);
+    if(!confirm(`${todo.length - miss.length} retouche(s) rattachée(s) à leur négatif` + (miss.length ? `, ${miss.length} sans négatif correspondant (ignorées : ${miss.slice(0, 3).map(x => x.f.name).join(", ")}${miss.length > 3 ? "…" : ""})` : "") + `.\n\nLes ajouter à l'onglet Couleur ? (si une version couleur existe déjà, la retouche est ajoutée à côté)`)) return;
+    let ok = 0, ko = 0, k = 0;
+    for(const x of todo.filter(y => y.raw)){
+      k++; st.textContent = `Import ${k}/${todo.length - miss.length} · ${x.f.name}`;
+      try{ const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(x.f); });
+        await boSend({ action: "create", who: "Photographe", fileId: x.raw.id, data, name: x.raw.name.replace(/\.[^.]+$/, "") + ".jpg", ops: "retouche importée (" + x.f.name + ")" }); ok++; }
+      catch(e){ ko++; console.warn(x.f.name, e); }
+    }
+    st.textContent = `${ok} retouche(s) importée(s)` + (ko ? `, ${ko} échec(s)` : "") + (miss.length ? `, ${miss.length} sans négatif` : "") + ". Rechargez la page pour les voir dans l'onglet Couleur.";
+  });
   $("boExpSet").addEventListener("click", async () => { const v = $("boExp").value; if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){ $("boExpSt").textContent = "Date invalide"; return; }
     $("boExpSt").textContent = "Enregistrement…";
     try{ await boSend({ action: "setexp", date: v }); const [y, m, d] = v.split("-").map(Number); VALID = new Date(y, m - 1, d); showValid(); $("boExpSt").textContent = "✓ Enregistré : " + frDate(VALID); }

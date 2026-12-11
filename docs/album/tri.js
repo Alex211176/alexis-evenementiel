@@ -434,10 +434,13 @@ export async function openTri(){
       running = true; stop = false; vq("[data-go]").disabled = true; vq("[data-stop]").hidden = false; vq("[data-stop]").disabled = false;
       let wake = null; try{ wake = await navigator.wakeLock.request("screen"); }catch(e){}
       const m = await import("./editeur.js?v=" + (a.EDV || "")), t0 = Date.now(); let ok = 0, ko = 0, hz = 0, pending = null;
+      /* les 2 négatifs suivants se téléchargent pendant le développement du courant (Drive est le goulot) */
+      const pre = new Map(), ahead = k => { for(let j = k; j < Math.min(list.length, k + 3); j++) if(!pre.has(list[j].id)){ const pr = m.fetchRaw(list[j].id); pr.catch(() => {}); pre.set(list[j].id, pr); } };
       for(let k = 0; k < list.length && !stop; k++){
-        const p = list[k]; st(`Développement ${k + 1}/${list.length} · ${p.name}` + (k ? ` · environ ${Math.round((Date.now() - t0) / k * (list.length - k) / 60000)} min restantes` : ""));
+        const p = list[k]; ahead(k); st(`Développement ${k + 1}/${list.length} · ${p.name}` + (k ? ` · environ ${Math.round((Date.now() - t0) / k * (list.length - k) / 60000)} min restantes` : ""));
         try{
-          const r = await m.developRaw(p, opts);
+          const buf = pre.get(p.id); pre.delete(p.id);
+          const r = await m.developRaw(p, { ...opts, buf });
           if(r.horizon) hz++;
           const card = document.createElement("figure"); card.innerHTML = `<img alt=""><figcaption>${p.name.replace(/^\d{4}-\d{2}-\d{2}\s*/, "").replace(/\.cr3$/i, "")}${r.horizon ? ` · ↻ ${r.horizon.angle > 0 ? "+" : ""}${r.horizon.angle}°` : ""}<span> · envoi…</span></figcaption>`;
           card.firstChild.src = URL.createObjectURL(r.preview.blob); vq(".dvg").prepend(card);

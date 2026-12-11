@@ -349,8 +349,10 @@ export async function compareRaw(raw, opts = {}){
 
 /* Développement complet d'un négatif, sans interface (tri : développement par lot).
    opts : { auto, horizon }. Renvoie la photo pleine définition + la « recette » (réglages) gardée avec le fichier. */
+/* téléchargement d'un négatif, pour l'anticiper pendant le développement du précédent */
+export const fetchRaw = id => fetchBuf(id);
 export async function developRaw(raw, opts = {}){
-  const buf = await fetchBuf(raw.id);
+  const buf = opts.buf ? await opts.buf : await fetchBuf(raw.id);
   let dd; try{ dd = await decodeRaw(buf.slice(0), false); }catch(err){ console.warn("pleine définition impossible, demi-définition", err); dd = await decodeRaw(buf, true); }
   const P = fresh(); P.ratio0 = dd.w / dd.h;
   const pv = shrinkLin(dd.data, dd.w, dd.h, 1200), pc = rawStage(pv.data, pv.w, pv.h, {});
