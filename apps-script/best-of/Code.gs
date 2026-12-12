@@ -50,10 +50,12 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par le photographe */
-  if (req.action === 'guestcheck' || req.action === 'guestput') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase') {
     const k = props_().getProperty('gst_' + album);
     if (!k || k !== String(req.k || '')) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
-    if (req.action === 'guestcheck') return { ok: true };
+    if (req.action === 'guestcheck') return { ok: true, faces: !!facesFile_(album) };
+    if (req.action === 'facefind') return faceFind_(album, req);
+    if (req.action === 'faceerase') return faceErase_(album, String(req.sid || ''));
     return guestPut_(album, req);   // sans verrou global : plusieurs photos peuvent arriver en même temps
   }
   const role = role_(album, String(req.pw || ''));
@@ -108,6 +110,21 @@ function handle_(req) {
         { let k = props_().getProperty('gst_' + album);
           if (!k || req.reset) { k = Utilities.getUuid().replace(/-/g, '').slice(0, 12); props_().setProperty('gst_' + album, k); }
           return { ok: true, k: k }; }
+      case 'faceget':   // reconnaissance des visages : photos déjà analysées
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const d = facesData_(album); return { ok: true, ids: Object.keys(d.f), faces: Object.values(d.f).reduce((n, x) => n + x.length, 0) }; }
+      case 'faceput':   // empreintes calculées sur le Mac du photographe, ajoutées par lots
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return facePut_(album, req.items || {}, req.drop || []);
+      case 'facelist':  // selfies des invités et photos proposées, pour vérification par le photographe
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return faceList_(album);
+      case 'selfieimg':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const f = selfieFile_(album, String(req.sid || '')); return f ? { ok: true, data: Utilities.base64Encode(f.getBlob().getBytes()) } : { ok: false, error: 'selfie' }; }
+      case 'facedel':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return faceErase_(album, String(req.sid || ''));
       case 'setexp':    // date de fin d'accès à l'album (gestion manuelle des prolongations)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return setExp_(album, String(req.date || ''));
@@ -435,6 +452,67 @@ function guestPut_(album, req) {
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
   f.setDescription(JSON.stringify({ invite: who, le: stamp_() }));
   return { ok: true, id: f.getId(), name: name };
+}
+
+/* ------------------------------------------------------------------ */
+/* Reconnaissance des visages (« Retrouvez les photos où vous apparaissez »)
+   - _apercus/_visages.json : { m: 'fa1', f: { idPhoto: [[x, y, l, h, empreinte base64], …] } } (jamais envoyé aux invités)
+   - selfies : dans un dossier PRIVÉ hors de l'album (« _Selfies invités (privé) »/idAlbum), effacés après 30 jours */
+const FACES = '_visages.json', SELFIE_ROOT = '_Selfies invités (privé)', SELFIE_DAYS = 30, FACE_MAX = 0.5;
+function facesFile_(album) { const a = DriveApp.getFolderById(album).getFoldersByName('_apercus'); if (!a.hasNext()) return null; const it = a.next().getFilesByName(FACES); return it.hasNext() ? it.next() : null; }
+function facesData_(album) { const f = facesFile_(album); try { return f ? JSON.parse(f.getBlob().getDataAsString()) : { m: 'fa1', f: {} }; } catch (e) { return { m: 'fa1', f: {} }; } }
+function facePut_(album, items, drop) {
+  const d = facesData_(album);
+  Object.keys(items).forEach(id => { if (/^[\w-]{10,}$/.test(id) && Array.isArray(items[id])) d.f[id] = items[id].slice(0, 40); });
+  drop.forEach(id => delete d.f[id]);
+  const txt = JSON.stringify(d); if (txt.length > 45e6) return { ok: false, error: 'trop gros' };
+  const f = facesFile_(album); if (f) f.setContent(txt); else subFolder_(album, '_apercus').createFile(FACES, txt, 'application/json');
+  return { ok: true, n: Object.keys(d.f).length };
+}
+function unpack_(b64) { const b = Utilities.base64Decode(b64), v = new Array(128); for (let i = 0; i < 128; i++) v[i] = (b[i] << 24 >> 24) / 500; return v; }
+function selfieFolder_(album) {
+  const r = DriveApp.getRootFolder(), it = r.getFoldersByName(SELFIE_ROOT), root = it.hasNext() ? it.next() : r.createFolder(SELFIE_ROOT);
+  const a = root.getFoldersByName(album); return a.hasNext() ? a.next() : root.createFolder(album);
+}
+function selfiePurge_(folder) {
+  const lim = Date.now() - SELFIE_DAYS * 864e5, it = folder.getFiles();
+  while (it.hasNext()) { const f = it.next(); if (f.getDateCreated().getTime() < lim) f.setTrashed(true); }
+}
+function selfieFile_(album, sid) {
+  if (!/^[\w-]{10,}$/.test(sid)) return null;
+  try { const f = DriveApp.getFileById(sid), ps = f.getParents(); while (ps.hasNext()) if (ps.next().getName() === album) return f; } catch (e) {}
+  return null;
+}
+function faceFind_(album, req) {
+  if (req.consent !== true) return { ok: false, error: 'accord' };
+  const d = facesData_(album), ids = Object.keys(d.f);
+  if (!ids.length) return { ok: false, error: 'pas prêt' };
+  const me = unpack_(String(req.desc || '')), out = [];
+  ids.forEach(id => { let best = 9;
+    d.f[id].forEach(fc => { const v = unpack_(fc[4]); let s = 0; for (let i = 0; i < 128; i++) { const x = v[i] - me[i]; s += x * x; } s = Math.sqrt(s); if (s < best) best = s; });
+    if (best < FACE_MAX) out.push({ id: id, d: Math.round(best * 1000) / 1000 }); });
+  out.sort((a, b) => a.d - b.d);
+  const who = String(req.who || 'Invité').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Invité';
+  let sid = '';
+  if (req.jpg) {   // gardé 30 jours pour vérification par le photographe, avec l'accord de l'invité
+    const folder = selfieFolder_(album); selfiePurge_(folder);
+    const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(String(req.jpg)), 'image/jpeg', who + ' - ' + stamp_() + '.jpg'));
+    f.setDescription(JSON.stringify({ invite: who, accord: stamp_(), efface: SELFIE_DAYS + ' jours', photos: out.slice(0, 400) }));
+    sid = f.getId();
+  }
+  return { ok: true, sid: sid, matches: out };
+}
+function faceErase_(album, sid) {
+  const f = selfieFile_(album, sid); if (!f) return { ok: true, gone: true };
+  f.setTrashed(true); return { ok: true };
+}
+function faceList_(album) {
+  const folder = selfieFolder_(album); selfiePurge_(folder);
+  const it = folder.getFiles(), out = [];
+  while (it.hasNext()) { const f = it.next(); let m = {}; try { m = JSON.parse(f.getDescription() || '{}'); } catch (e) {}
+    out.push({ sid: f.getId(), who: m.invite || f.getName(), le: m.accord || '', photos: m.photos || [], expire: new Date(f.getDateCreated().getTime() + SELFIE_DAYS * 864e5).toISOString().slice(0, 10) }); }
+  out.sort((a, b) => a.le < b.le ? 1 : -1);
+  return { ok: true, selfies: out };
 }
 
 /** Validité gardée dans la description du dossier de l'album (lisible par la page sans mot de passe). */

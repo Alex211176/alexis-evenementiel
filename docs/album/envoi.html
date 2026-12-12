@@ -39,6 +39,15 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 .thumbs .ko{outline:2px solid var(--err)}
 .thumbs .ok::after{content:"✓";position:absolute;right:4px;bottom:2px;color:#fff;font-size:13px;text-shadow:0 0 3px #000}
 .sent{margin:34px 0 0;text-align:left}.sent h2{font:400 24px/1.2 Cormorant,Georgia,serif;margin:0 0 4px}.sent p{font-size:13px;color:var(--soft);margin:0}
+.alink{display:inline-block;margin-top:10px;font-size:14px;color:var(--acc)}
+.moi{margin:38px 0 0;padding:20px 18px;border:1px solid var(--line);border-radius:16px;text-align:left}
+.moi h2{font:400 27px/1.15 Cormorant,Georgia,serif;margin:0}.moi>p{font-size:14px;color:var(--soft);margin:6px 0 0}
+.moi .rg{font-size:13px;color:var(--soft);background:color-mix(in srgb,var(--line) 45%,transparent);border-radius:10px;padding:10px 12px;margin:14px 0 0}
+.moi label.ck{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:14px;margin:14px 0 0}.moi label.ck input{margin-top:4px;width:20px;height:20px;flex:none}
+.moi .thumbs img{opacity:1;cursor:zoom-in}
+.lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:grid;grid-template-rows:1fr auto;padding:12px}
+.lb img{max-width:100%;max-height:100%;margin:auto;object-fit:contain;align-self:center}
+.lb .r{display:flex;gap:10px;justify-content:center;padding:10px}.lb .btn{width:auto;margin:0;background:#fff;color:#111;border-color:#fff}.lb .btn.alt{background:transparent;color:#fff;border-color:#666}
 .done{font:400 30px/1.2 Cormorant,Georgia,serif;margin:30px 0 0}
 .err{color:var(--err)}
 /* mode écran */
@@ -108,6 +117,46 @@ function showSent(){
     im.src = x.t || ("https://drive.google.com/thumbnail?id=" + encodeURIComponent(x.id) + "&sz=w240"); d.appendChild(im); g.appendChild(d); });
 }
 
+/* ===== « Retrouvez les photos où vous apparaissez » (selfie, avec accord explicite) ===== */
+const MK = "moi_" + album;
+const moiGet = () => { try{ return JSON.parse(store.get(MK) || "null"); }catch(e){ return null; } };
+const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`;
+function zoom(ids, k){
+  const d = document.createElement("div"); d.className = "lb";
+  d.innerHTML = `<img alt=""><div class="r"><button class="btn alt" data-m="-1">‹</button><a class="btn" target="_blank" rel="noopener">⤓ Télécharger</a><button class="btn alt" data-x>Fermer</button><button class="btn alt" data-m="1">›</button></div>`;
+  const show = () => { d.querySelector("img").src = th(ids[k], 2000); d.querySelector("a").href = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(ids[k]); };
+  d.addEventListener("click", e => { const b = e.target.closest("[data-m],[data-x]"); if(e.target === d || (b && b.hasAttribute("data-x"))) d.remove(); else if(b){ k = (k + +b.dataset.m + ids.length) % ids.length; show(); } });
+  show(); document.body.appendChild(d);
+}
+function moi(){
+  let box = $("moi"); if(!box){ box = document.createElement("section"); box.id = "moi"; box.className = "moi"; $("pr").before(box); }
+  const r = moiGet();
+  if(r){ const ids = r.ids || [];
+    box.innerHTML = `<h2>${ids.length ? "Vous apparaissez sur " + ids.length + " photo" + (ids.length > 1 ? "s" : "") : "Aucune photo trouvée pour l'instant"}</h2>
+      <p>${ids.length ? "Touchez une photo pour l'agrandir ou la télécharger." : "Le photographe n'a peut-être pas encore ajouté toutes les photos. Réessayez plus tard, ou avec un selfie bien éclairé, de face."}</p>
+      <div class="thumbs"></div><button class="btn alt" type="button" id="moiRe">Refaire avec un autre selfie</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button>
+      <p class="note" id="moiSt">${r.sid ? "Votre selfie est conservé jusqu'au " + new Date(r.le + 30 * 864e5).toLocaleDateString("fr-FR") + ", visible seulement par le photographe, puis effacé automatiquement." : ""}</p>`;
+    const g = box.querySelector(".thumbs"); ids.forEach((id, k) => { const d = document.createElement("div"); const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.src = th(id, 300); im.onclick = () => zoom(ids, k); d.appendChild(im); g.appendChild(d); });
+    $("moiRe").onclick = () => { store.set(MK, ""); moi(); };
+    $("moiDel").onclick = async () => { $("moiDel").disabled = true; try{ if(r.sid) await call({ action: "faceerase", sid: r.sid }); }catch(e){} store.set(MK, ""); moi(); };
+    return; }
+  box.innerHTML = `<h2>✨ Retrouvez les photos où vous apparaissez</h2>
+    <p>Un selfie suffit : nous cherchons votre visage parmi toutes les photos de l'album.</p>
+    <div class="rg"><b>Votre vie privée.</b> Votre selfie est analysé sur votre téléphone, puis comparé aux photos de l'album pour vous seul. Il est conservé 30 jours au plus, visible uniquement par le photographe pour vérifier les résultats, puis effacé automatiquement. Vous pouvez l'effacer à tout moment. C'est facultatif : sans selfie, vous pouvez toujours envoyer vos photos et voir l'album.</div>
+    <label class="ck"><input type="checkbox" id="moiOk"> J'accepte que mon selfie et les traits de mon visage (donnée biométrique) servent uniquement à retrouver mes photos dans cet album.</label>
+    <button class="btn" type="button" id="moiGo" disabled>📸 Prendre mon selfie</button><input type="file" id="moiF" accept="image/*" capture="user" hidden><p class="note" id="moiSt"></p>`;
+  $("moiOk").onchange = () => { $("moiGo").disabled = !$("moiOk").checked; };
+  $("moiGo").onclick = () => { $("moiF").value = ""; $("moiF").click(); };
+  $("moiF").onchange = async () => { const f = $("moiF").files[0]; if(!f) return; const st = t => $("moiSt").textContent = t; $("moiGo").disabled = true;
+    try{ const V = await import("./visages.js?v=1"); await V.charger(false, st); st("Analyse de votre visage…");
+      const me = await V.selfie(f); if(!me){ st("Aucun visage détecté. Reprenez un selfie de face, bien éclairé."); $("moiGo").disabled = false; return; }
+      st("Recherche dans l'album…");
+      const j = await call({ action: "facefind", consent: true, who: ($("who").value || "").trim() || "Invité", desc: me.d, jpg: me.jpg });
+      if(!j.ok){ st(j.error === "pas prêt" ? "La recherche par visage n'est pas encore prête pour cet album. Réessayez un peu plus tard." : "Recherche impossible pour le moment."); $("moiGo").disabled = false; return; }
+      store.set(MK, JSON.stringify({ sid: j.sid, ids: j.matches.map(m => m.id), le: Date.now() })); moi(); box.scrollIntoView({ behavior: "smooth" });
+    }catch(e){ console.error(e); st("La reconnaissance n'a pas pu se lancer sur ce téléphone. Réessayez avec une bonne connexion."); $("moiGo").disabled = false; } };
+}
+
 /* ===== Envoi des photos ===== */
 const toB64 = buf => { const u = new Uint8Array(buf); let s = ""; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const OKT = /^image\/(jpeg|png|heic|heif|webp|gif)$/i;
@@ -124,11 +173,12 @@ async function form(){
   $("ti").textContent = n.title; $("da").textContent = n.date;
   let chk; try{ chk = await call({ action: "guestcheck" }); }catch(e){ chk = { ok: false, error: "réseau" }; }
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux mariés ou au photographe." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
+  $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}">Voir l'album des mariés →</a>`);
   $("ld").textContent = "Ajoutez vos photos de la journée : elles rejoindront l'album des mariés, dans l'onglet « Vos photos ».";
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos</button><input type="file" id="fi" accept="image/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent();
+  $("who").value = store.get("invite_nom"); showSent(); if(chk.faces) moi();
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); $("fi").value = ""; $("fi").click(); });
   $("fi").addEventListener("change", () => { const fs = [...$("fi").files]; if(fs.length) send(fs); });
 }
