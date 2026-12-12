@@ -416,7 +416,9 @@ function renderVideos(s){
       a.append(dl(v.id, "⤓ Original HD · " + go(+v.size), "Fichier original en pleine définition, pour l'ordinateur ou YouTube"),
                dl(v.web.id, "⤓ Version légère · " + go(+v.web.size), "Version allégée, idéale sur téléphone"));
       meta.textContent += " · lecture ici en version légère";
-    } else a.append(dl(v.id, "⤓ Télécharger · " + go(+v.size), "Fichier original (" + go(+v.size) + ")")); b.append(nm, meta, a); c.append(t, b); wrap.appendChild(c);
+    } else a.append(dl(v.id, "⤓ Télécharger · " + go(+v.size), "Fichier original (" + go(+v.size) + ")"));
+    if(BO.role){ const db = document.createElement("button"); db.className = "btn"; db.type = "button"; db.textContent = "🗑 Supprimer"; db.addEventListener("click", () => askDelete(v.id)); a.append(db); }
+    b.append(nm, meta, a); c.append(t, b); wrap.appendChild(c);
   });
   g.appendChild(wrap);
 }
@@ -553,7 +555,7 @@ async function openLb(i){
       name: "del", order: 7, isButton: true, tagName: "button", title: "Supprimer la photo",
       html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
       onInit: (el, ps) => {
-        const can = f => { const p = f && PH.get(f); if(!p || !BO.role) return false; return BO.role === "admin" || !isRawName(p.name); };
+        const can = f => !!(f && PH.get(f) && BO.role);
         const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = can(f) ? "" : "none"; };
         el.addEventListener("click", e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; if(can(f)) askDelete(f, ps); });
         ps.on("change", upd); upd();
@@ -812,7 +814,7 @@ function boOpen(){
 /* ---- Retouches : passerelle vers editeur.js ---- */
 const EDV = "17";
 const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
-window.ALB = { media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
+window.ALB = { askDelete: id => askDelete(id), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
   startSave: o => startSave(o), fetchFile: (id, isImg) => fetchFile(id, isImg), rawPreview: (id, big) => rawPreview(id, big), colourFor: r => colourFor(r), isRawName,
   album: rootId, EDV, heartBtn: id => heartBtn(id), rerender: () => rerenderKeep(), rawTh: id => RAWTH.has(id), badPreview: id => badPreview(id), dropTh: id => RAWTH.delete(id), putThumbs: items => boSend({ action: "putthumbs", items }), clearBad: id => SMALLTH.delete(id), dims: p => dims(p), getCols: () => cols, maxCols: () => maxCols(), setCols: n => setCols(n), rawSet: () => sets.find(x => x.raw), getTri: () => TRI, setTri: d => { TRI = d; if(sets[cur] && sets[cur].raw) render(); },
@@ -934,12 +936,14 @@ const colourSet = () => sets.find(x => !x.best && !x.video && !x.raw && /couleur
 function colourFor(raw){ const cs = colourSet(); if(!cs) return null; const b = raw.name.replace(/\.[^.]+$/, "").toLowerCase(); return cs.photos.find(p => p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase() === b) || null; }
 /* Suppression récupérable : le fichier part dans l'historique (_historique) ; le photographe peut le restaurer */
 function askDelete(fid, ps){
-  const p = PH.get(fid), twin = CP.get(fid), tw = twin && PH.get(twin);
+  const p = PH.get(fid), mt = p.mimeType || "", vid = mt.startsWith("video/"), aud = mt.startsWith("audio/") || /\.(mp3|m4a|wav|aac|ogg|opus)$/i.test(p.name), raw = isRawName(p.name);
+  const kind = vid ? "vidéo" : aud ? "message" : raw ? "négatif" : "photo", fem = vid || (!aud && !raw);
+  const twin = vid ? (p.web && p.web.id !== fid ? p.web.id : "") : CP.get(fid), tw = twin && (vid ? p.web : PH.get(twin));
   const d = document.createElement("div"); d.className = "bom"; d.style.zIndex = "200001";
-  d.innerHTML = `<form role="dialog" aria-label="Supprimer la photo" onsubmit="return false">
-    <h3 style="margin:0 0 8px;font-weight:400">Supprimer cette photo ?</h3>
-    <p style="margin:0 0 10px;opacity:.8;font-size:14px">${p.name}<br>Elle disparaît de l'album mais reste récupérable par le photographe (historique des retouches).</p>
-    ${tw ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="delTw" checked> Supprimer aussi la version ${KIND.get(fid) === "nb" ? "couleur" : "noir & blanc"}</label>` : ""}
+  d.innerHTML = `<form role="dialog" aria-label="Supprimer" onsubmit="return false">
+    <h3 style="margin:0 0 8px;font-weight:400">Supprimer ${fem ? "cette" : "ce"} ${kind} ?</h3>
+    <p style="margin:0 0 10px;opacity:.8;font-size:14px">${p.name}<br>${fem ? "Elle disparaît" : "Il disparaît"} de l'album pour tout le monde, mais reste ${fem ? "récupérable" : "récupérable"} par le photographe (rangé dans un dossier caché, historique des retouches).${vid && tw ? " Sa version légère est supprimée avec." : ""}</p>
+    ${tw && !vid ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="delTw" checked> Supprimer aussi la version ${KIND.get(fid) === "nb" ? "couleur" : "noir & blanc"}</label>` : ""}
     <p id="delSt" style="font-size:13px;color:#b33;min-height:1.2em;margin:8px 0 0"></p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px"><button type="button" class="btn" id="delNo">Annuler</button><button type="button" class="btn" id="delGo" style="background:#b33;color:#fff;border-color:#b33">Supprimer</button></div></form>`;
   document.body.appendChild(d);
@@ -947,7 +951,7 @@ function askDelete(fid, ps){
   d.addEventListener("click", e => { if(e.target === d) close(); });
   d.querySelector("#delNo").onclick = close;
   d.querySelector("#delGo").onclick = async () => {
-    const withTw = !!(tw && d.querySelector("#delTw").checked), go = d.querySelector("#delGo"); go.disabled = true; d.querySelector("#delSt").textContent = "Suppression…";
+    const withTw = !!(tw && (vid || d.querySelector("#delTw").checked)), go = d.querySelector("#delGo"); go.disabled = true; d.querySelector("#delSt").textContent = "Suppression…";
     try{
       const j = await boSend({ action: "delete", fileId: fid, twinId: withTw ? twin : "" });
       const gone = new Set(j.deleted || [fid]);

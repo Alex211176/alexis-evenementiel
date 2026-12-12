@@ -496,15 +496,13 @@ function rawMove_(album, req) {
 }
 
 function delete_(album, role, req) {
-  const ids = [String(req.fileId || '')].concat(req.twinId ? [String(req.twinId)] : []);
+  const ids = [String(req.fileId || '')].concat(req.twinId ? [String(req.twinId)] : []);  // photo (+ sa jumelle N&B/couleur), vidéo (+ sa version web), message audio, négatif…
   const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60), out = [];
   for (const id of ids) {
     if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
     const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
     const folder = f.getParents().next(), fname = folder.getName();
     if (fname === HIST_NAME || fname === BEST_NAME || fname === '_apercus') return { ok: false, error: 'dossier' };
-    const isRaw = /n[ée]gatif|raw/i.test(fname) || /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(f.getName());
-    if (isRaw && role !== 'admin') return { ok: false, error: 'seul le photographe peut supprimer un négatif' };
   }
   ids.forEach(id => {
     const f = DriveApp.getFileById(id), folder = f.getParents().next(), name = f.getName(), at = stamp_();

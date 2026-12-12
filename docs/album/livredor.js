@@ -113,6 +113,7 @@ function card(s, f, d){
   const meta = c.querySelector(".meta");
   const dl = document.createElement("button"); dl.type = "button"; dl.textContent = "⤓ Télécharger"; dl.onclick = () => saveOne(f, dl); meta.appendChild(dl);
   if(it.auto) meta.insertAdjacentHTML("beforeend", "<span>transcription automatique</span>");
+  if(a.BO.role){ const xb = document.createElement("button"); xb.type = "button"; xb.textContent = "🗑 Supprimer"; xb.onclick = () => a.askDelete(f.id); meta.appendChild(xb); }
   if(canEdit()){
     const eb = document.createElement("button"); eb.type = "button"; eb.textContent = "✎ Corriger"; eb.onclick = () => edit(s, f, d, c); meta.appendChild(eb);
     if(a.BO.role === "admin"){ const hb = document.createElement("button"); hb.type = "button"; hb.textContent = hid ? "Afficher ce message" : "Masquer ce message";
