@@ -801,6 +801,7 @@ async function boLogin(pw, quiet){
   setTimeout(() => { [...BO.favs].forEach(f => { const t = CP.get(f); if(t && BO.favs.has(t) && KIND.get(f) === "c"){ BO.favs.delete(f); BO.bw.delete(f); boSend({ action: "toggle", fileId: f, on: false }).catch(() => {}); } }); }, 0);
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
   rebuildBest(); boLabel(); render();
+  if(j.role === "admin" && BO.fcAuto) BO.fcAuto();
   if(j.role === "admin" && sets.some(x => x.raw)) boCall({ action: "triget", pw }).then(t => { if(t.ok && t.data){ TRI = t.data; if(sets[cur] && sets[cur].raw) render(); } }).catch(() => {});
   return true;
 }
@@ -1129,12 +1130,15 @@ function boInit(){
   const fcStat = async () => { const j = await boCall({ action: "faceget", pw: BO.pw }); if(!j.ok) throw new Error(j.error); const tot = fcSets().reduce((n, x) => n + x.photos.length, 0);
     $("boFcSt").textContent = j.ids.length + " photo" + (j.ids.length > 1 ? "s" : "") + " analysée" + (j.ids.length > 1 ? "s" : "") + " sur " + tot + " · " + j.faces + " visage" + (j.faces > 1 ? "s" : "") + " trouvé" + (j.faces > 1 ? "s" : "") + "."; return new Set(j.ids); };
   $("boFc").addEventListener("click", () => { const c = $("boFcP"); c.hidden = !c.hidden; if(!c.hidden) fcStat().catch(e => { $("boFcSt").textContent = "Indisponible (" + (e.message || e) + "). Pense à déployer la nouvelle version du script."; }); });
-  $("boFcGo").addEventListener("click", async () => {
-    const b = $("boFcGo"), st = t => $("boFcSt").textContent = t; b.disabled = true;
+  /* analyse des nouvelles photos : lancée toute seule en arrière-plan quand le photographe ouvre l'album sur ordinateur */
+  const fcRun = async auto => {
+    if(BO.fcBusy) return; BO.fcBusy = true;
+    const b = $("boFcGo"), st = t => { $("boFcSt").textContent = t; const e = $("svs"); if(auto){ e.hidden = !t; e.textContent = t ? "🙂 " + t.split(" — ")[0] : ""; } }; b.disabled = true;
     try{
-      const V = await import("./visages.js?v=1"); await V.charger(true, st);
+      const V = await import("./visages.js?v=2"); await V.charger(true, auto ? () => {} : st);
       const done = await fcStat(), all = fcSets().flatMap(x => x.photos).filter(p => !String(p.id).startsWith("tmp") && (p.mimeType || "").startsWith("image/"));
       const ids = new Set(all.map(p => p.id)), drop = [...done].filter(id => !ids.has(id)), todo = all.filter(p => !done.has(p.id));
+      if(auto && !todo.length && !drop.length){ st(""); BO.fcBusy = false; b.disabled = false; return; }
       let pack = {}, n = 0, nf = 0, ko = 0, t0 = Date.now();
       const flush = async () => { if(!Object.keys(pack).length && !drop.length) return; const j = await boCall({ action: "faceput", pw: BO.pw, items: pack, drop: drop.splice(0) }); if(!j.ok) throw new Error(j.error); pack = {}; };
       for(const p of todo){
@@ -1143,10 +1147,12 @@ function boInit(){
         st("Analyse " + n + "/" + todo.length + " · " + nf + " visage(s)" + (ko ? " · " + ko + " échec(s)" : "") + (n > 5 ? " · encore ~" + rest + " min" : "") + " — garde cette page ouverte.");
         if(Object.keys(pack).length >= 40) await flush();
       }
-      await flush(); await fcStat(); $("boFcSt").textContent += " Analyse terminée.";
-    }catch(e){ st("Analyse interrompue (" + (e.message || e) + "). Relance-la : elle reprend où elle s'est arrêtée."); }
-    b.disabled = false;
-  });
+      await flush(); await fcStat(); $("boFcSt").textContent += " Analyse terminée."; if(auto){ const e = $("svs"); e.textContent = "🙂 visages à jour"; setTimeout(() => { if(e.textContent === "🙂 visages à jour") e.hidden = true; }, 4000); }
+    }catch(e){ st("Analyse interrompue (" + (e.message || e) + "). Elle reprendra à la prochaine ouverture de l'album."); }
+    b.disabled = false; BO.fcBusy = false;
+  };
+  $("boFcGo").addEventListener("click", () => fcRun(false));
+  BO.fcAuto = () => { if(BO.role === "admin" && matchMedia("(pointer:fine)").matches && innerWidth >= 900) setTimeout(() => fcRun(true), 6000); };
   $("boFcLs").addEventListener("click", async () => {
     const L = $("boFcList"); L.textContent = "Chargement…";
     try{ const j = await boCall({ action: "facelist", pw: BO.pw }); if(!j.ok) throw new Error(j.error);

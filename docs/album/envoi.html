@@ -131,6 +131,11 @@ function zoom(ids, k){
 function moi(){
   let box = $("moi"); if(!box){ box = document.createElement("section"); box.id = "moi"; box.className = "moi"; $("pr").before(box); }
   const r = moiGet();
+  if(r && !r.fini){   // recherche interrompue : reprise
+    box.innerHTML = `<h2>Recherche de vos photos</h2><p>${(r.ids || []).length} photo(s) trouvée(s) jusqu'ici. La recherche s'est arrêtée avant la fin.</p><button class="btn" type="button" id="moiCt">Reprendre la recherche</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button><p class="note" id="moiSt"></p>`;
+    $("moiCt").onclick = async () => { $("moiCt").disabled = true; try{ const V = await import("./visages.js?v=2"); await V.charger(false, t => $("moiSt").textContent = t); await surTel(r, V, box); }catch(e){ $("moiSt").textContent = "Reprise impossible. Réessayez avec une bonne connexion."; $("moiCt").disabled = false; } };
+    $("moiDel").onclick = async () => { try{ if(r.sid) await call({ action: "faceerase", sid: r.sid }); }catch(e){} store.set(MK, ""); moi(); };
+    return; }
   if(r){ const ids = r.ids || [];
     box.innerHTML = `<h2>${ids.length ? "Vous apparaissez sur " + ids.length + " photo" + (ids.length > 1 ? "s" : "") : "Aucune photo trouvée pour l'instant"}</h2>
       <p>${ids.length ? "Touchez une photo pour l'agrandir ou la télécharger." : "Le photographe n'a peut-être pas encore ajouté toutes les photos. Réessayez plus tard, ou avec un selfie bien éclairé, de face."}</p>
@@ -142,19 +147,55 @@ function moi(){
     return; }
   box.innerHTML = `<h2>✨ Retrouvez les photos où vous apparaissez</h2>
     <p>Un selfie suffit : nous cherchons votre visage parmi toutes les photos de l'album.</p>
-    <div class="rg"><b>Votre vie privée.</b> Votre selfie est analysé sur votre téléphone, puis comparé aux photos de l'album pour vous seul. Il est conservé 30 jours au plus, visible uniquement par le photographe pour vérifier les résultats, puis effacé automatiquement. Vous pouvez l'effacer à tout moment. C'est facultatif : sans selfie, vous pouvez toujours envoyer vos photos et voir l'album.</div>
+    <div class="rg"><b>Votre vie privée.</b> Votre selfie est analysé sur votre téléphone, puis comparé aux photos de l'album pour vous seul. Il est conservé 30 jours au plus, visible uniquement par le photographe pour vérifier les résultats, puis effacé automatiquement. Vous pouvez l'effacer à tout moment. C'est facultatif : sans selfie, vous pouvez toujours envoyer vos photos et voir l'album.<br><br><b>Durée.</b> Selon l'album, le résultat est immédiat, ou bien la recherche se fait sur votre téléphone et peut durer quelques minutes : gardez alors la page ouverte.</div>
     <label class="ck"><input type="checkbox" id="moiOk"> J'accepte que mon selfie et les traits de mon visage (donnée biométrique) servent uniquement à retrouver mes photos dans cet album.</label>
     <button class="btn" type="button" id="moiGo" disabled>📸 Prendre mon selfie</button><input type="file" id="moiF" accept="image/*" capture="user" hidden><p class="note" id="moiSt"></p>`;
   $("moiOk").onchange = () => { $("moiGo").disabled = !$("moiOk").checked; };
   $("moiGo").onclick = () => { $("moiF").value = ""; $("moiF").click(); };
   $("moiF").onchange = async () => { const f = $("moiF").files[0]; if(!f) return; const st = t => $("moiSt").textContent = t; $("moiGo").disabled = true;
-    try{ const V = await import("./visages.js?v=1"); await V.charger(false, st); st("Analyse de votre visage…");
+    try{ const V = await import("./visages.js?v=2"); await V.charger(false, st); st("Analyse de votre visage…");
       const me = await V.selfie(f); if(!me){ st("Aucun visage détecté. Reprenez un selfie de face, bien éclairé."); $("moiGo").disabled = false; return; }
       st("Recherche dans l'album…");
       const j = await call({ action: "facefind", consent: true, who: ($("who").value || "").trim() || "Invité", desc: me.d, jpg: me.jpg });
-      if(!j.ok){ st(j.error === "pas prêt" ? "La recherche par visage n'est pas encore prête pour cet album. Réessayez un peu plus tard." : "Recherche impossible pour le moment."); $("moiGo").disabled = false; return; }
-      store.set(MK, JSON.stringify({ sid: j.sid, ids: j.matches.map(m => m.id), le: Date.now() })); moi(); box.scrollIntoView({ behavior: "smooth" });
+      if(!j.ok){ st("Recherche impossible pour le moment."); $("moiGo").disabled = false; return; }
+      const R = { sid: j.sid, ids: j.matches.map(m => m.id), le: Date.now(), d: me.d, vu: j.done || [], fini: false };
+      store.set(MK, JSON.stringify(R)); await surTel(R, V, box);
     }catch(e){ console.error(e); st("La reconnaissance n'a pas pu se lancer sur ce téléphone. Réessayez avec une bonne connexion."); $("moiGo").disabled = false; } };
+}
+
+/* photos de l'album visibles par les invités (mêmes onglets que la galerie, sans N&B, vidéos, négatifs) */
+async function photosAlbum(){
+  const ls = async id => { let out = [], tok = ""; do{ const u = new URL("https://www.googleapis.com/drive/v3/files"); u.searchParams.set("q", `'${id}' in parents and trashed=false`);
+      u.searchParams.set("fields", "nextPageToken,files(id,name,mimeType)"); u.searchParams.set("pageSize", "1000"); u.searchParams.set("key", CONFIG.apiKey); if(tok) u.searchParams.set("pageToken", tok);
+      const j = await (await fetch(u)).json(); out = out.concat(j.files || []); tok = j.nextPageToken || ""; }while(tok); return out; };
+  const img = f => (f.mimeType || "").startsWith("image/") && !/couverture|cover/i.test(f.name);
+  const root = await ls(album); let ph = root.filter(img);
+  for(const f of root.filter(f => f.mimeType === "application/vnd.google-apps.folder" && !f.name.startsWith("_") && !/^best\s*of$/i.test(f.name.trim()) && !/n(oir)?\s*&?\s*b|n[ée]gatif|raw|vid[ée]o|audio|sons?\b|livre d.or/i.test(f.name)))
+    ph = ph.concat((await ls(f.id)).filter(img));
+  return ph;
+}
+/* le téléphone analyse les photos que le photographe n'a pas encore préparées ; résultats affichés au fur et à mesure */
+async function surTel(R, V, box){
+  const st = t => { const e = $("moiSt"); if(e) e.textContent = t; };
+  st("Préparation de la recherche…");
+  const vu = new Set(R.vu), todo = (await photosAlbum()).filter(p => !vu.has(p.id));
+  if(todo.length){
+    const me = V.unpack(R.d), add = [], t0 = Date.now();
+    box.innerHTML = `<h2>Recherche de vos photos…</h2><p>Votre téléphone parcourt l'album : cela peut prendre quelques minutes. Gardez cette page ouverte, vous pouvez la laisser de côté.</p>
+      <div class="prog"><div class="pbar"><i id="moiPb"></i></div><p class="pst" id="moiSt"></p><div class="thumbs" id="moiTh"></div></div>`;
+    const showT = id => { const d = document.createElement("div"), im = document.createElement("img"); im.alt = ""; im.src = th(id, 300); d.appendChild(im); $("moiTh").appendChild(d); };
+    R.ids.forEach(showT);
+    let n = 0, next = 0;
+    const work = async () => { while(next < todo.length){ const p = todo[next++];
+      try{ const d = await V.distance(th(p.id, 800), me); if(d < V.SEUIL){ R.ids.push(p.id); add.push({ id: p.id, d: Math.round(d * 1000) / 1000 }); showT(p.id); } }catch(e){}
+      R.vu.push(p.id); n++; $("moiPb").style.width = (n / todo.length * 100) + "%";
+      const rest = n > 4 ? Math.ceil((Date.now() - t0) / n * (todo.length - n) / 60000) : 0;
+      st(R.ids.length + " photo(s) trouvée(s) · " + n + "/" + todo.length + " analysées" + (rest ? " · encore ~" + rest + " min" : ""));
+      if(n % 20 === 0) store.set(MK, JSON.stringify(R)); } };
+    await Promise.all([work(), work()]);
+    if(add.length && R.sid) call({ action: "faceadd", sid: R.sid, photos: add }).catch(() => {});
+  }
+  R.fini = true; store.set(MK, JSON.stringify(R)); moi(); box.scrollIntoView({ behavior: "smooth" });
 }
 
 /* ===== Envoi des photos ===== */

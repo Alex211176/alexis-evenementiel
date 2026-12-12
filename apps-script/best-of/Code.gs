@@ -50,11 +50,12 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par le photographe */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd') {
     const k = props_().getProperty('gst_' + album);
     if (!k || k !== String(req.k || '')) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
-    if (req.action === 'guestcheck') return { ok: true, faces: !!facesFile_(album) };
+    if (req.action === 'guestcheck') return { ok: true, faces: true };
     if (req.action === 'facefind') return faceFind_(album, req);
+    if (req.action === 'faceadd') return faceAdd_(album, String(req.sid || ''), req.photos || []);
     if (req.action === 'faceerase') return faceErase_(album, String(req.sid || ''));
     return guestPut_(album, req);   // sans verrou global : plusieurs photos peuvent arriver en même temps
   }
@@ -485,8 +486,7 @@ function selfieFile_(album, sid) {
 }
 function faceFind_(album, req) {
   if (req.consent !== true) return { ok: false, error: 'accord' };
-  const d = facesData_(album), ids = Object.keys(d.f);
-  if (!ids.length) return { ok: false, error: 'pas prêt' };
+  const d = facesData_(album), ids = Object.keys(d.f);   // photos pas encore analysées : le téléphone de l'invité s'en charge (liste « done » renvoyée)
   const me = unpack_(String(req.desc || '')), out = [];
   ids.forEach(id => { let best = 9;
     d.f[id].forEach(fc => { const v = unpack_(fc[4]); let s = 0; for (let i = 0; i < 128; i++) { const x = v[i] - me[i]; s += x * x; } s = Math.sqrt(s); if (s < best) best = s; });
@@ -497,19 +497,31 @@ function faceFind_(album, req) {
   if (req.jpg) {   // gardé 30 jours pour vérification par le photographe, avec l'accord de l'invité
     const folder = selfieFolder_(album); selfiePurge_(folder);
     const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(String(req.jpg)), 'image/jpeg', who + ' - ' + stamp_() + '.jpg'));
-    f.setDescription(JSON.stringify({ invite: who, accord: stamp_(), efface: SELFIE_DAYS + ' jours', photos: out.slice(0, 400) }));
-    sid = f.getId();
+    sid = f.getId(); metaPut_(folder, sid, { invite: who, accord: stamp_(), efface: SELFIE_DAYS + ' jours', photos: out });
   }
-  return { ok: true, sid: sid, matches: out };
+  return { ok: true, sid: sid, matches: out, done: ids };
+}
+/* résultats trouvés par le téléphone de l'invité, ajoutés au selfie pour vérification par le photographe */
+/* détails d'un selfie (invité, accord, photos proposées) : fichier « <id du selfie>.json » à côté, dans le dossier privé */
+function metaGet_(folder, sid) { const it = folder.getFilesByName(sid + '.json'); try { return it.hasNext() ? JSON.parse(it.next().getBlob().getDataAsString()) : {}; } catch (e) { return {}; } }
+function metaPut_(folder, sid, m) { const t = JSON.stringify(m), it = folder.getFilesByName(sid + '.json'); if (it.hasNext()) it.next().setContent(t); else folder.createFile(sid + '.json', t, 'application/json'); }
+function faceAdd_(album, sid, photos) {
+  const f = selfieFile_(album, sid); if (!f) return { ok: false, error: 'selfie' };
+  const folder = f.getParents().next(), m = metaGet_(folder, sid);
+  const have = new Set((m.photos || []).map(x => x.id));
+  photos.slice(0, 400).forEach(x => { if (x && /^[\w-]{10,}$/.test(String(x.id)) && !have.has(x.id)) { (m.photos = m.photos || []).push({ id: String(x.id), d: +x.d || 0, tel: 1 }); have.add(x.id); } });
+  m.photos = (m.photos || []).sort((a, b) => a.d - b.d).slice(0, 2000);
+  metaPut_(folder, sid, m); return { ok: true };
 }
 function faceErase_(album, sid) {
   const f = selfieFile_(album, sid); if (!f) return { ok: true, gone: true };
+  const it = f.getParents().next().getFilesByName(sid + '.json'); while (it.hasNext()) it.next().setTrashed(true);
   f.setTrashed(true); return { ok: true };
 }
 function faceList_(album) {
   const folder = selfieFolder_(album); selfiePurge_(folder);
   const it = folder.getFiles(), out = [];
-  while (it.hasNext()) { const f = it.next(); let m = {}; try { m = JSON.parse(f.getDescription() || '{}'); } catch (e) {}
+  while (it.hasNext()) { const f = it.next(); if (/\.json$/.test(f.getName())) continue; const m = metaGet_(folder, f.getId());
     out.push({ sid: f.getId(), who: m.invite || f.getName(), le: m.accord || '', photos: m.photos || [], expire: new Date(f.getDateCreated().getTime() + SELFIE_DAYS * 864e5).toISOString().slice(0, 10) }); }
   out.sort((a, b) => a.le < b.le ? 1 : -1);
   return { ok: true, selfies: out };

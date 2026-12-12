@@ -40,5 +40,14 @@ export async function selfie(file){
   const best = r.sort((a, b) => b.detection.box.area - a.detection.box.area)[0];
   const k = Math.min(1, 600 / Math.max(c.width, c.height)), s = document.createElement("canvas"); s.width = Math.round(c.width * k); s.height = Math.round(c.height * k); s.getContext("2d").drawImage(c, 0, 0, s.width, s.height);
   const jpg = s.toDataURL("image/jpeg", .8).split(",")[1];
-  return { d: pack(best.descriptor), jpg, n: r.length };
+  return { d: pack(best.descriptor), v: Array.from(best.descriptor), jpg, n: r.length };
+}
+
+/* téléphone de l'invité : cherche son visage dans une photo ; renvoie la plus petite distance (9 = aucun visage) */
+export function unpack(b64){ const t = atob(b64), v = new Array(128); for(let i = 0; i < 128; i++) v[i] = ((t.charCodeAt(i) << 24) >> 24) / 500; return v; }
+export async function distance(src, me){
+  const c = await image(src);
+  const r = await faceapi.detectAllFaces(c, opts(false)).withFaceLandmarks().withFaceDescriptors();
+  let best = 9; r.forEach(x => { let s = 0; for(let i = 0; i < 128; i++){ const d = x.descriptor[i] - me[i]; s += d * d; } best = Math.min(best, Math.sqrt(s)); });
+  return best;
 }
