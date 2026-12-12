@@ -120,7 +120,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 }
 .autobw img{filter:grayscale(1) contrast(1.08)}
 .bestnote{max-width:760px;margin:0 auto 18px;color:var(--soft);font-size:14px;text-align:center;line-height:1.55}
-.bom{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px}
+.bom{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:safe center;padding:16px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .bom[hidden],.bom [hidden],#bo[hidden]{display:none!important}
 .bom form{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(420px,100%);display:grid;gap:12px}
 .bom h3{font:400 30px/1.1 Cormorant,Georgia,serif;margin:0}
