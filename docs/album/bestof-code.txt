@@ -50,11 +50,12 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par le photographe */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid') {
     const k = props_().getProperty('gst_' + album);
     if (!k || k !== String(req.k || '')) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
     if (req.action === 'guestcheck') return { ok: true, faces: true };
     if (req.action === 'facefind') return faceFind_(album, req);
+    if (req.action === 'guestvid') return guestVid_(album, req);
     if (req.action === 'faceadd') return faceAdd_(album, String(req.sid || ''), req.photos || []);
     if (req.action === 'faceerase') return faceErase_(album, String(req.sid || ''));
     return guestPut_(album, req);   // sans verrou global : plusieurs photos peuvent arriver en même temps
@@ -525,6 +526,27 @@ function faceList_(album) {
     out.push({ sid: f.getId(), who: m.invite || f.getName(), le: m.accord || '', photos: m.photos || [], expire: new Date(f.getDateCreated().getTime() + SELFIE_DAYS * 864e5).toISOString().slice(0, 10) }); }
   out.sort((a, b) => a.le < b.le ? 1 : -1);
   return { ok: true, selfies: out };
+}
+
+/** Vidéo d'un invité : le script ouvre une session d'envoi Drive « reprenable » dans « Vos photos » et renvoie son adresse ;
+    le téléphone envoie ensuite la vidéo directement à Drive, par morceaux (pas de limite des 50 Mo d'Apps Script). */
+const SITE_ORIGIN = 'https://alexisevenementiel.fr';
+function guestVid_(album, req) {
+  const who = String(req.who || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (who.length < 2) return { ok: false, error: 'nom' };
+  const mime = String(req.mime || ''), size = Math.floor(+req.size || 0);
+  if (!/^video\//.test(mime)) return { ok: false, error: 'type' };
+  if (!(size > 0) || size > 4e9) return { ok: false, error: 'taille' };
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, GUEST_NAME); } finally { lk.releaseLock(); } }
+  const name = who + ' - ' + String(req.name || 'video.mp4').replace(/[\/\\]/g, '-').slice(0, 80);
+  if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
+    method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size), Origin: SITE_ORIGIN },
+    payload: JSON.stringify({ name: name, parents: [folder.getId()], description: JSON.stringify({ invite: who, le: stamp_() }) }) });
+  const loc = r.getHeaders().Location || r.getHeaders().location;
+  if (r.getResponseCode() !== 200 || !loc) return { ok: false, error: 'drive ' + r.getResponseCode() };
+  return { ok: true, url: loc, name: name };
 }
 
 /** Validité gardée dans la description du dossier de l'album (lisible par la page sans mot de passe). */

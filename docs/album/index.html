@@ -396,7 +396,7 @@ const vname = (n, s) => n.replace(/\.[^.]+$/,"").replace(new RegExp("^" + (docum
 const is360 = v => { const m = v.videoMediaMetadata || {}; return !m.width || !m.height || Math.abs(m.width / m.height - 2) < .08; };
 function renderVideos(s){
   const n = document.createElement("p"); n.className = "rawnote";
-  n.textContent = "Vidéos à 360° : regardez-les ici en faisant glisser l'image pour tourner autour de vous, ou téléchargez les fichiers originaux en très haute définition (à ouvrir avec VLC, ou à publier sur YouTube / Facebook qui les reconnaissent en 360°).";
+  n.textContent = s.guest ? "Les vidéos envoyées par les invités." : "Regardez les vidéos ici ou téléchargez les fichiers originaux. Les vidéos à 360° se regardent en faisant glisser l'image pour tourner autour de vous (fichiers à ouvrir avec VLC, ou à publier sur YouTube / Facebook qui les reconnaissent en 360°).";
   $("status").appendChild(n);
   const g = $("grid"); g.style.setProperty("--cols", 1);
   const wrap = document.createElement("div"); wrap.className = "vids";
@@ -617,7 +617,7 @@ async function openLb(i){
 }
 
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
-const rank = x => x.best ? (x.photos.length ? -1 : 0.5) : x.guest ? 1.8 : x.audio ? 2.2 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+const rank = x => x.best ? (x.photos.length ? -1 : 0.5) : x.guest ? (x.video ? 1.9 : 1.8) : x.audio ? 2.2 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.6 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.5 3.5 4.4 6.6-1.8 4.8-9.3 9.4-9.3 9.4z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
 const BO = { pw: "", role: "", favs: new Set(), bw: new Set(), bestId: "", dirty: false, lbUpd: null };
@@ -1260,7 +1260,7 @@ async function start(){
         const lo = fi.find(x => x.name === "_livredor.json");
         const nm = label(f.name);
         sets.push({ id: f.id, name: /^(audio|sons?|messages?|livre d.or)$/i.test(nm) ? "Livre d'or audio" : nm, photos: au, audio: true, loFile: lo ? lo.id : "" }); }
-      else if(vi.length && vi.length >= ph.length){
+      else if(vi.length && vi.length >= ph.length && !/^vos\s+photos$/i.test(f.name.trim())){
         /* « Titre (web).mp4 » = version allégée pour la lecture en ligne (téléphones) ; l'original reste au téléchargement */
         const isWeb = n => /[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i.test(n.replace(/\.[^.]+$/,""));
         const base = n => n.replace(/\.[^.]+$/,"").replace(/[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i,"").trim().toLowerCase();
@@ -1268,7 +1268,7 @@ async function start(){
         orig.forEach(v => { v.web = webs.find(w => base(w.name) === base(v.name)) || null; });
         webs.filter(w => !orig.some(v => v.web === w)).forEach(w => orig.push(w));
         sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
-      else if(/^vos\s+photos$/i.test(f.name.trim())){ if(ph.length) sets.push({id:f.id, name:"Vos photos", photos:ph, guest:true}); }   /* envois des invités : onglet visible seulement s'il y a des photos */
+      else if(/^vos\s+photos$/i.test(f.name.trim())){ if(ph.length) sets.push({id:f.id, name:"Vos photos", photos:ph, guest:true}); if(vi.length) sets.push({id:f.id, name:"Vos vidéos", photos:vi, video:true, guest:true}); }   /* envois des invités : onglet visible seulement s'il y a des photos */
       else sets.push({id:f.id, name:label(f.name), photos:ph}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));

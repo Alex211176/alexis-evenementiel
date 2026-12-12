@@ -37,6 +37,7 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 .thumbs img{width:100%;height:100%;object-fit:cover;opacity:.45;transition:opacity .3s}
 .thumbs .ok img{opacity:1}
 .thumbs .ko{outline:2px solid var(--err)}
+.thumbs .vd{display:grid;place-items:center;font-size:24px;color:var(--soft)}.thumbs .vd small{position:absolute;left:0;right:0;bottom:2px;font-size:11px;text-align:center;color:var(--ink)}
 .thumbs .ok::after{content:"✓";position:absolute;right:4px;bottom:2px;color:#fff;font-size:13px;text-shadow:0 0 3px #000}
 .sent{margin:34px 0 0;text-align:left}.sent h2{font:400 24px/1.2 Cormorant,Georgia,serif;margin:0 0 4px}.sent p{font-size:13px;color:var(--soft);margin:0}
 .alink{display:inline-block;margin-top:10px;font-size:14px;color:var(--acc)}
@@ -198,6 +199,44 @@ async function surTel(R, V, box){
   R.fini = true; store.set(MK, JSON.stringify(R)); moi(); box.scrollIntoView({ behavior: "smooth" });
 }
 
+/* ===== Vidéos : recompressées sur le téléphone si besoin (1080p, ~8 Mb/s), puis envoyées directement à Drive par morceaux ===== */
+const MB = "https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/dist/bundles/mediabunny.min.mjs";
+async function compresser(file, st){
+  const M = await import(MB);
+  const input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
+  const vt = await input.getPrimaryVideoTrack(); if(!vt) return null;
+  const w = await vt.getDisplayWidth(), h = await vt.getDisplayHeight(), big = Math.max(w, h) > 1920;
+  if(file.size < 150e6 && !big) return null;   // déjà raisonnable : on garde l'original
+  const output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: "in-memory" }), target: new M.BufferTarget() });
+  const conv = await M.Conversion.init({ input, output, video: Object.assign(w >= h ? { width: Math.min(1920, w) } : { height: Math.min(1920, h) }, { codec: "avc", bitrate: 8e6 }), audio: { codec: "aac", bitrate: 160e3 } });
+  if(!conv.isValid) return null;
+  conv.onProgress = p => st("compression " + Math.round(p * 100) + " %");
+  await conv.execute();
+  const out = new Blob([output.target.buffer], { type: "video/mp4" });
+  return out.size < file.size * .9 ? out : null;
+}
+async function video(file, who, st){
+  let blob = file, name = file.name, mime = file.type || "video/quicktime";
+  try{ st("préparation…"); const c = await compresser(file, st); if(c){ blob = c; name = file.name.replace(/\.[^.]+$/, "") + ".mp4"; mime = "video/mp4"; } }catch(e){ console.warn("compression impossible, envoi de l'original", e); }
+  for(let t = 0; t < 2; t++){
+    try{
+      const j = await call({ action: "guestvid", who, name, mime, size: blob.size });
+      if(!j.ok) return false; if(j.skipped) return true;
+      const CH = 32 * 262144; let pos = 0, res = null;   // morceaux de 8 Mo
+      while(pos < blob.size){
+        const end = Math.min(pos + CH, blob.size); let r = null;
+        for(let k = 0; k < 4 && !r; k++){ try{ r = await fetch(j.url, { method: "PUT", headers: { "Content-Range": `bytes ${pos}-${end - 1}/${blob.size}` }, body: blob.slice(pos, end) }); if(r.status >= 500) r = null; }catch(e){ await new Promise(x => setTimeout(x, 2000 * (k + 1))); } }
+        if(!r || (r.status !== 308 && !r.ok)) throw new Error("envoi " + (r && r.status));
+        pos = end; st("envoi " + Math.round(pos / blob.size * 100) + " %");
+        if(r.ok){ res = await r.json().catch(() => ({})); break; }
+      }
+      if(res && res.id) sentAdd({ id: res.id, n: res.name || name, t: "", le: Date.now() });
+      st(""); return true;
+    }catch(e){ console.warn(e); }
+  }
+  return false;
+}
+
 /* ===== Envoi des photos ===== */
 const toB64 = buf => { const u = new Uint8Array(buf); let s = ""; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const OKT = /^image\/(jpeg|png|heic|heif|webp|gif)$/i;
@@ -215,9 +254,9 @@ async function form(){
   let chk; try{ chk = await call({ action: "guestcheck" }); }catch(e){ chk = { ok: false, error: "réseau" }; }
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux mariés ou au photographe." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
   $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}">Voir l'album des mariés →</a>`);
-  $("ld").textContent = "Ajoutez vos photos de la journée : elles rejoindront l'album des mariés, dans l'onglet « Vos photos ».";
+  $("ld").textContent = "Ajoutez vos photos et vidéos de la journée : elles rejoindront l'album des mariés, dans l'onglet « Vos photos ».";
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
-    <button class="btn" type="submit" id="go">Choisir mes photos</button><input type="file" id="fi" accept="image/*" multiple hidden>
+    <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
   $("who").value = store.get("invite_nom"); showSent(); if(chk.faces) moi();
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); $("fi").value = ""; $("fi").click(); });
@@ -226,12 +265,17 @@ async function form(){
 async function send(files){
   const who = $("who").value.trim(); $("go").disabled = true; $("who").disabled = true;
   $("pr").innerHTML = `<div class="prog"><div class="pbar"><i id="pb"></i></div><p class="pst" id="ps"></p><div class="thumbs" id="th"></div></div>`;
-  const cells = files.map(f => { const d = document.createElement("div"); const im = document.createElement("img"); im.alt = ""; d.appendChild(im); $("th").appendChild(d);
+  const isV = f => (f.type || "").startsWith("video/") || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name);
+  const cells = files.map(f => { const d = document.createElement("div"); $("th").appendChild(d);
+    if(isV(f)){ d.classList.add("vd"); d.innerHTML = "🎬<small></small>"; return d; }
+    const im = document.createElement("img"); im.alt = ""; d.appendChild(im);
     if(f.size < 40e6) { const u = URL.createObjectURL(f); im.src = u; im.onload = () => URL.revokeObjectURL(u); } return d; });
   /* 3 envois en parallèle : plusieurs photos partent en même temps */
   let ok = 0, ko = 0, next = 0, fin = 0;
   const one = async i => {
     let done = false;
+    if(isV(files[i])){ done = await video(files[i], who, t => { const sm = cells[i].querySelector("small"); if(sm) sm.textContent = t; }); cells[i].className = "vd " + (done ? "ok" : "ko"); done ? ok++ : ko++; fin++;
+      $("pb").style.width = (fin / files.length * 100) + "%"; $("ps").textContent = fin < files.length ? fin + " sur " + files.length + " envoyées… Gardez cette page ouverte." : ""; return; }
     for(let t = 0; t < 3 && !done; t++){
       try{ const p = await prepare(files[i]); const j = await call({ action: "guestput", who, name: p.name, mime: p.mime, data: toB64(p.buf) });
         if(j.ok){ done = true; if(!j.skipped) sentAdd({ id: j.id, n: j.name, t: await miniature(files[i]), le: Date.now() }); }
@@ -241,11 +285,14 @@ async function send(files){
     $("pb").style.width = (fin / files.length * 100) + "%";
     $("ps").textContent = fin < files.length ? fin + " sur " + files.length + " envoyées… Gardez cette page ouverte." : "";
   };
-  $("ps").textContent = "Envoi de " + files.length + " photo" + (files.length > 1 ? "s" : "") + "… Gardez cette page ouverte.";
-  await Promise.all([0, 1, 2].map(async () => { while(next < files.length) await one(next++); }));
-  $("ps").innerHTML = ko ? `<span class="err">${ko} photo${ko > 1 ? "s n'ont" : " n'a"} pas pu être envoyée${ko > 1 ? "s" : ""}.</span> Réessayez-les dans un moment.` : "";
-  $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " photo" + (ok > 1 ? "s ajoutées" : " ajoutée") + "." : "Aucune photo n'a été envoyée."}</p>
-    <button class="btn" type="button" id="more">Ajouter d'autres photos</button>
+  $("ps").textContent = "Envoi de " + files.length + " fichier" + (files.length > 1 ? "s" : "") + "… Gardez cette page ouverte.";
+  /* photos 3 par 3, puis les vidéos une par une (plus lourdes) */
+  const ph = files.map((f, i) => i).filter(i => !isV(files[i])), vi = files.map((f, i) => i).filter(i => isV(files[i]));
+  await Promise.all([0, 1, 2].map(async () => { while(next < ph.length) await one(ph[next++]); }));
+  for(const i of vi) await one(i);
+  $("ps").innerHTML = ko ? `<span class="err">${ko} fichier${ko > 1 ? "s n'ont" : " n'a"} pas pu être envoyé${ko > 1 ? "s" : ""}.</span> Réessayez-les dans un moment.` : "";
+  $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : "Rien n'a été envoyé."}</p>
+    <button class="btn" type="button" id="more">Ajouter d'autres photos ou vidéos</button>
     <a class="btn alt" href="./?g=${encodeURIComponent(album)}">Voir l'album</a>`);
   $("go").disabled = false; $("who").disabled = false; showSent();
   $("more").onclick = () => { $("fi").value = ""; $("fi").click(); };
