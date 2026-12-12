@@ -41,6 +41,8 @@ function doGet() {
 }
 
 function handle_(req) {
+  /* QR du t-shirt (alexisevenementiel.fr/photos) : code de l'événement en cours → album + lien invités */
+  if (req.action === 'evtcode') return evtCode_(String(req.code || ''));
   const album = String(req.album || '');
   if (!/^[\w-]{10,}$/.test(album)) return { ok: false, error: 'album' };
   /* jeton d'envoi temporaire (30 min) créé par le photographe : n'autorise que l'ajout de photos (putfiles) */
@@ -127,6 +129,12 @@ function handle_(req) {
       case 'facedel':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return faceErase_(album, String(req.sid || ''));
+      case 'evtget':    // code événement et créneau (QR du t-shirt)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return { ok: true, evt: evtGet_(album) };
+      case 'evtset':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return evtSet_(album, req);
       case 'setexp':    // date de fin d'accès à l'album (gestion manuelle des prolongations)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return setExp_(album, String(req.date || ''));
@@ -547,6 +555,34 @@ function guestVid_(album, req) {
   const loc = r.getHeaders().Location || r.getHeaders().location;
   if (r.getResponseCode() !== 200 || !loc) return { ok: false, error: 'drive ' + r.getResponseCode() };
   return { ok: true, url: loc, name: name };
+}
+
+/* ------------------------------------------------------------------ */
+/* Code événement : le QR du t-shirt mène toujours à la même page ; l'invité tape le code annoncé,
+   valable seulement pendant le créneau de l'événement (evt_<album> = { code, from, to }). */
+const EVT_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function evtGet_(album) { try { return JSON.parse(props_().getProperty('evt_' + album) || 'null'); } catch (e) { return null; } }
+function evtSet_(album, req) {
+  const from = Date.parse(req.from), to = Date.parse(req.to);
+  if (!(from < to)) return { ok: false, error: 'créneau' };
+  let e = evtGet_(album) || {}, code = String(req.code || e.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!code || req.newCode) { code = ''; for (let i = 0; i < 4; i++) code += EVT_ABC[Math.floor(Math.random() * EVT_ABC.length)]; }
+  if (code.length < 4 || code.length > 8) return { ok: false, error: 'code' };
+  e = { code: code, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+  props_().setProperty('evt_' + album, JSON.stringify(e));
+  if (!props_().getProperty('gst_' + album)) props_().setProperty('gst_' + album, Utilities.getUuid().replace(/-/g, '').slice(0, 12));
+  const list = (props_().getProperty('EVTS') || '').split(',').filter(Boolean); if (list.indexOf(album) < 0) { list.push(album); props_().setProperty('EVTS', list.join(',')); }
+  return { ok: true, evt: e };
+}
+function evtCode_(code) {
+  code = code.toUpperCase().replace(/[^A-Z0-9]/g, ''); const now = Date.now();
+  const list = (props_().getProperty('EVTS') || '').split(',').filter(Boolean);
+  let enCours = false;
+  for (const a of list) { const e = evtGet_(a); if (!e) continue;
+    const on = now >= Date.parse(e.from) && now <= Date.parse(e.to); if (on) enCours = true;
+    if (on && code && e.code === code) return { ok: true, album: a, k: props_().getProperty('gst_' + a) }; }
+  Utilities.sleep(900);
+  return { ok: false, error: code ? 'code' : 'aucun', enCours: enCours };
 }
 
 /** Validité gardée dans la description du dossier de l'album (lisible par la page sans mot de passe). */

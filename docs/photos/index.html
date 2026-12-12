@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Partagez vos photos · Alexis Événementiel 81</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* Page du QR code du t-shirt : toujours la même adresse.
+   Un téléphone déjà venu retourne directement à « son » album ; sinon l'invité tape le code de l'événement en cours. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111312);--ink:light-dark(#1b1d1c,#ecebe8);--soft:light-dark(#6c706d,#a3a6a3);--line:light-dark(#e6e6e3,#2a2d2b);--acc:light-dark(#4a5a52,#9fb3a8);--err:light-dark(#a33b2b,#f0a093)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:300 17px/1.6 Jost,system-ui,sans-serif}
+main{max-width:460px;margin:0 auto;padding:max(10vh,48px) 22px 60px;text-align:center}
+.brand{font-size:13px;letter-spacing:.04em;color:var(--soft);margin:0 0 22px}
+h1{font:400 clamp(40px,11vw,60px)/1.05 Cormorant,Georgia,serif;margin:0}
+p.lead{margin:22px 0 28px;text-wrap:pretty}
+input{width:100%;font:500 34px/1 Jost,system-ui,sans-serif;letter-spacing:.3em;text-align:center;text-transform:uppercase;padding:14px 10px;border:1px solid var(--line);border-radius:14px;background:transparent;color:var(--ink)}
+input:focus{outline:2px solid var(--acc);outline-offset:1px}
+.btn{display:flex;align-items:center;justify-content:center;font:inherit;font-size:17px;font-weight:400;min-height:54px;width:100%;margin-top:16px;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn:disabled{opacity:.45}
+.msg{min-height:1.6em;margin:14px 0 0;font-size:15px}.err{color:var(--err)}
+.note{font-size:13px;color:var(--soft);margin:26px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Alexis Événementiel 81</p>
+  <h1>Partagez vos photos</h1>
+  <p class="lead" id="ld">Entrez le code de l'événement, affiché sur l'écran ou annoncé par le DJ.</p>
+  <form id="f" autocomplete="off"><input id="c" inputmode="text" maxlength="8" placeholder="CODE" aria-label="Code de l'événement" autocapitalize="characters" spellcheck="false">
+    <button class="btn" id="go" type="submit">Accéder à l'album</button></form>
+  <p class="msg" id="m"></p>
+  <p class="note">Vous n'aurez à le saisir qu'une fois : ce téléphone s'en souviendra.</p>
+</main>
+<script>
+{
+const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
+const $ = id => document.getElementById(id), P = new URLSearchParams(location.search);
+const get = k => { try{ return localStorage.getItem(k) || ""; }catch(e){ return ""; } };
+const go = (g, k) => location.replace("/album/envoi.html?g=" + encodeURIComponent(g) + "&k=" + encodeURIComponent(k));
+const call = async code => (await fetch(API, { method: "POST", body: JSON.stringify({ action: "evtcode", code }) })).json();
+/* déjà venu : toujours le même album, jamais l'événement suivant */
+let mine = null; try{ mine = JSON.parse(get("mon_evt") || "null"); }catch(e){}
+if(mine && mine.g && mine.k && !P.get("code")) go(mine.g, mine.k);
+else {
+  if(P.get("c")) $("c").value = P.get("c");
+  call("").then(j => { if(!j.ok && !j.enCours) $("ld").textContent = "Aucun événement n'est en cours pour le moment. Si l'on vous a donné un code, vous pourrez l'utiliser pendant l'événement."; }).catch(() => {});
+  $("f").addEventListener("submit", async e => { e.preventDefault();
+    const code = $("c").value.trim().toUpperCase(); if(code.length < 4){ $("c").focus(); return; }
+    $("go").disabled = true; $("m").className = "msg"; $("m").textContent = "Vérification…";
+    try{ const j = await call(code);
+      if(j.ok){ try{ localStorage.setItem("mon_evt", JSON.stringify({ g: j.album, k: j.k })); }catch(e){} go(j.album, j.k); return; }
+      $("m").className = "msg err"; $("m").textContent = j.enCours ? "Code incorrect. Vérifiez-le sur l'écran ou auprès du DJ." : "Ce code n'est pas valable en ce moment : il ne fonctionne que pendant l'événement.";
+    }catch(err){ $("m").className = "msg err"; $("m").textContent = "Connexion impossible. Vérifiez votre réseau et réessayez."; }
+    $("go").disabled = false; });
+}
+}
+</script>
+</body>
+</html>

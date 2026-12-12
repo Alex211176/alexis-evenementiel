@@ -95,7 +95,7 @@ async function ecran(){
   await loadQr(); const q = qrcode(0, "M"); q.addData(link); q.make();
   $("m").outerHTML = `<div class="scr"><div class="qr">${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}</div>
     <div class="t"><p class="brand">Alexis Événementiel 81</p><h2>Partagez vos photos</h2><p class="who">${esc(n.title)}</p>
-    <p>Visez ce code avec l'appareil photo de votre téléphone, puis ajoutez vos photos à l'album des mariés.</p></div></div>
+    <p>Visez ce code avec l'appareil photo de votre téléphone, puis ajoutez vos photos à l'album des mariés.</p>${P.get("c") ? `<p class="who" style="margin-top:3vh">Code de l'événement : <b style="font-style:normal;letter-spacing:.12em;color:#ecebe8">${esc(P.get("c"))}</b></p>` : ""}</div></div>
     <button class="fsb" id="fs">Plein écran</button>`;
   $("fs").onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); };
   document.addEventListener("fullscreenchange", () => { $("fs").hidden = !!document.fullscreenElement; });
@@ -252,8 +252,10 @@ async function form(){
   const n = await names(); document.title = "Vos photos · " + n.title;
   $("ti").textContent = n.title; $("da").textContent = n.date;
   let chk; try{ chk = await call({ action: "guestcheck" }); }catch(e){ chk = { ok: false, error: "réseau" }; }
-  if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux mariés ou au photographe." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
+  if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux mariés ou au photographe, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
+  store.set("mon_evt", JSON.stringify({ g: album, k: key }));   // le QR du t-shirt ramènera toujours ce téléphone ici
   $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}">Voir l'album des mariés →</a>`);
+  document.body.insertAdjacentHTML("beforeend", `<p style="text-align:center;font-size:13px;margin:0 0 40px"><a href="/photos/?code=1" style="color:var(--soft)">Un autre événement ? Saisir un code</a></p>`);
   $("ld").textContent = "Ajoutez vos photos et vidéos de la journée : elles rejoindront l'album des mariés, dans l'onglet « Vos photos ».";
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
