@@ -49,6 +49,13 @@ function handle_(req) {
     if (!tk || tk.split('|')[0] !== String(req.token) || Date.now() > +tk.split('|')[1]) return { ok: false, error: 'jeton' };
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
+  /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par le photographe */
+  if (req.action === 'guestcheck' || req.action === 'guestput') {
+    const k = props_().getProperty('gst_' + album);
+    if (!k || k !== String(req.k || '')) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
+    if (req.action === 'guestcheck') return { ok: true };
+    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return guestPut_(album, req); } finally { lk.releaseLock(); }
+  }
   const role = role_(album, String(req.pw || ''));
   if (!role) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
 
@@ -96,6 +103,11 @@ function handle_(req) {
       case 'putfiles':  // photos ajoutées depuis la page dans un sous-dossier de l'album (ex. Photobooth)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return putFiles_(album, req);
+      case 'guestlink': // lien (et QR code) à donner aux invités pour qu'ils ajoutent leurs photos ; reset = nouveau lien, l'ancien ne marche plus
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { let k = props_().getProperty('gst_' + album);
+          if (!k || req.reset) { k = Utilities.getUuid().replace(/-/g, '').slice(0, 12); props_().setProperty('gst_' + album, k); }
+          return { ok: true, k: k }; }
       case 'setexp':    // date de fin d'accès à l'album (gestion manuelle des prolongations)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return setExp_(album, String(req.date || ''));
@@ -404,6 +416,25 @@ function putFiles_(album, req) {
     const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(it.data), 'image/jpeg', fname)); out.push({ name: fname, id: f.getId() });
   });
   return { ok: true, folderId: folder.getId(), items: out };
+}
+
+/** Photo envoyée par un invité (lien « Vos photos ») : rangée dans le sous-dossier « Vos photos », créé au premier envoi.
+    Une photo par appel ; le nom de l'invité préfixe le nom du fichier. */
+const GUEST_NAME = 'Vos photos';
+function guestPut_(album, req) {
+  const who = String(req.who || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (who.length < 2) return { ok: false, error: 'nom' };
+  const mime = String(req.mime || 'image/jpeg');
+  if (!/^image\/(jpeg|png|heic|heif|webp|gif)$/i.test(mime)) return { ok: false, error: 'type' };
+  const bytes = Utilities.base64Decode(String(req.data || ''));
+  if (!bytes.length || bytes.length > 30e6) return { ok: false, error: 'taille' };
+  const orig = String(req.name || 'photo.jpg').replace(/[\/\\]/g, '-').slice(0, 80);
+  const folder = subFolder_(album, GUEST_NAME), name = who + ' - ' + orig;
+  if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
+  const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
+  f.setDescription(JSON.stringify({ invite: who, le: stamp_() }));
+  log_(album, { le: stamp_(), par: who, role: 'invité', action: 'photo envoyée', name: name, folder: GUEST_NAME, newId: f.getId() });
+  return { ok: true, id: f.getId(), name: name };
 }
 
 /** Validité gardée dans la description du dossier de l'album (lisible par la page sans mot de passe). */
