@@ -127,7 +127,7 @@ async function form(){
   $("ld").textContent = "Ajoutez vos photos de la journée : elles rejoindront l'album des mariés, dans l'onglet « Vos photos ».";
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos</button><input type="file" id="fi" accept="image/*" multiple hidden>
-    <p class="note">Vos photos sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
+    <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
   $("who").value = store.get("invite_nom"); showSent();
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); $("fi").value = ""; $("fi").click(); });
   $("fi").addEventListener("change", () => { const fs = [...$("fi").files]; if(fs.length) send(fs); });
@@ -137,17 +137,21 @@ async function send(files){
   $("pr").innerHTML = `<div class="prog"><div class="pbar"><i id="pb"></i></div><p class="pst" id="ps"></p><div class="thumbs" id="th"></div></div>`;
   const cells = files.map(f => { const d = document.createElement("div"); const im = document.createElement("img"); im.alt = ""; d.appendChild(im); $("th").appendChild(d);
     if(f.size < 40e6) { const u = URL.createObjectURL(f); im.src = u; im.onload = () => URL.revokeObjectURL(u); } return d; });
-  let ok = 0, ko = 0;
-  for(let i = 0; i < files.length; i++){
-    $("ps").textContent = "Envoi de la photo " + (i + 1) + " sur " + files.length + "… Gardez cette page ouverte.";
+  /* 3 envois en parallèle : plusieurs photos partent en même temps */
+  let ok = 0, ko = 0, next = 0, fin = 0;
+  const one = async i => {
     let done = false;
     for(let t = 0; t < 3 && !done; t++){
       try{ const p = await prepare(files[i]); const j = await call({ action: "guestput", who, name: p.name, mime: p.mime, data: toB64(p.buf) });
-        if(j.ok){ done = true; if(!j.skipped) sentAdd({ id: j.id, n: j.name, t: await miniature(files[i]), le: Date.now() }); } else if(j.error === "lien" || j.error === "type") break; }catch(e){ await new Promise(r => setTimeout(r, 1500 * (t + 1))); }
+        if(j.ok){ done = true; if(!j.skipped) sentAdd({ id: j.id, n: j.name, t: await miniature(files[i]), le: Date.now() }); }
+        else if(j.error === "lien" || j.error === "type") break; }catch(e){ await new Promise(r => setTimeout(r, 1500 * (t + 1))); }
     }
-    cells[i].className = done ? "ok" : "ko"; done ? ok++ : ko++;
-    $("pb").style.width = ((i + 1) / files.length * 100) + "%";
-  }
+    cells[i].className = done ? "ok" : "ko"; done ? ok++ : ko++; fin++;
+    $("pb").style.width = (fin / files.length * 100) + "%";
+    $("ps").textContent = fin < files.length ? fin + " sur " + files.length + " envoyées… Gardez cette page ouverte." : "";
+  };
+  $("ps").textContent = "Envoi de " + files.length + " photo" + (files.length > 1 ? "s" : "") + "… Gardez cette page ouverte.";
+  await Promise.all([0, 1, 2].map(async () => { while(next < files.length) await one(next++); }));
   $("ps").innerHTML = ko ? `<span class="err">${ko} photo${ko > 1 ? "s n'ont" : " n'a"} pas pu être envoyée${ko > 1 ? "s" : ""}.</span> Réessayez-les dans un moment.` : "";
   $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " photo" + (ok > 1 ? "s ajoutées" : " ajoutée") + "." : "Aucune photo n'a été envoyée."}</p>
     <button class="btn" type="button" id="more">Ajouter d'autres photos</button>

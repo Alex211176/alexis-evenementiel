@@ -54,7 +54,7 @@ function handle_(req) {
     const k = props_().getProperty('gst_' + album);
     if (!k || k !== String(req.k || '')) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
     if (req.action === 'guestcheck') return { ok: true };
-    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return guestPut_(album, req); } finally { lk.releaseLock(); }
+    return guestPut_(album, req);   // sans verrou global : plusieurs photos peuvent arriver en même temps
   }
   const role = role_(album, String(req.pw || ''));
   if (!role) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
@@ -429,11 +429,11 @@ function guestPut_(album, req) {
   const bytes = Utilities.base64Decode(String(req.data || ''));
   if (!bytes.length || bytes.length > 30e6) return { ok: false, error: 'taille' };
   const orig = String(req.name || 'photo.jpg').replace(/[\/\\]/g, '-').slice(0, 80);
-  const folder = subFolder_(album, GUEST_NAME), name = who + ' - ' + orig;
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
+  const name = who + ' - ' + orig;
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
   f.setDescription(JSON.stringify({ invite: who, le: stamp_() }));
-  log_(album, { le: stamp_(), par: who, role: 'invité', action: 'photo envoyée', name: name, folder: GUEST_NAME, newId: f.getId() });
   return { ok: true, id: f.getId(), name: name };
 }
 
