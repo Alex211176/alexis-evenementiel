@@ -306,7 +306,7 @@ function replaceFile_(album, file, blob, info) {
 }
 
 function save_(album, role, req) {
-  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60);
+  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Client')).slice(0, 60);
   const mode = req.mode === 'copy' ? 'copy' : 'replace';
   const items = [{ fileId: req.fileId, data: req.data, ops: req.ops, recette: req.recette }].concat(req.pair && req.pair.fileId ? [req.pair] : []);
   const out = [];
@@ -374,7 +374,7 @@ function create_(album, role, req) {
     if (req.skipExisting) { const ex = folder.getFilesByName(name).next(); return { ok: true, skipped: true, files: [{ from: raw.getId(), id: ex.getId(), name: name, folder: folder.getId(), folderName: folder.getName() }] }; }
     name = copyName_(folder, name);
   }
-  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60), at = stamp_();
+  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Client')).slice(0, 60), at = stamp_();
   const nf = folder.createFile(Utilities.newBlob(Utilities.base64Decode(req.data), 'image/jpeg', name));
   nf.setDescription(JSON.stringify(recipe_({ retouche: true, depuisNegatif: raw.getId(), par: who, role: role, le: at, ops: String(req.ops || '').slice(0, 500) }, req.recette)));
   log_(album, { le: at, par: who, role: role, action: 'création depuis le négatif', name: name, folder: folder.getName(), newId: nf.getId(), ops: String(req.ops || '').slice(0, 500) });
@@ -403,7 +403,7 @@ function loPut_(album, role, req) {
   let data = { v: 1, items: {}, log: [] };
   if (f) { try { data = JSON.parse(f.getBlob().getDataAsString() || '{}'); } catch (e) {} }
   data.items = data.items || {}; data.log = data.log || [];
-  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60), at = stamp_();
+  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Client')).slice(0, 60), at = stamp_();
   ids.forEach(id => {
     if (!/^[\w-]{10,}$/.test(id)) return;
     const cur = data.items[id] || {}, p = items[id] || {}, n = Object.assign({}, cur);
@@ -645,7 +645,7 @@ function rawMove_(album, req) {
 
 function delete_(album, role, req) {
   const ids = [String(req.fileId || '')].concat(req.twinId ? [String(req.twinId)] : []);  // photo (+ sa jumelle N&B/couleur), vidéo (+ sa version web), message audio, négatif…
-  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Mariés')).slice(0, 60), out = [];
+  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Client')).slice(0, 60), out = [];
   for (const id of ids) {
     if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
     const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };

@@ -175,9 +175,9 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <input type="password" id="boPw" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe">
   <p id="boSt" hidden></p>
   <div id="boAdm" hidden>
-    <hr><p>Mot de passe des mariés pour cet album :</p>
-    <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe des mariés"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
-    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les mariés à retoucher les photos</label>
+    <hr><p>Mot de passe client pour cet album :</p>
+    <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe client"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les clients à retoucher les photos</label>
     <div class="row" style="justify-content:flex-start;gap:8px;margin-top:10px;flex-wrap:wrap"><span>Album en ligne jusqu'au</span><input type="date" id="boExp" aria-label="Album en ligne jusqu'au"><button type="button" class="btn" id="boExpSet">Enregistrer</button><span id="boExpSt" style="font-size:12px;opacity:.7"></span></div>
     <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boImp">Importer des retouches</button><input type="file" id="boImpF" accept="image/jpeg,.jpg,.jpeg" multiple hidden><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button><button type="button" class="btn" id="boTri">Tri automatique des négatifs</button><button type="button" class="btn" id="boCfgB">⚙︎ Réglages</button><button type="button" class="btn" id="boGst">📲 Photos des invités</button><button type="button" class="btn" id="boFc">🙂 Visages</button></div>
     <div id="boFcP" hidden style="margin-top:10px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px"><b>Reconnaissance des visages</b><p style="font-size:13px;margin:4px 0 8px;opacity:.75">Les invités (lien invités) peuvent retrouver les photos où ils apparaissent grâce à un selfie, avec leur accord. Analyse d'abord les photos de l'album, idéalement sur le Mac : les empreintes restent dans un fichier caché de l'album et ne sont jamais envoyées aux invités.</p>
@@ -822,7 +822,7 @@ function boOpen(){
   $("boSt").hidden = !logged; $("boSt").className = "ok";
   $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant que photographe." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
   $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
-  if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe mariés n'est encore défini pour cet album.";
+  if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe client n'est encore défini pour cet album.";
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
@@ -1093,7 +1093,7 @@ function boInit(){
     $("boGo").disabled = false; });
   $("boOut").addEventListener("click", () => { store.set(boKey(), ""); if(BO.role === "admin") store.set("bo_admin", ""); BO.pw = ""; BO.role = ""; BO.favs = new Set(); rebuildBest(); boLabel(); render(); $("bom").hidden = true; });
   $("boEdit").addEventListener("change", async () => { const on = $("boEdit").checked;
-    try{ const j = await boCall({ action: "editcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.coupleEdit = on; $("boNbSt").textContent = on ? "Les mariés peuvent retoucher les photos (bouton Modifier en plein écran)." : "Retouche réservée au photographe."; }
+    try{ const j = await boCall({ action: "editcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.coupleEdit = on; $("boNbSt").textContent = on ? "Les clients peuvent retoucher les photos (bouton Modifier en plein écran)." : "Retouche réservée au photographe."; }
     catch(e){ $("boEdit").checked = !on; $("boNbSt").textContent = "Réglage impossible (" + boErr(e) + ")."; } });
   $("boNb").addEventListener("click", batchBW);
   $("boJr").addEventListener("click", showJournal);
@@ -1195,7 +1195,7 @@ function boInit(){
     catch(e){ i.checked = !v; BO.settings[k] = !v; $("boCfgSt").textContent = "Enregistrement impossible (" + boErr(e) + ")."; } }));
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
-    try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe des mariés enregistré : " + np; $("boNew").value = ""; }
+    try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe client enregistré : " + np; $("boNew").value = ""; }
     catch(err){ $("boE").textContent = "Enregistrement impossible."; console.error(err); } });
   $("zip").addEventListener("click", e => { if(sets[cur] && sets[cur].best){ e.preventDefault(); zipBest(); }
     else if(sets[cur] && sets[cur].audio){ e.preventDefault(); import("./livredor.js?v=" + LOV).then(m => m.downloadSet(sets[cur])); } });

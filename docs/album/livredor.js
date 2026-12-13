@@ -69,7 +69,7 @@ async function loadData(s){
   if(s.loFile){ try{ const r = await fetch(A().media(s.loFile) + "&t=" + Date.now()); if(r.ok) d = await r.json(); }catch(e){ console.warn("livre d'or", e); } }
   d.items = d.items || {}; s.loData = d; return d;
 }
-const canEdit = () => !!A().BO.role;           /* photographe et mariés connectés */
+const canEdit = () => !!A().BO.role;           /* photographe et clients connectés */
 const autoHidden = (f, it) => it.hide === true || (it.hide === undefined && ((it.dur != null && it.dur < 2.5) || /\b(vide|bruit|fragment|silence|cri)\b/i.test(nice(f.name)) || /^\s*\[.*\]\s*$/.test(it.t || "")));
 
 export async function renderAudio(s, host, opts = {}){

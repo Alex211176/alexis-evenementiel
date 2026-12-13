@@ -709,7 +709,7 @@ export async function openEditor(photo){
           const st = d.querySelector(".st"), go = d.querySelector("[data-go]"); go.disabled = true;
           const mode = d.querySelector('input[name="m"]:checked').value, withTwin = geoOn && d.querySelector('input[name="tw"]').checked;
           let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Photographe";
-          if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Mariés") + " (mariés)"; }
+          if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Client") + " (client)"; }
           try{
             /* aperçu immédiat (définition écran) ; la pleine définition est calculée et envoyée en arrière-plan */
             const pv = cropCanvas(drawGeo(pvSrc, P, 1), P), pg = pv === pvSrc ? null : pv.getContext("2d");
@@ -753,7 +753,7 @@ export async function openEditor(photo){
         d.querySelector("[data-go]").onclick = async () => {
           const st = d.querySelector(".st"), go = d.querySelector("[data-go]"); go.disabled = true;
           let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Photographe";
-          if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Mariés") + " (mariés)"; }
+          if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Client") + " (client)"; }
           try{
             const pv = cropCanvas(drawGeo(pvSrc, P, 1), P), pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
             if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, adjPart(P, true)); cg.putImageData(d0, 0, 0); }
