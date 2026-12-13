@@ -11,6 +11,7 @@ const mmss = s => s == null || isNaN(s) ? "" : Math.floor(s / 60) + ":" + String
 const isOGM = f => /\bOGM\b|annonce|accueil/i.test(f.name);
 /* « 0041 - Jenny et sa petite-fille.MP3 » → « Jenny et sa petite-fille » */
 const nice = n => n.replace(/\.[^.]+$/, "").replace(/^\s*\d+\s*[-–_.]\s*/, "").trim() || n;
+const prive = f => { try{ return !!JSON.parse(f.description || "{}").prive; }catch(e){ return false; } };
 const num = n => (n.match(/^\s*(\d+)/) || [])[1] || "";
 
 /* Certains répondeurs enregistrent en MPEG Layer II (« MP2 ») avec l'extension .MP3 : ni Safari ni Chrome ne savent le lire.
@@ -78,7 +79,7 @@ export async function renderAudio(s, host, opts = {}){
   const showHidden = !!s.loShowHidden, admin = a.BO.role === "admin";
   const wrap = document.createElement("div"); wrap.className = "lo"; host.appendChild(wrap);
   const hidN = files.filter(f => autoHidden(f, d.items[f.id] || {})).length;
-  const visible = files.filter(f => showHidden || !autoHidden(f, d.items[f.id] || {}));
+  const visible = files.filter(f => (showHidden || !autoHidden(f, d.items[f.id] || {})) && (a.BO.role || !prive(f)));   /* messages privés : seulement pour les clients et le photographe connectés */
   if(!opts.embedded){
     const bar = document.createElement("div"); bar.className = "lobar";
     const chip = (t, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = t; b.onclick = fn; bar.appendChild(b); return b; };
@@ -113,6 +114,7 @@ function card(s, f, d){
   const meta = c.querySelector(".meta");
   const dl = document.createElement("button"); dl.type = "button"; dl.textContent = "⤓ Télécharger"; dl.onclick = () => saveOne(f, dl); meta.appendChild(dl);
   if(it.auto) meta.insertAdjacentHTML("beforeend", "<span>transcription automatique</span>");
+  if(prive(f)) meta.insertAdjacentHTML("afterbegin", "<span title=\"Visible seulement par les clients et le photographe\">🔒 privé</span>");
   if(a.BO.role){ const xb = document.createElement("button"); xb.type = "button"; xb.textContent = "🗑 Supprimer"; xb.onclick = () => a.askDelete(f.id); meta.appendChild(xb); }
   if(canEdit()){
     const eb = document.createElement("button"); eb.type = "button"; eb.textContent = "✎ Corriger"; eb.onclick = () => edit(s, f, d, c); meta.appendChild(eb);

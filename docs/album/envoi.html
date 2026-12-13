@@ -118,6 +118,30 @@ function showSent(){
     im.src = x.t || ("https://drive.google.com/thumbnail?id=" + encodeURIComponent(x.id) + "&sz=w240"); d.appendChild(im); g.appendChild(d); });
 }
 
+/* ===== Livre d'or : message vocal laissé depuis le téléphone (après le message d'accueil s'il y en a un) ===== */
+function vocal(acc){
+  const box = document.createElement("section"); box.className = "moi"; box.id = "voc"; $("pr").before(box);
+  box.innerHTML = `<h2>🎙 Laissez un message vocal</h2><p>Un mot, un souvenir, une chanson : votre message rejoindra le livre d'or audio de l'album.</p>
+    ${acc ? `<p style="margin-top:14px;color:var(--ink)">Écoutez d'abord le message d'accueil :</p><audio controls preload="none" style="width:100%;margin-top:6px" id="vocAcc"></audio>` : ""}
+    <p style="margin:16px 0 4px;color:var(--ink);font-size:15px">Qui pourra l'écouter ?</p>
+    <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="prive" checked> Seulement les organisateurs de l'événement (et le photographe)</label>
+    <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="public"> Tous les visiteurs de l'album</label>
+    <div id="vocRec" style="margin-top:16px"></div><p class="note" id="vocSt"></p>`;
+  if(acc){ const au = $("vocAcc"), src = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(acc.id)}?alt=media&key=${CONFIG.apiKey}`; au.src = src;
+    au.addEventListener("error", async () => {   // ancien répondeur (MP2) : converti en WAV pour être lisible partout
+      if(au.dataset.fb) return; au.dataset.fb = 1;
+      try{ const u8 = new Uint8Array(await (await fetch(src)).arrayBuffer()); const M = await import("https://cdn.jsdelivr.net/npm/mpg123-decoder@1.0.3/+esm"), d = new M.MPEGDecoder(); await d.ready; const r = d.decode(u8); d.free();
+        const ch = r.channelData[0], sr = r.sampleRate, n = ch.length, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+        w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+        for(let i = 0; i < n; i++){ const x = Math.max(-1, Math.min(1, ch[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7FFF, true); }
+        au.src = URL.createObjectURL(new Blob([b], { type: "audio/wav" })); }catch(e){ au.replaceWith(Object.assign(document.createElement("p"), { className: "note", textContent: "Le message d'accueil n'a pas pu être lu sur ce téléphone." })); } }); }
+  import("./micro.js?v=1").then(M => M.recorder($("vocRec"), { label: "Enregistrer mon message", max: 180,
+    send: async (blob, mime, dur) => { const w = ($("who").value || "").trim(); if(w.length < 2){ $("who").focus(); $("vocSt").textContent = "Indiquez d'abord votre prénom et votre nom, en haut de la page."; return false; }
+      store.set("invite_nom", w); const prive = (box.querySelector('input[name="vocVis"]:checked') || {}).value !== "public";
+      const j = await call({ action: "guestaudio", who: w, mime, dur, prive, data: await M.toB64(blob) }); return !!j.ok; },
+    done: () => { $("vocSt").textContent = "Merci ! Votre message a été ajouté au livre d'or. Vous pouvez en enregistrer un autre."; } }));
+}
+
 /* ===== « Retrouvez les photos où vous apparaissez » (selfie, avec accord explicite) ===== */
 const MK = "moi_" + album;
 const moiGet = () => { try{ return JSON.parse(store.get(MK) || "null"); }catch(e){ return null; } };
@@ -260,7 +284,7 @@ async function form(){
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); if(chk.faces) moi();
+  $("who").value = store.get("invite_nom"); showSent(); vocal(chk.accueil); if(chk.faces) moi();
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); $("fi").value = ""; $("fi").click(); });
   $("fi").addEventListener("change", () => { const fs = [...$("fi").files]; if(fs.length) send(fs); });
 }

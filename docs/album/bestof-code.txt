@@ -52,10 +52,11 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par le photographe */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio') {
     const k = props_().getProperty('gst_' + album);
     if (!k || k !== String(req.k || '')) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
-    if (req.action === 'guestcheck') return { ok: true, faces: true };
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType() } : null }; }
+    if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'facefind') return faceFind_(album, req);
     if (req.action === 'guestvid') return guestVid_(album, req);
     if (req.action === 'faceadd') return faceAdd_(album, String(req.sid || ''), req.photos || []);
@@ -135,6 +136,8 @@ function handle_(req) {
       case 'evtset':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return evtSet_(album, req);
+      case 'ogmput':   // message d'accueil du livre d'or, enregistré par le photographe ou les clients
+        return ogmPut_(album, req, role);
       case 'setexp':    // date de fin d'accès à l'album (gestion manuelle des prolongations)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return setExp_(album, String(req.date || ''));
@@ -583,6 +586,49 @@ function evtCode_(code) {
     if (on && code && e.code === code) return { ok: true, album: a, k: props_().getProperty('gst_' + a) }; }
   Utilities.sleep(900);
   return { ok: false, error: code ? 'code' : 'aucun', enCours: enCours };
+}
+
+/* ------------------------------------------------------------------ */
+/* Livre d'or audio : messages vocaux des invités et message d'accueil, dans le dossier « Audio » de l'album (créé au besoin) */
+const AUDIO_RX = /^(audio|sons?|messages?|livre d.or)$/i, OGM_RX = /\bOGM\b|annonce|accueil/i;
+function audioFolder_(album, create) {
+  const it = DriveApp.getFolderById(album).getFolders();
+  while (it.hasNext()) { const f = it.next(), n = f.getName(), lab = (n.match(/\(([^)]+)\)\s*$/) || [, n])[1].trim(); if (AUDIO_RX.test(lab) || AUDIO_RX.test(n.trim())) return f; }
+  return create ? DriveApp.getFolderById(album).createFolder('Audio') : null;
+}
+function ogmFile_(album) {
+  const fo = audioFolder_(album, false); if (!fo) return null;
+  const it = fo.getFiles(); while (it.hasNext()) { const f = it.next(); if (OGM_RX.test(f.getName())) return f; } return null;
+}
+function audioBlob_(req) {
+  const mime = String(req.mime || '').split(';')[0];
+  if (!/^audio\/(mp4|x-m4a|aac|mpeg|webm|ogg|wav|x-wav)$/i.test(mime)) return { error: 'type' };
+  const bytes = Utilities.base64Decode(String(req.data || ''));
+  if (!bytes.length || bytes.length > 25e6) return { error: 'taille' };
+  const ext = /mp4|m4a|aac/.test(mime) ? 'm4a' : /webm/.test(mime) ? 'webm' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : 'mp3';
+  return { bytes: bytes, mime: mime, ext: ext };
+}
+function guestAudio_(album, req) {
+  const who = String(req.who || '').replace(/[\/\\:*?"<>|()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (who.length < 2) return { ok: false, error: 'nom' };
+  const b = audioBlob_(req); if (b.error) return { ok: false, error: b.error };
+  let fo; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { fo = audioFolder_(album, true); } finally { lk.releaseLock(); } }
+  const h = Utilities.formatDate(new Date(), 'Europe/Paris', "HH'h'mm");
+  let name = who + ' (' + h + ').' + b.ext, n = 2; while (fo.getFilesByName(name).hasNext()) name = who + ' (' + h + ' ' + (n++) + ').' + b.ext;
+  const f = fo.createFile(Utilities.newBlob(b.bytes, b.mime, name));
+  f.setDescription(JSON.stringify({ invite: who, le: stamp_(), duree: +req.dur || 0, prive: req.prive !== false }));   // privé par défaut : réservé aux clients et au photographe
+  return { ok: true, id: f.getId(), name: name };
+}
+function ogmPut_(album, req, role) {
+  const b = audioBlob_(req); if (b.error) return { ok: false, error: b.error };
+  const lk = LockService.getScriptLock(); lk.waitLock(25000);
+  try {
+    const fo = audioFolder_(album, true), hist = subFolder_(album, HIST_NAME), it = fo.getFiles();
+    while (it.hasNext()) { const f = it.next(); if (OGM_RX.test(f.getName())) f.moveTo(hist); }   // l'ancien message d'accueil reste récupérable
+    const f = fo.createFile(Utilities.newBlob(b.bytes, b.mime, '000 - Message d\'accueil.' + b.ext));
+    f.setDescription(JSON.stringify({ par: role === 'admin' ? 'Photographe' : 'Client', le: stamp_() }));
+    return { ok: true, id: f.getId(), name: f.getName() };
+  } finally { lk.releaseLock(); }
 }
 
 /** Validité gardée dans la description du dossier de l'album (lisible par la page sans mot de passe). */
