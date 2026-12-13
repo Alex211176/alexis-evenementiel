@@ -239,21 +239,28 @@ async function compresser(file, st){
   const out = new Blob([output.target.buffer], { type: "video/mp4" });
   return out.size < file.size * .9 ? out : null;
 }
+let DIRECT = null;   // devient false si le script n'accepte pas encore l'envoi direct des photos
+/* envoi direct à Drive (sans repasser par le script) : plus rapide, pas de conversion en texte (+33 %) */
+async function direct(blob, name, mime, who, st){
+  const j = await call({ action: "guestvid", who, name, mime, size: blob.size });
+  if(!j.ok) return j.error === "type" ? null : false; if(j.skipped) return { skipped: true };
+  const CH = 32 * 262144; let pos = 0, res = null;
+  while(pos < blob.size){
+    const end = Math.min(pos + CH, blob.size); let r = null;
+    for(let k = 0; k < 4 && !r; k++){ try{ r = await fetch(j.url, { method: "PUT", headers: { "Content-Range": `bytes ${pos}-${end - 1}/${blob.size}` }, body: blob.slice(pos, end) }); if(r.status >= 500) r = null; }catch(e){ await new Promise(x => setTimeout(x, 2000 * (k + 1))); } }
+    if(!r || (r.status !== 308 && !r.ok)) throw new Error("envoi " + (r && r.status));
+    pos = end; st && st(Math.round(pos / blob.size * 100));
+    if(r.ok){ res = await r.json().catch(() => ({})); break; }
+  }
+  return res || {};
+}
 async function video(file, who, st){
   let blob = file, name = file.name, mime = file.type || "video/quicktime";
   try{ st("préparation…"); const c = await compresser(file, st); if(c){ blob = c; name = file.name.replace(/\.[^.]+$/, "") + ".mp4"; mime = "video/mp4"; } }catch(e){ console.warn("compression impossible, envoi de l'original", e); }
   for(let t = 0; t < 2; t++){
     try{
-      const j = await call({ action: "guestvid", who, name, mime, size: blob.size });
-      if(!j.ok) return false; if(j.skipped) return true;
-      const CH = 32 * 262144; let pos = 0, res = null;   // morceaux de 8 Mo
-      while(pos < blob.size){
-        const end = Math.min(pos + CH, blob.size); let r = null;
-        for(let k = 0; k < 4 && !r; k++){ try{ r = await fetch(j.url, { method: "PUT", headers: { "Content-Range": `bytes ${pos}-${end - 1}/${blob.size}` }, body: blob.slice(pos, end) }); if(r.status >= 500) r = null; }catch(e){ await new Promise(x => setTimeout(x, 2000 * (k + 1))); } }
-        if(!r || (r.status !== 308 && !r.ok)) throw new Error("envoi " + (r && r.status));
-        pos = end; st("envoi " + Math.round(pos / blob.size * 100) + " %");
-        if(r.ok){ res = await r.json().catch(() => ({})); break; }
-      }
+      const res = await direct(blob, name, mime, who, p => st("envoi " + p + " %"));
+      if(!res) return false; if(res.skipped) return true;
       if(res && res.id) sentAdd({ id: res.id, n: res.name || name, t: "", le: Date.now() });
       st(""); return true;
     }catch(e){ console.warn(e); }
@@ -288,6 +295,7 @@ async function form(){
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); $("fi").value = ""; $("fi").click(); });
   $("fi").addEventListener("change", () => { const fs = [...$("fi").files]; if(fs.length) send(fs); });
 }
+window.__again = () => { const f = window.__retry || []; if(f.length) send(f); };
 async function send(files){
   const who = $("who").value.trim(); $("go").disabled = true; $("who").disabled = true;
   $("pr").innerHTML = `<div class="prog"><div class="pbar"><i id="pb"></i></div><p class="pst" id="ps"></p><div class="thumbs" id="th"></div></div>`;
@@ -303,7 +311,9 @@ async function send(files){
     if(isV(files[i])){ done = await video(files[i], who, t => { const sm = cells[i].querySelector("small"); if(sm) sm.textContent = t; }); cells[i].className = "vd " + (done ? "ok" : "ko"); done ? ok++ : ko++; fin++;
       $("pb").style.width = (fin / files.length * 100) + "%"; $("ps").textContent = fin < files.length ? fin + " sur " + files.length + " envoyées… Gardez cette page ouverte." : ""; return; }
     for(let t = 0; t < 3 && !done; t++){
-      try{ const p = await prepare(files[i]); const j = await call({ action: "guestput", who, name: p.name, mime: p.mime, data: toB64(p.buf) });
+      try{ const p = await prepare(files[i]); let j = null;
+        if(DIRECT !== false){ const r = await direct(new Blob([p.buf], { type: p.mime }), p.name, p.mime, who); if(r === null) DIRECT = false; else if(r) j = { ok: true, id: r.id, name: r.name || p.name, skipped: r.skipped }; }
+        if(!j) j = await call({ action: "guestput", who, name: p.name, mime: p.mime, data: toB64(p.buf) });
         if(j.ok){ done = true; if(!j.skipped) sentAdd({ id: j.id, n: j.name, t: await miniature(files[i]), le: Date.now() }); }
         else if(j.error === "lien" || j.error === "type") break; }catch(e){ await new Promise(r => setTimeout(r, 1500 * (t + 1))); }
     }
@@ -316,7 +326,8 @@ async function send(files){
   const ph = files.map((f, i) => i).filter(i => !isV(files[i])), vi = files.map((f, i) => i).filter(i => isV(files[i]));
   await Promise.all([0, 1, 2].map(async () => { while(next < ph.length) await one(ph[next++]); }));
   for(const i of vi) await one(i);
-  $("ps").innerHTML = ko ? `<span class="err">${ko} fichier${ko > 1 ? "s n'ont" : " n'a"} pas pu être envoyé${ko > 1 ? "s" : ""}.</span> Réessayez-les dans un moment.` : "";
+  window.__retry = files.filter((f, i) => cells[i].classList.contains("ko"));
+  $("ps").innerHTML = ko ? `<span class="err">${ko} fichier${ko > 1 ? "s n'ont" : " n'a"} pas pu être envoyé${ko > 1 ? "s" : ""}.</span> <button class="btn alt" type="button" onclick="window.__again()">Réessayer ${ko > 1 ? "les " + ko + " envois" : "l'envoi"}</button>` : "";
   $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : "Rien n'a été envoyé."}</p>
     <button class="btn" type="button" id="more">Ajouter d'autres photos ou vidéos</button>
     <a class="btn alt" href="./?g=${encodeURIComponent(album)}">Voir l'album</a>`);

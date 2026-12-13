@@ -546,7 +546,7 @@ function guestVid_(album, req) {
   const who = String(req.who || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (who.length < 2) return { ok: false, error: 'nom' };
   const mime = String(req.mime || ''), size = Math.floor(+req.size || 0);
-  if (!/^video\//.test(mime)) return { ok: false, error: 'type' };
+  if (!/^video\//.test(mime) && !/^image\/(jpeg|png|heic|heif|webp|gif)$/i.test(mime)) return { ok: false, error: 'type' };   // vidéos et photos : envoi direct à Drive
   if (!(size > 0) || size > 4e9) return { ok: false, error: 'taille' };
   let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, GUEST_NAME); } finally { lk.releaseLock(); } }
   const name = who + ' - ' + String(req.name || 'video.mp4').replace(/[\/\\]/g, '-').slice(0, 80);
