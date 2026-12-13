@@ -616,7 +616,7 @@ function guestAudio_(album, req) {
   const h = Utilities.formatDate(new Date(), 'Europe/Paris', "HH'h'mm");
   let name = who + ' (' + h + ').' + b.ext, n = 2; while (fo.getFilesByName(name).hasNext()) name = who + ' (' + h + ' ' + (n++) + ').' + b.ext;
   const f = fo.createFile(Utilities.newBlob(b.bytes, b.mime, name));
-  f.setDescription(JSON.stringify({ invite: who, le: stamp_(), duree: +req.dur || 0, prive: req.prive !== false }));   // privé par défaut : réservé aux clients et au photographe
+  f.setDescription(JSON.stringify({ invite: who, le: stamp_(), duree: +req.dur || 0, prive: req.prive === true }));   // public par défaut ; privé si l'invité le choisit
   return { ok: true, id: f.getId(), name: name };
 }
 function ogmPut_(album, req, role) {
