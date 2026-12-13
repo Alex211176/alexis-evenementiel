@@ -248,7 +248,7 @@ function showValid(){
     const g = $("grid"); g.parentNode.insertBefore(n, g); }
 }
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
-let TRI = null, rawFilter = "";
+let TRI = null, rawFilter = "", gSort = "chrono", gWho = "";
 const TRIV = "23";
 const LOV = "7";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
@@ -343,13 +343,32 @@ function render(){
   if(s.best && s.audioFavs && s.audioFavs.length){ const host = document.createElement("div"); host.className = "boaudio"; host.style.cssText = "margin-top:30px"; const h = document.createElement("h3"); h.textContent = "Livre d'or audio"; h.style.cssText = "text-align:center;font-weight:400;margin:0 0 12px";
     host.appendChild(h); setTimeout(() => g.after(host), 0); import("./livredor.js?v=" + LOV).then(m => m.renderAudio({ ...s.audioSet, photos: s.audioFavs }, host, { embedded: true })); }
   if(!s.photos.length && !(s.best && s.audioFavs && s.audioFavs.length)){ s.best ? showMsg("Votre Best of", "Touchez le cœur ♡ sur vos photos préférées, dans n'importe quel onglet : elles apparaîtront ici.") : showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
-  if(s.video){ renderVideos(s); return; }
+  /* « Vos photos » / « Vos vidéos » : tri chronologique ou par contributeur, filtre par contributeur */
+  let gl = null;
+  if(s.guest && s.photos.length){
+    const who = p => (p.name.match(/^(.+?) - /) || [, "Invité"])[1].trim();
+    const when = p => { const t = p.imageMediaMetadata && p.imageMediaMetadata.time; if(t){ const m = t.match(/(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/); if(m) return m[1] + m[2] + m[3] + m[4] + m[5] + m[6]; }
+      const n = p.name.match(/(20\d{6})[_-]?(\d{6})/); return n ? n[1] + n[2] : (p.createdTime || "").replace(/\D/g, "").slice(0, 14); };
+    s.photos.sort((a, b) => gSort === "who" ? coll.compare(who(a), who(b)) || when(a).localeCompare(when(b)) : when(a).localeCompare(when(b)) || coll.compare(a.name, b.name));
+    const cnt = {}; s.photos.forEach(p => cnt[who(p)] = (cnt[who(p)] || 0) + 1);
+    if(gWho && !cnt[gWho]) gWho = "";
+    gl = gWho ? s.photos.filter(p => who(p) === gWho) : s.photos;
+    const bar = document.createElement("div"); bar.className = "tribar";
+    const mk = (t, on, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = t; b.setAttribute("aria-pressed", !!on); b.onclick = fn; return b; };
+    bar.append(mk("🕒 Chronologique", gSort === "chrono", () => { gSort = "chrono"; render(); }), mk("👤 Par contributeur", gSort === "who", () => { gSort = "who"; render(); }));
+    const names = Object.keys(cnt).sort((a, b) => coll.compare(a, b));
+    if(names.length > 1){ bar.append(mk("Tous (" + s.photos.length + ")", !gWho, () => { gWho = ""; render(); }));
+      names.forEach(n => bar.append(mk(n + " (" + cnt[n] + ")", gWho === n, () => { gWho = n; render(); }))); }
+    $("status").appendChild(bar);
+    if(gWho) $("count").textContent = gl.length + (s.video ? " vidéo" : " photo") + (gl.length > 1 ? "s" : "") + " de " + gWho;
+  }
+  if(s.video){ renderVideos(gl ? { ...s, photos: gl } : s); return; }
   if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or audio indisponible", "Réessayez dans un instant."); }); return; }
   if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
   if(s.raw && !BO.role && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }
   if(s.raw && BO.role){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Aperçus des négatifs (vous êtes connecté). Touchez une photo puis ✎ Modifier pour la développer à partir du RAW."; $("status").appendChild(n); }
-  let list = s.photos;
+  let list = gl || s.photos;
   if(s.raw && BO.role === "admin"){ const bar = document.createElement("div"); bar.className = "tribar";
     const keep = TRI && TRI.keep ? new Set(TRI.keep) : null, rej = (TRI && TRI.rej) || {};
     const mk = (t, f) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = t; if(f !== undefined){ b.setAttribute("aria-pressed", rawFilter === f); b.onclick = () => { rawFilter = f; render(); }; } return b; };
