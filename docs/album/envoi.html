@@ -145,7 +145,7 @@ function vocal(acc){
 /* ===== « Retrouvez les photos où vous apparaissez » (selfie, avec accord explicite) ===== */
 const MK = "moi_" + album;
 const moiGet = () => { try{ return JSON.parse(store.get(MK) || "null"); }catch(e){ return null; } };
-const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`;
+const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, thS = (id, s) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s${s}`;
 function zoom(ids, k){
   const d = document.createElement("div"); d.className = "lb";
   d.innerHTML = `<img alt=""><div class="r"><button class="btn alt" data-m="-1">‹</button><a class="btn" target="_blank" rel="noopener">⤓ Télécharger</a><button class="btn alt" data-x>Fermer</button><button class="btn alt" data-m="1">›</button></div>`;
@@ -155,16 +155,17 @@ function zoom(ids, k){
 }
 function moi(){
   let box = $("moi"); if(!box){ box = document.createElement("section"); box.id = "moi"; box.className = "moi"; $("pr").before(box); }
-  const r = moiGet();
+  let r = moiGet();
+  if(r && r.m !== "sf1"){ store.set(MK, ""); r = null; }   // selfie fait avec l'ancienne reconnaissance : on le refait (plus fiable)
   if(r && !r.fini){   // recherche interrompue : reprise
     box.innerHTML = `<h2>Recherche de vos photos</h2><p>${(r.ids || []).length} photo(s) trouvée(s) jusqu'ici. La recherche s'est arrêtée avant la fin.</p><button class="btn" type="button" id="moiCt">Reprendre la recherche</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button><p class="note" id="moiSt"></p>`;
-    $("moiCt").onclick = async () => { $("moiCt").disabled = true; try{ const V = await import("./visages.js?v=3"); const st = t => $("moiSt").textContent = t; await V.charger(false, st); await lancer(r, V, box, st); }catch(e){ $("moiSt").textContent = "Reprise impossible (" + (e.message || e) + "). Réessayez avec une bonne connexion."; $("moiCt").disabled = false; } };
+    $("moiCt").onclick = async () => { $("moiCt").disabled = true; try{ const V = await import("./visages.js?v=4"); const st = t => $("moiSt").textContent = t; await V.charger(false, st); await lancer(r, V, box, st); }catch(e){ $("moiSt").textContent = "Reprise impossible (" + (e.message || e) + "). Réessayez avec une bonne connexion."; $("moiCt").disabled = false; } };
     $("moiDel").onclick = async () => { try{ if(r.sid) await call({ action: "faceerase", sid: r.sid }); }catch(e){} store.set(MK, ""); moi(); };
     return; }
   if(r){ const ids = r.ids || [];
     box.innerHTML = `<h2>${ids.length ? "Vous apparaissez sur " + ids.length + " photo" + (ids.length > 1 ? "s" : "") : "Aucune photo trouvée pour l'instant"}</h2>
       <p>${ids.length ? "Touchez une photo pour l'agrandir. ✓ c'est moi, ✕ ce n'est pas moi : vos réponses affinent la recherche." : "Le photographe n'a peut-être pas encore ajouté toutes les photos. Réessayez plus tard, ou avec un selfie bien éclairé, de face."}</p>
-      <div class="thumbs"></div><button class="btn" type="button" id="moiUp">🔄 Actualiser la recherche</button><button class="btn alt" type="button" id="moiRe">Refaire avec un autre selfie</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button>
+      <div class="thumbs"></div><button class="btn" type="button" id="moiUp">🔄 Actualiser la recherche</button>${(r.d || "").split(",").length < 3 ? '<button class="btn alt" type="button" id="moiAdd">➕ Ajouter un selfie (autre angle, avec ou sans lunettes…)</button><input type="file" id="moiF2" accept="image/*" capture="user" hidden>' : ""}<button class="btn alt" type="button" id="moiRe">Refaire avec un autre selfie</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button>
       <p class="note" id="moiSt">${r.sid ? "Votre selfie est conservé jusqu'au " + new Date(r.le + 30 * 864e5).toLocaleDateString("fr-FR") + ", visible seulement par le photographe, puis effacé automatiquement." : ""}</p>`;
     r.oui = r.oui || []; r.non = r.non || [];
     const st = t => { const e = $("moiSt"); if(e) e.textContent = t; };
@@ -185,8 +186,17 @@ function moi(){
     /* actualiser : photos ajoutées depuis (analysées par le photographe ou à analyser sur ce téléphone) */
     $("moiUp").onclick = async () => { $("moiUp").disabled = true;
       try{ if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [] }); if(j.ok){ r.ids = j.matches.map(m => m.id).filter(x => !r.non.includes(x)); r.vu = Array.from(new Set((r.vu || []).concat(j.done || []))); } }
-        r.fini = false; store.set(MK, JSON.stringify(r)); const V = await import("./visages.js?v=3"); await V.charger(false, st); await surTel(r, V, box);
+        r.fini = false; store.set(MK, JSON.stringify(r)); const V = await import("./visages.js?v=4"); await V.charger(false, st); await surTel(r, V, box);
       }catch(e){ st("Actualisation impossible (" + (e.message || e) + ")."); $("moiUp").disabled = false; } };
+    /* selfie supplémentaire (3 au plus) : la recherche tient compte de tous, donc retrouve plus de photos */
+    if($("moiAdd")){ $("moiAdd").onclick = () => { $("moiF2").value = ""; $("moiF2").click(); };
+      $("moiF2").onchange = async () => { const f = $("moiF2").files[0]; if(!f) return; $("moiAdd").disabled = true;
+        try{ const V = await import("./visages.js?v=4"); await V.charger(false, st); st("Analyse de votre visage…");
+          const me = await V.selfie(f); if(!me || me.profil){ st(me ? "Ce selfie est trop de profil : tournez-vous un peu plus vers l'objectif." : "Aucun visage détecté sur ce selfie. Réessayez bien éclairé."); $("moiAdd").disabled = false; return; }
+          r.d = r.d + "," + me.d;
+          if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [], ref: me.d }); if(j.ok){ r.ids = j.matches.map(m => m.id).filter(x => !r.non.includes(x)); r.vu = j.done || []; } else r.vu = []; } else r.vu = [];
+          r.fini = false; store.set(MK, JSON.stringify(r)); await surTel(r, V, box);
+        }catch(e){ st("Ajout impossible (" + (e.message || e) + ")."); $("moiAdd").disabled = false; } }; }
     $("moiRe").onclick = () => { store.set(MK, ""); moi(); };
     $("moiDel").onclick = async () => { $("moiDel").disabled = true; try{ if(r.sid) await call({ action: "faceerase", sid: r.sid }); }catch(e){} store.set(MK, ""); moi(); };
     return; }
@@ -198,10 +208,10 @@ function moi(){
   $("moiOk").onchange = () => { $("moiGo").disabled = !$("moiOk").checked; };
   $("moiGo").onclick = () => { $("moiF").value = ""; $("moiF").click(); };
   $("moiF").onchange = async () => { const f = $("moiF").files[0]; if(!f) return; const st = t => $("moiSt").textContent = t; $("moiGo").disabled = true;
-    try{ const V = await import("./visages.js?v=3"); await V.charger(false, st); st("Analyse de votre visage…");
-      const me = await V.selfie(f); if(!me){ st("Aucun visage détecté. Reprenez un selfie de face, bien éclairé."); $("moiGo").disabled = false; return; }
+    try{ const V = await import("./visages.js?v=4"); await V.charger(false, st); st("Analyse de votre visage…");
+      const me = await V.selfie(f); if(!me || me.profil){ st(me ? "Visage de profil : reprenez un selfie bien de face, regard vers l'objectif." : "Aucun visage détecté. Reprenez un selfie de face, bien éclairé."); $("moiGo").disabled = false; return; }
       /* mémorisé tout de suite : si la page est rechargée, la recherche reprend sans refaire le selfie */
-      const R = { pend: true, jpg: me.jpg, who: ($("who").value || "").trim() || "Invité", sid: "", ids: [], le: Date.now(), d: me.d, vu: [], fini: false };
+      const R = { m: V.M, pend: true, jpg: me.jpg, who: ($("who").value || "").trim() || "Invité", sid: "", ids: [], le: Date.now(), d: me.d, vu: [], fini: false };
       store.set(MK, JSON.stringify(R)); await lancer(R, V, box, st);
     }catch(e){ console.error(e); st("La reconnaissance n'a pas pu se lancer sur ce téléphone (" + (e.message || e) + "). Réessayez avec une bonne connexion."); $("moiGo").disabled = false; } };
 }
@@ -220,7 +230,7 @@ async function photosAlbum(){
 /* recherche côté serveur (photos déjà préparées), puis sur le téléphone pour les autres */
 async function lancer(R, V, box, st){
   if(R.pend){ st("Recherche dans l'album…");
-    const j = await call({ action: "facefind", consent: true, who: R.who, desc: R.d, jpg: R.jpg });
+    const j = await call({ action: "facefind", consent: true, m: V.M, who: R.who, desc: R.d, jpg: R.jpg });
     if(!j.ok) throw new Error(j.error || "serveur");
     Object.assign(R, { pend: false, jpg: "", sid: j.sid, ids: j.matches.map(m => m.id), vu: j.done || [] }); store.set(MK, JSON.stringify(R)); }
   await surTel(R, V, box);
@@ -231,14 +241,14 @@ async function surTel(R, V, box){
   st("Préparation de la recherche…");
   const vu = new Set(R.vu), todo = (await photosAlbum()).filter(p => !vu.has(p.id));
   if(todo.length){
-    const me = V.unpack(R.d), add = [], t0 = Date.now();
+    const mes = R.d.split(",").map(V.unpack), add = [], t0 = Date.now();
     box.innerHTML = `<h2>Recherche de vos photos…</h2><p>Votre téléphone parcourt l'album : cela peut prendre quelques minutes. Gardez cette page ouverte, vous pouvez la laisser de côté.</p>
       <div class="prog"><div class="pbar"><i id="moiPb"></i></div><p class="pst" id="moiSt"></p><div class="thumbs" id="moiTh"></div></div>`;
     const showT = id => { const d = document.createElement("div"), im = document.createElement("img"); im.alt = ""; im.src = th(id, 300); d.appendChild(im); $("moiTh").appendChild(d); };
     R.ids.forEach(showT);
     let n = 0, next = 0;
     const work = async () => { while(next < todo.length){ const p = todo[next++];
-      try{ const d = await V.distance(th(p.id, 800), me); if(d < V.SEUIL && !(R.non || []).includes(p.id) && !R.ids.includes(p.id)){ R.ids.push(p.id); add.push({ id: p.id, d: Math.round(d * 1000) / 1000 }); showT(p.id); } }catch(e){}
+      try{ const d = await V.distance(thS(p.id, 1280), mes); if(d < V.SEUIL && !(R.non || []).includes(p.id) && !R.ids.includes(p.id)){ R.ids.push(p.id); add.push({ id: p.id, d: Math.round(d * 1000) / 1000 }); showT(p.id); } }catch(e){}
       R.vu.push(p.id); n++; $("moiPb").style.width = (n / todo.length * 100) + "%";
       const rest = n > 4 ? Math.ceil((Date.now() - t0) / n * (todo.length - n) / 60000) : 0;
       st(R.ids.length + " photo(s) trouvée(s) · " + n + "/" + todo.length + " analysées" + (rest ? " · encore ~" + rest + " min" : ""));

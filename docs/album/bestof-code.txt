@@ -66,7 +66,7 @@ function handle_(req) {
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'facefind') return faceFind_(album, req);
     if (req.action === 'guestvid') return guestVid_(album, req);
-    if (req.action === 'facefb') return faceFb_(album, String(req.sid || ''), req.oui || [], req.non || []);
+    if (req.action === 'facefb') return faceFb_(album, String(req.sid || ''), req.oui || [], req.non || [], String(req.ref || ''));
     if (req.action === 'faceadd') return faceAdd_(album, String(req.sid || ''), req.photos || []);
     if (req.action === 'faceerase') return faceErase_(album, String(req.sid || ''));
     return guestPut_(album, req);   // sans verrou global : plusieurs photos peuvent arriver en même temps
@@ -125,10 +125,10 @@ function handle_(req) {
           return { ok: true, k: k }; }
       case 'faceget':   // reconnaissance des visages : photos déjà analysées
         if (role !== 'admin') return { ok: false, error: 'admin' };
-        { const d = facesData_(album); return { ok: true, ids: Object.keys(d.f), faces: Object.values(d.f).reduce((n, x) => n + x.length, 0) }; }
+        { const d = facesData_(album); return { ok: true, m: d.m, ids: Object.keys(d.f), faces: Object.values(d.f).reduce((n, x) => n + x.length, 0) }; }
       case 'faceput':   // empreintes calculées sur le Mac du photographe, ajoutées par lots
         if (role !== 'admin') return { ok: false, error: 'admin' };
-        return facePut_(album, req.items || {}, req.drop || []);
+        return facePut_(album, req.items || {}, req.drop || [], String(req.m || ''));
       case 'facelist':  // selfies des invités et photos proposées, pour vérification par le photographe
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return faceList_(album);
@@ -483,20 +483,25 @@ function guestPut_(album, req) {
 
 /* ------------------------------------------------------------------ */
 /* Reconnaissance des visages (« Retrouvez les photos où vous apparaissez »)
-   - _apercus/_visages.json : { m: 'fa1', f: { idPhoto: [[x, y, l, h, empreinte base64], …] } } (jamais envoyé aux invités)
+   - _apercus/_visages.json : { m: modèle, f: { idPhoto: [[x, y, l, h, empreinte base64], …] } } (jamais envoyé aux invités)
+     modèles : 'fa1' = ancien face-api ; 'sf1' = YuNet + SFace (OpenCV, licences MIT / Apache 2.0), plus fiable. Empreinte : 128 nombres.
+     Un selfie n'est comparé qu'à des empreintes du même modèle ; sinon le téléphone de l'invité analyse lui-même.
    - selfies : dans un dossier PRIVÉ hors de l'album (« _Selfies invités (privé) »/idAlbum), effacés après 30 jours */
-const FACES = '_visages.json', SELFIE_ROOT = '_Selfies invités (privé)', SELFIE_DAYS = 30, FACE_MAX = 0.5;
+const FACES = '_visages.json', SELFIE_ROOT = '_Selfies invités (privé)', SELFIE_DAYS = 30;
+function faceMax_(m) { return m === 'sf1' ? 1.1 : 0.5; }   // distance max entre deux visages de la même personne, selon le modèle
 function facesFile_(album) { const a = DriveApp.getFolderById(album).getFoldersByName('_apercus'); if (!a.hasNext()) return null; const it = a.next().getFilesByName(FACES); return it.hasNext() ? it.next() : null; }
 function facesData_(album) { const f = facesFile_(album); try { return f ? JSON.parse(f.getBlob().getDataAsString()) : { m: 'fa1', f: {} }; } catch (e) { return { m: 'fa1', f: {} }; } }
-function facePut_(album, items, drop) {
-  const d = facesData_(album);
+function facePut_(album, items, drop, m) {
+  let d = facesData_(album);
+  if (m && d.m !== m) d = { m: m, f: {} };   // nouveau modèle : les anciennes empreintes ne sont plus comparables
   Object.keys(items).forEach(id => { if (/^[\w-]{10,}$/.test(id) && Array.isArray(items[id])) d.f[id] = items[id].slice(0, 40); });
   drop.forEach(id => delete d.f[id]);
   const txt = JSON.stringify(d); if (txt.length > 45e6) return { ok: false, error: 'trop gros' };
   const f = facesFile_(album); if (f) f.setContent(txt); else subFolder_(album, '_apercus').createFile(FACES, txt, 'application/json');
   return { ok: true, n: Object.keys(d.f).length };
 }
-function unpack_(b64) { const b = Utilities.base64Decode(b64), v = new Array(128); for (let i = 0; i < 128; i++) v[i] = (b[i] << 24 >> 24) / 500; return v; }
+function unpack_(b64, m) { const b = Utilities.base64Decode(b64), k = m === 'sf1' ? 330 : 500, v = new Array(128); for (let i = 0; i < 128; i++) v[i] = (b[i] << 24 >> 24) / k; return v; }
+function refs_(s) { return String(s || '').split(',').filter(Boolean).slice(0, 3); }   // 1 à 3 selfies
 function selfieFolder_(album) {
   const r = DriveApp.getRootFolder(), it = r.getFoldersByName(SELFIE_ROOT), root = it.hasNext() ? it.next() : r.createFolder(SELFIE_ROOT);
   const a = root.getFoldersByName(album); return a.hasNext() ? a.next() : root.createFolder(album);
@@ -512,18 +517,18 @@ function selfieFile_(album, sid) {
 }
 function faceFind_(album, req) {
   if (req.consent !== true) return { ok: false, error: 'accord' };
-  const d = facesData_(album), ids = Object.keys(d.f);   // photos pas encore analysées : le téléphone de l'invité s'en charge (liste « done » renvoyée)
-  const me = unpack_(String(req.desc || '')), out = [];
+  const m = String(req.m || 'fa1'), d = facesData_(album), ids = d.m === m ? Object.keys(d.f) : [];   // photos pas encore analysées (ou avec un autre modèle) : le téléphone de l'invité s'en charge (liste « done » renvoyée)
+  const R = refs_(req.desc).map(x => unpack_(x, m)), max = faceMax_(m), out = [];
   ids.forEach(id => { let best = 9;
-    d.f[id].forEach(fc => { const v = unpack_(fc[4]); let s = 0; for (let i = 0; i < 128; i++) { const x = v[i] - me[i]; s += x * x; } s = Math.sqrt(s); if (s < best) best = s; });
-    if (best < FACE_MAX) out.push({ id: id, d: Math.round(best * 1000) / 1000 }); });
+    d.f[id].forEach(fc => { const v = unpack_(fc[4], m); R.forEach(r => { const s = dist_(r, v); if (s < best) best = s; }); });
+    if (best < max) out.push({ id: id, d: Math.round(best * 1000) / 1000 }); });
   out.sort((a, b) => a.d - b.d);
   const who = String(req.who || 'Invité').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Invité';
   let sid = '';
   if (req.jpg) {   // gardé 30 jours pour vérification par le photographe, avec l'accord de l'invité
     const folder = selfieFolder_(album); selfiePurge_(folder);
     const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(String(req.jpg)), 'image/jpeg', who + ' - ' + stamp_() + '.jpg'));
-    sid = f.getId(); metaPut_(folder, sid, { invite: who, accord: stamp_(), efface: SELFIE_DAYS + ' jours', photos: out, d: String(req.desc || ''), refs: [], negs: [], oui: [], non: [] });
+    sid = f.getId(); metaPut_(folder, sid, { invite: who, accord: stamp_(), efface: SELFIE_DAYS + ' jours', photos: out, m: m, d: refs_(req.desc).join(','), refs: [], negs: [], oui: [], non: [] });
   }
   return { ok: true, sid: sid, matches: out, done: ids };
 }
@@ -541,23 +546,26 @@ function faceAdd_(album, sid, photos) {
 }
 /* « C'est moi » / « Ce n'est pas moi » : le visage confirmé enrichit les références de l'invité,
    le visage rejeté devient un contre-exemple ; puis nouvelle recherche dans les photos analysées */
-function dist_(a, b) { let s = 0; for (let i = 0; i < 128; i++) { const x = a[i] - b[i]; s += x * x; } return Math.sqrt(s); }
-function faceFb_(album, sid, oui, non) {
+function dist_(a, b) { let s = 0; for (let i = 0; i < a.length; i++) { const x = a[i] - b[i]; s += x * x; } return Math.sqrt(s); }
+function faceFb_(album, sid, oui, non, ref) {
   const f = selfieFile_(album, sid); if (!f) return { ok: false, error: 'selfie' };
-  const folder = f.getParents().next(), m = metaGet_(folder, sid), d = facesData_(album);
-  if (!m.d) return { ok: false, error: 'ancien' };
+  const folder = f.getParents().next(), m = metaGet_(folder, sid);
+  if (!m.d || (m.m || 'fa1') !== 'sf1') return { ok: false, error: 'ancien' };   // selfie fait avec l'ancien modèle : à refaire
+  let d = facesData_(album); if (d.m !== m.m) d = { m: m.m, f: {} };   // album pas encore réanalysé : le téléphone s'en charge
+  if (ref) m.d = refs_(m.d + ',' + ref).join(',');   // selfie supplémentaire (profil, lunettes…)
+  const max = faceMax_(m.m), U = x => unpack_(x, m.m);
   m.refs = m.refs || []; m.negs = m.negs || []; m.oui = m.oui || []; m.non = m.non || [];
-  const refs = () => [m.d].concat(m.refs).map(unpack_);
-  const nearest = id => { const R = refs(); let best = null, bd = 9; (d.f[id] || []).forEach(fc => { const v = unpack_(fc[4]); const x = Math.min.apply(null, R.map(r => dist_(r, v))); if (x < bd) { bd = x; best = fc[4]; } }); return best; };
+  const refs = () => refs_(m.d).concat(m.refs).map(U);
+  const nearest = id => { const R = refs(); let best = null, bd = 9; (d.f[id] || []).forEach(fc => { const v = U(fc[4]); const x = Math.min.apply(null, R.map(r => dist_(r, v))); if (x < bd) { bd = x; best = fc[4]; } }); return best; };
   oui.map(String).forEach(id => { if (m.oui.indexOf(id) < 0) { m.oui.push(id); m.non = m.non.filter(x => x !== id); const fc = nearest(id); if (fc && m.refs.length < 30) m.refs.push(fc); } });
   non.map(String).forEach(id => { if (m.non.indexOf(id) < 0) { m.non.push(id); m.oui = m.oui.filter(x => x !== id); const fc = nearest(id); if (fc && m.negs.length < 60) m.negs.push(fc); } });
-  const R = refs(), N = m.negs.map(unpack_), out = [];
+  const R = refs(), N = m.negs.map(U), out = [];
   Object.keys(d.f).forEach(id => {
     if (m.non.indexOf(id) >= 0) return;
     let best = 9;
-    d.f[id].forEach(fc => { const v = unpack_(fc[4]), dp = Math.min.apply(null, R.map(r => dist_(r, v))), dn = N.length ? Math.min.apply(null, N.map(n => dist_(n, v))) : 9;
-      if (dp < FACE_MAX && dp < dn) best = Math.min(best, dp); });
-    if (best < FACE_MAX || m.oui.indexOf(id) >= 0) out.push({ id: id, d: Math.round(Math.min(best, 9) * 1000) / 1000 });
+    d.f[id].forEach(fc => { const v = U(fc[4]), dp = Math.min.apply(null, R.map(r => dist_(r, v))), dn = N.length ? Math.min.apply(null, N.map(n => dist_(n, v))) : 9;
+      if (dp < max && dp < dn) best = Math.min(best, dp); });
+    if (best < max || m.oui.indexOf(id) >= 0) out.push({ id: id, d: Math.round(Math.min(best, 9) * 1000) / 1000 });
   });
   out.sort((a, b) => a.d - b.d);
   m.photos = out.concat((m.photos || []).filter(x => x.tel && m.non.indexOf(x.id) < 0 && !out.some(o => o.id === x.id)));

@@ -1,0 +1,3 @@
+Modèles de reconnaissance des visages utilisés par visages.js (OpenCV Model Zoo, https://github.com/opencv/opencv_zoo) :
+- yunet.onnx : détecteur YuNet 2023mar (licence MIT), rendu compatible avec toutes les tailles d'image.
+- sface.onnx : SFace 2021dec (licence Apache 2.0), poids stockés en 8 bits (calcul en 32 bits) : 10 Mo au lieu de 39.

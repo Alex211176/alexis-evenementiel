@@ -1275,6 +1275,7 @@ function boInit(){
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const fcSets = () => sets.filter(x => !x.best && !x.video && !x.audio && !x.raw && !/n(oir)?\s*&?\s*b/i.test(x.name));
   const fcStat = async () => { const j = await boCall({ action: "faceget", pw: BO.pw }); if(!j.ok) throw new Error(j.error); const tot = fcSets().reduce((n, x) => n + x.photos.length, 0);
+    BO.fcM = j.m; if(j.ids.length && j.m !== "sf1"){ $("boFcSt").textContent = "Nouvelle reconnaissance, plus fiable : les " + tot + " photos vont être réanalysées."; return new Set(); }
     $("boFcSt").textContent = j.ids.length + " photo" + (j.ids.length > 1 ? "s" : "") + " analysée" + (j.ids.length > 1 ? "s" : "") + " sur " + tot + " · " + j.faces + " visage" + (j.faces > 1 ? "s" : "") + " trouvé" + (j.faces > 1 ? "s" : "") + "."; return new Set(j.ids); };
   $("boFc").addEventListener("click", () => { const c = $("boFcP"); c.hidden = !c.hidden; if(!c.hidden) fcStat().catch(e => { $("boFcSt").textContent = "Indisponible (" + (e.message || e) + "). Pense à déployer la nouvelle version du script."; }); });
   /* analyse des nouvelles photos : lancée toute seule en arrière-plan quand le photographe ouvre l'album sur ordinateur */
@@ -1282,14 +1283,15 @@ function boInit(){
     if(BO.fcBusy) return; BO.fcBusy = true;
     const b = $("boFcGo"), st = t => { $("boFcSt").textContent = t; const e = $("svs"); if(auto){ e.hidden = !t; e.textContent = t ? "🙂 " + t.split(" — ")[0] : ""; } }; b.disabled = true;
     try{
-      const V = await import("./visages.js?v=3"); await V.charger(true, auto ? () => {} : st);
+      const V = await import("./visages.js?v=4"); await V.charger(true, auto ? () => {} : st);
       const done = await fcStat(), all = fcSets().flatMap(x => x.photos).filter(p => !String(p.id).startsWith("tmp") && (p.mimeType || "").startsWith("image/"));
+      if(BO.fcM && BO.fcM !== V.M) done.clear();   // empreintes de l'ancienne méthode : tout est refait
       const ids = new Set(all.map(p => p.id)), drop = [...done].filter(id => !ids.has(id)), todo = all.filter(p => !done.has(p.id));
       if(auto && !todo.length && !drop.length){ st(""); BO.fcBusy = false; b.disabled = false; return; }
       let pack = {}, n = 0, nf = 0, ko = 0, t0 = Date.now();
-      const flush = async () => { if(!Object.keys(pack).length && !drop.length) return; const j = await boCall({ action: "faceput", pw: BO.pw, items: pack, drop: drop.splice(0) }); if(!j.ok) throw new Error(j.error); pack = {}; };
+      const flush = async () => { if(!Object.keys(pack).length && !drop.length) return; const j = await boCall({ action: "faceput", pw: BO.pw, m: V.M, items: pack, drop: drop.splice(0) }); if(!j.ok) throw new Error(j.error); pack = {}; };
       for(const p of todo){
-        try{ const f = await V.visages(`https://lh3.googleusercontent.com/d/${encodeURIComponent(p.id)}=w1280`, true); pack[p.id] = f; nf += f.length; }catch(e){ ko++; console.warn(p.name, e); }
+        try{ const f = await V.visages(`https://lh3.googleusercontent.com/d/${encodeURIComponent(p.id)}=s1600`); pack[p.id] = f; nf += f.length; }catch(e){ ko++; console.warn(p.name, e); }
         n++; const rest = Math.round((Date.now() - t0) / n * (todo.length - n) / 60000);
         st("Analyse " + n + "/" + todo.length + " · " + nf + " visage(s)" + (ko ? " · " + ko + " échec(s)" : "") + (n > 5 ? " · encore ~" + rest + " min" : "") + " — garde cette page ouverte.");
         if(Object.keys(pack).length >= 40) await flush();
@@ -1310,8 +1312,8 @@ function boInit(){
         r.innerHTML = `<div style="display:flex;gap:10px;align-items:center"><img alt="Selfie" style="width:72px;height:72px;object-fit:cover;border-radius:50%;background:var(--line)"><div style="flex:1;font-size:13px"><b>${esc(x.who)}</b><br>${esc(x.le)} · ${x.photos.length} photo(s) proposée(s)<br><span style="opacity:.7">effacé automatiquement le ${esc(x.expire)}</span></div><button type="button" class="btn">Effacer</button></div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:4px;margin-top:8px"></div>`;
         boCall({ action: "selfieimg", pw: BO.pw, sid: x.sid }).then(i => { if(i.ok) r.querySelector("img").src = "data:image/jpeg;base64," + i.data; }).catch(() => {});
         const g = r.lastElementChild;
-        x.photos.slice(0, 120).forEach(m => { const a = document.createElement("a"); a.href = big(m.id); a.target = "_blank"; a.rel = "noopener"; a.title = "distance " + m.d + (m.d < .4 ? " (très sûr)" : m.d < .45 ? " (sûr)" : " (à vérifier)");
-          a.innerHTML = `<img alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;${m.d >= .45 ? "outline:2px solid #d9a400" : ""}">`; a.firstChild.src = thumb(m.id, 200); g.appendChild(a); });
+        x.photos.slice(0, 120).forEach(m => { const a = document.createElement("a"); a.href = big(m.id); a.target = "_blank"; a.rel = "noopener"; a.title = m.tel ? "trouvée par le téléphone" : "distance " + m.d + (m.d < .95 ? " (très sûr)" : m.d < 1.05 ? " (sûr)" : " (à vérifier)");
+          a.innerHTML = `<img alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;${!m.tel && m.d >= 1.05 ? "outline:2px solid #d9a400" : ""}">`; a.firstChild.src = thumb(m.id, 200); g.appendChild(a); });
         r.querySelector("button").onclick = async () => { if(!confirm("Effacer le selfie de " + x.who + " ?")) return; await boCall({ action: "facedel", pw: BO.pw, sid: x.sid }); r.remove(); };
         L.appendChild(r); });
     }catch(e){ L.textContent = "Indisponible (" + (e.message || e) + ")."; }
