@@ -713,3 +713,9 @@ function autoriser() {
   DriveApp.getRootFolder();
   Logger.log('Autorisations OK. ADMIN_PW défini : ' + !!props_().getProperty('ADMIN_PW'));
 }
+
+/** À lancer une fois depuis l'éditeur (bouton Exécuter) pour autoriser l'envoi des vidéos des invités vers Drive. */
+function autoriserEnvoiVideos() {
+  UrlFetchApp.fetch('https://www.googleapis.com/discovery/v1/apis', { muteHttpExceptions: true });
+  Logger.log('Autorisation OK');
+}
