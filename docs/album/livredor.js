@@ -127,7 +127,7 @@ function card(s, f, d){
 async function put(s, d, items, who){
   const a = A();
   Object.entries(items).forEach(([id, p]) => { d.items[id] = Object.assign({}, d.items[id] || {}, p); });
-  const j = await a.boSend({ action: "lo_put", items, who: who || (a.BO.role === "admin" ? "Photographe" : "Mariés") });
+  const j = await a.boSend({ action: "lo_put", items, who: who || (a.BO.role === "admin" ? "Photographe" : "Client") });
   if(j && j.items) d.items = j.items;
   if(!s.loFile){ s.loFile = "pending"; s.loData = d; }
 }

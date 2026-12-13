@@ -14,8 +14,8 @@ Il tourne avec le compte Google du photographe ; rien n'est stocké ailleurs que
 6. Copier l'URL `https://script.google.com/macros/s/…/exec` dans `CONFIG.bestApi` de `docs/album/index.html`.
 
 ## Utilisation
-- Sur l'album, bouton **♡ Best of** → mot de passe photographe → définir le mot de passe des mariés.
-- Les mariés se connectent avec leur mot de passe, cochent des cœurs, retrouvent l'onglet **Best of**,
+- Sur l'album, bouton **♡ Best of** → mot de passe photographe → définir le mot de passe des clients.
+- Les clients se connectent avec leur mot de passe, cochent des cœurs, retrouvent l'onglet **Best of**,
   passent des photos en N&B/couleur et téléchargent la sélection en ZIP.
 
 ## Mise à jour du script

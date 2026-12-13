@@ -3,7 +3,7 @@
  * -------------------------------------------------
  * Petit service web Google Apps Script, exécuté avec TON compte Google.
  * Il gère, pour chaque album (dossier Drive « 2026-09-12 Sophie et Lilian », etc.) :
- *   - les mots de passe (le tien, qui ouvre tous les albums, et celui des mariés, un par album) ;
+ *   - les mots de passe (le tien, qui ouvre tous les albums, et celui des clients, un par album) ;
  *   - le dossier « Best of » créé automatiquement dans l'album, qui contient des
  *     raccourcis Drive vers les photos favorites (aucune copie, aucun espace en plus) ;
  *   - les retouches faites depuis la page de l'album (éditeur photo) : chaque version
@@ -14,7 +14,7 @@
  *
  * Réglage obligatoire (Paramètres du projet ▸ Propriétés du script) :
  *   ADMIN_PW = ton mot de passe photographe
- * Les mots de passe des mariés sont enregistrés automatiquement (clé pw_<idAlbum>)
+ * Les mots de passe des clients sont enregistrés automatiquement (clé pw_<idAlbum>)
  * quand tu les définis depuis la page de l'album.
  */
 
@@ -83,7 +83,7 @@ function handle_(req) {
         const cur = Object.assign(settings_(), req.settings || {});
         props_().setProperty('SETTINGS', JSON.stringify(cur).slice(0, 8000));
         return { ok: true, settings: cur };
-      case 'editcfg':   // autoriser (ou non) les mariés à retoucher les photos
+      case 'editcfg':   // autoriser (ou non) les clients à retoucher les photos
         if (role !== 'admin') return { ok: false, error: 'admin' };
         props_().setProperty('edit_' + album, req.on ? '1' : '0');
         return { ok: true, coupleEdit: !!req.on };
@@ -148,8 +148,14 @@ function handle_(req) {
       case 'rawmove':   // ranger les négatifs rejetés par le tri dans « Négatifs/Rejetés » (ou les remettre)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return rawMove_(album, req);
-      case 'lo_put':    // livre d'or audio : transcriptions, noms, masquage (photographe et mariés)
+      case 'lo_put':    // livre d'or audio : transcriptions, noms, masquage (photographe et clients)
         return loPut_(album, role, req);
+      case 'setprive':  // masquer au public (visible seulement du photographe et des clients connectés) ou rendre public
+        { const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
+          const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
+          let d = {}; try { d = JSON.parse(f.getDescription() || '{}'); } catch (e) { d = { note: f.getDescription() }; }
+          if (req.prive) d.prive = true; else delete d.prive;
+          f.setDescription(JSON.stringify(d)); return { ok: true, prive: !!req.prive }; }
       case 'delete':    // suppression récupérable (le fichier part dans _historique)
         return delete_(album, role, req);
       case 'file':      // secours quand Drive refuse le téléchargement direct (négatifs RAW…)
