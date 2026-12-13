@@ -158,7 +158,7 @@ function moi(){
   const r = moiGet();
   if(r && !r.fini){   // recherche interrompue : reprise
     box.innerHTML = `<h2>Recherche de vos photos</h2><p>${(r.ids || []).length} photo(s) trouvée(s) jusqu'ici. La recherche s'est arrêtée avant la fin.</p><button class="btn" type="button" id="moiCt">Reprendre la recherche</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button><p class="note" id="moiSt"></p>`;
-    $("moiCt").onclick = async () => { $("moiCt").disabled = true; try{ const V = await import("./visages.js?v=2"); await V.charger(false, t => $("moiSt").textContent = t); await surTel(r, V, box); }catch(e){ $("moiSt").textContent = "Reprise impossible. Réessayez avec une bonne connexion."; $("moiCt").disabled = false; } };
+    $("moiCt").onclick = async () => { $("moiCt").disabled = true; try{ const V = await import("./visages.js?v=3"); const st = t => $("moiSt").textContent = t; await V.charger(false, st); await lancer(r, V, box, st); }catch(e){ $("moiSt").textContent = "Reprise impossible (" + (e.message || e) + "). Réessayez avec une bonne connexion."; $("moiCt").disabled = false; } };
     $("moiDel").onclick = async () => { try{ if(r.sid) await call({ action: "faceerase", sid: r.sid }); }catch(e){} store.set(MK, ""); moi(); };
     return; }
   if(r){ const ids = r.ids || [];
@@ -178,14 +178,12 @@ function moi(){
   $("moiOk").onchange = () => { $("moiGo").disabled = !$("moiOk").checked; };
   $("moiGo").onclick = () => { $("moiF").value = ""; $("moiF").click(); };
   $("moiF").onchange = async () => { const f = $("moiF").files[0]; if(!f) return; const st = t => $("moiSt").textContent = t; $("moiGo").disabled = true;
-    try{ const V = await import("./visages.js?v=2"); await V.charger(false, st); st("Analyse de votre visage…");
+    try{ const V = await import("./visages.js?v=3"); await V.charger(false, st); st("Analyse de votre visage…");
       const me = await V.selfie(f); if(!me){ st("Aucun visage détecté. Reprenez un selfie de face, bien éclairé."); $("moiGo").disabled = false; return; }
-      st("Recherche dans l'album…");
-      const j = await call({ action: "facefind", consent: true, who: ($("who").value || "").trim() || "Invité", desc: me.d, jpg: me.jpg });
-      if(!j.ok){ st("Recherche impossible pour le moment."); $("moiGo").disabled = false; return; }
-      const R = { sid: j.sid, ids: j.matches.map(m => m.id), le: Date.now(), d: me.d, vu: j.done || [], fini: false };
-      store.set(MK, JSON.stringify(R)); await surTel(R, V, box);
-    }catch(e){ console.error(e); st("La reconnaissance n'a pas pu se lancer sur ce téléphone. Réessayez avec une bonne connexion."); $("moiGo").disabled = false; } };
+      /* mémorisé tout de suite : si la page est rechargée, la recherche reprend sans refaire le selfie */
+      const R = { pend: true, jpg: me.jpg, who: ($("who").value || "").trim() || "Invité", sid: "", ids: [], le: Date.now(), d: me.d, vu: [], fini: false };
+      store.set(MK, JSON.stringify(R)); await lancer(R, V, box, st);
+    }catch(e){ console.error(e); st("La reconnaissance n'a pas pu se lancer sur ce téléphone (" + (e.message || e) + "). Réessayez avec une bonne connexion."); $("moiGo").disabled = false; } };
 }
 
 /* photos de l'album visibles par les invités (mêmes onglets que la galerie, sans N&B, vidéos, négatifs) */
@@ -198,6 +196,14 @@ async function photosAlbum(){
   for(const f of root.filter(f => f.mimeType === "application/vnd.google-apps.folder" && !f.name.startsWith("_") && !/^best\s*of$/i.test(f.name.trim()) && !/n(oir)?\s*&?\s*b|n[ée]gatif|raw|vid[ée]o|audio|sons?\b|livre d.or/i.test(f.name)))
     ph = ph.concat((await ls(f.id)).filter(img));
   return ph;
+}
+/* recherche côté serveur (photos déjà préparées), puis sur le téléphone pour les autres */
+async function lancer(R, V, box, st){
+  if(R.pend){ st("Recherche dans l'album…");
+    const j = await call({ action: "facefind", consent: true, who: R.who, desc: R.d, jpg: R.jpg });
+    if(!j.ok) throw new Error(j.error || "serveur");
+    Object.assign(R, { pend: false, jpg: "", sid: j.sid, ids: j.matches.map(m => m.id), vu: j.done || [] }); store.set(MK, JSON.stringify(R)); }
+  await surTel(R, V, box);
 }
 /* le téléphone analyse les photos que le photographe n'a pas encore préparées ; résultats affichés au fur et à mesure */
 async function surTel(R, V, box){

@@ -9,7 +9,8 @@ let faceapi = null, loaded = {};
 export const SEUIL = 0.5;   // distance euclidienne max entre deux visages de la même personne
 
 export async function charger(ssd, st){
-  if(!faceapi){ st && st("Chargement de la reconnaissance des visages…"); faceapi = await import(FA + "/dist/face-api.esm.js"); await faceapi.tf.ready(); }
+  if(!faceapi){ st && st("Chargement de la reconnaissance des visages…"); faceapi = await import(FA + "/dist/face-api.esm.js");
+    try{ await faceapi.tf.setBackend("webgl"); await faceapi.tf.ready(); }catch(e){ await faceapi.tf.setBackend("cpu"); await faceapi.tf.ready(); } }   // certains iPhone refusent WebGL : calcul plus lent mais fiable
   const N = faceapi.nets, M = FA + "/model/";
   const need = [ssd ? "ssdMobilenetv1" : "tinyFaceDetector", "faceLandmark68Net", "faceRecognitionNet"].filter(n => !loaded[n]);
   for(const n of need){ await N[n].loadFromUri(M); loaded[n] = 1; }

@@ -1158,7 +1158,7 @@ function boInit(){
     if(BO.fcBusy) return; BO.fcBusy = true;
     const b = $("boFcGo"), st = t => { $("boFcSt").textContent = t; const e = $("svs"); if(auto){ e.hidden = !t; e.textContent = t ? "🙂 " + t.split(" — ")[0] : ""; } }; b.disabled = true;
     try{
-      const V = await import("./visages.js?v=2"); await V.charger(true, auto ? () => {} : st);
+      const V = await import("./visages.js?v=3"); await V.charger(true, auto ? () => {} : st);
       const done = await fcStat(), all = fcSets().flatMap(x => x.photos).filter(p => !String(p.id).startsWith("tmp") && (p.mimeType || "").startsWith("image/"));
       const ids = new Set(all.map(p => p.id)), drop = [...done].filter(id => !ids.has(id)), todo = all.filter(p => !done.has(p.id));
       if(auto && !todo.length && !drop.length){ st(""); BO.fcBusy = false; b.disabled = false; return; }
