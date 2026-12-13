@@ -43,6 +43,13 @@ function doGet() {
 function handle_(req) {
   /* QR du t-shirt (alexisevenementiel.fr/photos) : code de l'événement en cours → album + lien invités */
   if (req.action === 'evtcode') return evtCode_(String(req.code || ''));
+  /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
+  if (req.action === 'likes' || req.action === 'like') {
+    const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
+    try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
+    if (req.action === 'likes') return likes_(al, String(req.name || ''));
+    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
+  }
   const album = String(req.album || '');
   if (!/^[\w-]{10,}$/.test(album)) return { ok: false, error: 'album' };
   /* jeton d'envoi temporaire (30 min) créé par le photographe : n'autorise que l'ajout de photos (putfiles) */
@@ -661,6 +668,28 @@ function ogmPut_(album, req, role) {
     f.setDescription(JSON.stringify({ par: role === 'admin' ? 'Photographe' : 'Client', le: stamp_() }));
     return { ok: true, id: f.getId(), name: f.getName() };
   } finally { lk.releaseLock(); }
+}
+
+/* ------------------------------------------------------------------ */
+/* Cœurs ♥ : _apercus/_likes.json = { u: { cléNom: { n: 'Nom', ids: [...] } } } */
+const LIKES = '_likes.json';
+const likeKey_ = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function likesFile_(album, create) { const a = DriveApp.getFolderById(album).getFoldersByName('_apercus'); const fo = a.hasNext() ? a.next() : (create ? subFolder_(album, '_apercus') : null); if (!fo) return null; const it = fo.getFilesByName(LIKES); return it.hasNext() ? it.next() : (create ? fo.createFile(LIKES, '{"u":{}}', 'application/json') : null); }
+function likesData_(album) { const f = likesFile_(album, false); try { return f ? JSON.parse(f.getBlob().getDataAsString()) : { u: {} }; } catch (e) { return { u: {} }; } }
+function likes_(album, name) {
+  const d = likesData_(album), counts = {}; Object.keys(d.u).forEach(k => d.u[k].ids.forEach(id => counts[id] = (counts[id] || 0) + 1));
+  const me = d.u[likeKey_(name)]; return { ok: true, counts: counts, mine: me ? me.ids : [] };
+}
+function like_(album, name, id, on) {
+  const k = likeKey_(name); if (k.length < 2) return { ok: false, error: 'nom' };
+  if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
+  const f = likesFile_(album, true), d = likesData_(album);
+  const u = d.u[k] = d.u[k] || { n: name.trim().slice(0, 60), ids: [] };
+  u.ids = u.ids.filter(x => x !== id); if (on) u.ids.push(id);
+  if (!u.ids.length) delete d.u[k];
+  f.setContent(JSON.stringify(d));
+  let n = 0; Object.keys(d.u).forEach(x => { if (d.u[x].ids.indexOf(id) >= 0) n++; });
+  return { ok: true, id: id, count: n, on: on };
 }
 
 /** Validité gardée dans la description du dossier de l'album (lisible par la page sans mot de passe). */

@@ -46,6 +46,11 @@ nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,t
 .files .fs{color:var(--soft);font-size:14px;white-space:nowrap}
 .rawnote{max-width:760px;margin:0 auto 22px;text-align:center;color:var(--soft);font-size:14px}
 .privb{position:absolute;top:6px;left:6px;font-size:13px;background:rgba(0,0,0,.55);border-radius:10px;padding:2px 6px;pointer-events:none}
+.lk{position:absolute;left:6px;bottom:6px;display:inline-flex;align-items:center;gap:4px;font:500 13px/1 Jost,system-ui;color:#fff;background:rgba(0,0,0,.45);border:0;border-radius:14px;padding:6px 9px;cursor:pointer}
+.lk.on{color:#ff5b70}.lk .n:empty{display:none}
+.lkm{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px}
+.lkm form{background:var(--bg,#fff);color:var(--ink,#222);border-radius:14px;padding:18px;max-width:360px;width:100%}
+.lkm input{width:100%;font:inherit;font-size:17px;padding:10px 12px;border:1px solid var(--line,#ccc);border-radius:10px;margin:10px 0;background:transparent;color:inherit}
 .tribar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:-10px auto 18px}
 .tribar .chip{font:inherit;font-size:13px;border:1px solid var(--line,#ccc);background:transparent;color:inherit;border-radius:16px;padding:4px 12px;cursor:pointer}
 .tribar .chip[aria-pressed=true]{background:#222;color:#fff;border-color:#222}
@@ -101,7 +106,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 .hrt{position:absolute;top:6px;right:6px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.38);color:#fff;display:grid;place-items:center;cursor:pointer;opacity:.8;transition:opacity .2s,transform .15s;padding:0}
 .cell:hover .hrt,.hrt.on,.hrt:focus-visible{opacity:1}
 .hrt.wait{animation:hp .8s ease-in-out infinite}@keyframes hp{50%{transform:scale(.85)}}
-.hrt.on{color:#ff5b70;background:rgba(0,0,0,.5)}.hrt:active{transform:scale(.9)}
+.hrt.on{color:#f2c14e;background:rgba(0,0,0,.5)}.hrt:active{transform:scale(.9)}
 .hrt svg,.pswp__button--fav svg{width:20px;height:20px}
 .pswp__button--fav{display:grid!important;place-items:center;color:#fff}.pswp__button--fav.on{color:#ff5b70}
 #bo.on{border-color:var(--acc)}
@@ -164,7 +169,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <div class="tabs" id="tabs" role="tablist"></div>
   <span class="count" id="count"></span>
   <div class="dens" role="group" aria-label="Photos par ligne"><span>Photos par ligne</span><button class="btn" id="dMinus" aria-label="Moins de photos par ligne">−</button><b id="dVal"></b><button class="btn" id="dPlus" aria-label="Plus de photos par ligne">+</button></div>
-  <button class="btn" id="bo" hidden>♡ Best of</button>
+  <button class="btn" id="bo" hidden>☆ Best of</button>
   <span class="svs" id="svs" hidden role="status" aria-live="polite"></span>
   <a class="btn" id="zip" href="#" target="_blank" rel="noopener">⤓ Tout télécharger</a>
 </div></nav>
@@ -367,6 +372,13 @@ function render(){
     $("status").appendChild(bar);
     if(gWho) $("count").textContent = gl.length + (s.video ? " vidéo" : " photo") + (gl.length > 1 ? "s" : "") + " de " + gWho;
   }
+  if(!s.raw && !s.audio && s.photos.length > 1){
+    const lb = document.createElement("div"); lb.className = "tribar";
+    const mk = (t, on, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = t; b.setAttribute("aria-pressed", !!on); b.onclick = fn; return b; };
+    lb.append(mk(s.guest ? "Ordre choisi ci-dessus" : "Ordre de l'album", !likeSort, () => { likeSort = false; render(); }), mk("♥ Les plus aimées", likeSort, () => { likeSort = true; render(); }));
+    $("status").appendChild(lb);
+    if(likeSort){ gl = (gl || s.photos).slice().sort((a, b) => (LK.counts[b.id] || 0) - (LK.counts[a.id] || 0)); }
+  }
   if(s.video){ renderVideos(gl ? { ...s, photos: gl } : s); return; }
   if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or audio indisponible", "Réessayez dans un instant."); }); return; }
   if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
@@ -402,6 +414,7 @@ function render(){
     b.addEventListener("click", () => { const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
     if(BO.role) cell.appendChild(heartBtn(p.id));
+    if(!s.raw) cell.appendChild(likeBtn(p.id));
     if(TK && (TK.has(p.id) || TR[p.id])){ const t = document.createElement("span"); t.className = "tritag" + (TK.has(p.id) ? " ok" : ""); t.textContent = TK.has(p.id) ? "✓ gardée" : "✕ " + (TRL[TR[p.id]] || ""); cell.appendChild(t); }
     if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p, { cell, img, tw }); if(mb) cell.appendChild(mb); }
     const k = hs.indexOf(Math.min(...hs));
@@ -453,6 +466,7 @@ function renderVideos(s){
                dl(v.web.id, "⤓ Version légère · " + go(+v.web.size), "Version allégée, idéale sur téléphone"));
       meta.textContent += " · lecture ici en version légère";
     } else a.append(dl(v.id, "⤓ Télécharger · " + go(+v.size), "Fichier original (" + go(+v.size) + ")"));
+    { const lb = likeBtn(v.id); lb.style.cssText = "position:static;background:transparent;color:inherit;border:1px solid var(--line,#ccc);padding:8px 12px"; a.append(lb); }
     if(BO.role){ const pb = document.createElement("button"); pb.className = "btn"; pb.type = "button"; const lab = () => pb.textContent = isPriv(v) ? "🔒 Masquée au public" : "🔓 Visible par tous"; lab();
       pb.addEventListener("click", async () => { pb.disabled = true; if(await setPriv(v.id, !isPriv(v))) lab(); pb.disabled = false; }); a.append(pb);
       const db = document.createElement("button"); db.className = "btn"; db.type = "button"; db.textContent = "🗑 Supprimer"; db.addEventListener("click", () => askDelete(v.id)); a.append(db); }
@@ -590,6 +604,17 @@ async function openLb(i){
       }
     });
     pswp.ui.registerElement({
+      name: "like", order: 6, isButton: true, tagName: "button", title: "Ajouter à mes favoris",
+      html: '<span style="font:500 15px/1 Jost,system-ui;color:#fff;white-space:nowrap"></span>',
+      onInit: (el, ps) => {
+        const cur = () => { const d = ps.currSlide && ps.currSlide.data; return d && d.fid; };
+        const upd = () => { const f = cur(); el.style.display = f ? "" : "none"; if(!f) return; const on = LK.mine.has(f), n = LK.counts[f] || 0;
+          el.firstChild.textContent = (on ? "♥" : "♡") + (n ? " " + n : ""); el.firstChild.style.color = on ? "#ff5b70" : "#fff"; el.style.width = "auto"; el.style.padding = "0 10px"; el.title = on ? "Retirer de mes favoris" : "Ajouter à mes favoris"; };
+        el.addEventListener("click", async e => { e.stopPropagation(); const f = cur(); if(!f) return; await toggleLike(f); upd(); });
+        ps.on("change", upd); upd();
+      }
+    });
+    pswp.ui.registerElement({
       name: "priv", order: 7, isButton: true, tagName: "button", title: "Masquer au public",
       html: '<span style="font-size:17px;line-height:1">🔓</span>',
       onInit: (el, ps) => {
@@ -664,8 +689,9 @@ async function openLb(i){
 }
 
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
-const rank = x => x.best ? -1 : x.guest ? (x.video ? 1.9 : 1.8) : x.audio ? 2.2 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
-const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.6 8 3.6 4.5 7.1 4.5c2 0 3.6 1.1 4.9 2.9 1.3-1.8 2.9-2.9 4.9-2.9 3.5 0 5.5 3.5 4.4 6.6-1.8 4.8-9.3 9.4-9.3 9.4z"/></svg>';
+const rank = x => x.best ? -1 : x.mine ? -0.5 : x.guest ? (x.video ? 1.9 : 1.8) : x.audio ? 2.2 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+/* ★ Best of (clients et photographe) ; ♥ = cœurs des visiteurs, à part */
+const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
 const BO = { pw: "", role: "", favs: new Set(), bw: new Set(), bestId: "", dirty: false, lbUpd: null };
 /* Correspondance couleur <-> noir & blanc : même nom de fichier dans les deux onglets */
@@ -840,7 +866,7 @@ function modeBtn(p, ctx){
   b.addEventListener("click", e => { e.stopPropagation(); switchMode(p.id, ctx); });
   return b;
 }
-function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); const bs = sets.find(x => x.best); b.textContent = BO.role ? "♥ Best of · " + (bs ? bs.photos.length + ((bs.audioFavs || []).length) : BO.favs.size) + (BO.pending ? " · enregistrement…" : "") : "♡ Best of"; }
+function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); const bs = sets.find(x => x.best); b.textContent = BO.role ? "★ Best of · " + (bs ? bs.photos.length + ((bs.audioFavs || []).length) : BO.favs.size) + (BO.pending ? " · enregistrement…" : "") : "☆ Best of"; }
 async function boLogin(pw, quiet){
   const j = await boCall({ action: "login", pw });
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
@@ -1060,6 +1086,46 @@ async function setPriv(fid, on){
   if(!j.ok) return false;
   let d = {}; try{ d = JSON.parse(p.description || "{}"); }catch(e){} if(on) d.prive = true; else delete d.prive; p.description = JSON.stringify(d); return true;
 }
+/* ===== ♥ Cœurs des visiteurs (au nom de la personne, sans mot de passe) ===== */
+const LK = { counts: {}, mine: new Set(), name: "", ok: false };
+const lkName = () => { try{ return localStorage.getItem("invite_nom") || ""; }catch(e){ return ""; } };
+async function likesLoad(){
+  LK.name = lkName();
+  try{ const j = await boCall({ action: "likes", name: LK.name }); if(j.ok){ LK.counts = j.counts || {}; LK.mine = new Set(j.mine || []); LK.ok = true; rebuildMine(); rerenderKeep(); } }catch(e){}
+}
+function askName(){ return new Promise(res => {
+  const d = document.createElement("div"); d.className = "lkm";
+  d.innerHTML = `<form><b style="font-weight:500">Votre prénom et votre nom</b><p style="font-size:13px;opacity:.7;margin:4px 0 0">Pour retrouver vos coups de cœur, même sur un autre téléphone (avec le même nom).</p><input autocomplete="name" placeholder="ex. Julie Martin"><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn">Annuler</button><button class="btn" style="background:var(--ink,#222);color:var(--bg,#fff)">OK</button></div></form>`;
+  const inp = d.querySelector("input"); d.querySelector("button").onclick = () => { d.remove(); res(""); };
+  d.querySelector("form").onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if(v.length < 2){ inp.focus(); return; } try{ localStorage.setItem("invite_nom", v); }catch(x){} d.remove(); res(v); };
+  document.body.appendChild(d); setTimeout(() => inp.focus(), 50); }); }
+async function toggleLike(id){
+  if(!LK.name){ LK.name = await askName(); if(!LK.name) return false; await likesLoad(); }
+  const on = !LK.mine.has(id); on ? LK.mine.add(id) : LK.mine.delete(id); LK.counts[id] = Math.max(0, (LK.counts[id] || 0) + (on ? 1 : -1));
+  document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd());
+  try{ const j = await boCall({ action: "like", name: LK.name, id, on }); if(j.ok) LK.counts[id] = j.count; }catch(e){}
+  document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd());
+  const had = sets.some(x => x.mine), wasMine = sets[cur] && sets[cur].mine; rebuildMine();
+  if(wasMine || had !== sets.some(x => x.mine)) renderTabsOnly();
+  else { const m = sets.find(x => x.mine), t = [...document.querySelectorAll(".tab")].find(x => /^Mes favoris/.test(x.textContent)); if(m && t) t.textContent = "Mes favoris (" + m.photos.length + ")"; }
+  return true;
+}
+function likeBtn(id){
+  const b = document.createElement("button"); b.type = "button"; b.className = "lk"; b.dataset.id = id;
+  b._upd = () => { const on = LK.mine.has(id), n = LK.counts[id] || 0; b.classList.toggle("on", on); b.innerHTML = (on ? "♥" : "♡") + '<span class="n">' + (n || "") + "</span>"; b.title = on ? "Retirer de mes favoris" : "Ajouter à mes favoris"; b.setAttribute("aria-pressed", on); };
+  b._upd(); b.addEventListener("click", e => { e.stopPropagation(); toggleLike(id); }); return b;
+}
+/* onglet « Mes favoris » (cœurs de la personne), juste après le Best of */
+function rebuildMine(){
+  const curSet = sets[cur]; sets = sets.filter(x => !x.mine);
+  const seen = new Set(), ph = [];
+  sets.forEach(x => { if(x.best || x.audio || x.raw) return; x.photos.forEach(p => { if(LK.mine.has(p.id) && !seen.has(p.id)){ seen.add(p.id); ph.push(p); } }); });
+  const im = ph.filter(p => (p.mimeType || "").startsWith("image/"));
+  if(im.length) sets.push({ id: rootId, name: "Mes favoris", photos: im, mine: true });
+  sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(curSet));
+}
+function renderTabsOnly(){ const y = scrollY; render(); scrollTo(0, y); }
+let likeSort = false;
 function rerenderKeep(){ const y = scrollY; render(); scrollTo(0, y); }
 async function startSave(o){
   const p = o.photo, orig = p.id, twinOrig = o.twinId || "", url = URL.createObjectURL(o.preview.blob), dims = (w, h) => ({ ...(p.imageMediaMetadata || {}), width: w, height: h, rotation: 0 });
@@ -1358,7 +1424,7 @@ async function start(){
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     sets.sort((a,b) => rank(a) - rank(b));
-    privApply();
+    privApply(); setTimeout(likesLoad, 0);
     window.__label = label;
     const apf = items.find(f => f.name === "_apercus" && f.mimeType === "application/vnd.google-apps.folder");
     if(apf && sets.some(x => x.raw)){ try{ (await list(apf.id)).forEach(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; if(im.width && Math.max(im.width, im.height || 0) < 1000) SMALLTH.add(m[1]); else RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
