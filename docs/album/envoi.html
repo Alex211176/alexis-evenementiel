@@ -298,9 +298,19 @@ async function form(){
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
   $("who").value = store.get("invite_nom"); showSent(); vocal(chk.accueil); if(chk.faces) moi();
-  $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); $("fi").value = ""; $("fi").click(); });
-  $("fi").addEventListener("change", () => { const fs = [...$("fi").files]; if(fs.length) send(fs); });
+  $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
+  $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
+  $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
 }
+/* entre le choix et la réception des fichiers, l'iPhone prépare (télécharge d'iCloud, convertit) les vidéos sans rien afficher : on prévient */
+function attente(on){
+  let b = $("prep");
+  if(!on){ if(b) b.remove(); return; }
+  if(!b){ b = document.createElement("p"); b.id = "prep"; b.className = "note"; b.style.cssText = "font-size:15px;color:var(--ink);margin:16px 0 0"; $("f").after(b); }
+  b.innerHTML = "⏳ Votre téléphone prépare les fichiers choisis. Pour des vidéos, cela peut prendre plusieurs minutes avant le début de l'envoi : gardez cette page ouverte.<br><span style='color:var(--soft);font-size:13px'>Astuce iPhone : dans le sélecteur, touchez « Options » puis « Actuel » pour éviter la conversion des vidéos.</span>";
+}
+function pick(){ $("fi").value = ""; attente(true); $("fi").click(); }
+
 window.__again = () => { const f = window.__retry || []; if(f.length) send(f); };
 async function send(files){
   const who = $("who").value.trim(); $("go").disabled = true; $("who").disabled = true;
@@ -314,7 +324,7 @@ async function send(files){
   let ok = 0, ko = 0, next = 0, fin = 0;
   const one = async i => {
     let done = false;
-    if(isV(files[i])){ done = await video(files[i], who, t => { const sm = cells[i].querySelector("small"); if(sm) sm.textContent = t; }); cells[i].className = "vd " + (done ? "ok" : "ko"); done ? ok++ : ko++; fin++;
+    if(isV(files[i])){ const nv = vi.indexOf(i) + 1; done = await video(files[i], who, t => { const sm = cells[i].querySelector("small"); if(sm) sm.textContent = t; if(t) $("ps").textContent = "Vidéo " + nv + " sur " + vi.length + " : " + t + "… Gardez cette page ouverte."; }); cells[i].className = "vd " + (done ? "ok" : "ko"); done ? ok++ : ko++; fin++;
       $("pb").style.width = (fin / files.length * 100) + "%"; $("ps").textContent = fin < files.length ? fin + " sur " + files.length + " envoyées… Gardez cette page ouverte." : ""; return; }
     for(let t = 0; t < 3 && !done; t++){
       try{ const p = await prepare(files[i]); let j = null;
@@ -338,7 +348,7 @@ async function send(files){
     <button class="btn" type="button" id="more">Ajouter d'autres photos ou vidéos</button>
     <a class="btn alt" href="./?g=${encodeURIComponent(album)}">Voir l'album</a>`);
   $("go").disabled = false; $("who").disabled = false; showSent();
-  $("more").onclick = () => { $("fi").value = ""; $("fi").click(); };
+  $("more").onclick = pick;
 }
 
 if(!/^[\w-]{10,}$/.test(album) || !key){ $("ld").textContent = "Lien incomplet. Vérifiez l'adresse ou scannez à nouveau le QR code."; $("ld").classList.add("err"); }
