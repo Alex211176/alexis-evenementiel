@@ -124,7 +124,7 @@ function vocal(acc){
   box.innerHTML = `<h2>🎙 Laissez un message vocal</h2><p>Un mot, un souvenir, une chanson : votre message rejoindra le livre d'or audio de l'album.</p>
     ${acc ? `<p style="margin-top:14px;color:var(--ink)">Écoutez d'abord le message d'accueil :</p><audio controls preload="none" style="width:100%;margin-top:6px" id="vocAcc"></audio>` : ""}
     <p style="margin:16px 0 4px;color:var(--ink);font-size:15px">Qui pourra l'écouter ?</p>
-    <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="prive" checked> Seulement les organisateurs de l'événement (et le photographe)</label>
+    <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="prive" checked> Seulement les organisateurs de l'événement</label>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="public"> Tous les visiteurs de l'album</label>
     <div id="vocRec" style="margin-top:16px"></div><p class="note" id="vocSt"></p>`;
   if(acc){ const au = $("vocAcc"), src = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(acc.id)}?alt=media&key=${CONFIG.apiKey}`; au.src = src;
