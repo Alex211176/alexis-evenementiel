@@ -52,13 +52,14 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par le photographe */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb') {
     const k = props_().getProperty('gst_' + album);
     if (!k || k !== String(req.k || '')) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
     if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType() } : null }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'facefind') return faceFind_(album, req);
     if (req.action === 'guestvid') return guestVid_(album, req);
+    if (req.action === 'facefb') return faceFb_(album, String(req.sid || ''), req.oui || [], req.non || []);
     if (req.action === 'faceadd') return faceAdd_(album, String(req.sid || ''), req.photos || []);
     if (req.action === 'faceerase') return faceErase_(album, String(req.sid || ''));
     return guestPut_(album, req);   // sans verrou global : plusieurs photos peuvent arriver en même temps
@@ -509,7 +510,7 @@ function faceFind_(album, req) {
   if (req.jpg) {   // gardé 30 jours pour vérification par le photographe, avec l'accord de l'invité
     const folder = selfieFolder_(album); selfiePurge_(folder);
     const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(String(req.jpg)), 'image/jpeg', who + ' - ' + stamp_() + '.jpg'));
-    sid = f.getId(); metaPut_(folder, sid, { invite: who, accord: stamp_(), efface: SELFIE_DAYS + ' jours', photos: out });
+    sid = f.getId(); metaPut_(folder, sid, { invite: who, accord: stamp_(), efface: SELFIE_DAYS + ' jours', photos: out, d: String(req.desc || ''), refs: [], negs: [], oui: [], non: [] });
   }
   return { ok: true, sid: sid, matches: out, done: ids };
 }
@@ -524,6 +525,31 @@ function faceAdd_(album, sid, photos) {
   photos.slice(0, 400).forEach(x => { if (x && /^[\w-]{10,}$/.test(String(x.id)) && !have.has(x.id)) { (m.photos = m.photos || []).push({ id: String(x.id), d: +x.d || 0, tel: 1 }); have.add(x.id); } });
   m.photos = (m.photos || []).sort((a, b) => a.d - b.d).slice(0, 2000);
   metaPut_(folder, sid, m); return { ok: true };
+}
+/* « C'est moi » / « Ce n'est pas moi » : le visage confirmé enrichit les références de l'invité,
+   le visage rejeté devient un contre-exemple ; puis nouvelle recherche dans les photos analysées */
+function dist_(a, b) { let s = 0; for (let i = 0; i < 128; i++) { const x = a[i] - b[i]; s += x * x; } return Math.sqrt(s); }
+function faceFb_(album, sid, oui, non) {
+  const f = selfieFile_(album, sid); if (!f) return { ok: false, error: 'selfie' };
+  const folder = f.getParents().next(), m = metaGet_(folder, sid), d = facesData_(album);
+  if (!m.d) return { ok: false, error: 'ancien' };
+  m.refs = m.refs || []; m.negs = m.negs || []; m.oui = m.oui || []; m.non = m.non || [];
+  const refs = () => [m.d].concat(m.refs).map(unpack_);
+  const nearest = id => { const R = refs(); let best = null, bd = 9; (d.f[id] || []).forEach(fc => { const v = unpack_(fc[4]); const x = Math.min.apply(null, R.map(r => dist_(r, v))); if (x < bd) { bd = x; best = fc[4]; } }); return best; };
+  oui.map(String).forEach(id => { if (m.oui.indexOf(id) < 0) { m.oui.push(id); m.non = m.non.filter(x => x !== id); const fc = nearest(id); if (fc && m.refs.length < 30) m.refs.push(fc); } });
+  non.map(String).forEach(id => { if (m.non.indexOf(id) < 0) { m.non.push(id); m.oui = m.oui.filter(x => x !== id); const fc = nearest(id); if (fc && m.negs.length < 60) m.negs.push(fc); } });
+  const R = refs(), N = m.negs.map(unpack_), out = [];
+  Object.keys(d.f).forEach(id => {
+    if (m.non.indexOf(id) >= 0) return;
+    let best = 9;
+    d.f[id].forEach(fc => { const v = unpack_(fc[4]), dp = Math.min.apply(null, R.map(r => dist_(r, v))), dn = N.length ? Math.min.apply(null, N.map(n => dist_(n, v))) : 9;
+      if (dp < FACE_MAX && dp < dn) best = Math.min(best, dp); });
+    if (best < FACE_MAX || m.oui.indexOf(id) >= 0) out.push({ id: id, d: Math.round(Math.min(best, 9) * 1000) / 1000 });
+  });
+  out.sort((a, b) => a.d - b.d);
+  m.photos = out.concat((m.photos || []).filter(x => x.tel && m.non.indexOf(x.id) < 0 && !out.some(o => o.id === x.id)));
+  metaPut_(folder, sid, m);
+  return { ok: true, matches: m.photos, oui: m.oui, non: m.non, done: Object.keys(d.f) };
 }
 function faceErase_(album, sid) {
   const f = selfieFile_(album, sid); if (!f) return { ok: true, gone: true };

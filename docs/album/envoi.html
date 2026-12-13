@@ -163,10 +163,30 @@ function moi(){
     return; }
   if(r){ const ids = r.ids || [];
     box.innerHTML = `<h2>${ids.length ? "Vous apparaissez sur " + ids.length + " photo" + (ids.length > 1 ? "s" : "") : "Aucune photo trouvée pour l'instant"}</h2>
-      <p>${ids.length ? "Touchez une photo pour l'agrandir ou la télécharger." : "Le photographe n'a peut-être pas encore ajouté toutes les photos. Réessayez plus tard, ou avec un selfie bien éclairé, de face."}</p>
-      <div class="thumbs"></div><button class="btn alt" type="button" id="moiRe">Refaire avec un autre selfie</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button>
+      <p>${ids.length ? "Touchez une photo pour l'agrandir. ✓ c'est moi, ✕ ce n'est pas moi : vos réponses affinent la recherche." : "Le photographe n'a peut-être pas encore ajouté toutes les photos. Réessayez plus tard, ou avec un selfie bien éclairé, de face."}</p>
+      <div class="thumbs"></div><button class="btn" type="button" id="moiUp">🔄 Actualiser la recherche</button><button class="btn alt" type="button" id="moiRe">Refaire avec un autre selfie</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button>
       <p class="note" id="moiSt">${r.sid ? "Votre selfie est conservé jusqu'au " + new Date(r.le + 30 * 864e5).toLocaleDateString("fr-FR") + ", visible seulement par le photographe, puis effacé automatiquement." : ""}</p>`;
-    const g = box.querySelector(".thumbs"); ids.forEach((id, k) => { const d = document.createElement("div"); const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.src = th(id, 300); im.onclick = () => zoom(ids, k); d.appendChild(im); g.appendChild(d); });
+    r.oui = r.oui || []; r.non = r.non || [];
+    const st = t => { const e = $("moiSt"); if(e) e.textContent = t; };
+    /* ✓ / ✕ : envoyé au script, qui apprend du visage confirmé ou rejeté et refait la recherche */
+    const avis = async (id, ok) => {
+      if(ok){ if(!r.oui.includes(id)) r.oui.push(id); r.non = r.non.filter(x => x !== id); }
+      else { if(!r.non.includes(id)) r.non.push(id); r.oui = r.oui.filter(x => x !== id); r.ids = r.ids.filter(x => x !== id); }
+      store.set(MK, JSON.stringify(r)); moi(); st("Mise à jour de la recherche…");
+      try{ const j = r.sid ? await call({ action: "facefb", sid: r.sid, oui: ok ? [id] : [], non: ok ? [] : [id] }) : null;
+        if(j && j.ok){ const avant = r.ids.length; r.ids = j.matches.map(m => m.id).filter(x => !r.non.includes(x)); store.set(MK, JSON.stringify(r)); moi();
+          const n = r.ids.length - avant; st(n > 0 ? n + " nouvelle" + (n > 1 ? "s photos trouvées" : " photo trouvée") + " grâce à votre réponse." : "Merci, c'est noté."); }
+        else st("Merci, c'est noté."); }catch(e){ st("Réponse notée sur ce téléphone."); } };
+    const g = box.querySelector(".thumbs"); ids.forEach((id, k) => { const d = document.createElement("div"); const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.src = th(id, 300); im.onclick = () => zoom(ids, k); d.appendChild(im);
+      const yes = r.oui.includes(id);
+      d.insertAdjacentHTML("beforeend", `<span style="position:absolute;left:3px;right:3px;bottom:3px;display:flex;justify-content:space-between"><button type="button" aria-label="C'est moi" style="width:28px;height:28px;border-radius:50%;border:0;background:${yes ? "#2f6b46" : "rgba(0,0,0,.55)"};color:#fff;font-size:14px">✓</button><button type="button" aria-label="Ce n'est pas moi" style="width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:14px">✕</button></span>`);
+      const [b1, b2] = d.querySelectorAll("button"); b1.onclick = e => { e.stopPropagation(); avis(id, true); }; b2.onclick = e => { e.stopPropagation(); avis(id, false); };
+      g.appendChild(d); });
+    /* actualiser : photos ajoutées depuis (analysées par le photographe ou à analyser sur ce téléphone) */
+    $("moiUp").onclick = async () => { $("moiUp").disabled = true;
+      try{ if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [] }); if(j.ok){ r.ids = j.matches.map(m => m.id).filter(x => !r.non.includes(x)); r.vu = Array.from(new Set((r.vu || []).concat(j.done || []))); } }
+        r.fini = false; store.set(MK, JSON.stringify(r)); const V = await import("./visages.js?v=3"); await V.charger(false, st); await surTel(r, V, box);
+      }catch(e){ st("Actualisation impossible (" + (e.message || e) + ")."); $("moiUp").disabled = false; } };
     $("moiRe").onclick = () => { store.set(MK, ""); moi(); };
     $("moiDel").onclick = async () => { $("moiDel").disabled = true; try{ if(r.sid) await call({ action: "faceerase", sid: r.sid }); }catch(e){} store.set(MK, ""); moi(); };
     return; }
@@ -218,7 +238,7 @@ async function surTel(R, V, box){
     R.ids.forEach(showT);
     let n = 0, next = 0;
     const work = async () => { while(next < todo.length){ const p = todo[next++];
-      try{ const d = await V.distance(th(p.id, 800), me); if(d < V.SEUIL){ R.ids.push(p.id); add.push({ id: p.id, d: Math.round(d * 1000) / 1000 }); showT(p.id); } }catch(e){}
+      try{ const d = await V.distance(th(p.id, 800), me); if(d < V.SEUIL && !(R.non || []).includes(p.id) && !R.ids.includes(p.id)){ R.ids.push(p.id); add.push({ id: p.id, d: Math.round(d * 1000) / 1000 }); showT(p.id); } }catch(e){}
       R.vu.push(p.id); n++; $("moiPb").style.width = (n / todo.length * 100) + "%";
       const rest = n > 4 ? Math.ceil((Date.now() - t0) / n * (todo.length - n) / 60000) : 0;
       st(R.ids.length + " photo(s) trouvée(s) · " + n + "/" + todo.length + " analysées" + (rest ? " · encore ~" + rest + " min" : ""));
