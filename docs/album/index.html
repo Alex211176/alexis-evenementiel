@@ -808,6 +808,10 @@ async function boLogin(pw, quiet){
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
   rebuildBest(); boLabel(); render();
   if(j.role === "admin" && BO.fcAuto) BO.fcAuto();
+  /* code événement + lien invités créés tout seuls (créneau par défaut : jour J 12 h → lendemain 8 h) pour un album pas encore passé */
+  if(j.role === "admin" && window.__iso && Date.parse(window.__iso) > Date.now() - 864e5) boCall({ action: "evtget", pw: BO.pw }).then(r => {
+    if(r.ok && !r.evt){ const t = new Date(window.__iso + "T08:00"); t.setDate(t.getDate() + 1);
+      boCall({ action: "evtset", pw: BO.pw, from: new Date(window.__iso + "T12:00").toISOString(), to: t.toISOString() }).catch(() => {}); } }).catch(() => {});
   if(j.role === "admin" && sets.some(x => x.raw)) boCall({ action: "triget", pw }).then(t => { if(t.ok && t.data){ TRI = t.data; if(sets[cur] && sets[cur].raw) render(); } }).catch(() => {});
   return true;
 }
