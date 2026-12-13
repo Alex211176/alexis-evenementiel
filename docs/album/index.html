@@ -357,8 +357,8 @@ function render(){
     const mk = (t, on, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = t; b.setAttribute("aria-pressed", !!on); b.onclick = fn; return b; };
     bar.append(mk("🕒 Chronologique", gSort === "chrono", () => { gSort = "chrono"; render(); }), mk("👤 Par contributeur", gSort === "who", () => { gSort = "who"; render(); }));
     const names = Object.keys(cnt).sort((a, b) => coll.compare(a, b));
-    if(names.length > 1){ bar.append(mk("Tous (" + s.photos.length + ")", !gWho, () => { gWho = ""; render(); }));
-      names.forEach(n => bar.append(mk(n + " (" + cnt[n] + ")", gWho === n, () => { gWho = n; render(); }))); }
+    if(names.length > 1) bar.append(mk("Tous (" + s.photos.length + ")", !gWho, () => { gWho = ""; render(); }));
+    names.forEach(n => bar.append(mk("👤 " + n + " (" + cnt[n] + ")", names.length === 1 || gWho === n, () => { gWho = names.length > 1 && gWho !== n ? n : ""; render(); })));   /* contributeurs toujours visibles, même s'il n'y en a qu'un */
     $("status").appendChild(bar);
     if(gWho) $("count").textContent = gl.length + (s.video ? " vidéo" : " photo") + (gl.length > 1 ? "s" : "") + " de " + gWho;
   }
