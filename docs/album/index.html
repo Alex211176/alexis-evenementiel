@@ -1294,7 +1294,7 @@ async function start(){
     const apf = items.find(f => f.name === "_apercus" && f.mimeType === "application/vnd.google-apps.folder");
     if(apf && sets.some(x => x.raw)){ try{ (await list(apf.id)).forEach(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; if(im.width && Math.max(im.width, im.height || 0) < 1000) SMALLTH.add(m[1]); else RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
     linkRaws();
-    if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); return; }
+    if(!sets.length){ showMsg("Bientôt disponible", "Vos photos arrivent très prochainement."); try{ boInit(); }catch(e){ console.warn(e); } return; }   /* album encore vide : le photographe peut déjà se connecter (code événement, lien invités) */
     const first = (sets.find(x => !x.video && !x.raw) || sets[0]).photos[0];
     const cid = coverId || (first && first.id);
     COVER = cid; if(cid) setImg($("coverImg"), cid, 2400);
