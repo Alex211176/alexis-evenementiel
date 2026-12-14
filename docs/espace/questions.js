@@ -80,6 +80,8 @@ window.QUEST = (() => {
     ] },
     { id: "lie", ic: "📍", t: "Lieux et horaires", q: [
       { devis: 1, k: "lieu_type", t: "r", l: "Où se déroule la fête ?", o: ["Salle de réception ou domaine", "Salle des fêtes", "Restaurant", "Chez un particulier / en pleine nature", "Pas encore choisi"] },
+      { devis: 1, k: "nb_lieux", t: "r", l: "Combien de lieux différents faut-il sonoriser ?", a: "Par exemple : cérémonie dans le jardin, vin d'honneur sur la terrasse, soirée dans la salle.", o: ["Un seul", "2 lieux", "3 lieux ou plus"] },
+      { devis: 1, k: "lieux_detail", t: "t", l: "Lesquels, et à quelle distance l'un de l'autre ?", si: ["nb_lieux", ["2 lieux", "3 lieux ou plus"]] },
       { devis: 1, k: "acces", t: "r", l: "Un véhicule peut-il se garer au pied du lieu ?", a: "J'arrive avec du matériel (son, lumières…) : l'accès compte pour le devis.", o: ["Oui", "Non, il faut porter le matériel", "Je ne sais pas"], si: ["lieu_type", ["Chez un particulier / en pleine nature"]] },
       { devis: 1, k: "acces_d", t: "t", l: "Distance à pied depuis le stationnement, et marches éventuelles", si: ["acces", ["Non, il faut porter le matériel"]] },
       { devis: 1, k: "elec", t: "r", l: "Y a-t-il des prises électriques à proximité ?", o: ["Oui", "Non", "Je ne sais pas"], si: ["lieu_type", ["Chez un particulier / en pleine nature"]] },
