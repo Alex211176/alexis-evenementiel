@@ -64,13 +64,38 @@ window.JEUX = (() => {
         <div class="card">
           <a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
           <a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>
+          <a class="qsec" data-g="diff"><span class="ic">🕵️</span><div class="t">Jeu des différences<small>Une surprise préparée en secret par un ami${(j.complices || []).some(x => x.jeu === "diff") ? " · confié à " + E.esc(j.complices.filter(x => x.jeu === "diff").map(x => x.nom).join(", ")) : ""}</small></div><span style="color:var(--soft)">›</span></a>
           <a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois<small>13 joueurs, un objet à rapporter par mois, des gages${m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
         </div>`;
       document.getElementById("jxback").onclick = E.back;
       app.querySelectorAll("[data-g]").forEach(a => a.onclick = () => view(E, j, a.dataset.g));
       scrollTo(0, 0); return;
     }
-    (g === "bin" ? binomes : g === "defis" ? defisV : douze)(E, j, C, lock); scrollTo(0, 0);
+    (g === "bin" ? binomes : g === "defis" ? defisV : g === "diff" ? diffV : douze)(E, j, C, lock); scrollTo(0, 0);
+  }
+
+  /* ---------------- jeu des différences : les clients le confient à un ami, qui le prépare avec son propre code ---------------- */
+  function diffV(E, j, C, lock){
+    const app = E.app, admin = j.role === "admin", f = j.fiche || {}, CP = (j.complices || []).filter(x => x.jeu === "diff");
+    const lien = c => location.origin + "/espace/?g=" + encodeURIComponent(E.G) + "&c=" + c;
+    const msg = c => `Coucou ! On aimerait te confier une animation surprise pour ${f.titre || "notre fête"} : le jeu des différences, avec Alexis. Tout est expliqué ici (chut, on ne verra rien) : ${lien(c)}`;
+    const S = (j.secretJeux || {}).diff || {};
+    app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">🕵️ Jeu des différences</h1>
+      <p class="sub">Pendant la soirée, des invités se lèvent quand ils entendent une phrase qui les concerne… et vous devez deviner ce qu'ils ont en commun ! C'est une surprise : un ami ou une amie le prépare avec moi, en secret, et vous n'en voyez rien.</p>
+      <div class="card"><h2>À qui le confier ?</h2>
+        ${CP.map(x => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1">🤫 <b style="font-weight:400">${E.esc(x.nom)}</b><small style="display:block;color:var(--soft)">${x.pret ? "Préparation commencée" : "Pas encore commencé"}</small></span>
+          <a class="btn sm" href="sms:${E.esc((x.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msg(x.code))}">💬 Lui envoyer</a><button class="btn sm" data-cp="${x.code}">Copier le lien</button></div>`).join("")}
+        ${lock ? "" : `<label class="f" for="cpn">Prénom de votre complice</label><input id="cpn" placeholder="Ex. : Julie (témoin, meilleure amie…)">
+        <label class="f" for="cpt">Son téléphone (facultatif)</label><input id="cpt" type="tel">
+        <div class="row" style="margin-top:10px"><button class="btn pri" id="cpadd">${CP.length ? "Ajouter un autre complice" : "Confier le jeu"}</button></div>`}
+      </div>
+      ${admin ? `<div class="card" style="border-color:var(--warn)"><h2>🔒 Pour toi : sa préparation</h2>${(S.manches || []).length ? S.manches.map((m, i) => `<p style="margin:8px 0"><b style="font-weight:400">${i + 1}. ${E.esc(m.point || "?")}</b><br><small style="color:var(--soft)">${E.esc(m.qui || "")}${m.phrase ? " · « " + E.esc(m.phrase) + " »" : ""}</small></p>`).join("") + `<small style="color:var(--soft)">Par ${E.esc(S.par || "")}, ${E.esc(String(S.maj || "").slice(0, 10))}</small>` : '<p class="sub" style="margin:0">Rien pour l\'instant.</p>'}</div>` : ""}`;
+    document.getElementById("jxback").onclick = () => view(E, j);
+    app.onclick = async e => { const c = e.target.closest("[data-cp]"); if(c){ navigator.clipboard.writeText(msg(c.dataset.cp)).then(() => E.toast("Message et lien copiés")); return; }
+      if(e.target.id !== "cpadd") return; const nom = document.getElementById("cpn").value.trim(); if(nom.length < 2) return document.getElementById("cpn").focus();
+      e.target.disabled = true; try{ const r = await E.call({ action: "cpladd", album: E.G, pw: E.pw, jeu: "diff", nom, tel: document.getElementById("cpt").value.trim() }); if(!r.ok) throw new Error(r.error);
+        (j.complices = j.complices || []).push(r.complice); E.toast("✓ Confié à " + nom + " : envoyez-lui le lien"); diffV(E, j, C, lock); }
+      catch(err){ E.toast("Impossible (" + err.message + ")"); e.target.disabled = false; } };
   }
 
   /* ---------------- défis photo : tous proposés, sauf si le client coche seulement ceux qu'il veut ---------------- */
