@@ -964,9 +964,12 @@ function jeuSync_(album, role, g) {
     if (J.enfants !== undefined) data.push({ range: 'Binômes!Q3', values: [[J.enfants]] });
   } else {
     const R = J.reglages || {};
-    [['B3', 'titre'], ['B4', 'sous'], ['B5', 'perso'], ['B6', 'occasion'], ['B7', 'type'], ['B14', 'contenu'], ['B16', 'cadeau'], ['B17', 'public']]
+    [['B3', 'titre'], ['B4', 'sous'], ['B5', 'perso'], ['B6', 'occasion'], ['B7', 'type'], ['B8', 'choix'], ['B14', 'contenu'], ['B16', 'cadeau'], ['B17', 'public']]
       .forEach(([c, k]) => { if (R[k] != null && R[k] !== '') data.push({ range: 'Réglages!' + c, values: [[String(R[k])]] }); });
     const [ob, ga, ca] = sheetsGet_(id, ['Objets!A2:F300', 'Gages!A2:G300', 'Cadeaux!A2:F200']);
+    /* le calendrier choisi par le client va dans l'onglet Attribution (choix définitifs), mois verrouillés pour que le tirage ne les change pas */
+    if (Array.isArray(J.cal) && J.cal.length === 12) J.cal.forEach((c, i) => { const g = (c.g || []).map(String), plein = !!(c.o || g[0]);
+      data.push({ range: 'Attribution!C' + (i + 2) + ':G' + (i + 2), values: [[i + 1, String(c.o || ''), g[0] || '', g[1] || '', plein ? 'TRUE' : 'FALSE']] }); });
     const coche = (rows, sheet, list) => { const set = (list || []).map(s => String(s).trim());
       rows.forEach((r, i) => { if (r[1] && r[2] !== 'Personnalisé' && r[3] !== 'Personnalisé') data.push({ range: sheet + '!A' + (i + 2), values: [[set.indexOf(String(r[1]).trim()) >= 0 ? 'TRUE' : 'FALSE']] }); }); };
     coche(ob, 'Objets', J.objets); coche(ga, 'Gages', J.gages); coche(ca, 'Cadeaux', J.cadeaux);

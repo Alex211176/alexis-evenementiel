@@ -4,6 +4,8 @@
 window.JEUX = (() => {
   let CAT = null;
   const PUBI = { Enfant: "👶", Adulte: "🔞", Tous: "" };
+  const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+  const MOIS_E = ["❄️", "💘", "🍀", "🐣", "🌷", "☀️", "🎆", "🏖️", "🍂", "🎃", "🍁", "🎄"];
   const occasion = t => ({ mariage: "Mariage", anniv: "Anniversaire", entreprise: "Entreprise" })[QTYPE(t)] || "Toutes";
 
   function css(){ if(document.getElementById("jxcss")) return; const s = document.createElement("style"); s.id = "jxcss"; s.textContent = `
@@ -19,7 +21,18 @@ window.JEUX = (() => {
     details.jx[open] summary::after{transform:rotate(90deg)}
     .jx-add{display:flex;gap:8px;margin-top:8px}.jx-add input{flex:1}
     .jx-perso{display:flex;gap:8px;align-items:center;padding:6px 0}.jx-perso span{flex:1}
-    .jx-perso button{border:0;background:none;color:var(--soft);font-size:18px;cursor:pointer}`; document.head.appendChild(s); }
+    .jx-perso button{border:0;background:none;color:var(--soft);font-size:18px;cursor:pointer}
+    .jx-mois{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}.jx-mois:first-child{border-top:0}
+    .jx-mois.drag{opacity:.5}.jx-mois.over{box-shadow:inset 0 3px 0 var(--acc)}
+    .jx-h{cursor:grab;touch-action:none;user-select:none;font-size:20px;color:var(--soft);padding:4px 2px;line-height:1}
+    .jx-mn{width:96px;flex:none;font-size:14px;padding-top:6px}.jx-sl{flex:1;display:flex;flex-direction:column;gap:5px}
+    .jx-slot{font:inherit;font-size:14px;text-align:left;border:1px dashed var(--line);background:none;color:var(--soft);border-radius:10px;padding:7px 10px;cursor:pointer}
+    .jx-slot.on{border-style:solid;color:var(--ink);background:var(--bg)}
+    .jx-pk{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
+    .jx-pc{background:var(--card);width:100%;max-width:640px;max-height:86vh;border-radius:18px 18px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+    .jx-ps{margin-top:10px}.jx-pr{overflow:auto;margin-top:6px;flex:1}.jx-ph{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:12px 0 4px}
+    .jx-pi{display:block;width:100%;text-align:left;font:inherit;font-size:15px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);padding:10px 2px;cursor:pointer}
+    @media (max-width:520px){.jx-mn{width:74px;font-size:13px}}`; document.head.appendChild(s); }
 
   async function cat(E){ if(CAT) return CAT; const r = await E.call({ action: "jeucat", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error || "catalogue"); return CAT = r; }
 
@@ -230,20 +243,30 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const dis = lock ? " disabled" : "";
     const sv = saver(E, j, "m12", (a, b) => { const ra = a.reglages || {}, rb = b.reglages || {};
       return [Object.keys(rb).filter(k => ra[k] !== rb[k]).map(k => k + " : " + rb[k]).join(", "),
-        diff(a.objets, b.objets, x => x) && "objets " + diff(a.objets, b.objets, x => x), diff(a.gages, b.gages, x => x) && "gages " + diff(a.gages, b.gages, x => x),
+        JSON.stringify(a.cal) !== JSON.stringify(b.cal) ? "calendrier : " + (b.cal || []).map((c, i) => c.o ? MOIS[i].slice(0, 3) + " " + c.o + (c.g && c.g.length ? " / " + c.g.join(" ou ") : "") : "").filter(Boolean).join(" ; ") : "",
         diff(a.cadeaux, b.cadeaux, x => x) && "cadeaux " + diff(a.cadeaux, b.cadeaux, x => x),
         ["objets", "gages", "cadeaux"].map(k => diff((a.plus || {})[k], (b.plus || {})[k], x => x) && k + " perso " + diff((a.plus || {})[k], (b.plus || {})[k], x => x)).filter(Boolean).join(" · ")].filter(Boolean).join(" · "); });
     const okOcc = x => x.occ === "Toutes" || x.occ === occ || !x.occ;
     const okPub = x => R.public === "Adultes" || x.pub !== "Adulte";
     const okType = x => R.type === "Les deux" || !x.type || x.type === R.type;
     const chips = (k, opts) => `<div class="chips" data-r="${k}">${opts.map(o => `<label class="chip${R[k] === o[0] ? " on" : ""}"><input type="radio" name="r_${k}" value="${E.esc(o[0])}"${R[k] === o[0] ? " checked" : ""}${dis}>${E.esc(o[1] || o[0])}</label>`).join("")}</div>`;
+    /* calendrier : 12 mois, un objet et 1 ou 2 gages chacun ; ordre modifiable en glissant la poignée ⠿ */
+    const nbG = () => R.choix === "1 seul gage" ? 1 : 2;
+    if(!R.choix) R.choix = "2 gages au choix";
+    if(!Array.isArray(J.cal) || J.cal.length !== 12) J.cal = Array.from({ length: 12 }, (_, i) => (J.cal || [])[i] || { o: "", g: [] });
+    const syncLists = () => { J.objets = J.cal.map(c => c.o).filter(Boolean); J.gages = J.cal.flatMap(c => c.g || []).filter(Boolean); J.plus.objets = []; J.plus.gages = []; };
+    const pool = () => { const SP = special(R.gens);
+      return { o: SP.O.concat(C.objets.filter(x => okOcc(x) && okPub(x))), g: SP.G.filter(okType).concat(C.gages.filter(x => okOcc(x) && okPub(x) && okType(x))) }; };
+    const norm = t => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\b(un|une|le|la|les|des|du|de|d|l)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+    const dejaOu = (nom, kind) => J.cal.findIndex(c => kind === "o" ? c.o === nom : (c.g || []).includes(nom));
     const list = (key, items, extra) => { const cats = [...new Set(items.map(x => x.cat || "Autres"))];
-      return cats.map(c => `<details class="jx"${c.startsWith("✨") ? " open" : ""}><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-lc="${key}|${E.esc(c)}"></small></summary>${items.filter(x => (x.cat || "Autres") === c).map(x => `<label class="jx-g"><input type="checkbox" data-l="${key}" value="${E.esc(x.nom)}"${J[key].includes(x.nom) ? " checked" : ""}${dis}><span class="t">${E.esc(perso(x.nom))}${extra(x)}</span></label>`).join("")}</details>`).join(""); };
+      return cats.map(c => `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-lc="${key}|${E.esc(c)}"></small></summary>${items.filter(x => (x.cat || "Autres") === c).map(x => `<label class="jx-g"><input type="checkbox" data-l="${key}" value="${E.esc(x.nom)}"${J[key].includes(x.nom) ? " checked" : ""}${dis}><span class="t">${E.esc(perso(x.nom))}${extra(x)}</span></label>`).join("")}</details>`).join(""); };
     const persoList = key => `<div id="jxp_${key}">${J.plus[key].map((x, i) => `<div class="jx-perso"><span>✎ ${E.esc(x)}</span>${lock ? "" : `<button data-del="${key}|${i}" aria-label="Retirer">×</button>`}</div>`).join("")}</div>
       ${lock ? "" : `<div class="jx-add"><input id="jxa_${key}" placeholder="Ajouter le vôtre…"><button class="btn sm" data-add="${key}">Ajouter</button></div>`}`;
+    const slot = (i, kind, n) => { const c = J.cal[i], v = kind === "o" ? c.o : (c.g || [])[n];
+      return `<button type="button" class="jx-slot${v ? " on" : ""}" data-slot="${i}|${kind}|${n || 0}"${dis}>${v ? E.esc(perso(v)) : kind === "o" ? "＋ Objet" : n ? "＋ 2e gage" : "＋ Gage"}</button>`; };
     const draw = () => {
-      const SP = special(R.gens);
-      const O = SP.O.concat(C.objets.filter(x => okOcc(x) && okPub(x))), G = SP.G.filter(okType).concat(C.gages.filter(x => okOcc(x) && okPub(x) && okType(x))), K = C.cadeaux.filter(x => okOcc(x) && okPub(x));
+      const K = C.cadeaux.filter(x => okOcc(x) && okPub(x)), avecO = R.contenu !== "Gage seul", avecG = R.contenu !== "Objet seul";
       app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">📅 Jeu des 12 mois</h1>
         <p class="sub">13 joueurs montent sur scène. À chaque mois, il faut rapporter un objet : le dernier revenu fait un gage. Le dernier joueur en jeu gagne un cadeau. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "m12", lock)}
         <div class="jx-cnt" id="jxcnt"></div>
@@ -254,42 +277,77 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
           <label class="f">Les personnes fêtées</label><small style="display:block;color:var(--soft);margin:-2px 0 6px">Leur prénom (et F / H) sert à vous proposer des objets et des gages rien que pour elles, dans « ✨ Spécial ».</small>
           <div id="jxgens">${R.gens.map((g, i) => `<div class="row" style="margin:0 0 6px;flex-wrap:nowrap"><input data-gn="${i}" value="${E.esc(g.n)}" placeholder="Prénom"${dis} style="flex:1"><div class="chips" style="flex:none">${["F", "H"].map(x => `<label class="chip${g.s === x ? " on" : ""}"><input type="radio" name="gs${i}" data-gs="${i}" value="${x}"${g.s === x ? " checked" : ""}${dis}>${x}</label>`).join("")}</div>${lock ? "" : `<button class="btn sm" data-gdel="${i}" aria-label="Retirer">×</button>`}</div>`).join("")}</div>
           ${lock || R.gens.length >= 4 ? "" : `<button class="btn sm" id="jxgadd">＋ Ajouter une personne</button>`}
-          <label class="f">Type de gages</label>${chips("type", [["Sur place", "Sur place (tout de suite)"], ["Dans l'année", "Dans l'année (invitation ou cadeau pendant le mois)"], ["Les deux"]])}
-          <label class="f">Public</label>${chips("public", [["Tous publics"], ["Adultes", "Gages adultes acceptés"]])}
           <label class="f">Sur les cartes</label>${chips("contenu", [["Objet + gage"], ["Objet seul"], ["Gage seul"]])}
+          ${avecG ? `<label class="f">Gages par mois</label>${chips("choix", [["1 seul gage", "1 gage"], ["2 gages au choix", "2 au choix (le perdant choisit)"]])}
+          <label class="f">Type de gages</label>${chips("type", [["Sur place", "Sur place (tout de suite)"], ["Dans l'année", "Dans l'année (invitation ou cadeau pendant le mois)"], ["Les deux"]])}` : ""}
+          <label class="f">Public</label>${chips("public", [["Tous publics"], ["Adultes", "Gages adultes acceptés"]])}
           <label class="f">Cadeau du gagnant</label>${chips("cadeau", [["Cadeaux cochés", "Je choisis dans la liste"], ["Ligne vide à remplir", "À écrire à la main"]])}
         </div>
-        ${R.contenu === "Gage seul" ? "" : `<div class="card"><h2>Objets à rapporter</h2><p class="sub" style="margin-bottom:4px">Il en faut au moins 12.</p>${list("objets", O, x => x.dif ? ` <span class="jx-tag">${E.esc(x.dif)}</span>` : "")}${persoList("objets")}</div>`}
-        ${R.contenu === "Objet seul" ? "" : `<div class="card"><h2>Gages</h2><p class="sub" style="margin-bottom:4px">Au moins 12, je complète si besoin.</p>${list("gages", G, x => x.type && R.type === "Les deux" ? ` <span class="jx-tag">${E.esc(x.type)}</span>` : "")}${persoList("gages")}</div>`}
+        <div class="card"><h2>Votre calendrier</h2><p class="sub" style="margin-bottom:8px">Pour chaque mois : ${avecO ? "l'objet à rapporter" : ""}${avecO && avecG ? " et " : ""}${avecG ? (nbG() === 2 ? "2 gages au choix" : "le gage") : ""}. Touchez une case pour choisir, glissez ⠿ pour changer l'ordre (du plus facile au plus difficile, c'est mieux !).</p>
+          ${lock ? "" : `<div class="row" style="margin-bottom:8px"><button class="btn sm" id="jxauto">✨ Compléter avec mes suggestions</button></div>`}
+          <div id="jxcal">${J.cal.map((c, i) => `<div class="jx-mois" data-m="${i}">${lock ? "" : `<span class="jx-h" data-h="${i}" aria-label="Déplacer">⠿</span>`}<span class="jx-mn">${MOIS_E[i]} ${MOIS[i]}</span><div class="jx-sl">${avecO ? slot(i, "o") : ""}${avecG ? slot(i, "g", 0) + (nbG() === 2 ? slot(i, "g", 1) : "") : ""}</div></div>`).join("")}</div></div>
         ${R.cadeau !== "Cadeaux cochés" ? "" : `<div class="card"><h2>Cadeau du gagnant</h2>${list("cadeaux", K, x => x.bud ? ` <span class="jx-tag">${E.esc(x.bud)}</span>` : "")}${persoList("cadeaux")}</div>`}
-        ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Repartir de la présélection</button></p>`}`;
+        ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Tout vider et recommencer</button></p>`}`;
       count(); wire(); };
-    const count = () => { const n = k => J[k].length + J.plus[k].length;
-      const t = (k, lab, min) => `<span>${lab} : <b>${n(k)}</b>${min ? (n(k) >= min ? ' <span class="jx-ok">✓</span>' : ` <span class="jx-warn">/ ${min}</span>`) : ""}</span>`;
-      document.getElementById("jxcnt").innerHTML = (R.contenu !== "Gage seul" ? t("objets", "Objets", 12) : "") + (R.contenu !== "Objet seul" ? t("gages", "Gages", 12) : "") + (R.cadeau === "Cadeaux cochés" ? t("cadeaux", "Cadeaux", 1) : "");
-      app.querySelectorAll("[data-lc]").forEach(el => { const [k, c] = el.dataset.lc.split("|"); const m = [...app.querySelectorAll(`input[data-l="${k}"]`)].filter(i => i.checked && i.closest("details").querySelector("[data-lc]") === el).length; el.textContent = m ? m + " choisi" + (m > 1 ? "s" : "") : ""; }); };
+    const count = () => { const o = J.cal.filter(c => c.o).length, g = J.cal.filter(c => (c.g || []).filter(Boolean).length >= nbG()).length;
+      const t = (lab, n) => `<span>${lab} : <b>${n}</b> / 12${n >= 12 ? ' <span class="jx-ok">✓</span>' : ""}</span>`;
+      document.getElementById("jxcnt").innerHTML = (R.contenu !== "Gage seul" ? t("Objets", o) : "") + (R.contenu !== "Objet seul" ? t("Mois avec gage" + (nbG() === 2 ? "s" : ""), g) : "") + (R.cadeau === "Cadeaux cochés" ? `<span>Cadeaux : <b>${J.cadeaux.length + J.plus.cadeaux.length}</b></span>` : "");
+      app.querySelectorAll("[data-lc]").forEach(el => { const m = [...el.closest("details").querySelectorAll("input:checked")].length; el.textContent = m ? m + " choisi" + (m > 1 ? "s" : "") : ""; }); };
+    /* choix d'un objet ou d'un gage : recherche, suggestions d'abord, et on vérifie qu'un équivalent n'existe pas avant d'en créer un */
+    function picker(i, kind, n){
+      const P = pool(), items = kind === "o" ? P.o : P.g, ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
+      const close = () => { ov.remove(); document.body.style.overflow = ""; };
+      const render = q => { const nq = norm(q), hits = !nq ? items : items.filter(x => norm(perso(x.nom)).includes(nq) || nq.split(" ").filter(w => w.length > 2).every(w => norm(perso(x.nom)).includes(w)));
+        const sug = hits.filter(x => x.def || String(x.cat).startsWith("✨")), autres = hits.filter(x => !(x.def || String(x.cat).startsWith("✨")));
+        const row = x => { const d = dejaOu(x.nom, kind); return `<button class="jx-pi" data-pick="${E.esc(x.nom)}"${d >= 0 && d !== i ? ' style="opacity:.55"' : ""}>${E.esc(perso(x.nom))}${x.dif ? ` <span class="jx-tag">${E.esc(x.dif)}</span>` : ""}${d >= 0 ? ` <span class="jx-tag">déjà en ${MOIS[d].toLowerCase()}</span>` : ""}</button>`; };
+        const exact = nq && items.some(x => norm(perso(x.nom)) === nq);
+        ov.querySelector(".jx-pr").innerHTML = (sug.length ? `<p class="jx-ph">${nq ? "Déjà dans la liste" : "Mes suggestions"}</p>` + sug.map(row).join("") : "") + (autres.length ? `<p class="jx-ph">${nq ? (sug.length ? "Autres" : "Déjà dans la liste") : "Toutes les idées"}</p>` + autres.slice(0, nq ? 40 : 400).map(row).join("") : "")
+          + (nq && !exact ? `<div style="padding:12px 0"><button class="btn pri" data-new="1">＋ Créer « ${E.esc(q.trim())} »</button>${hits.length ? '<small style="display:block;color:var(--soft);margin-top:6px">Vérifiez d\'abord qu\'une idée ci-dessus ne fait pas déjà l\'affaire.</small>' : ""}</div>` : "")
+          + (!hits.length && !nq ? '<p class="sub">Aucune idée.</p>' : ""); };
+      const cur = kind === "o" ? J.cal[i].o : (J.cal[i].g || [])[n];
+      ov.innerHTML = `<div class="jx-pc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${MOIS_E[i]} ${MOIS[i]} · ${kind === "o" ? "objet à rapporter" : (n ? "2e gage" : "gage")}</b><button class="btn sm" data-x="1">Fermer</button></div>
+        <input class="jx-ps" placeholder="Chercher ou écrire le vôtre…" autocomplete="off">${cur ? `<button class="btn sm" data-clear="1" style="margin-top:8px">Retirer « ${E.esc(perso(cur))} »</button>` : ""}<div class="jx-pr"></div></div>`;
+      const inp = ov.querySelector(".jx-ps"); render(""); inp.oninput = () => render(inp.value); setTimeout(() => inp.focus(), 50);
+      const set = v => { if(kind === "o") J.cal[i].o = v; else { const g = (J.cal[i].g || []).slice(); g[n] = v; J.cal[i].g = g.map(x => x || ""); while(J.cal[i].g.length && !J.cal[i].g[J.cal[i].g.length - 1]) J.cal[i].g.pop(); }
+        syncLists(); sv.later(); close(); const y = scrollY; draw(); scrollTo(0, y); };
+      ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close(); if(e.target.closest("[data-clear]")) return set("");
+        const p = e.target.closest("[data-pick]"); if(p){ const d = dejaOu(p.dataset.pick, kind); if(d >= 0 && d !== i){ if(kind === "o") J.cal[d].o = ""; else J.cal[d].g = (J.cal[d].g || []).filter(x => x !== p.dataset.pick); } return set(p.dataset.pick); }
+        if(e.target.closest("[data-new]")) set(inp.value.trim().slice(0, 200)); };
+    }
+    /* glisser-déposer d'un mois (poignée ⠿), au doigt comme à la souris */
+    function dnd(){ const box = document.getElementById("jxcal"); if(!box || lock) return; let from = -1, over = -1;
+      box.onpointerdown = e => { const h = e.target.closest("[data-h]"); if(!h) return; e.preventDefault(); from = +h.dataset.h; over = from; h.setPointerCapture(e.pointerId); box.querySelector(`[data-m="${from}"]`).classList.add("drag"); };
+      box.onpointermove = e => { if(from < 0) return; const el = document.elementFromPoint(e.clientX, e.clientY), m = el && el.closest("[data-m]"); box.querySelectorAll(".jx-mois").forEach(r => r.classList.remove("over")); if(m){ over = +m.dataset.m; m.classList.add("over"); }
+        if(e.clientY < 60) scrollBy(0, -12); else if(e.clientY > innerHeight - 60) scrollBy(0, 12); };
+      box.onpointerup = box.onpointercancel = () => { if(from < 0) return; if(over >= 0 && over !== from){ const [x] = J.cal.splice(from, 1); J.cal.splice(over, 0, x); syncLists(); sv.later(); } from = -1; const y = scrollY; draw(); scrollTo(0, y); }; }
     function wire(){
       document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
+      dnd();
       app.onchange = e => { const t = e.target;
         if(t.dataset.l){ const k = t.dataset.l; J[k] = J[k].filter(x => x !== t.value); if(t.checked) J[k].push(t.value); count(); sv.later(); return; }
         if(t.dataset.t){ R[t.dataset.t] = t.value.trim(); sv.later(); return; }
         if(t.dataset.gn != null){ R.gensManuel = true; R.gens[+t.dataset.gn].n = t.value.trim(); syncPerso(); sv.later(); redraw(); return; }
         if(t.dataset.gs != null){ R.gensManuel = true; R.gens[+t.dataset.gs].s = t.value; syncPerso(); sv.later(); redraw(); return; }
-        const r = t.closest("[data-r]"); if(r){ const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc); R[r.dataset.r] = t.value; sv.later(); const y = scrollY; draw(); scrollTo(0, y);
-          open.forEach(lc => { const el = app.querySelector(`[data-lc="${CSS.escape(lc)}"]`); el && (el.closest("details").open = true); }); } };
-      app.onclick = e => { const a = e.target.closest("[data-add]"), d = e.target.closest("[data-del]"), gd = e.target.closest("[data-gdel]");
+        const r = t.closest("[data-r]"); if(r){ R[r.dataset.r] = t.value; if(r.dataset.r === "choix" && t.value === "1 seul gage") J.cal.forEach(c => c.g = (c.g || []).slice(0, 1)); syncLists(); sv.later(); redraw(); } };
+      app.onclick = e => { const a = e.target.closest("[data-add]"), d = e.target.closest("[data-del]"), gd = e.target.closest("[data-gdel]"), sl = e.target.closest("[data-slot]");
+        if(sl && !lock){ const [i, kind, n] = sl.dataset.slot.split("|"); return picker(+i, kind, +n); }
+        if(e.target.id === "jxauto"){ const P = pool(), rank = x => ({ Facile: 0, Moyen: 1, Difficile: 2 })[x.dif] ?? 1;
+          const libres = (L, kind) => L.filter(x => (x.def || String(x.cat).startsWith("✨")) && dejaOu(x.nom, kind) < 0);
+          const O = libres(P.o, "o").sort((a, b) => rank(a) - rank(b)), G = libres(P.g, "g");
+          J.cal.forEach(c => { if(R.contenu !== "Gage seul" && !c.o && O.length) c.o = O.shift().nom; if(R.contenu !== "Objet seul"){ c.g = (c.g || []).slice(); for(let k = 0; k < nbG(); k++) if(!c.g[k] && G.length) c.g[k] = G.shift().nom; } });
+          syncLists(); sv.later(); redraw(); E.toast("Cases vides complétées : modifiez ce que vous voulez"); return; }
         if(e.target.id === "jxgadd"){ R.gensManuel = true; R.gens.push({ n: "", s: "" }); redraw(); const k = app.querySelector(`[data-gn="${R.gens.length - 1}"]`); k && k.focus(); return; }
         if(gd){ R.gensManuel = true; R.gens.splice(+gd.dataset.gdel, 1); syncPerso(); sv.later(); redraw(); return; }
         if(a){ const k = a.dataset.add, inp = document.getElementById("jxa_" + k), v = inp.value.trim(); if(!v) return; J.plus[k].push(v.slice(0, 200)); inp.value = ""; redrawPerso(k); }
         if(d){ const [k, i] = d.dataset.del.split("|"); J.plus[k].splice(+i, 1); redrawPerso(k); } };
       app.querySelectorAll(".jx-add input").forEach(i => i.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); app.querySelector(`[data-add="${i.id.slice(4)}"]`).click(); } });
       wireSync(E, j, "m12", sv); wireChoix(E, j, "m12");
-      const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Repartir de la présélection d'Alexis ? Vos objets, gages et cadeaux cochés et ajoutés seront effacés (les réglages restent).")) return;
-        Object.assign(J, { objets: C.objets.filter(x => x.def).map(x => x.nom), gages: C.gages.filter(x => x.def).map(x => x.nom), cadeaux: C.cadeaux.filter(x => x.def).map(x => x.nom), plus: { objets: [], gages: [], cadeaux: [] } }); sv.later(); draw(); }); }
+      const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Vider le calendrier et le cadeau ? (les réglages restent)")) return;
+        J.cal = Array.from({ length: 12 }, () => ({ o: "", g: [] })); J.cadeaux = C.cadeaux.filter(x => x.def).map(x => x.nom); J.plus = { objets: [], gages: [], cadeaux: [] }; syncLists(); sv.later(); redraw(); }); }
     const redraw = () => { const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc), y = scrollY; draw(); scrollTo(0, y);
       open.forEach(lc => { const el = app.querySelector(`[data-lc="${CSS.escape(lc)}"]`); el && (el.closest("details").open = true); }); };
     const redrawPerso = k => { document.getElementById("jxp_" + k).innerHTML = J.plus[k].map((x, i) => `<div class="jx-perso"><span>✎ ${E.esc(x)}</span><button data-del="${k}|${i}" aria-label="Retirer">×</button></div>`).join(""); count(); sv.later(); };
-    draw();
+    syncLists(); draw();
   }
   /* ---------------- Vos invités (facultatif) : le client ne remplit que ce qui sert à ce qu'il a choisi ---------------- */
   const AGES = [["A", "Adulte"], ["T", "11-17 ans"], ["E", "4-10 ans"], ["B", "Moins de 4 ans"]];
