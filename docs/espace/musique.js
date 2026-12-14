@@ -94,7 +94,7 @@ window.MUSIQUE = (() => {
       let D = [], tq = 0;
       const render = async () => { const q = inp.value.trim(), nq = norm(q);
         if(onglet === "libre"){ res.innerHTML = q ? `<button class="btn pri" data-libre="1" style="margin-top:10px">＋ Ajouter « ${E.esc(q)} »</button><small style="display:block;color:var(--soft);margin-top:6px">${/^https?:\/\//i.test(q) ? "Le lien sera ouvert depuis la liste (▶)." : "Écrivez « Titre - Artiste », Alexis le trouvera."}</small>` : '<p class="sub" style="margin-top:10px">Écrivez « Titre - Artiste », ou collez le lien d\'une vidéo YouTube (ou autre).</p>'; return; }
-        if(nq.length < 2){ res.innerHTML = '<p class="sub" style="margin-top:10px">Tapez au moins 2 lettres.</p>'; return; }
+        if(nq.length < 2){ res.innerHTML = (onglet === "alexis" ? '<button class="btn pri" data-disco="1" style="margin-top:10px">🎧 Parcourir la discothèque (styles, décennies)</button>' : "") + '<p class="sub" style="margin-top:10px">Ou tapez au moins 2 lettres.</p>'; return; }
         if(onglet === "alexis"){ let B; try{ res.innerHTML = BASE ? "" : '<p class="sub" style="margin-top:10px">Chargement de la discothèque…</p>'; B = await base(E); }catch(err){ res.innerHTML = `<p class="sub">Discothèque indisponible (${E.esc(err.message)}).</p>`; return; }
           const ws = nq.split(" "), out = []; for(const t of B.t){ const h = B.n[t.k] || (B.n[t.k] = norm(t[2] + " " + t[3] + " " + t[1])); if(ws.every(w => h.includes(w))){ out.push(t); if(out.length >= 50) break; } }
           D = out.map(t => ({ src: "alexis", p: B.dirs[t[0]] + "/" + t[1], titre: t[2] || t[1].replace(/\.[^.]+$/, ""), artiste: t[3] || "", dur: t[4] }));
@@ -104,6 +104,8 @@ window.MUSIQUE = (() => {
       inp.oninput = render; render(); setTimeout(() => inp.focus(), 50);
       ov.onchange = e => { if(e.target.name === "muo"){ onglet = e.target.value; ov.querySelectorAll("#muong .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); render(); } };
       ov.onclick = async e => { if(e.target === ov || e.target.closest("[data-x]")) return close();
+        if(e.target.closest("[data-disco]")){ let B; try{ B = await base(E); }catch(err){ return E.toast("Discothèque indisponible (" + err.message + ")"); } au.pause(); ov.style.display = "none";
+          DISCO.open(E, { titre: titre, base: B, admin, onPick: x => add({ src: "alexis", titre: x.titre, artiste: x.artiste, p: x.p }) }); setTimeout(() => { if(!document.body.contains(ov)) return; const watch = setInterval(() => { if(document.body.style.overflow === ""){ clearInterval(watch); if(document.body.contains(ov)){ ov.style.display = ""; document.body.style.overflow = "hidden"; } } }, 300); }, 500); return; }
         const pv = e.target.closest("[data-pv]"); if(pv){ const x = D[+pv.dataset.pv]; try{ let src = x.preview; if(x.src === "alexis"){ const r = await E.call({ action: "dbxlink", album: E.G, pw: E.pw, p: x.p }); if(!r.ok) throw new Error(r.error); src = r.link; } au.src = src; au.play(); E.toast("▶ " + x.titre); }catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } return; }
         const pk = e.target.closest("[data-pick]"); if(pk){ const x = D[+pk.dataset.pick]; return add({ src: x.src, titre: x.titre, artiste: x.artiste, p: x.p, id: x.id, lien: x.lien }); }
         if(e.target.closest("[data-libre]")){ const v = inp.value.trim();

@@ -128,7 +128,7 @@ function handle_(req) {
       const B = JSON.parse(it.next().getBlob().getDataAsString()), garde = {}, dirs = [];
       B.dirs.forEach((dd, i) => { if (dd.indexOf(MUS_CLIENT) === 0 && !/\/_/.test(dd.slice(MUS_CLIENT.length))) { garde[i] = dirs.length; dirs.push(dd); } });   // sans tes dossiers de travail « _A importer »…
       const t = B.t.filter(x => garde[x[0]] != null).map(x => [garde[x[0]]].concat(x.slice(1)));
-      return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: JSON.stringify({ v: B.v, dirs: dirs, t: t, map: {} }) };
+      return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: JSON.stringify({ v: B.v, dirs: dirs, tags: B.tags || [], t: t, map: {} }) };
     }
     const cd = props_().getProperty('MUS_COURSE');   // musique de course par défaut d'Alexis (pour tous ses clients)
     return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] } };
