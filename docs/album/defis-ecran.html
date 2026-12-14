@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>📸 Défis photo · écran géant</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:-apple-system,system-ui,"Helvetica Neue",sans-serif;overflow:hidden;cursor:none}
+body.souris{cursor:default}
+#s{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#s img.res{max-width:100%;max-height:100%;object-fit:contain;transition:opacity .6s}
+#mod{position:fixed;left:3vw;bottom:13vh;width:24vw;max-height:40vh;object-fit:cover;border:.5vw solid #fff;border-radius:1vw;box-shadow:0 1vw 3vw rgba(0,0,0,.6)}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:2.2vh 3vw;background:linear-gradient(transparent,rgba(0,0,0,.85));display:flex;align-items:flex-end;justify-content:space-between;gap:2vw}
+#t{font-size:4vh;font-weight:600}#w{font-size:2.6vh;opacity:.8;margin-top:.6vh}
+#n{font-size:2.4vh;opacity:.7;white-space:nowrap}
+.badge{position:fixed;top:3vh;left:3vw;background:#ffd60a;color:#111;border-radius:99px;padding:.8vh 2vw;font-size:3vh;font-weight:700}
+#vide{font-size:4vh;opacity:.8;text-align:center;padding:0 10vw}
+#aide{position:fixed;top:2vh;right:2vw;font-size:1.8vh;opacity:0;transition:opacity .4s;background:rgba(255,255,255,.12);padding:1vh 1.4vw;border-radius:1vh;line-height:1.6}
+body.souris #aide{opacity:.9}
+</style></head>
+<body>
+<div id="s"><p id="vide">📸 Les défis photo arrivent ici dès que vos invités les envoient…</p></div>
+<img id="mod" alt="" hidden><div id="bar" hidden><div><div id="t"></div><div id="w"></div></div><div id="n"></div></div>
+<div id="aide">F : plein écran · M : modèle · ← → : défiler · Espace : pause</div>
+<script>
+/* Écran géant des défis photo : défile les reproductions (les nouvelles passent en premier), avec le modèle dans un coin.
+   Ouvert depuis la vitrine (bouton 📺, compte Alexis) avec le lien invités ?g=…&k=… ; relit les envois toutes les 15 s. */
+(() => {
+  const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
+  const P = new URLSearchParams(location.search), album = P.get("g") || "", k = P.get("k") || "";
+  const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`;
+  const $ = id => document.getElementById(id), esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  let L = [], vus = new Set(), file = [], i = -1, pause = false, mod = true, tmr = 0, dur = +(P.get("s") || 9) * 1000;
+  const W = Math.min(2560, Math.ceil(screen.width * (devicePixelRatio || 1) / 100) * 100);
+  async function lire(){
+    try{ const r = await fetch(API, { method: "POST", body: JSON.stringify({ action: "defires", album, k }) }).then(r => r.json()); if(!r.ok) throw new Error(r.error);
+      const R = r.res || [], premier = !L.length;
+      R.forEach(x => { if(!vus.has(x.id)){ vus.add(x.id); if(!premier) file.push(x); } });   // les nouveaux passent juste après la photo en cours
+      L = R; if(premier && L.length){ i = -1; suivant(); } else if(!L.length) $("vide").hidden = false;
+      R.slice(0, 6).forEach(x => { new Image().src = th(x.id, W); });
+    }catch(e){ $("vide").textContent = "Lien de projection non valable : ouvre-le depuis la vitrine (bouton 📺)."; }
+  }
+  function montrer(x, nouveau){
+    const s = $("s"); s.innerHTML = `<img class="res" src="${th(x.id, W)}" alt="">${x.win ? '<span class="badge">🏆 Gagnant</span>' : nouveau ? '<span class="badge" style="background:#ff4fa3;color:#fff">✨ Nouveau !</span>' : ""}`;
+    const m = $("mod"); m.src = th(x.defi, 800); m.hidden = !mod;
+    $("t").textContent = x.t || "Défi photo"; $("w").textContent = x.who ? "par " + x.who : ""; $("n").textContent = L.length + " défi" + (L.length > 1 ? "s" : "") + " relevé" + (L.length > 1 ? "s" : ""); $("bar").hidden = false;
+  }
+  function suivant(pas){ clearTimeout(tmr); if(!L.length) return;
+    if(!pas && file.length){ montrer(file.shift(), true); } else { i = (i + (pas || 1) + L.length) % L.length; montrer(L[i]); }
+    if(!pause) tmr = setTimeout(suivant, dur); }
+  document.addEventListener("keydown", e => { const c = e.key.toLowerCase();
+    if(c === "f" || c === "enter"){ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); }
+    else if(c === "m"){ mod = !mod; $("mod").hidden = !mod; }
+    else if(c === "arrowright") suivant(1); else if(c === "arrowleft") suivant(-1);
+    else if(c === " "){ pause = !pause; if(!pause) suivant(); else clearTimeout(tmr); e.preventDefault(); } });
+  document.addEventListener("dblclick", () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
+  let sm = 0; document.addEventListener("mousemove", () => { document.body.classList.add("souris"); clearTimeout(sm); sm = setTimeout(() => document.body.classList.remove("souris"), 2500); });
+  if(navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {});
+  lire(); setInterval(lire, 15000);
+})();
+</script></body></html>

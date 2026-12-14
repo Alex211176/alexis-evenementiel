@@ -418,6 +418,7 @@ function render(){
       bar.append(mk("Toutes " + s.photos.length, ""), mk("Gardées " + nk, "ok"), mk("Rejetées " + nr, "no"));
       if(rawFilter === "ok") list = s.photos.filter(p => keep.has(p.id)); else if(rawFilter === "no") list = s.photos.filter(p => rej[p.id]); }
     $("status").appendChild(bar); }
+  if(s.defis && !s.raw){ renderDefis(s, list); return; }
   g.style.setProperty("--cols", cols);
   const tw = Math.min(1600, Math.ceil(Math.min(innerWidth, 1400) / cols * (devicePixelRatio || 1) / 100) * 100);
   const colEls = [], hs = [];
@@ -454,6 +455,47 @@ function render(){
   });
 }
 
+const escD = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+/* 📸 Défis : regroupés par défi (le modèle en tête, puis toutes ses reproductions) */
+function renderDefis(s, list){
+  const g = $("grid"); g.style.setProperty("--cols", 1);
+  const dd = p => { try{ return JSON.parse(p.description || "{}"); }catch(e){ return {}; } };
+  const G = new Map(); list.forEach(p => { const d = dd(p), k = d.defi || "?"; if(!G.has(k)) G.set(k, { id: d.defi, t: d.defiT || "Défi", ph: [] }); G.get(k).ph.push(p); });
+  const groupes = [...G.values()].sort((a, b) => String(dd(b.ph[0]).le || "").localeCompare(String(dd(a.ph[0]).le || "")));
+  const tw = Math.min(900, Math.ceil(Math.min(innerWidth, 1400) / Math.max(2, cols) * (devicePixelRatio || 1) / 100) * 100);
+  groupes.forEach(gr => {
+    const sec = document.createElement("section"); sec.className = "defg"; sec.style.cssText = "margin:0 0 26px";
+    const h = document.createElement("div"); h.style.cssText = "display:flex;gap:14px;align-items:center;margin:0 0 10px";
+    if(gr.id){ const m = document.createElement("img"); m.src = thumb(gr.id, 400); m.alt = ""; m.loading = "lazy"; m.style.cssText = "width:min(34%,190px);aspect-ratio:1;object-fit:cover;border-radius:10px;flex:none;cursor:zoom-in;border:3px solid var(--line)";
+      m.onclick = () => voirModele(gr.id, gr.t); h.appendChild(m); }
+    const tt = document.createElement("div"); tt.innerHTML = `<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft)">Le modèle</div><div style="font-size:21px;line-height:1.25;margin:2px 0 4px">${escD(gr.t)}</div><div style="font-size:14px;color:var(--soft)">${gr.ph.length} photo${gr.ph.length > 1 ? "s" : ""} relevée${gr.ph.length > 1 ? "s" : ""}</div>`; h.appendChild(tt);
+    sec.appendChild(h);
+    const grid = document.createElement("div"); grid.style.cssText = `display:grid;grid-template-columns:repeat(${Math.max(2, cols)},minmax(0,1fr));gap:8px`;
+    gr.ph.sort((a, b) => (dd(b).win ? 1 : 0) - (dd(a).win ? 1 : 0) || (LK.counts[b.id] || 0) - (LK.counts[a.id] || 0)).forEach(p => { const d = dd(p);
+      const b = document.createElement("button"); b.className = "ph"; b.style.cssText = "position:relative;aspect-ratio:3/4;padding:0;border:0;background:var(--line);border-radius:8px;overflow:hidden;cursor:zoom-in";
+      const img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; img.style.cssText = "width:100%;height:100%;object-fit:cover;display:block"; p.gsrc = thumb(p.id, tw); setImg(img, p.id, tw); b.appendChild(img);
+      if(d.defi){ const m = document.createElement("img"); m.className = "defmod"; m.alt = ""; m.loading = "lazy"; m.src = thumb(d.defi, 300); m.hidden = !DEFMOD;
+        m.style.cssText = "position:absolute;left:6px;bottom:6px;width:32%;border:3px solid #fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none"; b.appendChild(m); }
+      if(d.win) b.insertAdjacentHTML("beforeend", '<span style="position:absolute;top:6px;left:6px;background:#ffd60a;color:#1b1d1c;border-radius:99px;padding:2px 9px;font-size:12px">🏆 Gagnant</span>');
+      if(d.invite) b.insertAdjacentHTML("beforeend", `<span style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;border-radius:99px;padding:2px 8px;font-size:11.5px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escD(d.invite)}</span>`);
+      b.addEventListener("click", () => { const k = sets[cur].photos.findIndex(x => x.id === p.id); openLb(k >= 0 ? k : 0); });
+      const cell = document.createElement("div"); cell.className = "cell"; cell.style.position = "relative"; cell.appendChild(b);
+      if(BO.role){ const w = document.createElement("button"); w.type = "button"; w.title = d.win ? "Retirer le titre de gagnant" : "Désigner gagnant(e)"; w.textContent = d.win ? "🏆" : "🏅";
+        w.style.cssText = "position:absolute;top:6px;right:6px;z-index:2;border:0;border-radius:99px;width:34px;height:34px;background:rgba(255,255,255,.9);cursor:pointer;font-size:16px";
+        w.onclick = ev => { ev.stopPropagation(); d.win = !d.win; p.description = JSON.stringify(d); render(); boSend({ action: "defiwin", fileId: p.id, win: d.win }); }; cell.appendChild(w); }
+      cell.appendChild(likeBtn(p.id)); grid.appendChild(cell); });
+    sec.appendChild(grid); g.appendChild(sec); });
+  if(BO.role === "admin"){ const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.textContent = "📺 Écran géant (projection automatique)"; b.style.cssText = "display:block;margin:0 auto 16px";
+    b.onclick = async () => { const w = window.open("", "_blank"); try{ const j = await boCall({ action: "guestlink", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
+      w.location.href = location.origin + location.pathname.replace(/[^/]*$/, "") + "defis-ecran.html?g=" + encodeURIComponent(rootId) + "&k=" + encodeURIComponent(j.k); }catch(e){ w && w.close(); alert("Lien impossible (" + (e.message || e) + ")"); } };
+    g.prepend(b); }
+}
+/* le modèle en grand, par-dessus tout (y compris la visionneuse) : un toucher ferme */
+function voirModele(id, t){
+  const o = document.createElement("div"); o.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:zoom-out;padding:16px";
+  o.innerHTML = `<div style="color:#fff;font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.7">Le modèle à reproduire</div><img src="${thumb(id, 1600)}" alt="" style="max-width:100%;max-height:78vh;border-radius:8px"><div style="color:#fff;font-size:18px">${escD(t || "")}</div><div style="color:#fff;opacity:.6;font-size:13px">Touchez pour revenir</div>`;
+  o.onclick = () => o.remove(); document.body.appendChild(o);
+}
 function renderFiles(s){
   const g = $("grid"); g.style.setProperty("--cols", 1);
   const ul = document.createElement("ul"); ul.className = "files";
@@ -619,6 +661,15 @@ async function openLb(i){
   pswp.on("close", () => { if(BO.dirty){ BO.dirty = false; render(); } });
   pswp.on("contentAppend", ({ content }) => { if(content.data.bw && content.element) content.element.style.filter = "grayscale(1) contrast(1.08)"; });
   pswp.on("uiRegister", () => {
+    pswp.ui.registerElement({
+      name: "modele", order: 7, isButton: true, tagName: "button", title: "Voir le modèle",
+      html: '<span style="font-size:13px;color:#fff;white-space:nowrap;padding:0 8px">🖼 Voir le modèle</span>',
+      onInit: (el, ps) => { el.style.width = "auto";
+        const cur0 = () => { const f = ps.currSlide && ps.currSlide.data.fid, p = f && (sets[cur].photos.find(x => x.id === f) || PH.get(f)); let d = {}; try{ d = JSON.parse((p && p.description) || "{}"); }catch(e){} return d; };
+        const upd = () => { el.style.display = cur0().defi ? "" : "none"; };
+        el.addEventListener("click", e => { e.stopPropagation(); const d = cur0(); if(d.defi) voirModele(d.defi, d.defiT); });
+        ps.on("change", upd); upd(); }
+    });
     pswp.ui.registerElement({
       name: "fav", order: 6, isButton: true, tagName: "button", title: "Ajouter au Best of",
       html: HEART,
