@@ -733,8 +733,8 @@ function espPut_(album, role, champs, who) {
   return { ok: true, fiche: d.fiche };
 }
 /* Questionnaire : réponses libres par clé (d.rep), modifiables en plusieurs fois, chaque changement entre dans l'historique.
-   Le client ne peut plus modifier après la date limite (21 jours avant l'événement), sauf si le photographe rouvre. */
-const ESP_DELAI = 21;
+   Le client peut modifier jusqu'au jour J inclus, sauf si le photographe rouvre. */
+const ESP_DELAI = 0;   // modifiable jusqu'au jour J inclus (choix d'Alexis)
 function espLimite_(d) { const m = String((d.fiche || {}).date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return '';
   const t = new Date(+m[1], +m[2] - 1, +m[3] - ESP_DELAI); return Utilities.formatDate(t, 'Europe/Paris', 'yyyy-MM-dd'); }
 function espVerrou_(d) { const l = espLimite_(d); return !!l && !d.rouvert && Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd') > l; }
