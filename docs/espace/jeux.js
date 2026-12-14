@@ -347,15 +347,16 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const musBtn = key => { if(j.role !== "admin" && (j.role !== "couple" || lock)) return ""; const m = mget(key);
       if(!m) return `<button type="button" class="jx-mu" data-mu="${E.esc(key)}" title="Choisir une musique">🎵</button>`;
       const joue = LECT.key === key && !LECT.au.paused;
-      return `<span style="display:flex;gap:3px;max-width:46%;flex:none"><button type="button" class="jx-mu on" data-mp="${E.esc(key)}" title="Écouter (appui long : modifier)" style="max-width:none;flex:1">${joue ? "⏸" : "▶"} ${E.esc(m.titre || m.p.split("/").pop())}${m.d ? " · " + m.d + " s" : ""}</button><button type="button" class="jx-mu" data-mu="${E.esc(key)}" title="Modifier la musique" style="flex:none">✎</button></span>`; };
+      return `<span style="display:flex;gap:3px;max-width:46%;flex:none"><button type="button" class="jx-mu on" data-mp="${E.esc(key)}" title="Écouter (appui long : modifier)" style="max-width:none;flex:1">${joue ? "⏸" : "▶"} ${m.dz ? "🛒 " : ""}${E.esc(m.titre || m.p.split("/").pop())}${m.d ? " · " + m.d + " s" : ""}</button><button type="button" class="jx-mu" data-mu="${E.esc(key)}" title="Modifier la musique" style="flex:none">✎</button></span>`; };
     /* écoute immédiate : liens Dropbox demandés d'avance (iPhone : la lecture doit partir au toucher même) */
     const lienDe = async p => { const L = DBXL[p]; if(L && L.t > Date.now()) return L.u; const r = await E.call({ action: "dbxlink", album: E.G, pw: E.pw, p }); if(!r.ok) throw new Error(r.error); DBXL[p] = { u: r.link, t: Date.now() + 3.5 * 3600e3 }; return r.link; };
     const prechauffer = () => { const P = [...new Set(Object.keys(J.mus).filter(k => k !== "course").map(k => (J.mus[k] || {}).p).concat(((J.mus.course || {}).l || []).map(x => x.p)).filter(p => p && !(DBXL[p] && DBXL[p].t > Date.now())))];
       let i = 0, stop = false; const next = () => { if(stop || i >= P.length) return; const p = P[i++]; lienDe(p).then(next).catch(err => { if(/connect|admin/i.test(err.message)) stop = true; else next(); }); }; next(); next(); next(); };
-    const majBoutons = () => app.querySelectorAll("[data-mp]").forEach(b => { const m = mget(b.dataset.mp); if(m) b.textContent = (LECT.key === b.dataset.mp && !LECT.au.paused ? "⏸ " : "▶ ") + (m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : ""); });
+    const majBoutons = () => app.querySelectorAll("[data-mp]").forEach(b => { const m = mget(b.dataset.mp); if(m) b.textContent = (LECT.key === b.dataset.mp && !LECT.au.paused ? "⏸ " : "▶ ") + (m.dz ? "🛒 " : "") + (m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : ""); });
     const ecouter = async key => { const m = mget(key), au = LECT.au; if(!m) return;
       if(LECT.key === key && !au.paused){ au.pause(); return majBoutons(); }
       au.onended = au.onpause = au.onplay = majBoutons; LECT.key = key;
+      if(!m.p && m.dz){ try{ const r = await E.call({ action: "deezer", album: E.G, pw: E.pw, id: m.dz }); au.src = ((r.res || [])[0] || {}).preview; await au.play(); }catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } return; }
       const L = DBXL[m.p];
       if(L && L.t > Date.now()){ au.src = L.u + "#t=" + (m.d || 0); au.onloadedmetadata = () => { if(m.d && au.currentTime < m.d - 1) au.currentTime = m.d; }; au.play().catch(() => E.toast("Touchez encore ▶")); return; }
       E.toast("Chargement…"); try{ const u = await lienDe(m.p); au.src = u + "#t=" + (m.d || 0); au.onloadedmetadata = () => { if(m.d && au.currentTime < m.d - 1) au.currentTime = m.d; }; await au.play(); }
@@ -453,7 +454,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       ov.innerHTML = `<div class="jx-pc"><p class="sub">Chargement de la discothèque…</p></div>`;
       let B; try{ B = await musBase(E); }catch(err){ ov.querySelector(".jx-pc").innerHTML = `<p class="sub">Base indisponible (${E.esc(err.message)}).</p><button class="btn sm" data-x="1">Fermer</button>`; ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) close(); }; return; }
       const cur = mget(key);
-      if(!cur){ close(); return DISCO.open(E, { titre: nom, base: B, admin: j.role === "admin", onPick: x => { mset(key, { p: x.p, titre: x.titre, artiste: x.artiste, d: 0 }); sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }); }   // pas encore de musique : la discothèque plein écran directement
+      if(!cur){ close(); return DISCO.open(E, { titre: nom, base: B, admin: j.role === "admin", deezerNote: "à télécharger par Alexis", onPick: x => { mset(key, { p: x.p || "", dz: x.src === "deezer" ? x.id : undefined, titre: x.titre, artiste: x.artiste, d: 0 }); sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }); }   // pas encore de musique : la discothèque plein écran directement
       ov.querySelector(".jx-pc").innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">🎵 ${E.esc(nom)}</b><button class="btn sm" data-x="1">Fermer</button></div>
         ${cur ? `<div class="card" style="margin:10px 0 0;padding:10px"><div>${E.esc(cur.titre || cur.p.split("/").pop())}${cur.artiste ? " · " + E.esc(cur.artiste) : ""}</div>
           <div class="row" style="margin-top:6px;flex-wrap:nowrap"><label style="font-size:14px;color:var(--soft)">Départ</label><input id="mud" type="number" min="0" step="0.5" value="${cur.d || 0}" style="width:90px;min-height:36px"><span style="font-size:14px;color:var(--soft)">secondes</span><button class="btn sm" data-clear="1" style="margin-left:auto">Retirer</button></div>
@@ -478,7 +479,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       const ferme0 = close; close = () => { au && au.pause(); ferme0(); };
       const d = ov.querySelector("#mud"); d && (d.onchange = () => { mset(key, Object.assign({}, mget(key), { d: Math.max(0, +d.value || 0) })); save(); });
       ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close();
-        if(e.target.closest("[data-disco]")){ au && au.pause(); close(); return DISCO.open(E, { titre: nom, base: B, admin: j.role === "admin", onPick: x => { mset(key, { p: x.p, titre: x.titre, artiste: x.artiste, d: (mget(key) || {}).d || 0 }); save(); } }); }
+        if(e.target.closest("[data-disco]")){ au && au.pause(); close(); return DISCO.open(E, { titre: nom, base: B, admin: j.role === "admin", deezerNote: "à télécharger par Alexis", onPick: x => { mset(key, { p: x.p || "", dz: x.src === "deezer" ? x.id : undefined, titre: x.titre, artiste: x.artiste, d: (mget(key) || {}).d || 0 }); save(); } }); }
         if(e.target.closest("[data-pc]")) return jouer(mget(key).p, mget(key).d || 0);
         const pv = e.target.closest("[data-pv]"); if(pv){ const t = B.t[+pv.dataset.pv]; return jouer(B.dirs[t[0]] + "/" + t[1], 0); }
         if(e.target.id === "muhere"){ if(!au || !au.src) return E.toast("Lance d'abord l'écoute ▶"); const v = Math.round(au.currentTime * 2) / 2; mset(key, Object.assign({}, mget(key), { d: v })); const di = ov.querySelector("#mud"); di && (di.value = v); E.toast("⏱ Départ : " + v + " s"); sv.later(); return; }

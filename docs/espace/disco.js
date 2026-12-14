@@ -55,7 +55,16 @@ window.DISCO = (() => {
       const actif = ep || g1 != null || nt || ws.length;
       if(TRI[tri]) L.sort(TRI[tri]); else if(!actif) L = L.filter(x => etoiles(x) >= 4).concat(L.filter(x => etoiles(x) < 4));   // par défaut : les mieux notés d'abord
       sTr.style.borderColor = tri ? "var(--acc)" : "";
-      lus = 0; res.innerHTML = ""; ov.querySelector("#dn").textContent = L.length + " morceau" + (L.length > 1 ? "x" : ""); ov.querySelector("#dz").hidden = !actif; plus(); };
+      lus = 0; res.innerHTML = ""; ov.querySelector("#dn").textContent = L.length + " morceau" + (L.length > 1 ? "x" : ""); ov.querySelector("#dz").hidden = !actif; plus();
+      /* rien dans la discothèque pour cette recherche, sans autre filtre : on propose Deezer */
+      if(!L.length && ws.length && !ep && g1 == null && !nt) res.innerHTML = `<p class="sub" style="margin:16px 0 8px">Pas dans la discothèque.</p><button class="btn pri" data-dzq="1">🔎 Chercher « ${E.esc(q.value.trim())} » sur Deezer</button><div id="dzr" style="margin-top:10px"></div>`; };
+    let DZ = [];
+    const dzCherche = async () => { const box = ov.querySelector("#dzr"); box.innerHTML = '<p class="sub">Recherche…</p>';
+      try{ const r = await E.call({ action: "deezer", album: E.G, pw: E.pw, q: q.value.trim() }); if(!r.ok) throw new Error(r.error); DZ = r.res || [];
+        box.innerHTML = DZ.length ? DZ.map((x, k) => `<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0"><button class="jx-mu" data-dzp="${k}" style="flex:none;width:40px;height:40px;font-size:15px">▶</button>
+          <span style="flex:1">${E.esc(x.titre)}${x.artiste ? ` <span style="color:var(--soft)">· ${E.esc(x.artiste)}</span>` : ""}<small style="display:block;color:var(--soft);font-size:12px">Deezer · extrait 30 s${x.dur ? " · " + mm(x.dur) : ""}${o.deezerNote ? " · " + E.esc(o.deezerNote) : ""}</small></span>
+          <button class="btn sm" data-dzk="${k}" style="flex:none">Choisir</button></div>`).join("") : '<p class="sub">Rien trouvé non plus sur Deezer.</p>'; }
+      catch(err){ box.innerHTML = `<p class="sub">Recherche Deezer impossible (${E.esc(err.message)}).</p>`; } };
     const ligne = (x, k) => `<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0"><button class="jx-mu" data-pv="${k}" style="flex:none;width:40px;height:40px;font-size:15px">${playing === k ? "⏸" : "▶"}</button>
       <button data-pk="${k}" style="flex:1;text-align:left;font:inherit;background:none;border:0;color:var(--ink);cursor:pointer;padding:0">${E.esc(x[2] || x[1].replace(/\.[^.]+$/, ""))}${x[3] ? ` <span style="color:var(--soft)">· ${E.esc(x[3])}</span>` : ""}
         <small style="display:block;color:var(--soft);font-size:12px">${mm(x[4])}${x[7] ? " · " + x[7] : ""}${x[5] ? " · " + "★".repeat(etoiles(x)) : ""}${genres(x).length ? " · " + genres(x).slice(0, 3).map(i => E.esc(B.tags[i])).join(", ") : ""}</small></button>
@@ -76,6 +85,11 @@ window.DISCO = (() => {
         if(playing === k){ au.pause(); playing = -1; pv.textContent = "▶"; return; }
         ov.querySelectorAll("[data-pv]").forEach(b => b.textContent = "▶"); playing = k; pv.textContent = "⏸";
         try{ au.src = await lien(B.dirs[x[0]] + "/" + x[1]); await au.play(); }catch(err){ playing = -1; pv.textContent = "▶"; E.toast(/play|interact|allowed/i.test(err.message) ? "Touchez encore ▶" : "Écoute impossible (" + err.message + ")"); } return; }
+      if(e.target.closest("[data-dzq]")) return dzCherche();
+      const dp = e.target.closest("[data-dzp]"); if(dp){ const x = DZ[+dp.dataset.dzp]; if(playing === "dz" + dp.dataset.dzp){ au.pause(); playing = -1; dp.textContent = "▶"; return; }
+        ov.querySelectorAll("[data-dzp],[data-pv]").forEach(b => b.textContent = "▶"); playing = "dz" + dp.dataset.dzp; dp.textContent = "⏸";
+        try{ const r = await E.call({ action: "deezer", album: E.G, pw: E.pw, id: x.id }); au.src = ((r.res || [])[0] || x).preview; await au.play(); }catch(err){ playing = -1; dp.textContent = "▶"; E.toast("Écoute impossible"); } return; }
+      const dk = e.target.closest("[data-dzk]"); if(dk){ const x = DZ[+dk.dataset.dzk]; close(); return o.onPick({ src: "deezer", id: x.id, titre: x.titre, artiste: x.artiste || "", dur: x.dur || 0, d: 0 }); }
       const pk = e.target.closest("[data-pk]"); if(pk){ const x = L[+pk.dataset.pk]; close(); o.onPick({ src: "alexis", p: B.dirs[x[0]] + "/" + x[1], titre: x[2] || x[1].replace(/\.[^.]+$/, ""), artiste: x[3] || "", dur: x[4], d: 0 }); } };
     au.onended = () => { playing = -1; ov.querySelectorAll("[data-pv]").forEach(b => b.textContent = "▶"); };
     render(); setTimeout(() => q.focus(), 80);
