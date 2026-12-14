@@ -94,7 +94,7 @@ input::-webkit-date-and-time-value{text-align:left}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=10"></script>
+<script src="questions.js?v=11"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=45"></script>
 <script src="musique.js?v=11"></script>
@@ -114,13 +114,13 @@ const call = async body => { const r = await fetch(API, { method: "POST", body: 
 /* ---- vocabulaire selon le type d'événement ---- */
 const TYPES = ["Mariage", "Anniversaire", "Baptême", "Fête d'entreprise", "Soirée privée", "Autre"];
 const PRIX = { "Livre d'or audio": "+50 €" };   // options à prix fixe, rappelées sur la fiche (et plus tard au devis)
-const PRESTA = ["DJ", "Animation", "Photographie", "Photobooth", "Captation 360°", "Vidéoprojecteur et écran géant", "Éclairage d'ambiance", "Boule à facettes", "Livre d'or audio", "Sculpture sur ballons"];
+const PRESTA = ["DJ", "Animation", "Photographie", "Photobooth", "Captation 360°", "Vidéoprojecteur et écran géant", "Éclairage d'ambiance", "Livre d'or audio"];
 const STATUTS = [["contact", "Contact"], ["devis", "Devis envoyé"], ["relance", "Relance"], ["accepte", "Accepté"], ["acompte", "Acompte reçu"], ["preparation", "En préparation"], ["jourj", "Jour J"], ["livre", "Album livré"], ["perdu", "Perdu"]];
 const SL = Object.fromEntries(STATUTS); SL.album = "Album";
 const CHAMP = { type: "Type", date: "Date", titre: "Nom de l'événement", prenoms: "Prénoms", tel: "Téléphone", email: "E-mail", lieu: "Lieu", invites: "Invités", prestations: "Prestations", notes: "Notes", playlist: "Playlist", statut: "Statut" };
 QUEST.forEach(sec => sec.q.forEach(q => CHAMP["q." + q.k] = sec.t + " › " + q.l)); CHAMP.rouvert = "Questionnaire"; CHAMP["jeu.bin"] = "Jeu des binômes"; CHAMP["jeu.m12"] = "Jeu des 12 mois"; CHAMP["jeu.defis"] = "Défis photo"; CHAMP["jeu.inv"] = "Liste des invités"; CHAMP["jeu.choix"] = "Jeux souhaités"; CHAMP.complice = "Animation confiée à";
 const ANS = v => Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== "";
-const qVis = (q, rep, tk) => (!q.pour || q.pour.includes(tk)) && (!q.si || (q.si[1] === "*" ? ANS(rep[q.si[0]]) : [].concat(rep[q.si[0]] || []).some(v => q.si[1].includes(v))));
+const qVis = (q, rep, tk) => (!q.pour || q.pour.includes(tk)) && (!q.vis || q.vis(rep)) && (!q.si || (q.si[1] === "*" ? ANS(rep[q.si[0]]) : [].concat(rep[q.si[0]] || []).some(v => q.si[1].includes(v))));
 const secsFor = tk => QUEST.filter(sc => !sc.pour || sc.pour.includes(tk));
 /* avant l'acceptation du devis, le client ne voit que l'essentiel pour chiffrer ; le détail vient une fois la date réservée */
 const AVANT = ["", "contact", "devis", "relance"];
@@ -334,7 +334,7 @@ function quest(j, pw, secId){
   const admin = j.role === "admin", f = j.fiche || {}, rep = j.rep = j.rep || {}, TK = QTYPE(f.type), asCli = admin && j._vueClient, pre = (!admin || asCli) && AVANT.includes(j.statut || "");
   let secs = secsVue(asCli ? Object.assign({}, j, { role: "client" }) : j, TK);
   /* avant le devis : une seule page, courte, sans sommaire */
-  if(pre){ const all = secs.flatMap(sc => sc.q), ord = ["lieu_type", "nb_lieux", "lieux_detail", "acces", "acces_d", "elec", "abri", "salle_adr", "vh_deb", "fin", "ad_repas", "enfants", "ballons", "cer_presta"];
+  if(pre){ const all = secs.flatMap(sc => sc.q), ord = ["lieu_type", "nb_lieux", "lieux_detail", "acces", "acces_d", "elec", "abri", "salle_adr", "vh_deb", "fin", "ad_repas", "enfants", "enf4", "enf10", "ballons", "cer_presta"];
     const opts = all.filter(q => OPTS[q.k]), rest = all.filter(q => !OPTS[q.k]).sort((a, b) => (ord.indexOf(a.k) + 1 || 99) - (ord.indexOf(b.k) + 1 || 99));
     const Q = rest.concat(opts.length ? [{ k: "_opts", t: "c", nodef: true, l: "Qu'est-ce qui vous tente ?", a: "Cochez ce qui vous intéresse : vous pourrez changer d'avis, rien n'est engagé.", o: opts.map(q => OPTS[q.k]) }] : []);
     secs = [{ id: "_devis", ic: "📝", t: "Pour votre devis", a: "Quelques questions, 2 minutes : c'est tout ce qu'il me faut pour un devis juste.", q: Q }]; secId = "_devis"; }
