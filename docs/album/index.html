@@ -94,6 +94,7 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .vr input[type=range]{flex:1;accent-color:#fff}
 .vr .vtop{position:absolute;top:0;left:0;right:0;display:flex;gap:10px;align-items:center;padding:12px 14px;background:linear-gradient(to bottom,rgba(0,0,0,.6),transparent);color:#fff}
 .vr .vtop b{font-weight:400;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vr [hidden]{display:none!important}
 .vr .vmsg{position:absolute;inset:0;display:grid;place-items:center;color:#ddd;text-align:center;padding:24px;pointer-events:none}
 .vr .vmsg div{max-width:520px;pointer-events:auto}
 .vr .vhint{position:absolute;top:64px;left:50%;transform:translateX(-50%);color:#fff;background:rgba(0,0,0,.5);padding:6px 14px;border-radius:999px;font-size:13px;transition:opacity 1s}
@@ -209,7 +210,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 <main><div id="status"></div><div class="grid" id="grid"></div></main>
 <footer id="foot"></footer>
 <div class="vr" id="vr" role="dialog" aria-modal="true" aria-label="Lecteur vidéo 360°">
-  <div class="vtop"><b id="vrT"></b><a id="vrDl" target="_blank" rel="noopener">⤓ Télécharger</a><button id="vrFs">Plein écran</button><button id="vrX" aria-label="Fermer">✕</button></div>
+  <div class="vtop"><button id="vrPv" aria-label="Vidéo précédente" hidden>‹</button><b id="vrT"></b><button id="vrNx" aria-label="Vidéo suivante" hidden>›</button><a id="vrDl" target="_blank" rel="noopener">⤓ Télécharger</a><button id="vrFs">Plein écran</button><button id="vrX" aria-label="Fermer">✕</button></div>
   <div class="vhint" id="vrHint">Faites glisser pour regarder autour de vous · molette ou pincer pour zoomer</div>
   <div class="vmsg" id="vrMsg"></div>
   <div class="vbar"><button id="vrP">Lecture</button><span id="vrC">0:00</span><input type="range" id="vrS" min="0" max="1000" value="0" aria-label="Position"><span id="vrD">0:00</span><button id="vrG" hidden>Gyroscope</button></div>
@@ -451,13 +452,13 @@ function renderVideos(s){
     const t = document.createElement("button"); t.className = "vt"; t.setAttribute("aria-label", (is360(v) ? "Regarder en 360° : " : "Regarder : ") + vname(v.name));
     const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; if(v.hasThumbnail !== false) setImg(im, v.id, 900);
     const tag = document.createElement("span"); tag.textContent = is360(v) ? "▶ 360°" : "▶ Vidéo"; t.append(im, tag);
-    t.addEventListener("click", () => play(v));
+    t.addEventListener("click", () => play(v, s.photos));
     const b = document.createElement("div"); b.className = "vb";
     const nm = document.createElement("div"); nm.className = "vn"; nm.textContent = vname(v.name);
     const m = v.videoMediaMetadata || {};
     const meta = document.createElement("div"); meta.className = "vm"; meta.textContent = [m.durationMillis ? hms(+m.durationMillis) : "", go(+v.size), m.width ? m.width + "×" + m.height : ""].filter(Boolean).join(" · ");
     const a = document.createElement("div"); a.className = "va";
-    const pb = document.createElement("button"); pb.className = "btn"; pb.textContent = is360(v) ? "▶ Regarder en 360°" : "▶ Regarder"; pb.addEventListener("click", () => play(v));
+    const pb = document.createElement("button"); pb.className = "btn"; pb.textContent = is360(v) ? "▶ Regarder en 360°" : "▶ Regarder"; pb.addEventListener("click", () => play(v, s.photos));
     /* deux téléchargements quand une version allégée « (web) » existe : l'original (HD, lourd) et la version légère (téléphone) */
     const dl = (id, txt, tip) => { const d = document.createElement("a"); d.className = "btn"; d.href = dlBig(id); d.target = "_blank"; d.rel = "noopener"; d.textContent = txt; d.title = tip; return d; };
     a.append(pb);
@@ -475,10 +476,12 @@ function renderVideos(s){
   g.appendChild(wrap);
 }
 let THREE = null, VR = null;
-async function play(v){
+async function play(v, list){
   const box = $("vr"), msg = $("vrMsg");
   box.classList.add("on"); document.body.style.overflow = "hidden";
-  $("vrT").textContent = vname(v.name); $("vrDl").href = dlBig(v.id);
+  list = (list || []).filter(x => x.id); const k = list.findIndex(x => x.id === v.id);
+  $("vrPv").hidden = !(k > 0); $("vrNx").hidden = !(k >= 0 && k < list.length - 1);
+  $("vrT").textContent = vname(v.name) + (list.length > 1 && k >= 0 ? "  ·  " + (k + 1) + "/" + list.length : ""); $("vrDl").href = dlBig(v.id);
   msg.innerHTML = "<div>Chargement de la vidéo…</div>"; $("vrHint").style.opacity = 1;
   try{ if(!THREE) THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"); }catch(e){ THREE = null; }
   const video = document.createElement("video");
@@ -533,13 +536,20 @@ async function play(v){
   addEventListener("resize", onResize);
   const close = () => { cancelAnimationFrame(raf); video.pause(); video.removeAttribute("src"); video.load(); removeEventListener("resize", onResize); removeEventListener("deviceorientation", onOri);
     if(renderer){ renderer.dispose(); renderer.domElement.remove(); } video.remove(); box.classList.remove("on"); document.body.style.overflow = ""; if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); VR = null; $("vrG").hidden = true; $("vrP").textContent = "Lecture"; $("vrS").value = 0; $("vrC").textContent = "0:00"; };
-  VR = {video, close, seeking:false,
+  VR = {video, close, seeking:false, v, list, k, flat: () => flat || known2D,
     gyroToggle: async () => { if(gyro){ gyro = null; goff = null; removeEventListener("deviceorientation", onOri); $("vrG").textContent = "Gyroscope"; return; }
       try{ if(DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== "granted") return; }catch(e){ return; }
       goff = null; addEventListener("deviceorientation", onOri); $("vrG").textContent = "Gyroscope ✓"; }};
 }
 $("vrX").addEventListener("click", () => VR && VR.close());
-addEventListener("keydown", e => { if(VR && e.key === "Escape") VR.close(); if(VR && e.key === " " && e.target === document.body){ e.preventDefault(); $("vrP").click(); } });
+/* vidéo précédente / suivante : boutons ‹ ›, flèches du clavier, ou glisser le doigt (vidéos classiques ; en 360° le doigt sert à regarder autour) */
+const vrGo = d => { if(!VR || VR.k < 0) return; const l = VR.list, n = VR.k + d; if(n < 0 || n >= l.length) return; VR.close(); play(l[n], l); };
+$("vrPv").addEventListener("click", () => vrGo(-1)); $("vrNx").addEventListener("click", () => vrGo(1));
+{ let sw = null;
+  $("vr").addEventListener("touchstart", e => { sw = VR && VR.flat() && e.touches.length === 1 && !e.target.closest(".vbar,.vtop") ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
+  $("vr").addEventListener("touchend", e => { if(!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; const ok = Date.now() - sw.t < 800; sw = null;
+    if(ok && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) vrGo(dx < 0 ? 1 : -1); }, { passive: true }); }
+addEventListener("keydown", e => { if(VR && e.key === "Escape") VR.close(); if(VR && (e.key === "ArrowRight" || e.key === "ArrowLeft") && !/INPUT|TEXTAREA/.test(e.target.tagName)) vrGo(e.key === "ArrowRight" ? 1 : -1); if(VR && e.key === " " && e.target === document.body){ e.preventDefault(); $("vrP").click(); } });
 $("vrP").addEventListener("click", () => { if(!VR) return; const v = VR.video; if(v.paused){ v.play(); $("vrP").textContent = "Pause"; } else { v.pause(); $("vrP").textContent = "Lecture"; } });
 $("vrS").addEventListener("input", () => { if(VR) VR.seeking = true; });
 $("vrS").addEventListener("change", () => { if(!VR) return; const v = VR.video; if(v.duration) v.currentTime = $("vrS").value / 1000 * v.duration; VR.seeking = false; });
