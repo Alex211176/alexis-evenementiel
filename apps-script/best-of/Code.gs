@@ -916,11 +916,11 @@ function csv_(id, gid) {   // lecture d'un onglet par l'export CSV (aucune API �
 }
 const yes_ = v => String(v).toUpperCase() === 'TRUE';
 function jeuCat_() {
-  const c = CacheService.getScriptCache(), k = 'jeucat1', hit = c.get(k); if (hit) { const o = JSON.parse(hit); o.defis = defisAll_(); return o; }
+  const c = CacheService.getScriptCache(), k = 'jeucat2', hit = c.get(k); if (hit) { const o = JSON.parse(hit); o.defis = defisAll_(); return o; }
   const b = csv_(TRAMES.bin, 0).slice(1), m = [2, 3, 4].map(g => csv_(TRAMES.m12, g).slice(1));
   const out = { ok: true,
     bin: b.filter(r => r[1] && r[5]).map(r => ({ id: String(r[5]), cat: r[0], nom: r[1], pub: r[3] || 'Tous', n: +r[4] || 0, def: yes_(r[2]), m: r.slice(6, 14).filter(String) })),
-    objets: m[0].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], dif: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]) })),
+    objets: m[0].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], dif: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]), u: String(r[7] || '').trim() ? yes_(r[7]) || /^oui$/i.test(String(r[7]).trim()) : null })),   // H « Unique » (facultative) : un seul exemplaire dans la salle
     gages: m[1].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), type: r[2], cat: r[3], pub: r[5] || 'Tous', occ: r[6] || 'Toutes', def: yes_(r[0]) })),
     cadeaux: m[2].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], bud: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]) })) };
   try { c.put(k, JSON.stringify(out), 21600); } catch (e) {}
@@ -935,7 +935,7 @@ function trameAdd_(cat, membres, pub) {
   let last = 1, maxId = 0; rows.forEach((r, i) => { if (r.some(String)) last = i + 2; maxId = Math.max(maxId, +r[5] || 0); });
   const pb = ['Enfant', 'Adulte', 'Tous'].indexOf(pub) >= 0 ? pub : 'Tous';
   sheetsPut_(TRAMES.bin, [{ range: 'Binômes!A' + (last + 1), values: [[cat.slice(0, 40), nom, 'FALSE', pb, m.length, maxId + 1].concat(m)] }]);
-  CacheService.getScriptCache().remove('jeucat1');
+  CacheService.getScriptCache().remove('jeucat2');
   return { ok: true, id: String(maxId + 1), ligne: last + 1 };
 }
 function espJeu_(album, role, g, data, resume, who) {

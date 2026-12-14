@@ -236,9 +236,9 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     if(!P.length) return { O, G, cat: "" };
     const cat = "✨ Spécial " + P.map(g => g.n).join(" et ");
     P.forEach(({ n, s }) => { const e = s === "F" ? "e" : s === "H" ? "" : "(e)", il = s === "F" ? "elle" : s === "H" ? "il" : "il ou elle";
-      O.push([`${n}, assis${e} sur vos genoux`, "Moyen"], [`Une photo ${de(n)} dans un téléphone`, "Facile"], [`Un selfie avec ${n}`, "Facile"], [`Un autographe ${de(n)} sur une serviette`, "Moyen"],
+      O.push([`${n}, assis${e} sur vos genoux`, "Moyen", 1], [`Une photo ${de(n)} dans un téléphone`, "Facile"], [`Un selfie avec ${n}`, "Facile"], [`Un autographe ${de(n)} sur une serviette`, "Moyen"],
         [`Une chaussure ${de(n)}`, "Moyen"], [`Un ami d'enfance ${de(n)}`, "Difficile"], [`Une personne qui connaît ${n} depuis plus de 20 ans`, "Moyen"], [`Un objet qui appartient à ${n}`, "Moyen"]);
-      if(s === "H") O.push([`La cravate, le nœud papillon ou la veste ${de(n)}`, "Moyen"]);
+      if(s === "H") O.push([`La cravate, le nœud papillon ou la veste ${de(n)}`, "Moyen", 1]);
       if(s === "F") O.push([`Un bijou ${de(n)}`, "Moyen"], [`Une trace de rouge à lèvres ${de(n)} sur une joue`, "Difficile"]);
       G.push([`Faire une déclaration d'amour à ${n}, à genoux`, "Sur place"], [`Danser un slow avec ${n}`, "Sur place"], [`Chanter une chanson à ${n}`, "Sur place"], [`Imiter ${n}`, "Sur place"],
         [`Dire trois qualités ${de(n)}`, "Sur place"], [`Raconter un souvenir avec ${n}`, "Sur place"], [`Faire un compliment à ${n} devant toute la salle`, "Sur place"],
@@ -247,7 +247,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       if(s === "F") G.push([`Faire le baisemain à ${n}`, "Sur place"], [`Offrir une fleur à ${n}, un genou à terre`, "Sur place"]);
       if(s === "H") G.push([`Refaire le nœud de cravate ${de(n)}`, "Sur place"], [`Faire une révérence à ${n} comme à un roi`, "Sur place"]); });
     if(P.length > 1){ const t = P.map(g => g.n).join(" et "); O.push([`Un selfie avec ${t} ensemble`, "Moyen"]); G.push([`Mimer la rencontre ${de(t)}`, "Sur place"], [`Raconter comment on a connu ${t}`, "Sur place"]); }
-    return { cat, O: O.map(([nom, dif]) => ({ nom, cat, dif, pub: "Tous", occ: "Toutes" })), G: G.map(([nom, type]) => ({ nom, cat, type, pub: "Tous", occ: "Toutes" })) };
+    return { cat, O: O.map(([nom, dif, u]) => ({ nom, cat, dif, u: !!u, pub: "Tous", occ: "Toutes" })), G: G.map(([nom, type]) => ({ nom, cat, type, pub: "Tous", occ: "Toutes" })) };
   }
   /* personnes fêtées : d'abord celles du questionnaire (prénom + Femme/Homme), sinon les prénoms de la fiche */
   const gensDe = (f, rep) => { rep = rep || {}; const q = [1, 2, 3, 4].map(i => ({ n: String(rep["fete" + i] || "").trim(), s: rep["fete" + i + "_s"] === "Femme" ? "F" : rep["fete" + i + "_s"] === "Homme" ? "H" : "" })).filter(g => g.n && g.n !== "À définir ensemble");
@@ -283,6 +283,10 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const pool = () => { const SP = special(R.gens);
       return { o: SP.O.concat(C.objets.filter(x => okOcc(x) && okPub(x))), g: SP.G.filter(okType).concat(C.gages.filter(x => okOcc(x) && okPub(x) && okType(x))) }; };
     const norm = t => String(t).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\b(un|une|le|la|les|des|du|de|d|l)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+    /* Objet en un seul exemplaire dans la salle (« La ceinture du marié », « Le micro du DJ ») : seul le dernier mois
+       s'y prête (il ne reste que 2 joueurs, le premier qui le rapporte gagne). Repéré par la colonne « Unique » de la trame,
+       sinon par l'article défini (Le / La / L'). */
+    const DER = 11, uniq = nom => { const x = pool().o.find(y => y.nom === nom); return x && x.u != null ? !!x.u : /^(le|la|l['’])\s*/i.test(String(nom).trim()); };
     const dejaOu = (nom, kind) => J.cal.findIndex(c => kind === "o" ? c.o === nom : (c.g || []).includes(nom));
     const list = (key, items, extra) => { const cats = [...new Set(items.map(x => x.cat || "Autres"))];
       return cats.map(c => `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-lc="${key}|${E.esc(c)}"></small></summary>${items.filter(x => (x.cat || "Autres") === c).map(x => `<label class="jx-g"><input type="checkbox" data-l="${key}" value="${E.esc(x.nom)}"${J[key].includes(x.nom) ? " checked" : ""}${dis}><span class="t">${E.esc(perso(x.nom))}${extra(x)}</span></label>`).join("")}</details>`).join(""); };
@@ -295,7 +299,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const musBtn = key => { if(j.role !== "admin") return ""; const m = J.mus[key];
       return `<button type="button" class="jx-mu${m ? " on" : ""}" data-mu="${E.esc(key)}" title="Musique">🎵${m ? " " + E.esc(m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : "") : ""}</button>`; };
     const slot = (i, kind, n) => { const c = J.cal[i], v = kind === "o" ? c.o : (c.g || [])[n];
-      return `<div class="jx-sr"><button type="button" class="jx-slot${v ? " on" : ""}" data-slot="${i}|${kind}|${n || 0}"${dis}>${v ? E.esc(perso(v)) : kind === "o" ? "＋ Objet" : n ? "＋ 2e gage" : "＋ Gage"}</button>${v ? musBtn(kind + "|" + v) : ""}</div>`; };
+      return `<div class="jx-sr"><button type="button" class="jx-slot${v ? " on" : ""}" data-slot="${i}|${kind}|${n || 0}"${dis}>${v ? E.esc(perso(v)) : kind === "o" ? "＋ Objet" : n ? "＋ 2e gage" : "＋ Gage"}</button>${v ? musBtn(kind + "|" + v) : ""}${kind === "o" && v && i !== DER && uniq(v) ? '<small style="display:block;color:var(--warn);margin-top:3px">⚠️ Un seul exemplaire dans la salle : à mettre en décembre</small>' : ""}</div>`; };
     const CB = cplBox(E, j, "m12", "Jeu des 12 mois", lock, () => { J.secret = true; douzeSecret(E, j, C, lock); }, () => sv.flush());
     const CPm = () => (j.complices || []).filter(x => x.jeu === "m12");
     const secretAdmin = () => J.secret || CPm().length ? `<div class="card priv"><b style="font-weight:400">🤫 ${J.secret ? "Secret : les clients ne voient pas ce jeu" : "Visible par les clients"}</b><small style="display:block;color:var(--soft);margin-top:4px">${CPm().length ? "Confié à " + E.esc(CPm().map(x => x.nom).join(", ")) + (J.par ? " · dernière retouche par " + E.esc(J.par) : "") : "Aucun complice pour l'instant."}</small>
@@ -336,23 +340,26 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     function picker(i, kind, n){
       const P = pool(), items = kind === "o" ? P.o : P.g, ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
       const close = () => { ov.remove(); document.body.style.overflow = ""; };
-      const render = q => { const nq = norm(q), hits = !nq ? items : items.filter(x => norm(perso(x.nom)).includes(nq) || nq.split(" ").filter(w => w.length > 2).every(w => norm(perso(x.nom)).includes(w)));
+      let dif = "";
+      const render = q => { const nq = norm(q), hits = (!nq ? items : items.filter(x => norm(perso(x.nom)).includes(nq) || nq.split(" ").filter(w => w.length > 2).every(w => norm(perso(x.nom)).includes(w)))).filter(x => !dif || x.dif === dif);
         const sug = hits.filter(x => x.def || String(x.cat).startsWith("✨")), autres = hits.filter(x => !(x.def || String(x.cat).startsWith("✨")));
-        const row = x => { const d = dejaOu(x.nom, kind); return `<button class="jx-pi" data-pick="${E.esc(x.nom)}"${d >= 0 && d !== i ? ' style="opacity:.55"' : ""}>${E.esc(perso(x.nom))}${x.dif ? ` <span class="jx-tag">${E.esc(x.dif)}</span>` : ""}${d >= 0 ? ` <span class="jx-tag">déjà en ${MOIS[d].toLowerCase()}</span>` : ""}</button>`; };
+        const row = x => { const d = dejaOu(x.nom, kind), u = kind === "o" && uniq(x.nom), non = u && i !== DER; return `<button class="jx-pi" data-pick="${E.esc(x.nom)}"${non ? ' data-uniq="1"' : ""}${(d >= 0 && d !== i) || non ? ' style="opacity:.55"' : ""}>${E.esc(perso(x.nom))}${x.dif ? ` <span class="jx-tag">${E.esc(x.dif)}</span>` : ""}${u ? ` <span class="jx-tag">${non ? "1 seul : décembre" : "1 seul exemplaire"}</span>` : ""}${d >= 0 ? ` <span class="jx-tag">déjà en ${MOIS[d].toLowerCase()}</span>` : ""}</button>`; };
         const exact = nq && items.some(x => norm(perso(x.nom)) === nq);
         ov.querySelector(".jx-pr").innerHTML = (sug.length ? `<p class="jx-ph">${nq ? "Déjà dans la liste" : "Mes suggestions"}</p>` + sug.map(row).join("") : "") + (autres.length ? `<p class="jx-ph">${nq ? (sug.length ? "Autres" : "Déjà dans la liste") : "Toutes les idées"}</p>` + autres.slice(0, nq ? 40 : 400).map(row).join("") : "")
           + (nq && !exact ? `<div style="padding:12px 0"><button class="btn pri" data-new="1">＋ Créer « ${E.esc(q.trim())} »</button>${hits.length ? '<small style="display:block;color:var(--soft);margin-top:6px">Vérifiez d\'abord qu\'une idée ci-dessus ne fait pas déjà l\'affaire.</small>' : ""}</div>` : "")
           + (!hits.length && !nq ? '<p class="sub">Aucune idée.</p>' : ""); };
       const cur = kind === "o" ? J.cal[i].o : (J.cal[i].g || [])[n];
       ov.innerHTML = `<div class="jx-pc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${MOIS_E[i]} ${MOIS[i]} · ${kind === "o" ? "objet à rapporter" : (n ? "2e gage" : "gage")}</b><button class="btn sm" data-x="1">Fermer</button></div>
-        <input class="jx-ps" placeholder="Chercher ou écrire le vôtre…" autocomplete="off">${cur ? `<button class="btn sm" data-clear="1" style="margin-top:8px">Retirer « ${E.esc(perso(cur))} »</button>` : ""}<div class="jx-pr"></div></div>`;
+        <input class="jx-ps" placeholder="Chercher ou écrire le vôtre…" autocomplete="off">${kind === "o" ? `<div class="chips jx-dif" style="margin-top:8px">${[["", "Toutes"], ["Facile"], ["Moyen"], ["Difficile"]].map(([k, l]) => `<label class="chip${k === "" ? " on" : ""}"><input type="radio" name="jxdif" value="${k}"${k === "" ? " checked" : ""}>${l || k}</label>`).join("")}</div>` : ""}${cur ? `<button class="btn sm" data-clear="1" style="margin-top:8px">Retirer « ${E.esc(perso(cur))} »</button>` : ""}<div class="jx-pr"></div></div>`;
       const inp = ov.querySelector(".jx-ps"); render(""); inp.oninput = () => render(inp.value); setTimeout(() => inp.focus(), 50);
+      const dz = ov.querySelector(".jx-dif"); dz && (dz.onchange = e => { dif = e.target.value; dz.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); render(inp.value); });
+      const nonUniq = v => { if(kind === "o" && i !== DER && uniq(v)){ E.toast("« " + perso(v) + " » n'existe qu'en un exemplaire : seulement en décembre, quand il ne reste que 2 joueurs"); return true; } return false; };
       const set = v => { if(kind === "o") J.cal[i].o = v; else { const g = (J.cal[i].g || []).slice(); g[n] = v; J.cal[i].g = g.map(x => x || ""); while(J.cal[i].g.length && !J.cal[i].g[J.cal[i].g.length - 1]) J.cal[i].g.pop(); }
         if(v && MUSB && j.role === "admin"){ const M = MUSB.map || {}, src = kind === "o" ? M.objets : M.gages; if(src && src[v] && !J.mus[kind + "|" + v]) J.mus[kind + "|" + v] = src[v]; }
         syncLists(); sv.later(); close(); const y = scrollY; draw(); scrollTo(0, y); };
       ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close(); if(e.target.closest("[data-clear]")) return set("");
-        const p = e.target.closest("[data-pick]"); if(p){ const d = dejaOu(p.dataset.pick, kind); if(d >= 0 && d !== i){ if(kind === "o") J.cal[d].o = ""; else J.cal[d].g = (J.cal[d].g || []).filter(x => x !== p.dataset.pick); } return set(p.dataset.pick); }
-        if(e.target.closest("[data-new]")) set(inp.value.trim().slice(0, 200)); };
+        const p = e.target.closest("[data-pick]"); if(p && nonUniq(p.dataset.pick)) return; if(p){ const d = dejaOu(p.dataset.pick, kind); if(d >= 0 && d !== i){ if(kind === "o") J.cal[d].o = ""; else J.cal[d].g = (J.cal[d].g || []).filter(x => x !== p.dataset.pick); } return set(p.dataset.pick); }
+        if(e.target.closest("[data-new]") && !nonUniq(inp.value.trim())) set(inp.value.trim().slice(0, 200)); };
     }
     /* 🎵 choisir un morceau de la base d'Alexis + point de départ (secondes) */
     async function musPicker(key){
@@ -385,7 +392,9 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       box.onpointerdown = e => { const h = e.target.closest("[data-h]"); if(!h) return; e.preventDefault(); from = +h.dataset.h; over = from; h.setPointerCapture(e.pointerId); box.querySelector(`[data-m="${from}"]`).classList.add("drag"); };
       box.onpointermove = e => { if(from < 0) return; const el = document.elementFromPoint(e.clientX, e.clientY), m = el && el.closest("[data-m]"); box.querySelectorAll(".jx-mois").forEach(r => r.classList.remove("over")); if(m){ over = +m.dataset.m; m.classList.add("over"); }
         if(e.clientY < 60) scrollBy(0, -12); else if(e.clientY > innerHeight - 60) scrollBy(0, 12); };
-      box.onpointerup = box.onpointercancel = () => { if(from < 0) return; if(over >= 0 && over !== from){ const [x] = J.cal.splice(from, 1); J.cal.splice(over, 0, x); syncLists(); sv.later(); } from = -1; const y = scrollY; draw(); scrollTo(0, y); }; }
+      box.onpointerup = box.onpointercancel = () => { if(from < 0) return; if(over >= 0 && over !== from){ const T = J.cal.slice(), [x] = T.splice(from, 1); T.splice(over, 0, x);
+          const bad = T.findIndex((c, m) => m !== DER && c.o && uniq(c.o));
+          if(bad >= 0) E.toast("« " + perso(T[bad].o) + " » n'existe qu'en un exemplaire : il reste en décembre"); else { J.cal.splice(0, 12, ...T); syncLists(); sv.later(); } } from = -1; const y = scrollY; draw(); scrollTo(0, y); }; }
     function wire(){
       const bk = document.getElementById("jxback"); bk && (bk.onclick = () => { sv.flush(); view(E, j); });
       dnd();
@@ -403,7 +412,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(e.target.id === "jxauto"){ const P = pool(), rank = x => ({ Facile: 0, Moyen: 1, Difficile: 2 })[x.dif] ?? 1;
           const libres = (L, kind) => L.filter(x => (x.def || String(x.cat).startsWith("✨")) && dejaOu(x.nom, kind) < 0);
           const O = libres(P.o, "o").sort((a, b) => rank(a) - rank(b)), G = libres(P.g, "g");
-          J.cal.forEach(c => { if(R.contenu !== "Gage seul" && !c.o && O.length) c.o = O.shift().nom; if(R.contenu !== "Objet seul"){ c.g = (c.g || []).slice(); for(let k = 0; k < nbG(); k++) if(!c.g[k] && G.length) c.g[k] = G.shift().nom; } });
+          J.cal.forEach((c, m) => { if(R.contenu !== "Gage seul" && !c.o){ const k = O.findIndex(x => m === DER || !uniq(x.nom)); if(k >= 0) c.o = O.splice(k, 1)[0].nom; } if(R.contenu !== "Objet seul"){ c.g = (c.g || []).slice(); for(let k = 0; k < nbG(); k++) if(!c.g[k] && G.length) c.g[k] = G.shift().nom; } });
           syncLists(); sv.later(); redraw(); E.toast("Cases vides complétées : modifiez ce que vous voulez"); return; }
         if(e.target.id === "jxgadd"){ R.gensManuel = true; R.gens.push({ n: "", s: "" }); redraw(); const k = app.querySelector(`[data-gn="${R.gens.length - 1}"]`); k && k.focus(); return; }
         if(gd){ R.gensManuel = true; R.gens.splice(+gd.dataset.gdel, 1); syncPerso(); sv.later(); redraw(); return; }
