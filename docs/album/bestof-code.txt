@@ -51,9 +51,14 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
   /* Espace clients : tableau de bord et création d'un événement (photographe seulement, sans album précis) */
-  if (req.action === 'evlist' || req.action === 'evcreate' || req.action === 'evdelete' || req.action === 'defiadd') {
+  if (req.action === 'evlist' || req.action === 'evcreate' || req.action === 'evdelete' || req.action === 'defiadd' || req.action === 'defiimport' || req.action === 'defiren') {
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
     if (req.action === 'evlist') return evList_();
+    if (req.action === 'defiimport') return defiImport_(String(req.url || ''));
+    if (req.action === 'defiren') {   // renommer un modèle (le nom = le titre du défi)
+      const f = DriveApp.getFileById(String(req.id || '')); if (f.getParents().next().getId() !== defiFolder_().getId()) return { ok: false, error: 'hors défis' };
+      f.setName(String(req.name || '').replace(/[\/\\:*?"<>|]/g, ' ').slice(0, 120)); CacheService.getScriptCache().remove('defis1'); return { ok: true };
+    }
     if (req.action === 'defiadd') {   // ajout d'un modèle de défi photo dans « _Défis photo » (photographe)
       const bytes = Utilities.base64Decode(String(req.data || '')), mime = String(req.mime || 'image/jpeg');
       if (!bytes.length || bytes.length > 20e6 || !/^image\//.test(mime)) return { ok: false, error: 'image' };
@@ -798,6 +803,20 @@ const DEFI_ROOT = '_Défis photo', DEFI_NAME = 'Défis photo';
 function defiFolder_() { const ph = DriveApp.getFolderById(PHOTOS_ID), it = ph.getFoldersByName(DEFI_ROOT);
   if (it.hasNext()) return it.next();
   const f = ph.createFolder(DEFI_ROOT); try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {} return f; }
+/* import d'un album partagé Google Photos (lien photos.app.goo.gl) : les images sont lues sur la page publique du partage */
+function defiImport_(url) {
+  if (!/^https:\/\/(photos\.app\.goo\.gl|photos\.google\.com)\//.test(url)) return { ok: false, error: 'lien Google Photos attendu' };
+  const html = UrlFetchApp.fetch(url, { followRedirects: true, muteHttpExceptions: true }).getContentText();
+  const seen = {}, urls = []; (html.match(/https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_-]{40,}/g) || []).forEach(u => { if (!seen[u]) { seen[u] = 1; urls.push(u); } });
+  const fo = defiFolder_(), out = [];
+  urls.slice(0, 200).forEach((u, i) => { try {
+    const r = UrlFetchApp.fetch(u + '=w2048-h2048', { muteHttpExceptions: true }); if (r.getResponseCode() !== 200) return;
+    const b = r.getBlob(); if (!/^image\//.test(b.getContentType()) || b.getBytes().length < 5000) return;   // écarte les avatars et icônes
+    const name = ('0' + (out.length + 1)).slice(-2) + ' - Défi ' + (out.length + 1) + '.jpg';
+    out.push({ id: fo.createFile(b.setName(name)).getId(), name: name }); } catch (e) {} });
+  CacheService.getScriptCache().remove('defis1');
+  return { ok: true, n: out.length, files: out, trouves: urls.length };
+}
 function defisAll_() {
   const c = CacheService.getScriptCache(), hit = c.get('defis1'); if (hit) return JSON.parse(hit);
   const out = [], it = defiFolder_().getFiles();
