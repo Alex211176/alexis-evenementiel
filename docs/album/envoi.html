@@ -37,6 +37,7 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 .thumbs img{width:100%;height:100%;object-fit:cover;opacity:.45;transition:opacity .3s}
 .thumbs .ok img{opacity:1}
 .thumbs .ko{outline:2px solid var(--err)}
+.thumbs .deja{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);color:#fff;font-size:10px;text-align:center;padding:2px 0}
 .thumbs .vd{display:grid;place-items:center;font-size:24px;color:var(--soft)}.thumbs .vd small{position:absolute;left:0;right:0;bottom:2px;font-size:11px;text-align:center;color:var(--ink)}
 .thumbs .ok::after{content:"✓";position:absolute;right:4px;bottom:2px;color:#fff;font-size:13px;text-shadow:0 0 3px #000}
 .sent{margin:34px 0 0;text-align:left}.sent h2{font:400 24px/1.2 Cormorant,Georgia,serif;margin:0 0 4px}.sent p{font-size:13px;color:var(--soft);margin:0}
@@ -300,8 +301,16 @@ async function compresser(file, st){
 }
 let DIRECT = null;   // devient false si le script n'accepte pas encore l'envoi direct des photos
 /* envoi direct à Drive (sans repasser par le script) : plus rapide, pas de conversion en texte (+33 %) */
-async function direct(blob, name, mime, who, st){
-  const j = await call({ action: "guestvid", who, name, mime, size: blob.size });
+/* empreinte MD5 du fichier, calculée sur le téléphone (rien n'est envoyé) : sert à ne pas renvoyer une photo ou une vidéo déjà dans l'album */
+const HASH = new WeakMap(); let SPARK = null;
+async function md5(file, st){
+  if(!SPARK) SPARK = (await import("https://cdn.jsdelivr.net/npm/spark-md5@3.0.2/+esm")).default;
+  const h = new SPARK.ArrayBuffer(), CH = 8 << 20;
+  for(let p = 0; p < file.size; p += CH){ h.append(await file.slice(p, p + CH).arrayBuffer()); if(st && file.size > 50e6) st(Math.round(Math.min(p + CH, file.size) / file.size * 100)); }
+  return h.end();
+}
+async function direct(blob, name, mime, who, st, h){
+  const j = await call({ action: "guestvid", who, name, mime, size: blob.size, md5: h || "" });
   if(!j.ok) return j.error === "type" ? null : false; if(j.skipped) return { skipped: true };
   const CH = 32 * 262144; let pos = 0, res = null;
   while(pos < blob.size){
@@ -318,7 +327,7 @@ async function video(file, who, st){
   try{ st("préparation…"); const c = await compresser(file, st); if(c){ blob = c; name = file.name.replace(/\.[^.]+$/, "") + ".mp4"; mime = "video/mp4"; } }catch(e){ console.warn("compression impossible, envoi de l'original", e); }
   for(let t = 0; t < 2; t++){
     try{
-      const res = await direct(blob, name, mime, who, p => st("envoi " + p + " %"));
+      const res = await direct(blob, name, mime, who, p => st("envoi " + p + " %"), HASH.get(file));
       if(!res) return false; if(res.skipped) return true;
       if(res && res.id) sentAdd({ id: res.id, n: res.name || name, t: "", le: Date.now() });
       st(""); return true;
@@ -385,8 +394,8 @@ async function send(files){
       $("pb").style.width = (fin / files.length * 100) + "%"; $("ps").textContent = fin < files.length ? fin + " sur " + files.length + " envoyées… Gardez cette page ouverte." : ""; return; }
     for(let t = 0; t < 3 && !done; t++){
       try{ const p = await prepare(files[i]); let j = null;
-        if(DIRECT !== false){ const r = await direct(new Blob([p.buf], { type: p.mime }), p.name, p.mime, who); if(r === null) DIRECT = false; else if(r) j = { ok: true, id: r.id, name: r.name || p.name, skipped: r.skipped }; }
-        if(!j) j = await call({ action: "guestput", who, name: p.name, mime: p.mime, data: toB64(p.buf) });
+        if(DIRECT !== false){ const r = await direct(new Blob([p.buf], { type: p.mime }), p.name, p.mime, who, null, HASH.get(files[i])); if(r === null) DIRECT = false; else if(r) j = { ok: true, id: r.id, name: r.name || p.name, skipped: r.skipped }; }
+        if(!j) j = await call({ action: "guestput", who, name: p.name, mime: p.mime, md5: HASH.get(files[i]) || "", data: toB64(p.buf) });
         if(j.ok){ done = true; if(!j.skipped) sentAdd({ id: j.id, n: j.name, t: await miniature(files[i]), le: Date.now() }); }
         else if(j.error === "lien" || j.error === "type") break; }catch(e){ await new Promise(r => setTimeout(r, 1500 * (t + 1))); }
     }
@@ -394,14 +403,24 @@ async function send(files){
     $("pb").style.width = (fin / files.length * 100) + "%";
     $("ps").textContent = fin < files.length ? fin + " sur " + files.length + " envoyées… Gardez cette page ouverte." : "";
   };
-  $("ps").textContent = "Envoi de " + files.length + " fichier" + (files.length > 1 ? "s" : "") + "… Gardez cette page ouverte.";
-  /* photos 3 par 3, puis les vidéos une par une (plus lourdes) */
-  const ph = files.map((f, i) => i).filter(i => !isV(files[i])), vi = files.map((f, i) => i).filter(i => isV(files[i]));
+  /* doublons : empreinte de chaque fichier sur le téléphone, comparée à l'album avant tout envoi */
+  const dejaLa = new Set();
+  try{ const vus = new Map();
+    for(let i = 0; i < files.length; i++){ $("ps").textContent = "Vérification des doublons… " + (i + 1) + "/" + files.length;
+      const h = await md5(files[i], p => $("ps").textContent = "Vérification des doublons… " + (i + 1) + "/" + files.length + " (" + p + " %)"); HASH.set(files[i], h);
+      if(vus.has(h)) dejaLa.add(i); else vus.set(h, i); }
+    const j = await call({ action: "guestdup", h: [...vus.keys()] });
+    if(j.ok) (j.dup || []).forEach(h => dejaLa.add(vus.get(h)));
+  }catch(e){ console.warn("vérification des doublons impossible", e); }
+  let dup = 0; dejaLa.forEach(i => { cells[i].className = "ok"; cells[i].title = "Déjà dans l'album"; cells[i].insertAdjacentHTML("beforeend", '<small class="deja">déjà là</small>'); dup++; fin++; });
+  $("ps").textContent = "Envoi de " + (files.length - dup) + " fichier" + (files.length - dup > 1 ? "s" : "") + "… Gardez cette page ouverte.";
+  /* photos 3 par 3, puis les vidéos une par une (plus lourdes) ; les doublons ne partent pas */
+  const ph = files.map((f, i) => i).filter(i => !isV(files[i]) && !dejaLa.has(i)), vi = files.map((f, i) => i).filter(i => isV(files[i]) && !dejaLa.has(i));
   await Promise.all([0, 1, 2].map(async () => { while(next < ph.length) await one(ph[next++]); }));
   for(const i of vi) await one(i);
   window.__retry = files.filter((f, i) => cells[i].classList.contains("ko"));
   $("ps").innerHTML = ko ? `<span class="err">${ko} fichier${ko > 1 ? "s n'ont" : " n'a"} pas pu être envoyé${ko > 1 ? "s" : ""}.</span> <button class="btn alt" type="button" onclick="window.__again()">Réessayer ${ko > 1 ? "les " + ko + " envois" : "l'envoi"}</button>` : "";
-  $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : "Rien n'a été envoyé."}</p>
+  $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : dup ? "" : "Rien n'a été envoyé."}${dup ? " " + dup + (dup > 1 ? " étaient déjà dans l'album : elles n'ont pas été renvoyées." : " était déjà dans l'album : elle n'a pas été renvoyée.") : ""}</p>
     <button class="btn" type="button" id="more">Ajouter d'autres photos ou vidéos</button>
     <a class="btn alt" href="./?g=${encodeURIComponent(album)}">Voir l'album</a>`);
   $("go").disabled = false; $("who").disabled = false; showSent();

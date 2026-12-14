@@ -183,6 +183,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <input type="password" id="boPw" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe">
   <p id="boSt" hidden></p>
   <div id="boOgm" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boOgmB">🎙 Message d'accueil du livre d'or</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Les invités l'entendent avant de laisser leur message vocal. Le nouveau remplace l'ancien, qui reste récupérable.</p><div id="boOgmR" style="margin-top:8px"></div></div>
+  <div id="boDup" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boDupB">🧹 Doublons</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Photos et vidéos en double dans l'album (copies identiques ou presque). Supprimer les range dans le dossier caché, récupérables.</p></div>
   <div id="boAdm" hidden>
     <hr><p>Mot de passe client pour cet album :</p>
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe client"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
@@ -901,7 +902,7 @@ function boOpen(){
   $("boPw").hidden = logged; $("boGo").hidden = logged; $("boOut").hidden = !logged; $("boIn").hidden = logged;
   $("boSt").hidden = !logged; $("boSt").className = "ok";
   $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant que photographe." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
-  $("boOgm").hidden = !logged; $("boOgmR").innerHTML = "";
+  $("boOgm").hidden = !logged; $("boOgmR").innerHTML = ""; $("boDup").hidden = !logged;
   $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
   if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe client n'est encore défini pour cet album.";
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
@@ -1045,9 +1046,11 @@ function askDelete(fid, ps){
   const close = () => d.remove();
   d.addEventListener("click", e => { if(e.target === d) close(); });
   d.querySelector("#delNo").onclick = close;
-  d.querySelector("#delGo").onclick = async () => {
-    const withTw = !!(tw && (vid || d.querySelector("#delTw").checked));
-    /* retiré de l'affichage tout de suite ; la suppression se fait en arrière-plan (remis en place si elle échoue) */
+  d.querySelector("#delGo").onclick = () => { close(); delNow(fid, tw && (vid || d.querySelector("#delTw").checked) ? twin : "", ps); };
+}
+/* suppression immédiate à l'écran ; l'envoi se fait en arrière-plan (remis en place si elle échoue) */
+function delNow(fid, twin, ps){
+  { const withTw = !!twin, close = () => {};
     const gone = new Set([fid].concat(withTw && twin ? [twin] : [])), snap = sets.map(x => [x, x.photos]), phs = [...gone].map(g => [g, PH.get(g)]);
     sets.forEach(x => { x.photos = x.photos.filter(q => !gone.has(q.id)); }); gone.forEach(g => PH.delete(g));
     buildPairs(); rebuildBest(); boLabel(); close();
@@ -1059,6 +1062,62 @@ function askDelete(fid, ps){
       .catch(e => { snap.forEach(([x, ph]) => x.photos = ph); phs.forEach(([g, p]) => p && PH.set(g, p)); buildPairs(); rebuildBest(); boLabel(); rerenderKeep();
         alert("Suppression impossible (" + boErr(e) + "). L'élément est remis en place."); });
   };
+}
+/* ---- 🧹 Doublons ---- */
+const DH = (() => { try{ return JSON.parse(localStorage.getItem("dh_" + rootId) || "{}"); }catch(e){ return {}; } })();
+async function dhash(id){   // signature visuelle 64 bits (image réduite à 9×8 en gris, on compare chaque point à son voisin)
+  if(DH[id]) return DH[id];
+  const r = await fetch(`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w160`); if(!r.ok) throw new Error("vignette");
+  const b = await createImageBitmap(await r.blob()), c = document.createElement("canvas"); c.width = 9; c.height = 8;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(b, 0, 0, 9, 8); b.close && b.close();
+  const d = x.getImageData(0, 0, 9, 8).data, g = i => d[4 * i] * .299 + d[4 * i + 1] * .587 + d[4 * i + 2] * .114, w = [0, 0];
+  for(let y = 0; y < 8; y++) for(let k = 0; k < 8; k++){ const n = y * 8 + k; if(g(y * 9 + k) < g(y * 9 + k + 1)) w[n >> 5] |= 1 << (n & 31); }
+  return DH[id] = [w[0] >>> 0, w[1] >>> 0];
+}
+const pop = v => { v -= (v >>> 1) & 0x55555555; v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; };
+const ham = (a, b) => pop(a[0] ^ b[0]) + pop(a[1] ^ b[1]);
+async function dupPanel(){
+  const d = document.createElement("div"); d.className = "bom"; d.style.zIndex = "200000";
+  d.innerHTML = `<form onsubmit="return false" style="max-width:860px;width:96vw"><h3 style="margin:0 0 6px;font-weight:400">🧹 Doublons</h3><p id="dpSt" style="font-size:14px;margin:0 0 10px">Recherche…</p><div id="dpL"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn" id="dpX">Fermer</button></div></form>`;
+  document.body.appendChild(d); const st = t => d.querySelector("#dpSt").textContent = t, L = d.querySelector("#dpL");
+  const close = () => { d.remove(); try{ localStorage.setItem("dh_" + rootId, JSON.stringify(DH)); }catch(e){} };
+  d.querySelector("#dpX").onclick = close; d.addEventListener("click", e => { if(e.target === d) close(); });
+  try{
+    const j = await boCall({ action: "dupscan", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
+    const base = n => n.replace(/\.[^.]+$/, "").replace(/[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i, "").trim().toLowerCase();
+    const fs = j.files.filter(f => /^(image|video)\//.test(f.mime) && !isRawName(f.name));
+    /* 1. copies identiques */
+    const par = new Map(fs.map(f => [f.id, f.id])), find = x => { while(par.get(x) !== x){ par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
+    const kind = new Map(), join = (a, b, k) => { const ra = find(a.id), rb = find(b.id); if(ra !== rb) par.set(ra, rb); kind.set(find(a.id), (kind.get(ra) === "=" || kind.get(rb) === "=" || k === "=") ? "=" : "≈"); };
+    const byMd5 = new Map(); fs.forEach(f => { let md = ""; try{ md = (JSON.parse(f.desc || "{}") || {}).md5o || ""; }catch(e){} [f.md5, md].filter(Boolean).forEach(h => { if(byMd5.has(h)) join(f, byMd5.get(h), "="); else byMd5.set(h, f); }); });
+    /* 2. presque identiques : signature visuelle (vignettes), en gardant les versions couleur / N&B et « web » des vidéos à part */
+    const todo = fs.filter(f => !DH[f.id]); let k = 0;
+    await Promise.all([...Array(8)].map(async () => { while(k < todo.length){ const f = todo[k++]; st(`Comparaison des images… ${k}/${todo.length}`); try{ await dhash(f.id); }catch(e){} } }));
+    const sig = fs.filter(f => DH[f.id]);
+    for(let a = 0; a < sig.length; a++) for(let b = a + 1; b < sig.length; b++){ const x = sig[a], y = sig[b];
+      const vx = x.mime.startsWith("video/"), vy = y.mime.startsWith("video/"); if(vx !== vy) continue;
+      if(base(x.name) === base(y.name) && x.folder !== y.folder) continue;   // même photo en couleur et en N&B, ou vidéo et sa version « web »
+      const h = ham(DH[x.id], DH[y.id]);
+      if(vx ? (h <= 6 && Math.abs(x.dur - y.dur) <= 1500) : h <= 4) join(x, y, "≈"); }
+    const groups = new Map(); fs.forEach(f => { const r = find(f.id); if(!groups.has(r)) groups.set(r, []); groups.get(r).push(f); });
+    const G = [...groups.entries()].filter(([, v]) => v.length > 1).map(([r, v]) => ({ k: kind.get(r) || "≈", v: v.sort((a, b) => (b.w * b.h - a.w * a.h) || (b.size - a.size)) }));
+    G.sort((a, b) => (a.k === "=" ? 0 : 1) - (b.k === "=" ? 0 : 1));
+    try{ localStorage.setItem("dh_" + rootId, JSON.stringify(DH)); }catch(e){}
+    if(!G.length){ st("Aucun doublon trouvé ✓"); return; }
+    st(`${G.length} groupe${G.length > 1 ? "s" : ""} de doublons. La première de chaque groupe (la plus grande) est conseillée : supprimez les autres.`);
+    G.forEach(g => { const row = document.createElement("div"); row.style.cssText = "border-top:1px solid var(--line,#ddd);padding:10px 0";
+      row.innerHTML = `<p style="font-size:13px;margin:0 0 6px;opacity:.8">${g.k === "=" ? "Copies identiques" : "Presque identiques (à vérifier)"}</p><div style="display:flex;gap:8px;overflow-x:auto"></div>`;
+      g.v.forEach((f, i) => { let who = ""; try{ who = (JSON.parse(f.desc || "{}") || {}).invite || ""; }catch(e){}
+        const c = document.createElement("div"); c.style.cssText = "flex:0 0 150px;font-size:12px";
+        c.innerHTML = `<a href="${big(f.id)}" target="_blank" rel="noopener"><img alt="" style="width:150px;height:150px;object-fit:cover;border-radius:8px;${i ? "" : "outline:2px solid #2f6b46"}" src="${thumb(f.id, 300)}"></a>
+          <div style="margin:4px 0">${i ? "" : "⭐ à garder<br>"}${f.folder || "Album"}${who ? " · " + who : ""}<br>${f.w ? f.w + "×" + f.h + " · " : ""}${mo(f.size)}${f.dur ? " · " + hms(f.dur) : ""}</div>`;
+        const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = "🗑 Supprimer"; b.style.cssText = "min-height:32px;padding:0 10px;font-size:12px";
+        b.onclick = () => { if(PH.has(f.id)) delNow(f.id, CP.get(f.id) || ""); else boSend({ action: "delete", fileId: f.id }).catch(e => alert("Suppression impossible (" + boErr(e) + ")."));
+          c.style.opacity = .35; b.disabled = true; b.textContent = "Supprimée"; };
+        c.appendChild(b); row.lastElementChild.appendChild(c); });
+      L.appendChild(row); });
+  }catch(e){ st("Recherche impossible (" + (e.message || e) + ")."); }
 }
 /* Enregistrement en arrière-plan : la retouche s'affiche tout de suite, l'envoi se fait ensuite. */
 const SAVING = { n: 0, el: null };
@@ -1358,6 +1417,8 @@ function boInit(){
       fp.querySelector("a").onclick = e => { e.preventDefault(); inp.click(); };
       inp.onchange = async () => { const f = inp.files[0]; if(!f) return; fp.textContent = "Conversion et envoi…";
         try{ if(await envoyer(M, f)) fini(); else fp.textContent = "L'envoi n'a pas abouti."; }catch(e){ fp.textContent = "Fichier illisible (" + (e.message || e) + ")."; } }; }); });
+  /* 🧹 Doublons : copies identiques (même empreinte Drive) et presque identiques (même signature visuelle : recompression WhatsApp, export iCloud…) */
+  $("boDupB").addEventListener("click", () => dupPanel());
   $("boCfgB").addEventListener("click", () => { const c = $("boCfg"); c.hidden = !c.hidden; c.querySelectorAll("[data-set]").forEach(i => i.checked = !!(BO.settings || {})[i.dataset.set]); $("boCfgSt").textContent = ""; });
   $("boCfg").querySelectorAll("[data-set]").forEach(i => i.addEventListener("change", async () => { const k = i.dataset.set, v = i.checked; BO.settings = Object.assign({ autoOpen: true }, BO.settings, { [k]: v });
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }

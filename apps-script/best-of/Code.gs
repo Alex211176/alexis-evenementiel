@@ -59,13 +59,14 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par le photographe */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup') {
     const k = props_().getProperty('gst_' + album);
     /* recherche par selfie depuis la vitrine (sans clé) : permise pour tout album publié (dossier « Photos »), comme les cœurs */
     const vitrine = !req.k && /^face(find|fb|erase|add)$/.test(req.action) && (() => { try { const pa = DriveApp.getFolderById(album).getParents(); return pa.hasNext() && pa.next().getName() === 'Photos'; } catch (e) { return false; } })();
     if (!vitrine && (!k || k !== String(req.k || ''))) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
     if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()) } : null }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
+    if (req.action === 'guestdup') return { ok: true, dup: dupCheck_(album, req.h || []) };
     if (req.action === 'facefind') return faceFind_(album, req);
     if (req.action === 'guestvid') return guestVid_(album, req);
     if (req.action === 'facefb') return faceFb_(album, String(req.sid || ''), req.oui || [], req.non || [], String(req.ref || ''));
@@ -78,6 +79,8 @@ function handle_(req) {
 
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
   if (req.action === 'head') return head_(album, req);
+  if (req.action === 'dupscan') return { ok: true, files: albumFiles_(album).map(f => ({ id: f.id, name: f.name, folder: f.folder, mime: f.mimeType, md5: f.md5, size: +f.size || 0,
+    dur: f.videoMediaMetadata ? +f.videoMediaMetadata.durationMillis || 0 : 0, w: (f.imageMediaMetadata || f.videoMediaMetadata || {}).width || 0, h: (f.imageMediaMetadata || f.videoMediaMetadata || {}).height || 0, desc: f.description || '' })) };
   if (req.action === 'file') return file_(album, String(req.fileId || ''));
 
   const lock = LockService.getScriptLock();
@@ -467,6 +470,33 @@ function putFiles_(album, req) {
 /** Photo envoyée par un invité (lien « Vos photos ») : rangée dans le sous-dossier « Vos photos », créé au premier envoi.
     Une photo par appel ; le nom de l'invité préfixe le nom du fichier. */
 const GUEST_NAME = 'Vos photos';
+/* ------------------------------------------------------------------ */
+/* Doublons : empreinte MD5 que Drive calcule pour chaque fichier, et celle du fichier d'origine (md5o) quand le téléphone
+   l'a converti ou recompressé avant l'envoi. Le téléphone de l'invité compare ses fichiers AVANT de les envoyer. */
+const MD5_RX = /^[0-9a-f]{32}$/;
+function albumFiles_(album) {
+  const out = [], tok = ScriptApp.getOAuthToken();
+  const list = (id, folderName) => { let pt = '';
+    do { const u = 'https://www.googleapis.com/drive/v3/files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&q=' + encodeURIComponent("'" + id + "' in parents and trashed = false")
+        + '&fields=' + encodeURIComponent('nextPageToken,files(id,name,mimeType,md5Checksum,size,description,imageMediaMetadata(width,height),videoMediaMetadata(width,height,durationMillis))') + (pt ? '&pageToken=' + pt : '');
+      const j = JSON.parse(UrlFetchApp.fetch(u, { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true }).getContentText()); pt = j.nextPageToken || '';
+      (j.files || []).forEach(f => {
+        if (f.mimeType === 'application/vnd.google-apps.folder') { if (!/^_/.test(f.name) && f.name.trim().toLowerCase() !== BEST_NAME.toLowerCase()) list(f.id, f.name); return; }
+        if (!/^(image|video|audio)\//.test(f.mimeType || '')) return;
+        let o = ''; try { o = String((JSON.parse(f.description || '{}') || {}).md5o || ''); } catch (e) {}
+        out.push(Object.assign(f, { folder: folderName, md5: f.md5Checksum || '', md5o: MD5_RX.test(o) ? o : '' }));
+      });
+    } while (pt); };
+  list(album, '');
+  return out;
+}
+function dupCheck_(album, hs) {
+  hs = (Array.isArray(hs) ? hs : []).map(String).filter(h => MD5_RX.test(h)).slice(0, 1000); if (!hs.length) return [];
+  const c = CacheService.getScriptCache(), key = 'md5_' + album; let set = c.get(key);
+  if (set === null) { const s = {}; albumFiles_(album).forEach(f => { if (f.md5) s[f.md5] = 1; if (f.md5o) s[f.md5o] = 1; }); set = Object.keys(s).join(','); if (set.length < 90000) c.put(key, set, 60); }
+  const have = new Set(set.split(','));
+  return hs.filter(h => have.has(h));
+}
 function guestPut_(album, req) {
   const who = String(req.who || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (who.length < 2) return { ok: false, error: 'nom' };
@@ -479,7 +509,7 @@ function guestPut_(album, req) {
   const name = who + ' - ' + orig;
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
-  f.setDescription(JSON.stringify({ invite: who, le: stamp_() }));
+  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {})));
   return { ok: true, id: f.getId(), name: name };
 }
 
@@ -603,7 +633,7 @@ function guestVid_(album, req) {
   const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
     method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size), Origin: SITE_ORIGIN },
-    payload: JSON.stringify({ name: name, parents: [folder.getId()], description: JSON.stringify({ invite: who, le: stamp_() }) }) });
+    payload: JSON.stringify({ name: name, parents: [folder.getId()], description: JSON.stringify(Object.assign({ invite: who, le: stamp_() }, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {})) }) });
   const loc = r.getHeaders().Location || r.getHeaders().location;
   if (r.getResponseCode() !== 200 || !loc) return { ok: false, error: 'drive ' + r.getResponseCode() };
   return { ok: true, url: loc, name: name };
