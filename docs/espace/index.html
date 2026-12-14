@@ -84,8 +84,8 @@ textarea{min-height:90px;resize:vertical}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=3"></script>
-<script src="jeux.js?v=4"></script>
+<script src="questions.js?v=4"></script>
+<script src="jeux.js?v=5"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -282,7 +282,7 @@ function quest(j, pw, secId){
     scrollTo(0, 0); return;
   }
   const i = secs.findIndex(sc => sc.id === secId), sc = secs[i];
-  const ops = q => q.o ? q.o.concat(q.o.includes(DEF) || q.o.some(o => /^À définir/.test(o)) ? [] : [DEF]) : null;
+  const ops = q => q.nodef ? q.o : q.o ? q.o.concat(q.o.includes(DEF) || q.o.some(o => /^À définir/.test(o)) ? [] : [DEF]) : null;
   const field = q => { const v = rep[q.k], dis = lock ? " disabled" : "";
     if(q.t === "r" || q.t === "c"){ const cur = [].concat(v == null || v === "" ? [] : v), o = ops(q); const all = o.concat(cur.filter(x => !o.includes(x)));
       return `<div class="chips">${all.map(x => `<label class="chip${cur.includes(x) ? " on" : ""}"><input type="${q.t === "r" ? "radio" : "checkbox"}" name="q_${q.k}" value="${esc(x)}"${cur.includes(x) ? " checked" : ""}${dis}>${esc(x)}</label>`).join("")}</div>`; }

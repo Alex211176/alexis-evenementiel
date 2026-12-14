@@ -141,7 +141,10 @@ window.JEUX = (() => {
     if(P.length > 1){ const t = P.map(g => g.n).join(" et "); O.push([`Un selfie avec ${t} ensemble`, "Moyen"]); G.push([`Mimer la rencontre ${de(t)}`, "Sur place"], [`Raconter comment on a connu ${t}`, "Sur place"]); }
     return { cat, O: O.map(([nom, dif]) => ({ nom, cat, dif, pub: "Tous", occ: "Toutes" })), G: G.map(([nom, type]) => ({ nom, cat, type, pub: "Tous", occ: "Toutes" })) };
   }
-  const gensDe = f => String(f.prenoms || "").split(/\s*(?:,|&|\bet\b)\s*/i).map(x => x.trim()).filter(Boolean).slice(0, 4).map(n => ({ n, s: "" }));
+  /* personnes fêtées : d'abord celles du questionnaire (prénom + Femme/Homme), sinon les prénoms de la fiche */
+  const gensDe = (f, rep) => { rep = rep || {}; const q = [1, 2, 3].map(i => ({ n: String(rep["fete" + i] || "").trim(), s: rep["fete" + i + "_s"] === "Femme" ? "F" : rep["fete" + i + "_s"] === "Homme" ? "H" : "" })).filter(g => g.n && g.n !== "À définir ensemble");
+    return q.length ? q : gensFiche(f); };
+  const gensFiche = f => String(f.prenoms || "").split(/\s*(?:,|&|\bet\b)\s*/i).map(x => x.trim()).filter(Boolean).slice(0, 4).map(n => ({ n, s: "" }));
 
   /* ---------------- 12 mois ---------------- */
   function douze(E, j, C, lock){
@@ -149,7 +152,8 @@ window.JEUX = (() => {
     const J = j.jeux.m12 = j.jeux.m12 || { reglages: { titre: f.titre || "", sous: f.date ? E.fdate(f.date, { day: "2-digit", month: "2-digit", year: "numeric" }) : "", perso: f.prenoms || "", occasion: occ, type: "Sur place", contenu: "Objet + gage", cadeau: "Cadeaux cochés", public: "Tous publics" },
       objets: C.objets.filter(x => x.def).map(x => x.nom), gages: C.gages.filter(x => x.def).map(x => x.nom), cadeaux: C.cadeaux.filter(x => x.def).map(x => x.nom), plus: { objets: [], gages: [], cadeaux: [] } };
     J.plus = J.plus || { objets: [], gages: [], cadeaux: [] }; const R = J.reglages;
-    if(!R.gens) R.gens = gensDe(f);
+    const auto = gensDe(f, j.rep);
+    if(!R.gens || (!R.gensManuel && JSON.stringify(R.gens) !== JSON.stringify(auto))) R.gens = auto;   // suit le questionnaire tant que personne ne les a changées ici
     const perso = t => R.gens.some(g => g.n) ? String(t).replace(/la personne fêtée/g, R.gens.filter(g => g.n).map(g => g.n).join(" et ")) : t;   // affichage seulement : le Sheet fait la même chose avec le réglage « Personne fêtée »
     const syncPerso = () => { R.perso = R.gens.filter(g => g.n).map(g => g.n).join(" et "); };
     const dis = lock ? " disabled" : "";
@@ -197,13 +201,13 @@ window.JEUX = (() => {
       app.onchange = e => { const t = e.target;
         if(t.dataset.l){ const k = t.dataset.l; J[k] = J[k].filter(x => x !== t.value); if(t.checked) J[k].push(t.value); count(); sv.later(); return; }
         if(t.dataset.t){ R[t.dataset.t] = t.value.trim(); sv.later(); return; }
-        if(t.dataset.gn != null){ R.gens[+t.dataset.gn].n = t.value.trim(); syncPerso(); sv.later(); redraw(); return; }
-        if(t.dataset.gs != null){ R.gens[+t.dataset.gs].s = t.value; syncPerso(); sv.later(); redraw(); return; }
+        if(t.dataset.gn != null){ R.gensManuel = true; R.gens[+t.dataset.gn].n = t.value.trim(); syncPerso(); sv.later(); redraw(); return; }
+        if(t.dataset.gs != null){ R.gensManuel = true; R.gens[+t.dataset.gs].s = t.value; syncPerso(); sv.later(); redraw(); return; }
         const r = t.closest("[data-r]"); if(r){ const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc); R[r.dataset.r] = t.value; sv.later(); const y = scrollY; draw(); scrollTo(0, y);
           open.forEach(lc => { const el = app.querySelector(`[data-lc="${CSS.escape(lc)}"]`); el && (el.closest("details").open = true); }); } };
       app.onclick = e => { const a = e.target.closest("[data-add]"), d = e.target.closest("[data-del]"), gd = e.target.closest("[data-gdel]");
-        if(e.target.id === "jxgadd"){ R.gens.push({ n: "", s: "" }); redraw(); const k = app.querySelector(`[data-gn="${R.gens.length - 1}"]`); k && k.focus(); return; }
-        if(gd){ R.gens.splice(+gd.dataset.gdel, 1); syncPerso(); sv.later(); redraw(); return; }
+        if(e.target.id === "jxgadd"){ R.gensManuel = true; R.gens.push({ n: "", s: "" }); redraw(); const k = app.querySelector(`[data-gn="${R.gens.length - 1}"]`); k && k.focus(); return; }
+        if(gd){ R.gensManuel = true; R.gens.splice(+gd.dataset.gdel, 1); syncPerso(); sv.later(); redraw(); return; }
         if(a){ const k = a.dataset.add, inp = document.getElementById("jxa_" + k), v = inp.value.trim(); if(!v) return; J.plus[k].push(v.slice(0, 200)); inp.value = ""; redrawPerso(k); }
         if(d){ const [k, i] = d.dataset.del.split("|"); J.plus[k].splice(+i, 1); redrawPerso(k); } };
       app.querySelectorAll(".jx-add input").forEach(i => i.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); app.querySelector(`[data-add="${i.id.slice(4)}"]`).click(); } });
