@@ -256,7 +256,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       j.jeux.bin = { on: C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: "", sid: J.sid, sync: J.sync }; sv.later(); binomes(E, j, C, lock); });
   }
 
-  let MUSB = null;
+  let MUSB = null; const DBXL = {}, LECT = { au: new Audio(), key: "" };
   async function musBase(E){ if(MUSB) return MUSB; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
     const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.course = r.course; B.dbx = !!r.dbx; return MUSB = B; }
 
@@ -340,8 +340,23 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const mset = (key, v) => { if(!key.startsWith("c#")){ if(v) J.mus[key] = v; else delete J.mus[key]; return; }
       const c = J.mus.course = J.mus.course || { mode: "alternance", l: [] }, k = key.slice(2);
       if(k === "new"){ if(v) c.l.push(v); } else if(v) c.l[+k] = v; else c.l.splice(+k, 1); };
+    /* bouton musique : vide → 🎵 (choisir) ; rempli → ▶ titre (écoute tout de suite depuis le départ, appui long = modifier) + ✎ */
     const musBtn = key => { if(j.role !== "admin" && (j.role !== "couple" || lock)) return ""; const m = mget(key);
-      return `<button type="button" class="jx-mu${m ? " on" : ""}" data-mu="${E.esc(key)}" title="Musique">🎵${m ? " " + E.esc(m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : "") : ""}</button>`; };
+      if(!m) return `<button type="button" class="jx-mu" data-mu="${E.esc(key)}" title="Choisir une musique">🎵</button>`;
+      const joue = LECT.key === key && !LECT.au.paused;
+      return `<span style="display:flex;gap:3px;max-width:46%;flex:none"><button type="button" class="jx-mu on" data-mp="${E.esc(key)}" title="Écouter (appui long : modifier)" style="max-width:none;flex:1">${joue ? "⏸" : "▶"} ${E.esc(m.titre || m.p.split("/").pop())}${m.d ? " · " + m.d + " s" : ""}</button><button type="button" class="jx-mu" data-mu="${E.esc(key)}" title="Modifier la musique" style="flex:none">✎</button></span>`; };
+    /* écoute immédiate : liens Dropbox demandés d'avance (iPhone : la lecture doit partir au toucher même) */
+    const lienDe = async p => { const L = DBXL[p]; if(L && L.t > Date.now()) return L.u; const r = await E.call({ action: "dbxlink", album: E.G, pw: E.pw, p }); if(!r.ok) throw new Error(r.error); DBXL[p] = { u: r.link, t: Date.now() + 3.5 * 3600e3 }; return r.link; };
+    const prechauffer = () => { const P = [...new Set(Object.keys(J.mus).filter(k => k !== "course").map(k => (J.mus[k] || {}).p).concat(((J.mus.course || {}).l || []).map(x => x.p)).filter(p => p && !(DBXL[p] && DBXL[p].t > Date.now())))];
+      let i = 0, stop = false; const next = () => { if(stop || i >= P.length) return; const p = P[i++]; lienDe(p).then(next).catch(err => { if(/connect|admin/i.test(err.message)) stop = true; else next(); }); }; next(); next(); next(); };
+    const majBoutons = () => app.querySelectorAll("[data-mp]").forEach(b => { const m = mget(b.dataset.mp); if(m) b.textContent = (LECT.key === b.dataset.mp && !LECT.au.paused ? "⏸ " : "▶ ") + (m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : ""); });
+    const ecouter = async key => { const m = mget(key), au = LECT.au; if(!m) return;
+      if(LECT.key === key && !au.paused){ au.pause(); return majBoutons(); }
+      au.onended = au.onpause = au.onplay = majBoutons; LECT.key = key;
+      const L = DBXL[m.p];
+      if(L && L.t > Date.now()){ au.src = L.u + "#t=" + (m.d || 0); au.onloadedmetadata = () => { if(m.d && au.currentTime < m.d - 1) au.currentTime = m.d; }; au.play().catch(() => E.toast("Touchez encore ▶")); return; }
+      E.toast("Chargement…"); try{ const u = await lienDe(m.p); au.src = u + "#t=" + (m.d || 0); au.onloadedmetadata = () => { if(m.d && au.currentTime < m.d - 1) au.currentTime = m.d; }; await au.play(); }
+      catch(err){ E.toast(/play|interact|allowed/i.test(err.message) ? "Prêt : touchez encore ▶" : "Écoute impossible (" + err.message + ")"); } };
     const slot = (i, kind, n) => { const c = J.cal[i], v = kind === "o" ? c.o : (c.g || [])[n];
       return `<div class="jx-sr"><button type="button" class="jx-slot${v ? " on" : ""}" data-slot="${i}|${kind}|${n || 0}"${dis}>${v ? E.esc(perso(v)) : kind === "o" ? "＋ Objet" : n ? "＋ 2e gage" : "＋ Gage"}</button>${v ? musBtn(kind + "|" + v) : ""}${kind === "o" && v && i !== DER && uniq(v) ? '<small style="display:block;color:var(--warn);margin-top:3px">⚠️ Un seul exemplaire dans la salle : à mettre en décembre</small>' : ""}</div>`; };
     const CB = cplBox(E, j, "m12", "Jeu des 12 mois", lock, () => { J.secret = true; douzeSecret(E, j, C, lock); }, () => sv.flush());
@@ -383,7 +398,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Tout vider et recommencer</button></p>`}
         ${!admin && !cpl && !lock ? `<div class="card"><h2>🤫 Et si c'était une surprise ?</h2><p class="sub" style="margin:0 0 4px">Vous pouvez confier ce jeu à un ami ou une amie : il le prépare avec Alexis, avec son propre lien. Vous ne verrez alors plus rien de ce qui est choisi, tout sera une surprise le jour J.</p>${CB.html}</div>` : ""}
         ${cpl ? '<p class="sub" style="margin-top:18px">Tout s\'enregistre au fur et à mesure : vous pouvez revenir avec ce lien quand vous voulez. Une question ? Appelez Alexis au 06 18 85 58 92.</p>' : ""}`;
-      count(); wire(); };
+      count(); wire(); setTimeout(prechauffer, 300); };
     const count = () => { const o = J.cal.filter(c => c.o).length, g = J.cal.filter(c => (c.g || []).filter(Boolean).length >= nbG()).length;
       const t = (lab, n) => `<span>${lab} : <b>${n}</b> / 12${n >= 12 ? ' <span class="jx-ok">✓</span>' : ""}</span>`;
       document.getElementById("jxcnt").innerHTML = (R.contenu !== "Gage seul" ? t("Objets", o) : "") + (R.contenu !== "Objet seul" ? t("Mois avec gage" + (nbG() === 2 ? "s" : ""), g) : "") + (R.cadeau === "Cadeaux cochés" ? `<span>Cadeaux : <b>${J.cadeaux.length + J.plus.cadeaux.length}</b></span>` : "");
@@ -481,8 +496,12 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
           const bad = T.findIndex((c, m) => m !== DER && c.o && uniq(c.o));
           if(bad >= 0) E.toast("« " + perso(T[bad].o) + " » n'existe qu'en un exemplaire : il reste en décembre"); else { J.cal.splice(0, 12, ...T); syncLists(); sv.later(); } } from = -1; const y = scrollY; draw(); scrollTo(0, y); }; }
     function wire(){
-      const bk = document.getElementById("jxback"); bk && (bk.onclick = () => { sv.flush(); view(E, j); });
+      const bk = document.getElementById("jxback"); bk && (bk.onclick = () => { sv.flush(); LECT.au.pause(); view(E, j); });
       dnd();
+      /* appui long sur ▶ : ouvre la modification de la musique */
+      app.querySelectorAll("[data-mp]").forEach(b => { let t = 0; const fin = () => clearTimeout(t);
+        b.addEventListener("pointerdown", () => { t = setTimeout(() => { app.dataset.lp = "1"; LECT.au.pause(); musPicker(b.dataset.mp); }, 550); });
+        ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, fin)); b.addEventListener("contextmenu", e => e.preventDefault()); b.style.webkitTouchCallout = "none"; b.style.userSelect = "none"; });
       app.onchange = e => { const t = e.target;
         if(t.name === "jxbud"){ budF = [...app.querySelectorAll('input[name="jxbud"]:checked')].map(x => x.value); redraw(); return; }
         if(t.name === "jxcm"){ J.mus.course.mode = t.value; sv.later(); const y = scrollY; draw(); scrollTo(0, y); return; }
@@ -492,7 +511,8 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(t.dataset.gs != null){ R.gensManuel = true; R.gens[+t.dataset.gs].s = t.value; syncPerso(); sv.later(); redraw(); return; }
         const r = t.closest("[data-r]"); if(r){ R[r.dataset.r] = t.value; if(r.dataset.r === "choix" && t.value === "1 seul gage") J.cal.forEach(c => c.g = (c.g || []).slice(0, 1)); syncLists(); sv.later(); redraw(); } };
       app.onclick = e => { const a = e.target.closest("[data-add]"), d = e.target.closest("[data-del]"), gd = e.target.closest("[data-gdel]"), sl = e.target.closest("[data-slot]");
-        const mu = e.target.closest("[data-mu]"); if(mu) return musPicker(mu.dataset.mu);
+        const mp = e.target.closest("[data-mp]"); if(mp){ if(app.dataset.lp){ delete app.dataset.lp; return; } return ecouter(mp.dataset.mp); }
+        const mu = e.target.closest("[data-mu]"); if(mu){ LECT.au.pause(); return musPicker(mu.dataset.mu); }
         if(e.target.id === "jxcdef"){ e.target.disabled = true; E.call({ action: "musdef", album: E.G, pw: E.pw, course: J.mus.course }).then(r => { if(!r.ok) throw new Error(r.error); if(MUSB) MUSB.course = JSON.parse(JSON.stringify(J.mus.course)); E.toast("⭐ Liste proposée d'office à tes prochains clients"); }).catch(err => E.toast("Non enregistré (" + err.message + ")")).finally(() => { e.target.disabled = false; }); return; }
         if(e.target.id === "jxsecret"){ J.secret = !J.secret; sv.later(); const y = scrollY; draw(); scrollTo(0, y); return E.toast(J.secret ? "🤫 De nouveau secret" : "👁 Visible par les clients"); }
         if(e.target.closest("[data-cp],[data-cpre]") || e.target.id === "cpadd") return CB.click(e);
