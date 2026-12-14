@@ -27,7 +27,7 @@ window.DISCO = (() => {
     const okTexte = (x, ws) => !ws.length || ws.every(w => (B.n[x.k] || (B.n[x.k] = norm(x[2] + " " + x[3] + " " + x[1]))).includes(w));
     const genres = x => (x[6] || []).filter(i => tagDec[i] == null && !cache(i));
     /* options d'une liste : comptées sur les morceaux qui passent tous les AUTRES filtres ; les choix à 0 disparaissent */
-    const remplir = (sel, titre, val, compte, libelle) => { const C = [...compte.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    const remplir = (sel, titre, val, compte, libelle) => { const C = [...compte.entries()].filter(([, n]) => n > 0).sort((a, b) => typeof a[0] === "number" && a[0] > 1000 ? a[0] - b[0] : String(libelle(a[0])).localeCompare(String(libelle(b[0])), "fr", { sensitivity: "base" }));   // époques dans l'ordre, genres de A à Z
       sel.innerHTML = `<option value="">${titre}</option>` + C.map(([k, n]) => `<option value="${k}"${String(k) === String(val) ? " selected" : ""}>${E.esc(libelle(k))} (${n})</option>`).join("");
       sel.style.borderColor = val != null ? "var(--acc)" : ""; };
     const render = () => { const ws = norm(q.value) ? norm(q.value).split(" ") : [];
