@@ -63,7 +63,9 @@ window.JEUX = (() => {
       <div class="row">${J.sid ? `<a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/${E.esc(J.sid)}/edit" id="jxopen">Ouvrir</a>` : ""}<button class="btn sm pri" id="jxsync">⇪ Envoyer dans le Sheet</button></div></div></div>`;
   }
   /* 🖨️ PDF à imprimer : généré par le serveur (dessin repris de la trame), chaque version est gardée */
+  const PDF_OUVERT = false;   // le temps d'activer le service Slides : bouton visible par Alexis seul
   function pdfBox(E, j, g){
+    if(!PDF_OUVERT && j.role !== "admin") return "";
     const P = (j.jeux[g] || {}).pdfs || [], lien = id => "https://drive.google.com/file/d/" + encodeURIComponent(id) + "/view";
     return `<div class="card" id="jxpdf"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">🖨️ ${g === "bin" ? "Étiquettes" : "Cartes"} à imprimer</b><small style="display:block;color:var(--soft)">Un PDF prêt à imprimer, fait à partir de vos choix enregistrés. Chaque version est gardée.</small></div>
       <button class="btn sm pri" id="jxpdfgo">Générer le PDF</button></div>
