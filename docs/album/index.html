@@ -768,7 +768,7 @@ function boApply(j){ if(j.favs) BO.favs = new Set(j.favs); if(j.bw) BO.bw = new 
 function rebuildBest(){
   const curSet = sets[cur];
   sets = sets.filter(x => !x.best);
-  if(BO.role){
+  if(BO.role && sets.some(x => x.photos && x.photos.length)){   /* album encore vide : pas d'onglet Best of, le message « Bientôt vos photos » reste */
     const seen = new Set(), ph = [];
     sets.forEach(x => { if(x.video || x.audio) return; x.photos.forEach(p => { if(BO.favs.has(p.id) && !seen.has(p.id) && !(CP.has(p.id) && BO.favs.has(CP.get(p.id)) && KIND.get(p.id) === "c")){ seen.add(p.id); ph.push(p); } }); });
     ph.sort((a,b) => coll.compare(a.name, b.name));
