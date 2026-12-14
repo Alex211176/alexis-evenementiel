@@ -1336,6 +1336,7 @@ const BIN_COULEURS = {
   'Politique': [0.40, 0.40, 0.40], 'Série TV': [0.10, 0.45, 0.55] };
 
 function jeuPdf_(album, role, g, par) {
+  if (g === 'm12') return M12.pdf(album, role, par);
   if (g !== 'bin') return { ok: false, error: 'PDF pas encore disponible pour ce jeu' };
   if (typeof Slides === 'undefined') return { ok: false, error: 'service Google Slides à activer dans le script' };
   const d = espData_(album), J = d && d.jeux && d.jeux.bin; if (!J) return { ok: false, error: 'Aucun choix enregistré pour ce jeu' };
@@ -1434,3 +1435,345 @@ function binStyle_(reqs, objectId, txt, st) {
 /** Réduit la police pour qu'un texte tienne sur une ligne (estimation de la largeur moyenne des caractères). */
 function binTaille_(txt, max, largeur, ratio) { const t = Math.floor(largeur / (String(txt).length * ratio)); return Math.max(12, Math.min(max, t)); }
 function binRgb_(c) { return { rgbColor: { red: c[0], green: c[1], blue: c[2] } }; }
+
+/* ================= 🖨️ Cartes du jeu des 12 mois depuis l'espace =================
+   Repris tel quel du script de la trame (TRAME — Jeu des 12 mois, menu « Générer le PDF des cartes ») :
+   mêmes cartes 6 x 4 pouces (mois, règle, gagnant, fiche animateur), mêmes thèmes. Seules les données viennent de l'espace :
+   le calendrier choisi (jeux.m12.cal), les réglages (jeux.m12.reglages) et les cadeaux cochés. */
+const M12 = (() => {
+const PAGE = { w: 432, h: 288 };
+
+const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+  'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+// Thème « Saisons » : une couleur par mois
+const COULEURS_SAISONS = ['#3A86FF', '#E63973', '#2A9D8F', '#06A77D', '#E56BA0', '#F2A007',
+  '#F77F00', '#E76F51', '#BC6C25', '#D9480F', '#8D5524', '#1D3557'];
+
+// Autres thèmes : couleur principale (bandeau) et secondaire (filets, pied de carte)
+const THEMES = {
+  'Anniversaire': { c1: '#1B1B1B', c2: '#D4AF37' },
+  'Disco': { c1: '#7B2CBF', c2: '#FF4FA3' },
+  'Mariage': { c1: '#B76E79', c2: '#E8CFC0' },
+  'Noël': { c1: '#B3001B', c2: '#1E6B3A' },
+};
+
+const GRIS = '#6B6B6B';
+const NOIR = '#222222';
+const BLANC = '#FFFFFF';
+
+// ---------------------------------------------------------------- Menu
+const EMOJIS = ['❄️', '💘', '🍀', '🐟', '🌸', '☀️', '🎆', '🏖️', '🍂', '🎃', '🍁', '🎄'];
+const REGLE = "13 joueurs montent sur scène. À chaque mois, l'animateur annonce un objet à rapporter. Le dernier à revenir avec l'objet est éliminé : il fait le gage et écrit son prénom sur la carte du mois. Après les 12 mois, le 13e joueur encore en jeu gagne et repart avec son cadeau.";
+
+function perso_(txt, fete) {
+  if (!txt || !fete) return txt || '';
+  const pluriel = /^(les|des|nos|mes)\s/i.test(fete);
+  const sansArticle = fete.replace(/^les\s+/i, '');
+  const voyelle = /^[aeiouyhàâéèêëîïôûAEIOUYHÉÈÊ]/.test(fete);
+  let t = txt;
+  if (pluriel) {
+    t = t.replace(/à la personne fêtée/g, 'aux ' + sansArticle)
+         .replace(/de la personne fêtée/g, 'des ' + sansArticle);
+  } else {
+    t = t.replace(/de la personne fêtée/g, (voyelle ? "d'" : 'de ') + fete);
+  }
+  return t.replace(/la personne fêtée/g, fete).replace(/La personne fêtée/g, fete.charAt(0).toUpperCase() + fete.slice(1));
+}
+
+
+function couleurs_(R, indexMois) {
+  if (R.theme === 'Saisons') {
+    const c1 = COULEURS_SAISONS[indexMois === undefined ? 11 : indexMois];
+    return { c1, c2: eclaircir_(c1, 0.55) };
+  }
+  if (R.theme === 'Personnalisé') return { c1: hexOk_(R.c1, '#7B2CBF'), c2: hexOk_(R.c2, '#FFD60A') };
+  return THEMES[R.theme] || THEMES['Disco'];
+}
+
+function hexOk_(h, def) { return /^#?[0-9a-fA-F]{6}$/.test(h) ? (h[0] === '#' ? h : '#' + h) : def; }
+
+function rgb_(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return { red: ((n >> 16) & 255) / 255, green: ((n >> 8) & 255) / 255, blue: (n & 255) / 255 };
+}
+
+function eclaircir_(hex, t) {
+  const c = rgb_(hex);
+  const f = v => Math.round((v + (1 - v) * t) * 255).toString(16).padStart(2, '0');
+  return '#' + f(c.red) + f(c.green) + f(c.blue);
+}
+
+/** Texte blanc ou foncé selon la clarté du fond. */
+function texteSur_(hex) {
+  const c = rgb_(hex);
+  return (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) > 0.62 ? NOIR : BLANC;
+}
+
+// ---------------------------------------------------------------- Outils de dessin Slides
+
+function Dessin_(reqs, pageId) {
+  this.reqs = reqs;
+  this.pageId = pageId;
+  this.n = 0;
+}
+
+Dessin_.prototype.id_ = function () { return this.pageId + '_' + (this.n++); };
+
+Dessin_.prototype.prop_ = function (x, y, w, h) {
+  return {
+    pageObjectId: this.pageId,
+    size: { width: { magnitude: w, unit: 'PT' }, height: { magnitude: h, unit: 'PT' } },
+    transform: { scaleX: 1, scaleY: 1, translateX: x, translateY: y, unit: 'PT' },
+  };
+};
+
+/** Rectangle plein (fond) et/ou bordure (trait). o = { fond, trait, pointille, arrondi } */
+Dessin_.prototype.rect = function (x, y, w, h, o) {
+  const id = this.id_();
+  this.reqs.push({ createShape: { objectId: id, shapeType: o.arrondi ? 'ROUND_RECTANGLE' : 'RECTANGLE', elementProperties: this.prop_(x, y, w, h) } });
+  this.reqs.push({
+    updateShapeProperties: {
+      objectId: id,
+      shapeProperties: {
+        shapeBackgroundFill: o.fond ? { solidFill: { color: { rgbColor: rgb_(o.fond) } } } : { propertyState: 'NOT_RENDERED' },
+        outline: o.trait
+          ? { outlineFill: { solidFill: { color: { rgbColor: rgb_(o.trait) } } }, weight: { magnitude: o.epaisseur || 1, unit: 'PT' }, dashStyle: o.pointille ? 'DASH' : 'SOLID' }
+          : { propertyState: 'NOT_RENDERED' },
+      },
+      fields: 'shapeBackgroundFill,outline',
+    },
+  });
+};
+
+/** Zone de texte. o = { taille, gras, italique, couleur, align ('START'|'CENTER'|'END'), vertical ('TOP'|'MIDDLE'|'BOTTOM') } */
+Dessin_.prototype.texte = function (x, y, w, h, txt, o) {
+  if (!txt) return;
+  const id = this.id_();
+  this.reqs.push({ createShape: { objectId: id, shapeType: 'TEXT_BOX', elementProperties: this.prop_(x, y, w, h) } });
+  this.reqs.push({ insertText: { objectId: id, text: txt } });
+  this.reqs.push({
+    updateTextStyle: {
+      objectId: id,
+      style: {
+        fontFamily: 'Arial',
+        fontSize: { magnitude: o.taille || 12, unit: 'PT' },
+        bold: !!o.gras,
+        italic: !!o.italique,
+        foregroundColor: { opaqueColor: { rgbColor: rgb_(o.couleur || NOIR) } },
+      },
+      textRange: { type: 'ALL' },
+      fields: 'fontFamily,fontSize,bold,italic,foregroundColor',
+    },
+  });
+  this.reqs.push({ updateParagraphStyle: { objectId: id, style: { alignment: o.align || 'START', lineSpacing: o.interligne || 100 }, textRange: { type: 'ALL' }, fields: 'alignment,lineSpacing' } });
+  this.reqs.push({ updateShapeProperties: { objectId: id, shapeProperties: { contentAlignment: o.vertical || 'TOP' }, fields: 'contentAlignment' } });
+};
+
+/** Taille de police selon la longueur du texte et la place disponible. */
+function tailleAuto_(txt, grande) {
+  const n = (txt || '').length;
+  if (grande) return n <= 30 ? 24 : n <= 50 ? 20 : n <= 75 ? 17 : 14;
+  return n <= 30 ? 18 : n <= 50 ? 16 : n <= 75 ? 14 : 12;
+}
+
+// ---------------------------------------------------------------- Cartes
+
+function piedDeCarte_(d, R, c) {
+  d.rect(16, 254, PAGE.w - 32, 1.5, { fond: c.c2 });
+  d.texte(10, 257, 300, 26, R.titre + (R.sousTitre ? '  ·  ' + R.sousTitre : ''), { taille: 11, gras: true, couleur: c.c1, vertical: 'MIDDLE' });
+  d.texte(290, 257, 132, 26, 'Jeu des 12 mois', { taille: 9, couleur: GRIS, align: 'END', vertical: 'MIDDLE' });
+}
+
+function carteMois_(d, R, l, manche) {
+  const c = couleurs_(R, l.index);
+  const t1 = texteSur_(c.c1);
+  const e = R.emojis;
+  const avecObjet = R.contenu !== 'Gage seul';
+  const avecGage = R.contenu !== 'Objet seul';
+
+  // Bandeau du mois
+  d.rect(0, 0, PAGE.w, 64, { fond: c.c1 });
+  d.rect(0, 64, PAGE.w, 4, { fond: c.c2 });
+  d.texte(10, 4, 290, 56, (e && l.emoji ? l.emoji + ' ' : '') + l.mois.toUpperCase(), { taille: 30, gras: true, couleur: t1, vertical: 'MIDDLE' });
+  d.texte(290, 4, 132, 56, 'Manche ' + manche + ' / 12', { taille: 12, gras: true, couleur: t1, align: 'END', vertical: 'MIDDLE' });
+
+  // Colonne de gauche : objet et gage
+  const xg = 10, wg = R.encart ? 268 : PAGE.w - 20;
+  const yBas = 248;
+  const blocs = [];
+  if (avecObjet) blocs.push({ label: (e ? '🎁 ' : '') + 'OBJET À RAPPORTER', val: l.objet, poids: 1 });
+  if (avecGage) {
+    const deux = !!l.gage2;
+    const libelle = l.gageDansAnnee ? 'GAGE À RÉALISER EN ' + l.mois.toUpperCase() : 'GAGE DU PERDANT';
+    blocs.push({
+      label: (e ? '🎭 ' : '') + libelle + (deux ? ' (AU CHOIX)' : ''),
+      val: deux ? '1. ' + l.gage + '\n2. ' + l.gage2 : l.gage,
+      deux,
+      poids: deux ? 1.6 : 1,
+    });
+  }
+  const total = blocs.reduce((t, b) => t + b.poids, 0);
+  let y = 74;
+  blocs.forEach(b => {
+    const hb = (yBas - 74) * b.poids / total;
+    d.texte(xg, y, wg, 18, b.label, { taille: 9, gras: true, couleur: c.c1 });
+    const taille = b.deux
+      ? (b.val.length <= 70 ? 14 : b.val.length <= 110 ? 12 : 11)
+      : tailleAuto_(b.val, blocs.length === 1);
+    d.texte(xg, y + 16, wg, hb - 18, b.val, { taille, gras: true, couleur: NOIR, interligne: b.deux ? 105 : 100 });
+    y += hb;
+  });
+
+  // Encart du perdant (rempli au stylo)
+  if (R.encart) {
+    const x = 286, y = 76, w = 136, h = 168;
+    d.rect(x, y, w, h, { trait: c.c1, pointille: true, arrondi: true });
+    d.texte(x + 4, y + 4, w - 8, 18, 'PERDANT', { taille: 10, gras: true, couleur: c.c1 });
+    d.texte(x + 4, y + 22, w - 8, 30, 'Le dernier à rapporter l\'objet écrit son prénom :', { taille: 8, italique: true, couleur: GRIS });
+    d.rect(x + 10, y + 96, w - 20, 0.8, { fond: '#9A9A9A' });
+    d.rect(x + 14, y + 128, 11, 11, { trait: c.c1 });
+    d.texte(x + 28, y + 122, w - 34, 22, 'Gage fait', { taille: 10, couleur: NOIR, vertical: 'MIDDLE' });
+  }
+
+  piedDeCarte_(d, R, c);
+}
+
+function carteRegle_(d, R) {
+  const c = couleurs_(R);
+  const t1 = texteSur_(c.c1);
+  d.rect(0, 0, PAGE.w, 92, { fond: c.c1 });
+  d.rect(0, 92, PAGE.w, 4, { fond: c.c2 });
+  d.texte(10, 6, PAGE.w - 20, 46, (R.emojis ? '📅 ' : '') + 'JEU DES 12 MOIS', { taille: 28, gras: true, couleur: t1, align: 'CENTER', vertical: 'MIDDLE' });
+  d.texte(10, 50, PAGE.w - 20, 38, R.titre + (R.sousTitre ? '  ·  ' + R.sousTitre : ''), { taille: 14, couleur: t1, align: 'CENTER', vertical: 'MIDDLE' });
+  d.texte(20, 104, PAGE.w - 40, 140, R.regle, { taille: R.regle.length > 380 ? 11 : 13, couleur: NOIR, interligne: 115, vertical: 'MIDDLE' });
+  piedDeCarte_(d, R, c);
+}
+
+function carteGagnant_(d, R, cadeaux) {
+  const c = couleurs_(R);
+  const t1 = texteSur_(c.c1);
+  const e = R.emojis;
+
+  // Bandeau plus haut, aux couleurs de la carte de règle
+  d.rect(0, 0, PAGE.w, 84, { fond: c.c1 });
+  d.rect(0, 84, PAGE.w, 4, { fond: c.c2 });
+  d.texte(10, 4, PAGE.w - 20, 50, (e ? '🏆 ' : '') + 'LE GAGNANT', { taille: 32, gras: true, couleur: t1, align: 'CENTER', vertical: 'MIDDLE' });
+  d.texte(10, 52, PAGE.w - 20, 28, 'Le 13e joueur, encore en jeu après les 12 mois', { taille: 12, couleur: t1, align: 'CENTER', vertical: 'MIDDLE' });
+
+  // Prénom
+  d.texte(24, 96, 120, 20, 'PRÉNOM', { taille: 10, gras: true, couleur: c.c1 });
+  d.rect(24, 140, PAGE.w - 48, 1, { fond: '#9A9A9A' });
+
+  // Cadeau : liste cochée, ou ligne vide
+  const titre = cadeaux.length > 1 ? 'CADEAU (cocher celui remis)' : 'CADEAU';
+  d.texte(24, 150, PAGE.w - 48, 20, (e ? '🎁 ' : '') + titre, { taille: 10, gras: true, couleur: c.c1 });
+  if (!cadeaux.length) {
+    d.rect(24, 210, PAGE.w - 48, 1, { fond: '#9A9A9A' });
+  } else if (cadeaux.length === 1) {
+    d.texte(24, 170, PAGE.w - 48, 76, cadeaux[0], { taille: tailleAuto_(cadeaux[0], true), gras: true, couleur: NOIR, vertical: 'MIDDLE' });
+  } else {
+    const liste = cadeaux.slice(0, 8);
+    const deuxCol = liste.length > 4;
+    const parCol = deuxCol ? Math.ceil(liste.length / 2) : liste.length;
+    const lh = Math.min(20, 78 / parCol);
+    const wc = deuxCol ? (PAGE.w - 48) / 2 : PAGE.w - 48;
+    liste.forEach((txt, k) => {
+      const col = deuxCol && k >= parCol ? 1 : 0;
+      const x = 24 + col * wc, y = 172 + (k - col * parCol) * lh;
+      d.rect(x, y + lh / 2 - 4.5, 9, 9, { trait: c.c1 });
+      d.texte(x + 12, y, wc - 16, lh, txt, { taille: deuxCol ? 9 : 11, couleur: NOIR, vertical: 'MIDDLE' });
+    });
+  }
+
+  piedDeCarte_(d, R, c);
+}
+
+function ficheAnimateur_(d, R, liste, n) {
+  const c = couleurs_(R);
+  const t1 = texteSur_(c.c1);
+  d.rect(0, 0, PAGE.w, 34, { fond: c.c1 });
+  d.texte(10, 0, PAGE.w - 20, 34, 'Fiche animateur ' + n + '/2  ·  ' + R.titre, { taille: 13, gras: true, couleur: t1, vertical: 'MIDDLE' });
+  const h = 41;
+  liste.forEach((l, k) => {
+    const y = 38 + k * h;
+    if (k % 2 === 0) d.rect(0, y, PAGE.w, h, { fond: '#F3F3F3' });
+    const cm = couleurs_(R, l.index);
+    d.rect(0, y, 5, h, { fond: cm.c1 });
+    const tete = (R.ordre === 'Ordre d\'appel' ? l.ordre + '. ' : '') + l.mois;
+    d.texte(8, y, 92, h, tete, { taille: 11, gras: true, couleur: cm.c1, vertical: 'MIDDLE' });
+    const det = [];
+    if (R.contenu !== 'Gage seul') det.push('Objet : ' + (l.objet || '-'));
+    if (R.contenu !== 'Objet seul') det.push((l.gage2 ? 'Gages : ' + (l.gage || '-') + '  |  ' + l.gage2 : 'Gage : ' + (l.gage || '-')));
+    d.texte(98, y, PAGE.w - 104, h, det.join('\n'), { taille: 8, couleur: NOIR, vertical: 'MIDDLE' });
+  });
+}
+
+function pdf(album, role, par) {
+  if (typeof Slides === 'undefined') return { ok: false, error: 'service Google Slides à activer dans le script' };
+  const d = espData_(album), J = d && d.jeux && d.jeux.m12;
+  if (!J || !Array.isArray(J.cal)) return { ok: false, error: 'Aucun calendrier enregistré pour ce jeu' };
+  if (J.secret && role !== 'admin') return { ok: false, error: 'secret' };
+  const f = d.fiche || {}, Rs = J.reglages || {};
+  const occ = String(Rs.occasion || '');
+  const R = {
+    titre: String(Rs.titre || f.titre || 'Jeu des 12 mois'), sousTitre: String(Rs.sous || ''), fete: String(Rs.perso || ''),
+    deuxGages: Rs.choix !== '1 seul gage', contenu: Rs.contenu || 'Objet + gage',
+    theme: Rs.theme || (THEMES[occ] ? occ : 'Saisons'), c1: Rs.c1 || '#7B2CBF', c2: Rs.c2 || '#FFD60A',
+    emojis: Rs.emojis !== 'Non', encart: Rs.encart !== 'Non', cadeauGagnant: Rs.cadeau || 'Cadeaux cochés',
+    ordre: 'Calendrier', pagesPlus: Rs.pages || 'Règle + fiche animateur', regle: String(Rs.regle || REGLE),
+  };
+  const avecObjet = R.contenu !== 'Gage seul', avecGage = R.contenu !== 'Objet seul';
+  const lignes = J.cal.slice(0, 12).map((c, i) => ({ index: i, mois: MOIS[i], emoji: EMOJIS[i], ordre: i + 1,
+    objet: String(c.o || '').trim(), gage: String((c.g || [])[0] || '').trim(), gage2: String((c.g || [])[1] || '').trim() }));
+  if (!lignes.some(l => l.objet || l.gage)) return { ok: false, error: 'Le calendrier est vide' };
+  const manques = lignes.filter(l => (avecObjet && !l.objet) || (avecGage && !l.gage)).map(l => l.mois);
+  const types = {}; (jeuCat_().gages || []).forEach(g => { types[g.nom] = g.type; });
+  const cadeaux = R.cadeauGagnant === 'Cadeaux cochés' ? (J.cadeaux || []).map(c => perso_(String(c), R.fete)) : [];
+  const cartes = lignes.map(l => Object.assign({}, l, { objet: perso_(l.objet, R.fete), gage: perso_(l.gage, R.fete),
+    gage2: R.deuxGages && avecGage ? perso_(l.gage2, R.fete) : '', gageDansAnnee: types[l.gage] === "Dans l'année" }));
+  R.regle = perso_(R.regle, R.fete);
+
+  let dossier = null;
+  if (J.sid) { try { const it = DriveApp.getFileById(J.sid).getParents(); if (it.hasNext()) dossier = it.next(); } catch (e) {} }
+  if (!dossier) dossier = DriveApp.getFolderById(DOSSIER_JEUX);
+  const v = (J.pdfs || []).reduce((m, x) => Math.max(m, x.v || 0), 0) + 1;
+  const nom = 'Cartes 12 mois - ' + [f.date, f.titre].filter(String).join(' ') + ' - v' + v + ' - ' + Utilities.formatDate(new Date(), 'Europe/Paris', "yyyy-MM-dd HH'h'mm");
+  const presId = DriveApp.getFileById(BIN_MODELE).makeCopy(nom, dossier).getId();   // même modèle vide 6 x 4 que les binômes
+  const pres = Slides.Presentations.get(presId), anciennes = (pres.slides || []).map(s => s.objectId);
+  const layout = (pres.layouts || []).find(l => l.layoutProperties && l.layoutProperties.name === 'BLANK') || (pres.layouts || [])[0];
+  const refLayout = layout ? { layoutId: layout.objectId } : { predefinedLayout: 'BLANK' };
+
+  const pages = [];
+  if (R.pagesPlus === 'Règle + fiche animateur') pages.push({ type: 'regle' });
+  cartes.forEach((l, k) => pages.push({ type: 'mois', l, manche: k + 1 }));
+  pages.push({ type: 'gagnant' });
+  if (R.pagesPlus !== 'Aucune') { pages.push({ type: 'fiche', liste: cartes.slice(0, 6), n: 1 }); pages.push({ type: 'fiche', liste: cartes.slice(6), n: 2 }); }
+  for (let i = 0; i < pages.length; i += 3) {
+    const reqs = [];
+    pages.slice(i, i + 3).forEach((p, k) => {
+      const pid = 'p' + (i + k) + '_' + Date.now().toString(36);
+      reqs.push({ createSlide: { objectId: pid, insertionIndex: i + k, slideLayoutReference: refLayout } });
+      const dd = new Dessin_(reqs, pid);
+      if (p.type === 'regle') carteRegle_(dd, R);
+      if (p.type === 'mois') carteMois_(dd, R, p.l, p.manche);
+      if (p.type === 'gagnant') carteGagnant_(dd, R, cadeaux);
+      if (p.type === 'fiche') ficheAnimateur_(dd, R, p.liste, p.n);
+    });
+    if (i === 0) anciennes.forEach(id => reqs.push({ deleteObject: { objectId: id } }));
+    Slides.Presentations.batchUpdate({ requests: reqs }, presId);
+  }
+  const fpdf = dossier.createFile(DriveApp.getFileById(presId).getAs(MimeType.PDF)).setName(nom + '.pdf');
+  try { fpdf.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}
+
+  const lk = LockService.getScriptLock(); lk.waitLock(25000);
+  try {
+    const d2 = espData_(album), JJ = d2.jeux.m12, ver = { v: v, pdf: fpdf.getId(), slides: presId, nom: nom, nb: pages.length, manques: manques, le: stamp_(), par: par };
+    JJ.pdfs = (JJ.pdfs || []).concat([ver]);
+    d2.hist.push({ le: stamp_(), par: par, champ: 'jeu.m12.pdf', avant: '', apres: 'PDF v' + v + ' : ' + pages.length + ' cartes' + (manques.length ? ' (incomplets : ' + manques.join(', ') + ')' : '') });
+    espSave_(album, d2);
+    return { ok: true, pdf: ver };
+  } finally { lk.releaseLock(); }
+}
+return { pdf };
+})();

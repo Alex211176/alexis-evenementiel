@@ -59,7 +59,7 @@ window.JEUX = (() => {
   function syncBox(E, j, g){
     if(j.role !== "admin") return "";
     const J = j.jeux[g] || {};
-    if(g === "bin") return `<details class="card priv" style="padding-top:10px;padding-bottom:10px"><summary style="cursor:pointer;color:var(--soft);font-size:14px">📄 Copie dans le Google Sheet (facultatif)${J.sync ? " · dernier envoi " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : ""}</summary>
+    if(g === "bin" || g === "m12") return `<details class="card priv" style="padding-top:10px;padding-bottom:10px"><summary style="cursor:pointer;color:var(--soft);font-size:14px">📄 Copie dans le Google Sheet (facultatif)${J.sync ? " · dernier envoi " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : ""}</summary>
       <small style="display:block;color:var(--soft);margin:6px 0 8px">Plus besoin pour le PDF. Utile seulement pour tes menus du Sheet (Bilan, Compléter automatiquement) ou comme sauvegarde.</small>
       <div class="row">${J.sid ? `<a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/${E.esc(J.sid)}/edit" id="jxopen">Ouvrir</a>` : ""}<button class="btn sm" id="jxsync">⇪ Envoyer dans le Sheet</button></div></details>`;   // binômes : le PDF se fait depuis l'espace
     return `<div class="card priv"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Préparer le matériel</b><small style="display:block;color:var(--soft)" id="jxsyt">Le client fait seulement ses choix ci-dessous. Quand il a fini, appuie ici : ses choix sont recopiés dans le Google Sheet de son jeu (créé si besoin), où tes menus font le tirage et le PDF à imprimer.${J.sync ? "<br>Dernier envoi : " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : ""}</small></div>
@@ -78,7 +78,7 @@ window.JEUX = (() => {
     const b = document.getElementById("jxpdfgo"); if(!b) return;
     b.onclick = async () => { await sv.flush(); b.disabled = true; b.textContent = "Création… (≈ 1 min)";
       try{ const r = await E.call({ action: "jeupdf", album: E.G, pw: E.pw, g, who: (j.fiche || {}).prenoms || "" }); if(!r.ok) throw new Error(r.error);
-        const J = j.jeux[g]; J.pdfs = (J.pdfs || []).concat([r.pdf]); E.toast("✓ PDF v" + r.pdf.v + " prêt : " + r.pdf.nb + " " + (g === "bin" ? "étiquettes" : "cartes"));
+        const J = j.jeux[g]; J.pdfs = (J.pdfs || []).concat([r.pdf]); E.toast("✓ PDF v" + r.pdf.v + " prêt : " + r.pdf.nb + " " + (g === "bin" ? "étiquettes" : "cartes") + ((r.pdf.manques || []).length ? " · incomplet : " + r.pdf.manques.join(", ") : ""));
         window.open("https://drive.google.com/file/d/" + r.pdf.pdf + "/view", "_blank"); redraw(); }
       catch(err){ E.toast("PDF impossible (" + err.message + ")"); b.disabled = false; b.textContent = "Générer le PDF"; } };
   }
@@ -372,12 +372,25 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         ${L.map((m, k) => `<div class="jx-sr" style="margin-bottom:4px"><span style="align-self:center;color:var(--soft);font-size:13px;width:18px">${k + 1}.</span>${musBtn("c#" + k)}</div>`).join("")}
         <div class="row" style="margin-top:4px"><button type="button" class="btn sm" data-mu="c#new">＋ Ajouter un morceau</button>${L.length ? '<button type="button" class="btn sm" id="jxcdef">⭐ Par défaut pour tous mes clients</button>' : ""}</div>
         ${L.length > 1 ? `<div class="chips" id="jxcmode" style="margin-top:8px">${[["alternance", "En alternance (chacun son tour)"], ["aleatoire", "Au hasard"], ["unique", "Toujours le 1er"]].map(([k, l]) => `<label class="chip${(c.mode || "alternance") === k ? " on" : ""}"><input type="radio" name="jxcm" value="${k}"${(c.mode || "alternance") === k ? " checked" : ""}>${l}</label>`).join("")}</div>` : ""}</div>`; };
+    /* 🎨 apparence des cartes imprimées (mêmes choix que l'onglet Réglages de la trame) */
+    const THEME_DEF = ["Anniversaire", "Mariage"].includes(occ) ? occ : "Saisons";
+    const ch = (k, opts, def) => `<div class="chips" data-r="${k}">${opts.map(o => `<label class="chip${(R[k] || def) === o ? " on" : ""}"><input type="radio" name="r_${k}" value="${E.esc(o)}"${(R[k] || def) === o ? " checked" : ""}${dis}>${E.esc(o)}</label>`).join("")}</div>`;
+    const apparence = () => { const th = R.theme || THEME_DEF, v = (k, d) => R[k] || d;
+      return `<details class="card"${R.theme ? " open" : ""}><summary style="cursor:pointer"><b style="font-weight:400">🎨 Apparence des cartes</b> <small style="color:var(--soft)">· ${E.esc(th)}</small></summary>
+        <label class="f">Couleurs</label><div class="chips" data-r="theme">${[["Saisons", "Saisons (une couleur par mois)"], ["Anniversaire", "Noir et or"], ["Disco", "Disco"], ["Mariage", "Rose poudré"], ["Noël", "Noël"], ["Personnalisé", "Mes couleurs"]].map(o => `<label class="chip${th === o[0] ? " on" : ""}"><input type="radio" name="r_theme" value="${o[0]}"${th === o[0] ? " checked" : ""}${dis}>${o[1]}</label>`).join("")}</div>
+        ${th === "Personnalisé" ? `<div class="row" style="margin-top:6px"><label>Principale <input type="color" data-t="c1" value="${E.esc(v("c1", "#7B2CBF"))}"${dis}></label><label>Secondaire <input type="color" data-t="c2" value="${E.esc(v("c2", "#FFD60A"))}"${dis}></label></div>` : ""}
+        <label class="f">Emojis sur les cartes</label>${ch("emojis", ["Oui", "Non"], "Oui")}
+        <label class="f">Case « prénom du perdant » sur chaque mois</label>${ch("encart", ["Oui", "Non"], "Oui")}
+        <label class="f">Pages en plus</label>${ch("pages", ["Règle + fiche animateur", "Aucune"], "Règle + fiche animateur")}
+        <label class="f" for="jr_regle">Règle imprimée</label><textarea id="jr_regle" data-t="regle" rows="4" placeholder="13 joueurs montent sur scène. À chaque mois, l'animateur annonce un objet à rapporter. Le dernier à revenir avec l'objet est éliminé : il fait le gage et écrit son prénom sur la carte du mois. Après les 12 mois, le 13e joueur encore en jeu gagne et repart avec son cadeau."${dis}>${E.esc(R.regle || "")}</textarea>
+        <small style="color:var(--soft)">Vide = la règle habituelle (affichée en gris).</small></details>`; };
     const draw = () => {
       const K = C.cadeaux.filter(x => okOcc(x) && okPub(x)), avecO = R.contenu !== "Gage seul", avecG = R.contenu !== "Objet seul";
       app.innerHTML = `${cpl ? `<p class="sub" style="margin:0 0 2px">${E.esc(f.titre || "")}${f.date ? " · " + E.esc(E.fdate(f.date)) : ""}</p>` : '<button class="btn sm" id="jxback">← Jeux</button>'}<h1 style="margin-top:14px">📅 Jeu des 12 mois</h1>
         <p class="sub">${cpl ? `Bonjour ${E.esc(j.cplNom || "")} ! Merci de préparer cette surprise${R.perso ? " pour " + E.esc(R.perso) : ""} : elles ne voient rien de cette page. ` : ""}13 joueurs montent sur scène. À chaque mois, il faut rapporter un objet : le dernier revenu fait un gage. Le dernier joueur en jeu gagne un cadeau. <span class="saved" id="jxsv"></span></p>${cpl ? "" : choixBar(E, j, "m12", lock)}
         ${admin ? secretAdmin() : ""}
         <div class="jx-cnt" id="jxcnt"></div>
+        ${cpl ? "" : apparence() + pdfBox(E, j, "m12")}
         ${syncBox(E, j, "m12")}
         <div class="card"><h2>Réglages</h2>
           <label class="f" for="jr_titre">Titre sur les cartes</label><input id="jr_titre" data-t="titre" value="${E.esc(R.titre || "")}"${dis}>
@@ -532,7 +545,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(a){ const k = a.dataset.add, inp = document.getElementById("jxa_" + k), v = inp.value.trim(); if(!v) return; J.plus[k].push(v.slice(0, 200)); inp.value = ""; redrawPerso(k); }
         if(d){ const [k, i] = d.dataset.del.split("|"); J.plus[k].splice(+i, 1); redrawPerso(k); } };
       app.querySelectorAll(".jx-add input").forEach(i => i.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); app.querySelector(`[data-add="${i.id.slice(4)}"]`).click(); } });
-      wireSync(E, j, "m12", sv); wireChoix(E, j, "m12");
+      wireSync(E, j, "m12", sv); wireChoix(E, j, "m12"); wirePdf(E, j, "m12", sv, () => { const y = scrollY; draw(); scrollTo(0, y); });
       const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Vider le calendrier et le cadeau ? (les réglages restent)")) return;
         J.cal = Array.from({ length: 12 }, () => ({ o: "", g: [] })); J.cadeaux = C.cadeaux.filter(x => x.def).map(x => x.nom); J.plus = { objets: [], gages: [], cadeaux: [] }; syncLists(); sv.later(); redraw(); }); }
     const redraw = () => { const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc), y = scrollY; draw(); scrollTo(0, y);
