@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Espace client · Alexis Événementiel 81</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant:wght@400;500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* Espace client — même charte que les albums (encre, blanc, vert-de-gris ; Cormorant + Jost).
+   Sans paramètre : tableau de bord du photographe (« Mes événements », « ＋ Nouveau client »).
+   ?g=<idAlbum> : l'espace de l'événement (photographe ou client avec son code). */
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f4,#111312);--card:light-dark(#fff,#1a1c1b);--ink:light-dark(#1b1d1c,#ecebe8);--soft:light-dark(#6c706d,#a3a6a3);--line:light-dark(#e3e3df,#2a2d2b);--acc:light-dark(#4a5a52,#9fb3a8);--accbg:light-dark(#e9eeeb,#1f2724);--warn:light-dark(#a8550f,#f0a35e);--warnbg:light-dark(#fdf1e6,#2b2016);--ok:light-dark(#2f6b46,#7fc79a)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.55 Jost,system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+a{color:inherit}
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar{max-width:900px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px}
+.brand{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);flex:1}
+main{max-width:900px;margin:0 auto;padding:18px 16px 60px}
+h1{font:400 34px/1.1 Cormorant,Georgia,serif;margin:0 0 4px}
+h2{font:400 26px/1.15 Cormorant,Georgia,serif;margin:0 0 10px}
+.sub{color:var(--soft);font-size:15px;margin:0 0 16px}
+.btn{font:inherit;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.sm{min-height:36px;font-size:14px;padding:0 12px}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+label.f{display:block;font-size:14px;color:var(--soft);margin:12px 0 4px}
+input,select,textarea{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+textarea{min-height:90px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;cursor:pointer;background:var(--card);user-select:none}
+.chip input{width:auto;min-height:0;margin:0}
+.chip.on{background:var(--accbg);border-color:var(--acc)}
+.st{display:inline-block;font-size:12px;letter-spacing:.04em;border-radius:999px;padding:3px 10px;background:var(--accbg);color:var(--acc);white-space:nowrap}
+.st.perdu{background:var(--warnbg);color:var(--warn)}.st.album{background:transparent;border:1px solid var(--line);color:var(--soft)}
+.ev{display:flex;gap:12px;align-items:center;text-decoration:none;padding:12px 14px;border-bottom:1px solid var(--line)}
+.ev:last-child{border-bottom:0}
+.ev .d{font-variant-numeric:tabular-nums;color:var(--soft);font-size:13px;width:78px;flex:none;line-height:1.25}
+.ev .d b{display:block;font:500 20px/1 Jost;color:var(--ink)}
+.ev .t{flex:1}.ev .t b{display:block;font-weight:400}.ev .t small{color:var(--soft)}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.filt{display:flex;gap:6px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}
+.filt .chip{flex:none}
+.steps{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.steps button{flex:none;font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--soft);border-radius:999px;padding:6px 11px;cursor:pointer}
+.steps button.done{color:var(--ink)}
+.steps button.cur{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.steps button.perdu.cur{background:var(--warn);border-color:var(--warn)}
+.sec{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.sec:first-of-type{border-top:0}
+.sec .ic{font-size:22px;width:32px;text-align:center}
+.sec .t{flex:1}.sec .t small{display:block;color:var(--soft);font-size:13px}
+.soon{font-size:12px;color:var(--soft);border:1px dashed var(--line);border-radius:999px;padding:3px 9px}
+.hist{font-size:13.5px;color:var(--soft);margin:0;padding:0;list-style:none}
+.hist li{padding:6px 0;border-top:1px solid var(--line)}.hist b{color:var(--ink);font-weight:400}
+.code{font:500 30px/1 Jost;letter-spacing:.2em}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(30px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;transition:.25s;z-index:50;pointer-events:none}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.saved{font-size:12px;color:var(--ok);margin-left:6px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media (max-width:520px){.grid2{grid-template-columns:1fr}h1{font-size:30px}}
+</style>
+</head>
+<body>
+<header><div class="bar"><span class="brand">Alexis Événementiel 81</span><a class="btn sm" id="home" href="./" hidden>☰ Mes événements</a><button class="btn sm" id="out" hidden>Se déconnecter</button></div></header>
+<main id="app"><p class="sub">Chargement…</p></main>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
+const SITE = "https://alexisevenementiel.fr";
+const $ = id => document.getElementById(id), app = $("app");
+const P = new URLSearchParams(location.search), G = (P.get("g") || "").trim();
+const store = { get(k){ try{ return localStorage.getItem(k) || ""; }catch(e){ return ""; } }, set(k, v){ try{ v ? localStorage.setItem(k, v) : localStorage.removeItem(k); }catch(e){} } };
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const toast = t => { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove("on"), 2400); };
+const call = async body => { const r = await fetch(API, { method: "POST", body: JSON.stringify(body) }); if(!r.ok) throw new Error("Erreur " + r.status); return r.json(); };
+
+/* ---- vocabulaire selon le type d'événement ---- */
+const TYPES = ["Mariage", "Anniversaire", "Baptême", "Fête d'entreprise", "Soirée privée", "Autre"];
+const PRESTA = ["DJ / animation", "Photographie", "Photobooth", "Captation 360°", "Vidéoprojecteur et écran géant", "Éclairage d'ambiance", "Boule à facettes", "Livre d'or audio", "Sculpture sur ballons", "Étincelles froides"];
+const STATUTS = [["contact", "Contact"], ["devis", "Devis envoyé"], ["relance", "Relance"], ["accepte", "Accepté"], ["acompte", "Acompte reçu"], ["preparation", "En préparation"], ["jourj", "Jour J"], ["livre", "Album livré"], ["perdu", "Perdu"]];
+const SL = Object.fromEntries(STATUTS); SL.album = "Album";
+const CHAMP = { type: "Type", date: "Date", titre: "Nom de l'événement", prenoms: "Prénoms", tel: "Téléphone", email: "E-mail", lieu: "Lieu", invites: "Invités", prestations: "Prestations", notes: "Notes", playlist: "Playlist", statut: "Statut" };
+const titreAuto = (type, prenoms) => { const p = (prenoms || "").trim(); if(!p) return "";
+  return type === "Mariage" ? "Mariage de " + p.replace(/\s+et\s+/i, " & ") : type === "Anniversaire" ? "Anniversaire de " + p : type === "Baptême" ? "Baptême de " + p : p; };
+const fdate = (iso, opt) => { const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString("fr-FR", opt || { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : ""; };
+const val = v => Array.isArray(v) ? v.join(", ") : String(v == null || v === "" ? "—" : v);
+
+/* ================= Tableau de bord du photographe ================= */
+let ADMIN = store.get("bo_admin");
+function loginForm(title, text, onOk, kind){
+  app.innerHTML = `<h1>${esc(title)}</h1><p class="sub">${esc(text)}</p><form class="card" id="lf"><label class="f" for="pw">${kind === "client" ? "Votre code" : "Mot de passe photographe"}</label>
+    <input id="pw" type="${kind === "client" ? "text" : "password"}" autocomplete="${kind === "client" ? "one-time-code" : "current-password"}" ${kind === "client" ? 'autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em"' : ""}>
+    <p id="le" style="color:var(--warn);font-size:14px;margin:8px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn pri" type="submit">Ouvrir</button></div></form>`;
+  $("lf").onsubmit = async e => { e.preventDefault(); const v = $("pw").value.trim(); if(!v) return; $("le").textContent = "";
+    try{ if(!(await onOk(kind === "client" ? v.toUpperCase() : v))) $("le").textContent = kind === "client" ? "Code incorrect." : "Mot de passe incorrect."; }catch(err){ $("le").textContent = "Connexion impossible (" + err.message + ")."; } };
+  setTimeout(() => $("pw").focus(), 50);
+}
+async function dashboard(){
+  if(!ADMIN) return loginForm("Mes événements", "Espace réservé au photographe.", async pw => { const j = await call({ action: "evlist", pw }); if(!j.ok) return false; ADMIN = pw; store.set("bo_admin", pw); showDash(j.events); return true; });
+  app.innerHTML = '<p class="sub">Chargement de vos événements…</p>';
+  try{ const j = await call({ action: "evlist", pw: ADMIN }); if(!j.ok){ ADMIN = ""; store.set("bo_admin", ""); return dashboard(); } showDash(j.events); }
+  catch(e){ app.innerHTML = '<p class="sub">Connexion impossible pour le moment. Réessayez.</p>'; }
+}
+function showDash(evs){
+  $("out").hidden = false; let filt = "actifs";
+  const today = new Date().toISOString().slice(0, 10);
+  const draw = () => {
+    const sel = evs.filter(e => filt === "tous" ? true : filt === "actifs" ? (e.s !== "perdu" && e.s !== "album" && e.s !== "livre" && (!e.d || e.d >= today)) : filt === "passes" ? (e.d && e.d < today) || e.s === "livre" || e.s === "album" : e.s === filt);
+    const n = k => evs.filter(e => e.s === k).length;
+    app.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h1>Mes événements</h1><button class="btn pri" id="nv">＋ Nouveau client</button></div>
+      <div class="filt">${[["actifs", "À venir"], ["contact", "Contact"], ["devis", "Devis"], ["accepte", "Acceptés"], ["preparation", "En préparation"], ["passes", "Passés"], ["perdu", "Perdus"], ["tous", "Tous"]]
+        .map(([k, l]) => `<span class="chip${filt === k ? " on" : ""}" data-f="${k}">${l}${["contact", "devis", "accepte", "preparation", "perdu"].includes(k) ? " · " + n(k) : ""}</span>`).join("")}</div>
+      <div class="list">${sel.length ? sel.map(e => { const dt = e.d ? new Date(e.d + "T12:00") : null;
+        return `<a class="ev" href="?g=${encodeURIComponent(e.id)}"><div class="d">${dt ? `<b>${dt.getDate()}</b>${dt.toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}` : "—"}</div>
+          <div class="t"><b>${esc(e.t)}</b><small>${esc([e.type, e.fiche ? "" : "album sans fiche"].filter(Boolean).join(" · "))}</small></div><span class="st ${e.s}">${esc(SL[e.s] || e.s)}</span></a>`; }).join("")
+        : '<p class="sub" style="padding:16px;margin:0">Aucun événement ici.</p>'}</div>`;
+    app.querySelectorAll("[data-f]").forEach(c => c.onclick = () => { filt = c.dataset.f; draw(); });
+    $("nv").onclick = newClient;
+  };
+  draw();
+}
+
+/* ---- ＋ Nouveau client : 2 minutes au premier rendez-vous ---- */
+function newClient(){
+  app.innerHTML = `<h1>Nouveau client</h1><p class="sub">En validant : son dossier, sa vitrine, son code et son espace sont créés, et vous entrez dans son espace.</p>
+  <form class="card" id="nf">
+    <label class="f">Type d'événement</label><div class="chips" id="ty">${TYPES.map((t, i) => `<label class="chip${i ? "" : " on"}"><input type="radio" name="ty" value="${esc(t)}"${i ? "" : " checked"}> ${esc(t)}</label>`).join("")}</div>
+    <div class="grid2"><div><label class="f" for="dt">Date</label><input id="dt" type="date" required></div>
+    <div><label class="f" for="iv">Invités (environ)</label><input id="iv" type="number" inputmode="numeric" min="0" placeholder="ex. 80"></div></div>
+    <label class="f" for="pr">Prénoms</label><input id="pr" placeholder="ex. Julie et Marc" autocomplete="off">
+    <label class="f" for="ti">Nom de l'événement</label><input id="ti" placeholder="ex. Mariage de Julie & Marc" required>
+    <div class="grid2"><div><label class="f" for="te">Téléphone</label><input id="te" type="tel" inputmode="tel" autocomplete="off"></div>
+    <div><label class="f" for="em">E-mail</label><input id="em" type="email" inputmode="email" autocomplete="off"></div></div>
+    <label class="f" for="li">Lieu</label><input id="li" placeholder="Salle, ville">
+    <label class="f">Prestations qui l'intéressent</label><div class="chips" id="ps">${PRESTA.map(p => `<label class="chip"><input type="checkbox" value="${esc(p)}"> ${esc(p)}</label>`).join("")}</div>
+    <label class="f" for="no">Notes</label><textarea id="no" placeholder="Ce qu'il faut retenir du rendez-vous"></textarea>
+    <p id="ne" style="color:var(--warn);font-size:14px;margin:8px 0 0"></p>
+    <div class="row" style="margin-top:14px"><button class="btn pri" type="submit" id="ok">Créer et ouvrir son espace</button><a class="btn" href="./">Annuler</a></div></form>`;
+  const chips = box => box.querySelectorAll("input").forEach(i => i.addEventListener("change", () => box.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked))));
+  chips($("ty")); chips($("ps"));
+  let auto = true; const upd = () => { if(auto) $("ti").value = titreAuto(new FormData($("nf")).get("ty"), $("pr").value); };
+  $("pr").oninput = upd; $("ty").addEventListener("change", upd); $("ti").oninput = () => auto = !$("ti").value;
+  $("nf").onsubmit = async e => { e.preventDefault(); $("ne").textContent = "";
+    const fiche = { type: new FormData($("nf")).get("ty"), date: $("dt").value, titre: $("ti").value.trim(), prenoms: $("pr").value.trim(), tel: $("te").value.trim(), email: $("em").value.trim(),
+      lieu: $("li").value.trim(), invites: $("iv").value.trim(), prestations: [...$("ps").querySelectorAll("input:checked")].map(i => i.value), notes: $("no").value.trim() };
+    if(!fiche.date || !fiche.titre){ $("ne").textContent = "La date et le nom de l'événement sont nécessaires."; return; }
+    $("ok").disabled = true; $("ok").textContent = "Création…";
+    try{ const j = await call({ action: "evcreate", pw: ADMIN, fiche }); if(!j.ok) throw new Error(j.error);
+      store.set("esp_new_" + j.album, "1"); location.href = "?g=" + encodeURIComponent(j.album); }
+    catch(err){ $("ne").textContent = "Création impossible (" + err.message + ")."; $("ok").disabled = false; $("ok").textContent = "Créer et ouvrir son espace"; } };
+}
+
+/* ================= Espace d'un événement ================= */
+async function espace(){
+  const key = "bo_" + G; let pw = ADMIN || store.get(key);
+  const open = async p => { const j = await call({ action: "espget", album: G, pw: p }); if(!j.ok) return null; return j; };
+  let j = pw ? await open(pw).catch(() => null) : null;
+  if(!j) return loginForm("Votre espace", "Entrez le code reçu de votre photographe.", async p => { const r = await open(p); if(!r) return false; store.set(r.role === "admin" ? "bo_admin" : key, p); if(r.role === "admin") ADMIN = p; showEspace(r, p); return true; }, "client");
+  showEspace(j, pw);
+}
+function showEspace(j, pw){
+  const admin = j.role === "admin", f = j.fiche || {}; let statut = j.statut || "";
+  $("home").hidden = !admin; $("out").hidden = false;
+  document.title = (f.titre || "Espace client") + " · Alexis Événementiel 81";
+  const vitrine = SITE + "/album/?g=" + encodeURIComponent(G), lien = SITE + "/espace/?g=" + encodeURIComponent(G);
+  const nouveau = store.get("esp_new_" + G); if(nouveau) store.set("esp_new_" + G, "");
+  const msgTxt = `Bonjour${f.prenoms ? " " + f.prenoms : ""} ! Voici votre espace pour préparer ${f.titre || "votre événement"} avec Alexis Événementiel 81 : ${lien}\nVotre code : ${j.code || ""}\nVos photos y seront aussi après la fête.`;
+  app.innerHTML = `
+    <p class="sub" style="margin:0 0 2px">${esc(f.type || "")}${f.date ? " · " + esc(fdate(f.date)) : ""}</p>
+    <h1>${esc(f.titre || "Votre événement")}</h1>
+    ${admin ? `<div class="steps" id="steps">${STATUTS.map(([k, l]) => `<button type="button" data-s="${k}" class="${k}">${l}</button>`).join("")}</div>` : `<p class="sub">Bienvenue ! Ici, vous me transmettez tout pour préparer votre événement, à votre rythme : tout s'enregistre au fur et à mesure.</p>`}
+    ${admin ? `<div class="card" ${nouveau ? 'style="border-color:var(--acc)"' : ""}>${nouveau ? '<p style="margin:0 0 8px;color:var(--ok)">✓ Espace créé. Montrez-le au client, puis envoyez-lui son lien et son code.</p>' : ""}
+      <div class="row" style="justify-content:space-between"><div><small style="color:var(--soft)">Code client</small><div class="code">${esc(j.code || "—")}</div></div>
+      <div class="row"><a class="btn sm" id="sms" href="sms:${esc((f.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msgTxt)}">💬 SMS</a><a class="btn sm" href="mailto:${esc(f.email || "")}?subject=${encodeURIComponent("Votre espace · " + (f.titre || ""))}&body=${encodeURIComponent(msgTxt)}">✉️ E-mail</a><button class="btn sm" id="cp">Copier</button></div></div></div>` : ""}
+    <div class="card"><h2>Votre événement</h2>
+      <div class="sec"><span class="ic">🖼</span><div class="t">Votre vitrine<small>${admin ? "Vide pour l'instant : « Bientôt vos photos »" : "Vos photos et vidéos y seront après la fête"}</small></div><a class="btn sm" href="${vitrine}">Ouvrir</a></div>
+      <div class="sec"><span class="ic">📝</span><div class="t">Questionnaire<small>Déroulé, lieux, horaires, contacts</small></div><span class="soon">bientôt</span></div>
+      <div class="sec"><span class="ic">🎵</span><div class="t">Musique<small>Vos titres par moment clé, votre playlist Deezer</small></div><span class="soon">bientôt</span></div>
+      <div class="sec"><span class="ic">🎲</span><div class="t">Jeux<small>Binômes, 12 mois, Bingo Disco — en option</small></div><span class="soon">bientôt</span></div>
+      <div class="sec"><span class="ic">📄</span><div class="t">Devis<small>${admin ? "Création du devis depuis le catalogue" : "Votre devis à consulter et accepter"}</small></div><span class="soon">bientôt</span></div>
+    </div>
+    <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
+    ${admin ? `<div class="card"><h2>Historique</h2><ul class="hist" id="hist"></ul></div>` : ""}`;
+  /* statut */
+  const drawSteps = () => { if(!admin) return; const i = STATUTS.findIndex(x => x[0] === statut);
+    $("steps").querySelectorAll("button").forEach((b, k) => { b.classList.toggle("cur", b.dataset.s === statut); b.classList.toggle("done", statut !== "perdu" && k < i && b.dataset.s !== "perdu"); }); };
+  drawSteps();
+  if(admin){
+    $("steps").onclick = e => { const b = e.target.closest("button"); if(!b || b.dataset.s === statut) return;
+      const note = b.dataset.s === "perdu" ? (prompt("Raison (prix, date déjà prise…) :") || "") : "";
+      const avant = statut; statut = b.dataset.s; drawSteps(); addHist({ le: "à l'instant", par: "Photographe", champ: "statut", avant, apres: statut + (note ? " — " + note : "") });
+      call({ action: "espstatut", album: G, pw, statut, note }).then(r => { if(!r.ok) throw new Error(r.error); toast("Statut : " + SL[statut]); })
+        .catch(err => { statut = avant; drawSteps(); toast("Statut non enregistré (" + err.message + ")"); }); };
+    $("cp").onclick = () => navigator.clipboard.writeText(msgTxt).then(() => toast("Message copié"));
+  }
+  /* fiche : chaque champ s'enregistre en quittant la case ; historique des modifications */
+  const champs = admin ? [["type", "select"], ["date", "date"], ["titre"], ["prenoms"], ["tel", "tel"], ["email", "email"], ["lieu"], ["invites", "number"], ["prestations", "multi"], ["notes", "area"]]
+                       : [["prenoms"], ["tel", "tel"], ["email", "email"], ["lieu"], ["invites", "number"], ["notes", "area"]];
+  $("fiche").innerHTML = champs.map(([k, t]) => `<label class="f" for="c_${k}">${CHAMP[k]}${!admin && k === "notes" ? " (une info à me transmettre ?)" : ""}</label>` + (
+    t === "select" ? `<select id="c_${k}">${TYPES.map(x => `<option${x === f[k] ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>` :
+    t === "area" ? `<textarea id="c_${k}">${esc(f[k] || "")}</textarea>` :
+    t === "multi" ? `<div class="chips" id="c_${k}">${PRESTA.concat((f[k] || []).filter(x => !PRESTA.includes(x))).map(p => `<label class="chip${(f[k] || []).includes(p) ? " on" : ""}"><input type="checkbox" value="${esc(p)}"${(f[k] || []).includes(p) ? " checked" : ""}> ${esc(p)}</label>`).join("")}</div>` :
+    `<input id="c_${k}" type="${t || "text"}" value="${esc(f[k] || "")}">`)).join("");
+  const save = (k, v) => { const avant = f[k]; if(JSON.stringify(avant == null ? "" : avant) === JSON.stringify(v)) return; f[k] = v; $("sv").textContent = "enregistrement…";
+    addHist({ le: "à l'instant", par: admin ? "Photographe" : "Vous", champ: k, avant, apres: v });
+    call({ action: "espput", album: G, pw, champs: { [k]: v }, who: f.prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error); $("sv").textContent = "✓ enregistré"; setTimeout(() => $("sv").textContent = "", 2000); })
+      .catch(err => { $("sv").textContent = ""; toast("Non enregistré (" + err.message + "). Réessayez."); f[k] = avant; }); };
+  champs.forEach(([k, t]) => { const el = $("c_" + k);
+    if(t === "multi") el.addEventListener("change", () => { el.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); save(k, [...el.querySelectorAll("input:checked")].map(i => i.value)); });
+    else el.addEventListener("change", () => save(k, el.value.trim())); });
+  /* historique */
+  const H = (j.hist || []).slice().reverse();
+  function addHist(h){ if(!admin) return; H.unshift(h); drawHist(); }
+  function drawHist(){ if(!admin) return; $("hist").innerHTML = H.slice(0, 80).map(h => `<li>${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2/$1 $4h$5"))} · ${esc(h.par)} · <b>${esc(CHAMP[h.champ] || h.champ)}</b> : ${h.champ === "statut" ? esc(SL[String(h.apres).split(" — ")[0]] || h.apres) + esc(String(h.apres).includes(" — ") ? " (" + String(h.apres).split(" — ")[1] + ")" : "") : (h.avant !== "" && h.avant != null ? esc(val(h.avant)) + " → " : "") + esc(val(h.apres))}</li>`).join("") || "<li>Rien pour l'instant.</li>"; }
+  drawHist();
+}
+
+$("out").onclick = () => { store.set("bo_admin", ""); if(G) store.set("bo_" + G, ""); ADMIN = ""; location.href = G ? "?g=" + encodeURIComponent(G) : "./"; };
+G ? espace() : dashboard();
+}
+</script>
+</body>
+</html>

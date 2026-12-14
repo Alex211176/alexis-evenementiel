@@ -50,6 +50,12 @@ function handle_(req) {
     if (req.action === 'likes') return likes_(al, String(req.name || ''));
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
+  /* Espace clients : tableau de bord et création d'un événement (photographe seulement, sans album précis) */
+  if (req.action === 'evlist' || req.action === 'evcreate') {
+    if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
+    if (req.action === 'evlist') return evList_();
+    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return evCreate_(req.fiche || {}); } finally { lk.releaseLock(); }
+  }
   const album = String(req.album || '');
   if (!/^[\w-]{10,}$/.test(album)) return { ok: false, error: 'album' };
   /* jeton d'envoi temporaire (30 min) créé par le photographe : n'autorise que l'ajout de photos (putfiles) */
@@ -78,6 +84,11 @@ function handle_(req) {
   if (!role) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
 
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
+  if (req.action === 'espget') return espGet_(album, role);
+  if (req.action === 'espput' || req.action === 'espstatut') {
+    const lk = LockService.getScriptLock(); lk.waitLock(25000);
+    try { return req.action === 'espput' ? espPut_(album, role, req.champs || {}, String(req.who || '')) : espStatut_(album, role, String(req.statut || ''), String(req.note || '')); } finally { lk.releaseLock(); }
+  }
   if (req.action === 'head') return head_(album, req);
   if (req.action === 'dupscan') return { ok: true, files: albumFiles_(album).map(f => ({ id: f.id, name: f.name, folder: f.folder, mime: f.mimeType, md5: f.md5, size: +f.size || 0,
     dur: f.videoMediaMetadata ? +f.videoMediaMetadata.durationMillis || 0 : 0, w: (f.imageMediaMetadata || f.videoMediaMetadata || {}).width || 0, h: (f.imageMediaMetadata || f.videoMediaMetadata || {}).height || 0, desc: f.description || '' })) };
@@ -637,6 +648,75 @@ function guestVid_(album, req) {
   const loc = r.getHeaders().Location || r.getHeaders().location;
   if (r.getResponseCode() !== 200 || !loc) return { ok: false, error: 'drive ' + r.getResponseCode() };
   return { ok: true, url: loc, name: name };
+}
+
+/* ------------------------------------------------------------------ */
+/* Espace client : une fiche par événement, PRIVÉE (téléphones, e-mails…), hors de l'album public :
+   « _Espace clients (privé) »/<idAlbum>.json = { fiche: {…}, statut, cree, hist: [{ le, par, champ, avant, apres }] }
+   Index rapide pour le tableau de bord : propriété ESPACE_IDX = { idAlbum: { t, d, type, s, n, maj } } */
+const ESP_ROOT = '_Espace clients (privé)', PHOTOS_ID = '1UuibAs-ADw4K5DZAz_0LBNRDN4DUmFcz';
+const ESP_STATUTS = ['contact', 'devis', 'relance', 'accepte', 'acompte', 'preparation', 'jourj', 'livre', 'perdu'];
+const ESP_CHAMPS = ['type', 'date', 'titre', 'prenoms', 'tel', 'email', 'lieu', 'invites', 'prestations', 'notes', 'playlist'];
+function espFolder_() { const r = DriveApp.getRootFolder(), it = r.getFoldersByName(ESP_ROOT); return it.hasNext() ? it.next() : r.createFolder(ESP_ROOT); }
+function espFile_(album, create) { const fo = espFolder_(), it = fo.getFilesByName(album + '.json'); return it.hasNext() ? it.next() : (create ? fo.createFile(album + '.json', '{}', 'application/json') : null); }
+function espData_(album) { const f = espFile_(album, false); try { return f ? JSON.parse(f.getBlob().getDataAsString()) : null; } catch (e) { return null; } }
+function espSave_(album, d) {
+  espFile_(album, true).setContent(JSON.stringify(d));
+  let idx = {}; try { idx = JSON.parse(props_().getProperty('ESPACE_IDX') || '{}'); } catch (e) {}
+  const f = d.fiche || {}; idx[album] = { t: f.titre || '', d: f.date || '', type: f.type || '', s: d.statut || 'contact', n: f.prenoms || '', maj: stamp_() };
+  props_().setProperty('ESPACE_IDX', JSON.stringify(idx));
+}
+function espClean_(k, v) {
+  if (k === 'prestations') return (Array.isArray(v) ? v : []).map(x => String(x).slice(0, 60)).slice(0, 30);
+  if (k === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : '';
+  return String(v == null ? '' : v).slice(0, k === 'notes' ? 5000 : 300);
+}
+function evList_() {
+  let idx = {}; try { idx = JSON.parse(props_().getProperty('ESPACE_IDX') || '{}'); } catch (e) {}
+  const out = [], it = DriveApp.getFolderById(PHOTOS_ID).getFolders();
+  while (it.hasNext()) { const f = it.next(), n = f.getName(); if (/^_/.test(n)) continue;
+    const m = n.match(/^(\d{4}-\d{2}-\d{2})\s+(.+)$/), x = idx[f.getId()];
+    out.push(x ? Object.assign({ id: f.getId(), fiche: true }, x) : { id: f.getId(), fiche: false, t: m ? m[2] : n, d: m ? m[1] : '', s: 'album' }); }
+  out.sort((a, b) => String(b.d).localeCompare(String(a.d)));
+  return { ok: true, events: out };
+}
+function evCreate_(fiche) {
+  const f = {}; ESP_CHAMPS.forEach(k => { if (fiche[k] != null) f[k] = espClean_(k, fiche[k]); });
+  if (!f.date || !f.titre) return { ok: false, error: 'date et titre obligatoires' };
+  const nom = (f.date + ' ' + f.titre).replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+  const folder = DriveApp.getFolderById(PHOTOS_ID).createFolder(nom);
+  try { folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}   // la vitrine se lit par lien, comme les autres albums
+  const album = folder.getId(); let code = '';
+  for (let i = 0; i < 6; i++) code += EVT_ABC[Math.floor(Math.random() * EVT_ABC.length)];
+  props_().setProperty('pw_' + album, code);
+  const d = { fiche: f, statut: 'contact', cree: stamp_(), hist: [{ le: stamp_(), par: 'Photographe', champ: 'statut', avant: '', apres: 'contact' }] };
+  espSave_(album, d);
+  return { ok: true, album: album, code: code, nom: nom };
+}
+function espGet_(album, role) {
+  const d = espData_(album) || { fiche: {}, statut: '', hist: [] };
+  const out = { ok: true, role: role, fiche: d.fiche || {}, statut: d.statut || '', cree: d.cree || '' };
+  if (role === 'admin') { out.hist = (d.hist || []).slice(-300); out.code = props_().getProperty('pw_' + album) || ''; }
+  return out;
+}
+function espPut_(album, role, champs, who) {
+  const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
+  const par = role === 'admin' ? 'Photographe' : (who.slice(0, 60) || 'Client'), le = stamp_();
+  const permis = role === 'admin' ? ESP_CHAMPS : ['prenoms', 'tel', 'email', 'lieu', 'invites', 'notes', 'playlist'];   // le client ne change ni le type, ni la date, ni les prestations
+  Object.keys(champs).forEach(k => { if (permis.indexOf(k) < 0) return;
+    const v = espClean_(k, champs[k]), av = d.fiche[k];
+    if (JSON.stringify(av == null ? '' : av) === JSON.stringify(v)) return;
+    d.hist.push({ le: le, par: par, champ: k, avant: av == null ? '' : av, apres: v }); d.fiche[k] = v; });
+  d.hist = d.hist.slice(-2000); espSave_(album, d);
+  return { ok: true, fiche: d.fiche };
+}
+function espStatut_(album, role, statut, note) {
+  if (role !== 'admin') return { ok: false, error: 'admin' };
+  if (ESP_STATUTS.indexOf(statut) < 0) return { ok: false, error: 'statut' };
+  const d = espData_(album) || { fiche: {}, statut: '', cree: stamp_(), hist: [] };
+  d.hist.push({ le: stamp_(), par: 'Photographe', champ: 'statut', avant: d.statut || '', apres: statut + (note ? ' — ' + note.slice(0, 200) : '') });
+  d.statut = statut; espSave_(album, d);
+  return { ok: true, statut: statut };
 }
 
 /* ------------------------------------------------------------------ */
