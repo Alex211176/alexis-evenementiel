@@ -113,6 +113,7 @@ function card(s, f, d){
   if(a.BO.role && !ogm) c.appendChild(a.heartBtn(f.id));
   const meta = c.querySelector(".meta");
   const dl = document.createElement("button"); dl.type = "button"; dl.textContent = "⤓ Télécharger"; dl.onclick = () => saveOne(f, dl); meta.appendChild(dl);
+  if(ogm && a.BO.role){ const ob = document.createElement("button"); ob.type = "button"; ob.textContent = "⤓ OGM.MP3 pour le téléphone"; ob.title = "Fichier à copier tel quel dans le téléphone livre d'or (remplace l'ancien OGM.MP3)"; ob.onclick = () => saveOgm(f, ob); meta.appendChild(ob); }
   if(it.auto) meta.insertAdjacentHTML("beforeend", "<span>transcription automatique</span>");
   if(prive(f)) meta.insertAdjacentHTML("afterbegin", "<span title=\"Visible seulement par les organisateurs de l’événement\">🔒 privé</span>");
   if(a.BO.role){ const xb = document.createElement("button"); xb.type = "button"; xb.textContent = "🗑 Supprimer"; xb.onclick = () => a.askDelete(f.id); meta.appendChild(xb); }
@@ -143,6 +144,18 @@ function edit(s, f, d, c){
     const who = box.querySelector("input").value.trim(), t = box.querySelector("textarea").value.trim();
     put(s, d, { [f.id]: { who, t, auto: false } }).catch(err => alert("Enregistrement impossible (" + A().boErr(err) + ")."));   // envoi en arrière-plan
     A().rerender(); };
+}
+
+/* message d'accueil → « OGM.MP3 » exactement au format du téléphone (MPEG-2 Layer II, 16 kHz, mono, 80 kb/s) ; converti si besoin */
+async function saveOgm(f, btn){
+  const t = btn.textContent; btn.disabled = true; btn.textContent = "Préparation…";
+  try{ const r = await fetch(A().media(f.id)); if(!r.ok) throw new Error("HTTP " + r.status); let b = await r.blob();
+    const h = new Uint8Array(await b.slice(0, 4).arrayBuffer());
+    const bon = h[0] === 0xff && (h[1] & 0xfe) === 0xf4 && (h[2] >> 4) === 9 && ((h[2] >> 2) & 3) === 2 && (h[3] >> 6) === 3;   // MPEG-2, Layer II, 80 kb/s, 16 kHz, mono
+    if(!bon){ const P = await import("./mp2.js?v=1"); b = await P.versOGM(b); }
+    await saveBlob(new Blob([b], { type: "audio/mpeg" }), "OGM.MP3"); }
+  catch(e){ alert("Préparation impossible (" + (e.message || e) + ")."); }
+  btn.disabled = false; btn.textContent = t;
 }
 
 async function saveBlob(blob, name){

@@ -1334,9 +1334,16 @@ function boInit(){
     }catch(e){ L.textContent = "Indisponible (" + (e.message || e) + ")."; }
   });
   $("boOgmB").addEventListener("click", () => { const r = $("boOgmR"); if(r.innerHTML){ r.innerHTML = ""; return; }
-    import("./micro.js?v=1").then(M => M.recorder(r, { label: "Enregistrer le message d'accueil", max: 120,
-      send: async (blob, mime) => { const j = await boCall({ action: "ogmput", pw: BO.pw, mime, data: await M.toB64(blob) }); return !!j.ok; },
-      done: () => { r.innerHTML = '<p style="font-size:13px;margin:6px 0 0">Message d\'accueil enregistré. Il apparaît en tête du livre d\'or (rechargez la page).</p>'; } })); });
+    /* enregistré ici (ou fichier choisi), converti dans le navigateur en « OGM.MP3 », au format exact du téléphone livre d'or */
+    const envoyer = async (M, blob) => { const P = await import("./mp2.js?v=1"), og = await P.versOGM(blob);
+      const j = await boCall({ action: "ogmput", pw: BO.pw, ogm: true, mime: "audio/mpeg", data: await M.toB64(og) }); return !!j.ok; };
+    const fini = () => { r.innerHTML = '<p style="font-size:13px;margin:6px 0 0">Message d\'accueil enregistré (fichier OGM.MP3, prêt pour le téléphone). Il apparaît en tête du livre d\'or : rechargez la page, puis « ⤓ OGM.MP3 pour le téléphone ».</p>'; };
+    import("./micro.js?v=1").then(M => { M.recorder(r, { label: "Enregistrer le message d'accueil", max: 120, send: blob => envoyer(M, blob), done: fini });
+      const fp = document.createElement("p"); fp.style.cssText = "font-size:13px;margin:8px 0 0"; fp.innerHTML = 'ou <a href="#" style="color:inherit">choisir un fichier audio déjà prêt</a> (il sera converti au format du téléphone)';
+      const inp = Object.assign(document.createElement("input"), { type: "file", accept: "audio/*", hidden: true }); fp.appendChild(inp); r.appendChild(fp);
+      fp.querySelector("a").onclick = e => { e.preventDefault(); inp.click(); };
+      inp.onchange = async () => { const f = inp.files[0]; if(!f) return; fp.textContent = "Conversion et envoi…";
+        try{ if(await envoyer(M, f)) fini(); else fp.textContent = "L'envoi n'a pas abouti."; }catch(e){ fp.textContent = "Fichier illisible (" + (e.message || e) + ")."; } }; }); });
   $("boCfgB").addEventListener("click", () => { const c = $("boCfg"); c.hidden = !c.hidden; c.querySelectorAll("[data-set]").forEach(i => i.checked = !!(BO.settings || {})[i.dataset.set]); $("boCfgSt").textContent = ""; });
   $("boCfg").querySelectorAll("[data-set]").forEach(i => i.addEventListener("change", async () => { const k = i.dataset.set, v = i.checked; BO.settings = Object.assign({ autoOpen: true }, BO.settings, { [k]: v });
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }

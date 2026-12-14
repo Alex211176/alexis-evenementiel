@@ -672,7 +672,8 @@ function ogmPut_(album, req, role) {
   try {
     const fo = audioFolder_(album, true), hist = subFolder_(album, HIST_NAME), it = fo.getFiles();
     while (it.hasNext()) { const f = it.next(); if (OGM_RX.test(f.getName())) f.moveTo(hist); }   // l'ancien message d'accueil reste récupérable
-    const f = fo.createFile(Utilities.newBlob(b.bytes, b.mime, '000 - Message d\'accueil.' + b.ext));
+    // « OGM.MP3 » (MPEG-2 Layer II, 16 kHz, mono, 80 kb/s, préparé dans le navigateur) : nom et format exacts attendus par le téléphone livre d'or
+    const f = fo.createFile(Utilities.newBlob(b.bytes, b.mime, req.ogm && b.ext === 'mp3' ? 'OGM.MP3' : '000 - Message d\'accueil.' + b.ext));
     f.setDescription(JSON.stringify({ par: role === 'admin' ? 'Photographe' : 'Client', le: stamp_() }));
     return { ok: true, id: f.getId(), name: f.getName() };
   } finally { lk.releaseLock(); }
