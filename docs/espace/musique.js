@@ -44,7 +44,7 @@ window.MUSIQUE = (() => {
         if(!src) throw new Error("pas d'extrait"); au.style.display = "block"; au.src = src; au.onloadedmetadata = () => { au.currentTime = x.d || 0; au.play().catch(() => {}); }; }
       catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } };
     function wire(){
-      document.getElementById("muback").onclick = () => { clearTimeout(tmr); last = ""; save("musique"); E.back(); };
+      document.getElementById("muback").onclick = () => { if(tmr){ clearTimeout(tmr); if(JSON.stringify(J) !== last) E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: J, resume: "musique", who: f.prenoms || "" }).catch(() => {}); } E.back(); };   // n'enregistre que s'il reste une modification
       app.onchange = e => { const t = e.target;
         if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); } };
       app.oninput = e => { const t = e.target, k = { muev: "eviter", mupl: "playlist", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
