@@ -146,11 +146,20 @@ function vocal(acc){
 const MK = "moi_" + album;
 const moiGet = () => { try{ return JSON.parse(store.get(MK) || "null"); }catch(e){ return null; } };
 const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, thS = (id, s) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s${s}`;
-function zoom(ids, k){
+/* plein écran ; avec « av » (recherche par selfie) : boutons ✓ c'est moi / ✕ pas moi, puis photo suivante */
+function zoom(ids, k, av){
+  ids = ids.slice();
   const d = document.createElement("div"); d.className = "lb";
-  d.innerHTML = `<img alt=""><div class="r"><button class="btn alt" data-m="-1">‹</button><a class="btn" target="_blank" rel="noopener">⤓ Télécharger</a><button class="btn alt" data-x>Fermer</button><button class="btn alt" data-m="1">›</button></div>`;
-  const show = () => { d.querySelector("img").src = th(ids[k], 2000); d.querySelector("a").href = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(ids[k]); };
-  d.addEventListener("click", e => { const b = e.target.closest("[data-m],[data-x]"); if(e.target === d || (b && b.hasAttribute("data-x"))) d.remove(); else if(b){ k = (k + +b.dataset.m + ids.length) % ids.length; show(); } });
+  d.innerHTML = `<img alt="">${av ? '<div class="r"><button class="btn" data-o="1" style="background:#2f6b46;border-color:#2f6b46;color:#fff">✓ C\'est moi</button><button class="btn alt" data-o="0">✕ Ce n\'est pas moi</button></div>' : ""}<div class="r"><button class="btn alt" data-m="-1">‹</button><a class="btn" target="_blank" rel="noopener">⤓ Télécharger</a><button class="btn alt" data-x>Fermer</button><button class="btn alt" data-m="1">›</button></div>`;
+  if(av) d.style.gridTemplateRows = "1fr auto auto";
+  const show = () => { d.querySelector("img").src = th(ids[k], 2000); d.querySelector("a").href = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(ids[k]);
+    if(av){ const ok = av.oui().includes(ids[k]); const b = d.querySelector("[data-o='1']"); b.textContent = ok ? "✓ C'est moi (validé)" : "✓ C'est moi"; b.style.opacity = ok ? ".7" : "1"; } };
+  d.addEventListener("click", e => { const b = e.target.closest("[data-m],[data-x],[data-o]"); if(e.target === d || (b && b.hasAttribute("data-x"))) return d.remove();
+    if(b && b.hasAttribute("data-o")){ const id = ids[k];
+      if(b.dataset.o === "1"){ av.fn(id, true); if(k < ids.length - 1){ k++; show(); } else d.remove(); }
+      else { av.fn(id, false); ids.splice(k, 1); if(!ids.length) return d.remove(); k = Math.min(k, ids.length - 1); show(); }
+      return; }
+    if(b){ k = (k + +b.dataset.m + ids.length) % ids.length; show(); } });
   show(); document.body.appendChild(d);
 }
 function moi(){
@@ -178,7 +187,7 @@ function moi(){
         if(j && j.ok){ const avant = r.ids.length; r.ids = j.matches.map(m => m.id).filter(x => !r.non.includes(x)); store.set(MK, JSON.stringify(r)); moi();
           const n = r.ids.length - avant; st(n > 0 ? n + " nouvelle" + (n > 1 ? "s photos trouvées" : " photo trouvée") + " grâce à votre réponse." : "Merci, c'est noté."); }
         else st("Merci, c'est noté."); }catch(e){ st("Réponse notée sur ce téléphone."); } };
-    const g = box.querySelector(".thumbs"); ids.forEach((id, k) => { const d = document.createElement("div"); const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.src = th(id, 300); im.onclick = () => zoom(ids, k); d.appendChild(im);
+    const g = box.querySelector(".thumbs"); ids.forEach((id, k) => { const d = document.createElement("div"); const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.src = th(id, 300); im.onerror = () => { if(!im.dataset.r){ im.dataset.r = 1; setTimeout(() => im.src = th(id, 300) + "?r=1", 1500); } }; im.onclick = () => zoom(ids, k, { fn: avis, oui: () => r.oui }); d.appendChild(im);
       const yes = r.oui.includes(id);
       d.insertAdjacentHTML("beforeend", `<span style="position:absolute;left:3px;right:3px;bottom:3px;display:flex;justify-content:space-between"><button type="button" aria-label="C'est moi" style="width:28px;height:28px;border-radius:50%;border:0;background:${yes ? "#2f6b46" : "rgba(0,0,0,.55)"};color:#fff;font-size:14px">✓</button><button type="button" aria-label="Ce n'est pas moi" style="width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:14px">✕</button></span>`);
       const [b1, b2] = d.querySelectorAll("button"); b1.onclick = e => { e.stopPropagation(); avis(id, true); }; b2.onclick = e => { e.stopPropagation(); avis(id, false); };
