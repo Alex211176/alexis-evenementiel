@@ -292,7 +292,7 @@ window.JEUX = (() => {
       if(groupes.length >= 3 && !["Oui", "Non"].includes(rep.binomes)) idees.push(["binomes", "Oui", `🎭 ${groupes.length} groupes d'invités : le jeu des binômes les fait se rencontrer dès l'apéritif.`]);
       if(L.length >= 40 && !["Oui", "Non"].includes(rep.bingo)) idees.push(["bingo", "Oui", `🎶 ${L.length} invités : un Bingo Disco par table met toute la salle dans le jeu.`]);
       if(nA("T") >= 5) idees.push(["", "", `📸 ${nA("T")} ados : les défis photo sur leur téléphone leur plaisent beaucoup (déjà prévus sur le lien invités).`]);
-      app.innerHTML = `<button class="btn sm" id="jxback">← Votre espace</button><h1 style="margin-top:14px">👥 Vos invités</h1>
+      app.innerHTML = `<button class="btn sm" id="jxback">← Les invités</button><h1 style="margin-top:14px">👥 Vos invités</h1>
         <p class="sub">Facultatif. Cochez seulement ce qui vous intéresse : je ne vous demande que les informations utiles. <span class="saved" id="jxsv"></span></p>
         <div class="card"><b style="font-weight:400">À quoi votre liste va-t-elle servir ?</b>${USAGES.map(([k, t, d]) => `<label class="jx-g"><input type="checkbox" data-u="${k}"${J.usages.includes(k) ? " checked" : ""}${dis}><span class="t">${t}<small>${d}</small></span></label>`).join("")}</div>
         ${J.usages.length ? `
