@@ -32,6 +32,9 @@ window.JEUX = (() => {
     .jx-pc{background:var(--card);width:100%;max-width:640px;max-height:86vh;border-radius:18px 18px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
     .jx-ps{margin-top:10px}.jx-pr{overflow:auto;margin-top:6px;flex:1}.jx-ph{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:12px 0 4px}
     .jx-pi{display:block;width:100%;text-align:left;font:inherit;font-size:15px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);padding:10px 2px;cursor:pointer}
+    .jx-sr{display:flex;gap:4px;align-items:stretch}.jx-sr .jx-slot{flex:1}
+    .jx-mu{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--card);color:var(--soft);border-radius:10px;padding:2px 8px;cursor:pointer;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .jx-mu.on{color:var(--acc);border-color:var(--acc)}
     @media (max-width:520px){.jx-mn{width:74px;font-size:13px}}`; document.head.appendChild(s); }
 
   async function cat(E){ if(CAT) return CAT; const r = await E.call({ action: "jeucat", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error || "catalogue"); return CAT = r; }
@@ -205,6 +208,10 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       j.jeux.bin = { on: C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: "", sid: J.sid, sync: J.sync }; sv.later(); binomes(E, j, C, lock); });
   }
 
+  let MUSB = null;
+  async function musBase(E){ if(MUSB) return MUSB; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
+    const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; return MUSB = B; }
+
   /* Propositions « Spécial » : objets et gages autour des personnes fêtées, accordés selon F / H */
   function special(gens){
     const de = n => /^[aeiouyhéèêàâîïôû]/i.test(n) ? "d'" + n : "de " + n;   // « d'Audrey », « de Thomas »
@@ -263,8 +270,14 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       return cats.map(c => `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-lc="${key}|${E.esc(c)}"></small></summary>${items.filter(x => (x.cat || "Autres") === c).map(x => `<label class="jx-g"><input type="checkbox" data-l="${key}" value="${E.esc(x.nom)}"${J[key].includes(x.nom) ? " checked" : ""}${dis}><span class="t">${E.esc(perso(x.nom))}${extra(x)}</span></label>`).join("")}</details>`).join(""); };
     const persoList = key => `<div id="jxp_${key}">${J.plus[key].map((x, i) => `<div class="jx-perso"><span>✎ ${E.esc(x)}</span>${lock ? "" : `<button data-del="${key}|${i}" aria-label="Retirer">×</button>`}</div>`).join("")}</div>
       ${lock ? "" : `<div class="jx-add"><input id="jxa_${key}" placeholder="Ajouter le vôtre…"><button class="btn sm" data-add="${key}">Ajouter</button></div>`}`;
+    J.mus = J.mus || {};
+    if(j.role === "admin" && !J.musMap) musBase(E).then(B => { const M = B.map || {}; let n = 0;
+      J.cal.forEach(c => { if(c.o && !J.mus["o|" + c.o] && (M.objets || {})[c.o]){ J.mus["o|" + c.o] = M.objets[c.o]; n++; } (c.g || []).forEach(g => { if(g && !J.mus["g|" + g] && (M.gages || {})[g]){ J.mus["g|" + g] = M.gages[g]; n++; } }); });
+      if(!J.mus.finale && M.finale){ J.mus.finale = M.finale; n++; } if(n){ sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
+    const musBtn = key => { if(j.role !== "admin") return ""; const m = J.mus[key];
+      return `<button type="button" class="jx-mu${m ? " on" : ""}" data-mu="${E.esc(key)}" title="Musique">🎵${m ? " " + E.esc(m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : "") : ""}</button>`; };
     const slot = (i, kind, n) => { const c = J.cal[i], v = kind === "o" ? c.o : (c.g || [])[n];
-      return `<button type="button" class="jx-slot${v ? " on" : ""}" data-slot="${i}|${kind}|${n || 0}"${dis}>${v ? E.esc(perso(v)) : kind === "o" ? "＋ Objet" : n ? "＋ 2e gage" : "＋ Gage"}</button>`; };
+      return `<div class="jx-sr"><button type="button" class="jx-slot${v ? " on" : ""}" data-slot="${i}|${kind}|${n || 0}"${dis}>${v ? E.esc(perso(v)) : kind === "o" ? "＋ Objet" : n ? "＋ 2e gage" : "＋ Gage"}</button>${v ? musBtn(kind + "|" + v) : ""}</div>`; };
     const draw = () => {
       const K = C.cadeaux.filter(x => okOcc(x) && okPub(x)), avecO = R.contenu !== "Gage seul", avecG = R.contenu !== "Objet seul";
       app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">📅 Jeu des 12 mois</h1>
@@ -286,6 +299,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         <div class="card"><h2>Votre calendrier</h2><p class="sub" style="margin-bottom:8px">Pour chaque mois : ${avecO ? "l'objet à rapporter" : ""}${avecO && avecG ? " et " : ""}${avecG ? (nbG() === 2 ? "2 gages au choix" : "le gage") : ""}. Touchez une case pour choisir, glissez ⠿ pour changer l'ordre (du plus facile au plus difficile, c'est mieux !).</p>
           ${lock ? "" : `<div class="row" style="margin-bottom:8px"><button class="btn sm" id="jxauto">✨ Compléter avec mes suggestions</button></div>`}
           <div id="jxcal">${J.cal.map((c, i) => `<div class="jx-mois" data-m="${i}">${lock ? "" : `<span class="jx-h" data-h="${i}" aria-label="Déplacer">⠿</span>`}<span class="jx-mn">${MOIS_E[i]} ${MOIS[i]}</span><div class="jx-sl">${avecO ? slot(i, "o") : ""}${avecG ? slot(i, "g", 0) + (nbG() === 2 ? slot(i, "g", 1) : "") : ""}</div></div>`).join("")}</div></div>
+        ${j.role === "admin" ? `<div class="card priv"><b style="font-weight:400">🏆 Musique de la finale (gagnant et cadeau)</b><div style="margin-top:6px">${musBtn("finale")}</div><small style="display:block;color:var(--soft);margin-top:6px">Les 🎵 de chaque objet et gage, comme celle-ci, viennent de ta base (Playlists 320 kbps d'abord) ; tes associations du programme sont reprises d'office.</small></div>` : ""}
         ${R.cadeau !== "Cadeaux cochés" ? "" : `<div class="card"><h2>Cadeau du gagnant</h2>${list("cadeaux", K, x => x.bud ? ` <span class="jx-tag">${E.esc(x.bud)}</span>` : "")}${persoList("cadeaux")}</div>`}
         ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Tout vider et recommencer</button></p>`}`;
       count(); wire(); };
@@ -309,10 +323,37 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         <input class="jx-ps" placeholder="Chercher ou écrire le vôtre…" autocomplete="off">${cur ? `<button class="btn sm" data-clear="1" style="margin-top:8px">Retirer « ${E.esc(perso(cur))} »</button>` : ""}<div class="jx-pr"></div></div>`;
       const inp = ov.querySelector(".jx-ps"); render(""); inp.oninput = () => render(inp.value); setTimeout(() => inp.focus(), 50);
       const set = v => { if(kind === "o") J.cal[i].o = v; else { const g = (J.cal[i].g || []).slice(); g[n] = v; J.cal[i].g = g.map(x => x || ""); while(J.cal[i].g.length && !J.cal[i].g[J.cal[i].g.length - 1]) J.cal[i].g.pop(); }
+        if(v && MUSB && j.role === "admin"){ const M = MUSB.map || {}, src = kind === "o" ? M.objets : M.gages; if(src && src[v] && !J.mus[kind + "|" + v]) J.mus[kind + "|" + v] = src[v]; }
         syncLists(); sv.later(); close(); const y = scrollY; draw(); scrollTo(0, y); };
       ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close(); if(e.target.closest("[data-clear]")) return set("");
         const p = e.target.closest("[data-pick]"); if(p){ const d = dejaOu(p.dataset.pick, kind); if(d >= 0 && d !== i){ if(kind === "o") J.cal[d].o = ""; else J.cal[d].g = (J.cal[d].g || []).filter(x => x !== p.dataset.pick); } return set(p.dataset.pick); }
         if(e.target.closest("[data-new]")) set(inp.value.trim().slice(0, 200)); };
+    }
+    /* 🎵 choisir un morceau de la base d'Alexis + point de départ (secondes) */
+    async function musPicker(key){
+      const ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
+      const close = () => { ov.remove(); document.body.style.overflow = ""; };
+      const nom = key === "finale" ? "Finale" : perso(key.slice(2));
+      ov.innerHTML = `<div class="jx-pc"><p class="sub">Chargement de ta base musicale…</p></div>`;
+      let B; try{ B = await musBase(E); }catch(err){ ov.querySelector(".jx-pc").innerHTML = `<p class="sub">Base indisponible (${E.esc(err.message)}).</p><button class="btn sm" data-x="1">Fermer</button>`; ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) close(); }; return; }
+      const cur = J.mus[key];
+      ov.querySelector(".jx-pc").innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">🎵 ${E.esc(nom)}</b><button class="btn sm" data-x="1">Fermer</button></div>
+        ${cur ? `<div class="card" style="margin:10px 0 0;padding:10px"><div>${E.esc(cur.titre || cur.p.split("/").pop())}${cur.artiste ? " · " + E.esc(cur.artiste) : ""}</div>
+          <div class="row" style="margin-top:6px;flex-wrap:nowrap"><label style="font-size:14px;color:var(--soft)">Départ</label><input id="mud" type="number" min="0" step="0.5" value="${cur.d || 0}" style="width:90px;min-height:36px"><span style="font-size:14px;color:var(--soft)">secondes</span><button class="btn sm" data-clear="1" style="margin-left:auto">Retirer</button></div>
+          <small style="display:block;color:var(--soft);margin-top:6px">🎧 L'écoute arrive avec la connexion Dropbox (étape 2).</small></div>` : ""}
+        <input class="jx-ps" placeholder="Titre, artiste…" autocomplete="off"><div class="jx-pr"></div>`;
+      const inp = ov.querySelector(".jx-ps"), res = ov.querySelector(".jx-pr");
+      const mm = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      const render = q => { const nq = norm(q); if(nq.length < 2){ res.innerHTML = '<p class="sub" style="margin-top:10px">Tape au moins 2 lettres.</p>'; return; }
+        const ws = nq.split(" "), out = [];
+        for(const t of B.t){ const h = B.n[t.k] || (B.n[t.k] = norm(t[2] + " " + t[3] + " " + t[1])); if(ws.every(w => h.includes(w))){ out.push(t); if(out.length >= 60) break; } }
+        res.innerHTML = out.length ? out.map(t => `<button class="jx-pi" data-trk="${t.k}">${E.esc(t[2] || t[1])}${t[3] ? ` <span style="color:var(--soft)">· ${E.esc(t[3])}</span>` : ""}<small style="display:block;color:var(--soft);font-size:12px">${E.esc(B.dirs[t[0]].split("/").pop())} · ${mm(t[4])}${t[5] ? " · " + "★".repeat(Math.min(5, Math.round(t[5] / (t[5] > 5 ? 20 : 1)))) : ""}</small></button>`).join("") : '<p class="sub" style="margin-top:10px">Aucun morceau trouvé.</p>'; };
+      inp.oninput = () => render(inp.value); render(""); setTimeout(() => inp.focus(), 50);
+      const save = () => { sv.later(); const y = scrollY; draw(); scrollTo(0, y); };
+      const d = ov.querySelector("#mud"); d && (d.onchange = () => { J.mus[key].d = Math.max(0, +d.value || 0); save(); });
+      ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close();
+        if(e.target.closest("[data-clear]")){ delete J.mus[key]; close(); return save(); }
+        const b = e.target.closest("[data-trk]"); if(b){ const t = B.t[+b.dataset.trk]; J.mus[key] = { p: B.dirs[t[0]] + "/" + t[1], titre: t[2] || t[1].replace(/\.[^.]+$/, ""), artiste: t[3], d: (J.mus[key] || {}).d || 0 }; close(); save(); } };
     }
     /* glisser-déposer d'un mois (poignée ⠿), au doigt comme à la souris */
     function dnd(){ const box = document.getElementById("jxcal"); if(!box || lock) return; let from = -1, over = -1;
@@ -330,6 +371,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(t.dataset.gs != null){ R.gensManuel = true; R.gens[+t.dataset.gs].s = t.value; syncPerso(); sv.later(); redraw(); return; }
         const r = t.closest("[data-r]"); if(r){ R[r.dataset.r] = t.value; if(r.dataset.r === "choix" && t.value === "1 seul gage") J.cal.forEach(c => c.g = (c.g || []).slice(0, 1)); syncLists(); sv.later(); redraw(); } };
       app.onclick = e => { const a = e.target.closest("[data-add]"), d = e.target.closest("[data-del]"), gd = e.target.closest("[data-gdel]"), sl = e.target.closest("[data-slot]");
+        const mu = e.target.closest("[data-mu]"); if(mu) return musPicker(mu.dataset.mu);
         if(sl && !lock){ const [i, kind, n] = sl.dataset.slot.split("|"); return picker(+i, kind, +n); }
         if(e.target.id === "jxauto"){ const P = pool(), rank = x => ({ Facile: 0, Moyen: 1, Difficile: 2 })[x.dif] ?? 1;
           const libres = (L, kind) => L.filter(x => (x.def || String(x.cat).startsWith("✨")) && dejaOu(x.nom, kind) < 0);

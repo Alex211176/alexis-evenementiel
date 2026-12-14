@@ -111,6 +111,11 @@ function handle_(req) {
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
   if (req.action === 'espget') return espGet_(album, role);
   if (req.action === 'jeucat') return jeuCat_();
+  if (req.action === 'musiques') {   // base musicale d'Alexis (export de sa bibliothèque Bingo Disco, chemins Dropbox) : Alexis seulement pour l'instant
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const it = espFolder_().getFilesByName('musiques-12mois.json'); if (!it.hasNext()) return { ok: false, error: 'base absente' };
+    return { ok: true, base: it.next().getBlob().getDataAsString() };
+  }
   if (req.action === 'cpladd' || req.action === 'cpldel') {   // les clients (ou Alexis) confient une animation à un ami
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
     try { const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] }; d.complices = d.complices || [];
