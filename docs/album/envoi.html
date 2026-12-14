@@ -179,15 +179,25 @@ function moi(){
     r.oui = r.oui || []; r.non = r.non || [];
     const st = t => { const e = $("moiSt"); if(e) e.textContent = t; };
     /* ✓ / ✕ : envoyé au script, qui apprend du visage confirmé ou rejeté et refait la recherche */
-    const avis = async (id, ok) => {
+    /* mis à jour tout de suite sur place (sans recharger les vignettes) ; l'envoi au script se fait en arrière-plan */
+    const titre = () => { const h = box.querySelector("h2"), n = r.ids.length; if(h) h.textContent = n ? "Vous apparaissez sur " + n + " photo" + (n > 1 ? "s" : "") : "Aucune photo trouvée pour l'instant"; };
+    const avis = (id, ok) => {
       if(ok){ if(!r.oui.includes(id)) r.oui.push(id); r.non = r.non.filter(x => x !== id); }
       else { if(!r.non.includes(id)) r.non.push(id); r.oui = r.oui.filter(x => x !== id); r.ids = r.ids.filter(x => x !== id); }
-      store.set(MK, JSON.stringify(r)); moi(); st("Mise à jour de la recherche…");
-      try{ const j = r.sid ? await call({ action: "facefb", sid: r.sid, oui: ok ? [id] : [], non: ok ? [] : [id] }) : null;
-        if(j && j.ok){ const avant = r.ids.length; r.ids = j.matches.map(m => m.id).filter(x => !r.non.includes(x)); store.set(MK, JSON.stringify(r)); moi();
-          const n = r.ids.length - avant; st(n > 0 ? n + " nouvelle" + (n > 1 ? "s photos trouvées" : " photo trouvée") + " grâce à votre réponse." : "Merci, c'est noté."); }
-        else st("Merci, c'est noté."); }catch(e){ st("Réponse notée sur ce téléphone."); } };
-    const g = box.querySelector(".thumbs"); ids.forEach((id, k) => { const d = document.createElement("div"); const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.src = th(id, 300); im.onerror = () => { if(!im.dataset.r){ im.dataset.r = 1; setTimeout(() => im.src = th(id, 300) + "?r=1", 1500); } }; im.onclick = () => zoom(ids, k, { fn: avis, oui: () => r.oui }); d.appendChild(im);
+      store.set(MK, JSON.stringify(r));
+      const t = box.querySelector('.thumbs [data-id="' + CSS.escape(id) + '"]');
+      if(t){ if(ok) t.querySelector("button").style.background = "#2f6b46"; else t.remove(); }
+      titre();
+      if(!r.sid) return;
+      call({ action: "facefb", sid: r.sid, oui: ok ? [id] : [], non: ok ? [] : [id] }).then(j => {
+        if(!j || !j.ok) return;
+        const cur = moiGet() || r, nv = j.matches.map(m => m.id).filter(x => !cur.non.includes(x) && !cur.ids.includes(x));
+        if(!nv.length) return;
+        cur.ids = cur.ids.concat(nv); store.set(MK, JSON.stringify(cur));
+        if(!document.querySelector(".lb")) moi();   // pas de rechargement pendant le plein écran
+        setTimeout(() => { const e = $("moiSt"); if(e) e.textContent = nv.length + " nouvelle" + (nv.length > 1 ? "s photos trouvées" : " photo trouvée") + " grâce à vos réponses."; }, 50);
+      }).catch(() => {}); };
+    const g = box.querySelector(".thumbs"); ids.forEach((id, k) => { const d = document.createElement("div"); d.dataset.id = id; const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.src = th(id, 300); im.onerror = () => { if(!im.dataset.r){ im.dataset.r = 1; setTimeout(() => im.src = th(id, 300) + "?r=1", 1500); } }; im.onclick = () => zoom(r.ids, Math.max(0, r.ids.indexOf(id)), { fn: avis, oui: () => r.oui }); d.appendChild(im);
       const yes = r.oui.includes(id);
       d.insertAdjacentHTML("beforeend", `<span style="position:absolute;left:3px;right:3px;bottom:3px;display:flex;justify-content:space-between"><button type="button" aria-label="C'est moi" style="width:28px;height:28px;border-radius:50%;border:0;background:${yes ? "#2f6b46" : "rgba(0,0,0,.55)"};color:#fff;font-size:14px">✓</button><button type="button" aria-label="Ce n'est pas moi" style="width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:14px">✕</button></span>`);
       const [b1, b2] = d.querySelectorAll("button"); b1.onclick = e => { e.stopPropagation(); avis(id, true); }; b2.onclick = e => { e.stopPropagation(); avis(id, false); };

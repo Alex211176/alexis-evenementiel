@@ -1034,16 +1034,18 @@ function askDelete(fid, ps){
   d.addEventListener("click", e => { if(e.target === d) close(); });
   d.querySelector("#delNo").onclick = close;
   d.querySelector("#delGo").onclick = async () => {
-    const withTw = !!(tw && (vid || d.querySelector("#delTw").checked)), go = d.querySelector("#delGo"); go.disabled = true; d.querySelector("#delSt").textContent = "Suppression…";
-    try{
-      const j = await boSend({ action: "delete", fileId: fid, twinId: withTw ? twin : "" });
-      const gone = new Set(j.deleted || [fid]);
-      sets.forEach(x => { x.photos = x.photos.filter(q => !gone.has(q.id)); }); gone.forEach(g => PH.delete(g));
-      if(!BO.pending) boApply(j); buildPairs(); rebuildBest(); boLabel(); close();
-      if(ps && ps.options && ps.options.dataSource){ const ds = ps.options.dataSource, k = ds.findIndex(x => x.fid === fid);
-        if(ds.length <= 1) ps.close(); else { ds.splice(k, 1); const nk = Math.min(k, ds.length - 1); ps.refreshSlideContent(nk); ps.goTo(nk); } }
-      BO.dirty = true; if(!ps) rerenderKeep();
-    }catch(e){ d.querySelector("#delSt").textContent = "Suppression impossible (" + boErr(e) + ")."; go.disabled = false; }
+    const withTw = !!(tw && (vid || d.querySelector("#delTw").checked));
+    /* retiré de l'affichage tout de suite ; la suppression se fait en arrière-plan (remis en place si elle échoue) */
+    const gone = new Set([fid].concat(withTw && twin ? [twin] : [])), snap = sets.map(x => [x, x.photos]), phs = [...gone].map(g => [g, PH.get(g)]);
+    sets.forEach(x => { x.photos = x.photos.filter(q => !gone.has(q.id)); }); gone.forEach(g => PH.delete(g));
+    buildPairs(); rebuildBest(); boLabel(); close();
+    if(ps && ps.options && ps.options.dataSource){ const ds = ps.options.dataSource, k = ds.findIndex(x => x.fid === fid);
+      if(ds.length <= 1) ps.close(); else { ds.splice(k, 1); const nk = Math.min(k, ds.length - 1); ps.refreshSlideContent(nk); ps.goTo(nk); } }
+    BO.dirty = true; if(!ps) rerenderKeep();
+    boSend({ action: "delete", fileId: fid, twinId: withTw ? twin : "" })
+      .then(j => { if(!BO.pending && j) boApply(j); })
+      .catch(e => { snap.forEach(([x, ph]) => x.photos = ph); phs.forEach(([g, p]) => p && PH.set(g, p)); buildPairs(); rebuildBest(); boLabel(); rerenderKeep();
+        alert("Suppression impossible (" + boErr(e) + "). L'élément est remis en place."); });
   };
 }
 /* Enregistrement en arrière-plan : la retouche s'affiche tout de suite, l'envoi se fait ensuite. */
@@ -1081,11 +1083,13 @@ function privApply(){
   }
   sets.sort((a, b) => rank(a) - rank(b)); if(cur >= sets.length) cur = 0;
 }
+/* affiché tout de suite ; l'envoi se fait en arrière-plan (annulé avec un message s'il échoue) */
 async function setPriv(fid, on){
   const p = PH.get(fid); if(!p) return false;
-  const j = await boCall({ action: "setprive", pw: BO.pw, fileId: fid, prive: !!on }).catch(() => ({}));
-  if(!j.ok) return false;
-  let d = {}; try{ d = JSON.parse(p.description || "{}"); }catch(e){} if(on) d.prive = true; else delete d.prive; p.description = JSON.stringify(d); return true;
+  const old = p.description; let d = {}; try{ d = JSON.parse(p.description || "{}"); }catch(e){} if(on) d.prive = true; else delete d.prive; p.description = JSON.stringify(d);
+  boCall({ action: "setprive", pw: BO.pw, fileId: fid, prive: !!on }).then(j => { if(!j.ok) throw new Error(j.error || "erreur"); })
+    .catch(e => { p.description = old; alert("Le changement de visibilité n'a pas pu être enregistré (" + boErr(e) + ")."); rerenderKeep(); });
+  return true;
 }
 /* ===== ♥ Cœurs des visiteurs (au nom de la personne, sans mot de passe) ===== */
 const LK = { counts: {}, mine: new Set(), name: "", ok: false };
@@ -1104,8 +1108,8 @@ async function toggleLike(id){
   if(!LK.name){ LK.name = await askName(); if(!LK.name) return false; await likesLoad(); }
   const on = !LK.mine.has(id); on ? LK.mine.add(id) : LK.mine.delete(id); LK.counts[id] = Math.max(0, (LK.counts[id] || 0) + (on ? 1 : -1));
   document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd());
-  try{ const j = await boCall({ action: "like", name: LK.name, id, on }); if(j.ok) LK.counts[id] = j.count; }catch(e){}
-  document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd());
+  /* envoi en arrière-plan : la navigation n'attend pas le serveur */
+  boCall({ action: "like", name: LK.name, id, on }).then(j => { if(j.ok){ LK.counts[id] = j.count; document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd()); } }).catch(() => {});
   const had = sets.some(x => x.mine), wasMine = sets[cur] && sets[cur].mine; rebuildMine();
   if(wasMine || had !== sets.some(x => x.mine)) renderTabsOnly();
   else { const m = sets.find(x => x.mine), t = [...document.querySelectorAll(".tab")].find(x => /^Mes favoris/.test(x.textContent)); if(m && t) t.textContent = "Mes favoris (" + m.photos.length + ")"; }

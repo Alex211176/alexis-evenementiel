@@ -119,7 +119,7 @@ function card(s, f, d){
   if(canEdit()){
     const eb = document.createElement("button"); eb.type = "button"; eb.textContent = "✎ Corriger"; eb.onclick = () => edit(s, f, d, c); meta.appendChild(eb);
     if(a.BO.role === "admin"){ const hb = document.createElement("button"); hb.type = "button"; hb.textContent = hid ? "Afficher ce message" : "Masquer ce message";
-      hb.onclick = async () => { await put(s, d, { [f.id]: { hide: !hid } }); a.rerender(); }; meta.appendChild(hb); }
+      hb.onclick = () => { put(s, d, { [f.id]: { hide: !hid } }).catch(err => alert("Enregistrement impossible (" + a.boErr(err) + ").")); a.rerender(); }; /* affiché tout de suite, envoi en arrière-plan */ meta.appendChild(hb); }
   }
   return c;
 }
@@ -141,8 +141,8 @@ function edit(s, f, d, c){
   box.querySelector("[data-x]").onclick = () => { box.remove(); tx.hidden = false; meta.hidden = false; };
   box.querySelector("[data-ok]").onclick = async e => { e.target.disabled = true;
     const who = box.querySelector("input").value.trim(), t = box.querySelector("textarea").value.trim();
-    try{ await put(s, d, { [f.id]: { who, t, auto: false } }); A().rerender(); }
-    catch(err){ e.target.disabled = false; alert("Enregistrement impossible (" + A().boErr(err) + ")."); } };
+    put(s, d, { [f.id]: { who, t, auto: false } }).catch(err => alert("Enregistrement impossible (" + A().boErr(err) + ")."));   // envoi en arrière-plan
+    A().rerender(); };
 }
 
 async function saveBlob(blob, name){
