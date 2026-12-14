@@ -84,6 +84,9 @@ input::-webkit-date-and-time-value{text-align:left}
 .q .qh{font-size:12.5px;color:var(--soft);margin-top:6px}
 .qnav{display:flex;justify-content:space-between;gap:8px;margin-top:16px}
 .lock{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 14px}
+.priv{border:1px solid var(--warn)!important;border-left-width:5px!important;background:color-mix(in srgb,var(--warnbg) 40%,var(--card))!important}
+.priv::before{content:"🔒 Visible par toi seul";display:block;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--warn);margin:0 0 8px}
+.priv-in{border-left:3px solid var(--warn);padding-left:8px}.priv-in::before{content:"🔒 ";}
 </style>
 </head>
 <body>
@@ -93,7 +96,7 @@ input::-webkit-date-and-time-value{text-align:left}
 
 <script src="questions.js?v=8"></script>
 <script src="secrets.js?v=1"></script>
-<script src="jeux.js?v=18"></script>
+<script src="jeux.js?v=19"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -218,11 +221,11 @@ function showEspace(j, pw){
   app.innerHTML = `
     <p class="sub" style="margin:0 0 2px">${esc(f.type || "")}${f.date ? " · " + esc(fdate(f.date)) : ""}</p>
     <h1>${esc(f.titre || "Votre événement")}</h1>
-    ${admin ? `<div class="steps" id="steps">${STATUTS.map(([k, l]) => `<button type="button" data-s="${k}" class="${k}">${l}</button>`).join("")}</div>` : `<p class="sub">Bienvenue ! Ici, vous me transmettez tout pour préparer votre événement, à votre rythme : tout s'enregistre au fur et à mesure.</p>`}
-    ${admin ? `<div class="card" ${nouveau ? 'style="border-color:var(--acc)"' : ""}>${nouveau ? '<p style="margin:0 0 8px;color:var(--ok)">✓ Espace créé. Montrez-le au client, puis envoyez-lui son lien et son code.</p>' : ""}
+    ${admin ? `<div class="steps priv-in" id="steps" title="Visible par toi seul">${STATUTS.map(([k, l]) => `<button type="button" data-s="${k}" class="${k}">${l}</button>`).join("")}</div>` : `<p class="sub">Bienvenue ! Ici, vous me transmettez tout pour préparer votre événement, à votre rythme : tout s'enregistre au fur et à mesure.</p>`}
+    ${admin ? `<div class="card priv">${nouveau ? '<p style="margin:0 0 8px;color:var(--ok)">✓ Espace créé. Montrez-le au client, puis envoyez-lui son lien et son code.</p>' : ""}
       <div class="row" style="justify-content:space-between"><div><small style="color:var(--soft)">Code client</small><div class="code">${esc(j.code || "—")}</div></div>
       <div class="row"><a class="btn sm" id="sms" href="sms:${esc((f.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msgTxt)}">💬 SMS</a><a class="btn sm" href="mailto:${esc(f.email || "")}?subject=${encodeURIComponent("Votre espace · " + (f.titre || ""))}&body=${encodeURIComponent(msgTxt)}">✉️ E-mail</a><button class="btn sm" id="cp">Copier</button></div></div></div>` : ""}
-    ${admin ? `<div class="card" style="border-color:var(--warn);background:color-mix(in srgb,var(--warnbg) 45%,var(--card))"><h2 style="margin-bottom:2px">🔒 Notes secrètes</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Invisibles pour le client : surprises des proches, animations cachées, choses à ne pas oublier.</small><div id="sx"></div>
+    ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">Notes secrètes</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Surprises des proches, animations cachées, choses à ne pas oublier.</small><div id="sx"></div>
       <div class="jx-add" style="display:flex;gap:8px;margin-top:8px"><input id="sxin" placeholder="Ex. : surprise des témoins au dessert, vidéo à projeter…" style="flex:1"><button class="btn sm" id="sxadd">Ajouter</button></div></div>` : ""}
     <div class="card"><h2>Votre événement</h2>
       <div class="sec"><span class="ic">🖼</span><div class="t">Votre vitrine<small>${admin ? "Vide pour l'instant : « Bientôt vos photos »" : "Vos photos et vidéos y seront après la fête"}</small></div><a class="btn sm" href="${vitrine}">Ouvrir</a></div>
@@ -232,7 +235,7 @@ ${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">�
       <div class="sec"><span class="ic">📄</span><div class="t">Devis<small>${admin ? "Création du devis depuis le catalogue" : "Votre devis à consulter et accepter"}</small></div><span class="soon">bientôt</span></div>
     </div>
     <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
-    ${admin ? `<div class="card"><h2>Historique</h2><ul class="hist" id="hist"></ul></div>
+    ${admin ? `<div class="card priv"><h2>Historique</h2><ul class="hist" id="hist"></ul></div>
     <p style="text-align:center;margin:28px 0 8px"><button class="lnk" id="del" style="background:none;border:0;color:var(--soft);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">Supprimer cet événement (créé par erreur)</button></p>` : ""}`;
   if(admin){ const SX = j.secret = j.secret || [];
     const drawSx = () => { $("sx").innerHTML = SX.map((x, i) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:${i ? "1px solid var(--line)" : "0"}"><input type="checkbox" data-sx="${i}" ${x.fait ? "checked" : ""} style="width:20px;height:20px;min-height:0;margin:2px 0 0;flex:none"><span style="flex:1;${x.fait ? "text-decoration:line-through;color:var(--soft)" : ""}">${esc(x.t)}</span><button data-sxd="${i}" style="border:0;background:none;color:var(--soft);font-size:18px;cursor:pointer" aria-label="Supprimer">×</button></label>`).join("") || '<p class="sub" style="margin:0;font-size:14px">Rien pour l\'instant.</p>'; };
@@ -302,8 +305,8 @@ function quest(j, pw, secId){
         : pre ? "Pour vous faire un devis juste, j'ai seulement besoin de ces quelques informations : 2 minutes suffisent, et « " + DEF + " » est toujours possible."
         : "Répondez à votre rythme : tout s'enregistre au fur et à mesure, vous pouvez revenir quand vous voulez. « " + DEF + " » compte comme une réponse."}${lim && !j.verrou ? ` Modifiable jusqu'au ${esc(lim)}.` : ""}</p>
       ${lockTxt}
-      ${admin && AVANT.includes(j.statut || "") ? `<div class="card"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Ce que voit le client</b><small style="display:block;color:var(--soft)">Sa page courte « Pour votre devis », telle qu'il la voit. Tu peux la remplir avec lui.</small></div><button class="btn sm pri" id="qvue">👁 Voir comme le client</button></div></div>` : ""}
-      ${admin ? `<div class="card"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Reprendre un ancien formulaire</b><small style="display:block;color:var(--soft)">Recopie les réponses déjà envoyées (sans écraser celles d'ici)</small></div><button class="btn sm" id="qimp">⤓ Reprendre</button></div><div id="qimpl"></div></div>` : ""}
+      ${admin && AVANT.includes(j.statut || "") ? `<div class="card priv"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Ce que voit le client</b><small style="display:block;color:var(--soft)">Sa page courte « Pour votre devis », telle qu'il la voit. Tu peux la remplir avec lui.</small></div><button class="btn sm pri" id="qvue">👁 Voir comme le client</button></div></div>` : ""}
+      ${admin ? `<div class="card priv"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Reprendre un ancien formulaire</b><small style="display:block;color:var(--soft)">Recopie les réponses déjà envoyées (sans écraser celles d'ici)</small></div><button class="btn sm" id="qimp">⤓ Reprendre</button></div><div id="qimpl"></div></div>` : ""}
       <div class="card">${secs.map(sc => { const p = prog(sc, rep, TK); return `<a class="qsec" data-s="${sc.id}"><span class="ic">${sc.ic}</span><div class="t">${esc(sc.t)}<small>${p[0]} / ${p[1]}</small><div class="pbar${p[0] >= p[1] ? " full" : ""}"><i style="width:${Math.round(100 * p[0] / Math.max(1, p[1]))}%"></i></div></div><span style="color:var(--soft)">›</span></a>`; }).join("")}</div>
       ${pre ? `<div class="card" style="border-color:var(--acc)"><h2 style="font-size:23px">Et ensuite ?</h2><p style="margin:0;font-size:15px">Une fois votre date réservée, nous préparerons ensemble chaque détail : le déroulé de votre soirée, vos musiques moment par moment, des jeux à votre image, les surprises de vos proches… Chaque fête que j'anime est unique : rien n'est copié-collé d'une soirée à l'autre, et c'est ce qui la rendra vraiment la vôtre.</p></div>` : ""}`;
     app.querySelectorAll(".qsec").forEach(a => a.onclick = () => quest(j, pw, a.dataset.s));
@@ -322,7 +325,7 @@ function quest(j, pw, secId){
       : `<input id="q_${q.k}" ${q.t === "h" && (!s || /^\d\d:\d\d$/.test(s)) ? 'type="time"' : q.t === "n" ? 'type="text" inputmode="numeric"' : 'type="text"'} value="${esc(s)}"${dis}>`;
     return inp + (q.nodef ? "" : `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`); };
   const qhist = q => { if(!admin || !lastBy[q.k]) return ""; const h = lastBy[q.k];
-    return `<div class="qh">${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2 $4h$5"))} · ${esc(h.par)}${ANS(h.avant) ? " · avant : " + esc(val(h.avant)) : ""}</div>`; };
+    return `<div class="qh priv-in">${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2 $4h$5"))} · ${esc(h.par)}${ANS(h.avant) ? " · avant : " + esc(val(h.avant)) : ""}</div>`; };
   app.innerHTML = `${head}<p class="sub" style="margin:14px 0 2px">${pre ? "" : `Rubrique ${i + 1} / ${secs.length}`}</p><h1>${sc.ic} ${esc(sc.t)}</h1>${sc.a ? `<p class="sub">${esc(sc.a)}</p>` : ""}${lockTxt}
     <div class="card"><div style="text-align:right;margin:-4px 0 -6px"><span class="saved" id="qsv"></span></div><div id="qs">${sc.q.filter(q => !q.pour || q.pour.includes(TK)).map(q => `<div class="q" data-k="${q.k}"><b>${esc(q.l)}</b>${q.a ? `<small>${esc(q.a)}</small>` : ""}${q.url ? `<a class="btn sm" href="${esc(q.url[0])}" target="_blank" rel="noopener" style="margin:0 0 8px">${esc(q.url[1])}</a>` : ""}${field(q)}${qhist(q)}</div>`).join("")}</div></div>
     ${pre ? `<div class="card" style="border-color:var(--acc)"><h2 style="font-size:23px">Et ensuite ?</h2><p style="margin:0;font-size:15px">Une fois votre date réservée, nous préparerons ensemble chaque détail : le déroulé de votre soirée, vos musiques moment par moment, des jeux à votre image, les surprises de vos proches… Chaque fête que j'anime est unique : rien n'est copié-collé d'une soirée à l'autre, et c'est ce qui la rendra vraiment la vôtre.</p></div>` : ""}
