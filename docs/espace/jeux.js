@@ -399,11 +399,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         ${cur ? `<div class="card" style="margin:10px 0 0;padding:10px"><div>${E.esc(cur.titre || cur.p.split("/").pop())}${cur.artiste ? " · " + E.esc(cur.artiste) : ""}</div>
           <div class="row" style="margin-top:6px;flex-wrap:nowrap"><label style="font-size:14px;color:var(--soft)">Départ</label><input id="mud" type="number" min="0" step="0.5" value="${cur.d || 0}" style="width:90px;min-height:36px"><span style="font-size:14px;color:var(--soft)">secondes</span><button class="btn sm" data-clear="1" style="margin-left:auto">Retirer</button></div>
           ${B.dbx ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-pc="1">▶ Écouter depuis le départ</button><button class="btn sm" id="muhere">⏱ Départ ici</button></div>` : ""}</div>` : ""}
-        ${B.dbx ? `<audio id="mua" controls preload="none" style="width:100%;margin-top:8px;display:none"></audio>` : `<details class="card" style="margin:10px 0 0;padding:10px"><summary style="cursor:pointer">🎧 Connecter Dropbox pour écouter</summary>
-          <p class="sub" style="margin:8px 0 4px">Une seule fois. Dans ton appli Dropbox (<a href="https://www.dropbox.com/developers/apps" target="_blank">console</a>), onglet Settings : copie l'App key et l'App secret ici.</p>
-          <input id="dbk" placeholder="App key" autocomplete="off" style="margin-bottom:6px"><input id="dbs" type="password" placeholder="App secret" autocomplete="off">
-          <div class="row" style="margin-top:8px"><button class="btn sm" id="dba">Autoriser dans Dropbox ↗</button></div>
-          <input id="dbc" placeholder="Code affiché par Dropbox" autocomplete="off" style="margin-top:8px"><div class="row" style="margin-top:8px"><button class="btn sm pri" id="dbv">Valider</button></div></details>`}
+        ${B.dbx ? `<audio id="mua" controls preload="none" style="width:100%;margin-top:8px;display:none"></audio>` : `<div class="card" style="margin:10px 0 0;padding:10px"><b style="font-weight:400">🎧 Écouter les morceaux</b><p class="sub" style="margin:4px 0 8px">Une seule fois : Dropbox te demande ton accord, puis tu reviens ici tout seul.</p><button class="btn sm pri" id="dbgo">Connecter Dropbox</button></div>`}
         <input class="jx-ps" placeholder="Titre, artiste…" autocomplete="off"><div class="jx-pr"></div>`;
       const inp = ov.querySelector(".jx-ps"), res = ov.querySelector(".jx-pr");
       const mm = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -426,10 +422,10 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(e.target.closest("[data-pc]")) return jouer(mget(key).p, mget(key).d || 0);
         const pv = e.target.closest("[data-pv]"); if(pv){ const t = B.t[+pv.dataset.pv]; return jouer(B.dirs[t[0]] + "/" + t[1], 0); }
         if(e.target.id === "muhere"){ if(!au || !au.src) return E.toast("Lance d'abord l'écoute ▶"); const v = Math.round(au.currentTime * 2) / 2; mset(key, Object.assign({}, mget(key), { d: v })); const di = ov.querySelector("#mud"); di && (di.value = v); E.toast("⏱ Départ : " + v + " s"); sv.later(); return; }
-        if(e.target.id === "dba"){ const k = ov.querySelector("#dbk").value.trim(); if(!k) return ov.querySelector("#dbk").focus(); window.open("https://www.dropbox.com/oauth2/authorize?response_type=code&token_access_type=offline&client_id=" + encodeURIComponent(k), "_blank"); return; }
-        if(e.target.id === "dbv"){ const b = e.target, k = ov.querySelector("#dbk").value.trim(), sc = ov.querySelector("#dbs").value.trim(), c = ov.querySelector("#dbc").value.trim(); if(!k || !sc || !c) return E.toast("Clé, secret et code nécessaires");
-          b.disabled = true; E.call({ action: "dbxsetup", album: E.G, pw: E.pw, key: k, secret: sc, code: c }).then(r => { if(!r.ok) throw new Error(r.error); MUSB.dbx = true; E.toast("✓ Dropbox connecté : l'écoute est prête"); close(); musPicker(key); })
-            .catch(err => { E.toast(err.message); b.disabled = false; }); return; }
+        if(e.target.id === "dbgo"){ (async () => { const a = new Uint8Array(48); crypto.getRandomValues(a); const v = btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+            const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))), ch = btoa(String.fromCharCode(...h)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+            const redir = location.origin + "/espace/dropbox.html"; localStorage.setItem("dbx_pkce", JSON.stringify({ v, back: location.href, redir }));
+            location.href = "https://www.dropbox.com/oauth2/authorize?response_type=code&token_access_type=offline&client_id=8ke1bo9isbbmtl2&code_challenge_method=S256&code_challenge=" + ch + "&redirect_uri=" + encodeURIComponent(redir); })(); return; }
         if(e.target.closest("[data-clear]")){ mset(key, null); close(); return save(); }
         const b = e.target.closest("[data-trk]"); if(b){ const t = B.t[+b.dataset.trk]; mset(key, { p: B.dirs[t[0]] + "/" + t[1], titre: t[2] || t[1].replace(/\.[^.]+$/, ""), artiste: t[3], d: (mget(key) || {}).d || 0 }); close(); save(); } };
     }

@@ -129,15 +129,15 @@ function handle_(req) {
     return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] } };
   }
   /* 🎧 Écoute depuis Dropbox (Alexis) : il colle lui-même la clé et le secret de son appli Dropbox, puis le code d'autorisation */
-  if (req.action === 'dbxsetup') {
+  if (req.action === 'dbxsetup') {   // connexion PKCE : Dropbox renvoie le code sur /espace/dropbox.html, personne ne recopie rien
     if (role !== 'admin') return { ok: false, error: 'admin' };
-    const key = String(req.key || '').trim(), sec = String(req.secret || '').trim(), code = String(req.code || '').trim();
-    if (!key || !sec || !code) return { ok: false, error: 'clé, secret et code nécessaires' };
+    const code = String(req.code || '').trim(), ver = String(req.verifier || '').trim(), redir = String(req.redirect || '');
+    if (!code || !ver) return { ok: false, error: 'code manquant' };
     const r = UrlFetchApp.fetch('https://api.dropboxapi.com/oauth2/token', { method: 'post', muteHttpExceptions: true,
-      payload: { grant_type: 'authorization_code', code: code, client_id: key, client_secret: sec } });
+      payload: { grant_type: 'authorization_code', code: code, client_id: DBX_APP, code_verifier: ver, redirect_uri: redir } });
     const j = JSON.parse(r.getContentText() || '{}');
     if (!j.refresh_token) return { ok: false, error: 'Dropbox : ' + (j.error_description || j.error || r.getResponseCode()) };
-    props_().setProperties({ DBX_KEY: key, DBX_SECRET: sec, DBX_REFRESH: j.refresh_token });
+    props_().setProperty('DBX_REFRESH', j.refresh_token);
     CacheService.getScriptCache().put('dbx_at', j.access_token, 3 * 3600);
     return { ok: true };
   }
@@ -323,11 +323,12 @@ function recipe_(desc, r) {
 function settings_() {
   try { return JSON.parse(props_().getProperty('SETTINGS') || '{}') || {}; } catch (e) { return {}; }
 }
+const DBX_APP = '8ke1bo9isbbmtl2';   // identifiant PUBLIC de l'appli Dropbox « Alexis Evenementiel 81 Musiques » (connexion PKCE, sans secret)
 function dbxToken_() {
   const c = CacheService.getScriptCache(), hit = c.get('dbx_at'); if (hit) return hit;
   const p = props_(), rt = p.getProperty('DBX_REFRESH'); if (!rt) return '';
   const r = UrlFetchApp.fetch('https://api.dropboxapi.com/oauth2/token', { method: 'post', muteHttpExceptions: true,
-    payload: { grant_type: 'refresh_token', refresh_token: rt, client_id: p.getProperty('DBX_KEY'), client_secret: p.getProperty('DBX_SECRET') } });
+    payload: { grant_type: 'refresh_token', refresh_token: rt, client_id: DBX_APP } });
   const j = JSON.parse(r.getContentText() || '{}'); if (!j.access_token) return '';
   c.put('dbx_at', j.access_token, 3 * 3600); return j.access_token;
 }
