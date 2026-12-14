@@ -282,8 +282,8 @@ ${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">�
 
 /* ================= Questionnaire ================= */
 function quest(j, pw, secId){
-  const admin = j.role === "admin", f = j.fiche || {}, rep = j.rep = j.rep || {}, TK = QTYPE(f.type), pre = !admin && AVANT.includes(j.statut || "");
-  let secs = secsVue(j, TK);
+  const admin = j.role === "admin", f = j.fiche || {}, rep = j.rep = j.rep || {}, TK = QTYPE(f.type), asCli = admin && j._vueClient, pre = (!admin || asCli) && AVANT.includes(j.statut || "");
+  let secs = secsVue(asCli ? Object.assign({}, j, { role: "client" }) : j, TK);
   /* avant le devis : une seule page, courte, sans sommaire */
   if(pre){ const all = secs.flatMap(sc => sc.q), ord = ["lieu_type", "nb_lieux", "lieux_detail", "acces", "acces_d", "elec", "abri", "salle_adr", "vh_deb", "fin", "ad_repas", "enfants", "ballons", "cer_presta"];
     const opts = all.filter(q => OPTS[q.k]), rest = all.filter(q => !OPTS[q.k]).sort((a, b) => (ord.indexOf(a.k) + 1 || 99) - (ord.indexOf(b.k) + 1 || 99));
@@ -292,7 +292,7 @@ function quest(j, pw, secId){
   const lock = !admin && j.verrou, back = () => { history.replaceState(null, "", "?g=" + encodeURIComponent(G)); showEspace(j, pw); scrollTo(0, 0); };
   const lim = j.limite ? fdate(j.limite, { day: "numeric", month: "long", year: "numeric" }) : "";
   const lastBy = {}; (j.hist || []).forEach(h => { if(String(h.champ).startsWith("q.")) lastBy[h.champ.slice(2)] = h; });
-  const head = `<button class="btn sm" id="qback">← ${secId && !pre ? "Sommaire" : "Votre espace"}</button>`;
+  const head = `<button class="btn sm" id="qback">← ${secId && !pre ? "Sommaire" : "Votre espace"}</button>${asCli ? ' <button class="btn sm" id="qvue">👁 Quitter la vue client</button>' : ""}`;
   const lockTxt = j.verrou ? `<div class="lock">${admin ? `Date limite passée (${esc(lim)}) : le client ne peut plus modifier. <button class="btn sm" id="qrouvre" style="margin-left:6px">Rouvrir pour le client</button>` : `Le questionnaire est clos depuis le ${esc(lim)}. Pour un changement, contactez-moi directement.`}</div>`
     : j.rouvert && admin ? `<div class="lock" style="background:var(--accbg);color:var(--acc)">Rouvert pour le client malgré la date limite. <button class="btn sm" id="qferme" style="margin-left:6px">Refermer</button></div>` : "";
   if(!secId){
@@ -301,12 +301,14 @@ function quest(j, pw, secId){
         : pre ? "Pour vous faire un devis juste, j'ai seulement besoin de ces quelques informations : 2 minutes suffisent, et « " + DEF + " » est toujours possible."
         : "Répondez à votre rythme : tout s'enregistre au fur et à mesure, vous pouvez revenir quand vous voulez. « " + DEF + " » compte comme une réponse."}${lim && !j.verrou ? ` Modifiable jusqu'au ${esc(lim)}.` : ""}</p>
       ${lockTxt}
+      ${admin && AVANT.includes(j.statut || "") ? `<div class="card"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Ce que voit le client</b><small style="display:block;color:var(--soft)">Sa page courte « Pour votre devis », telle qu'il la voit. Tu peux la remplir avec lui.</small></div><button class="btn sm pri" id="qvue">👁 Voir comme le client</button></div></div>` : ""}
       ${admin ? `<div class="card"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Reprendre un ancien formulaire</b><small style="display:block;color:var(--soft)">Recopie les réponses déjà envoyées (sans écraser celles d'ici)</small></div><button class="btn sm" id="qimp">⤓ Reprendre</button></div><div id="qimpl"></div></div>` : ""}
       <div class="card">${secs.map(sc => { const p = prog(sc, rep, TK); return `<a class="qsec" data-s="${sc.id}"><span class="ic">${sc.ic}</span><div class="t">${esc(sc.t)}<small>${p[0]} / ${p[1]}</small><div class="pbar${p[0] >= p[1] ? " full" : ""}"><i style="width:${Math.round(100 * p[0] / Math.max(1, p[1]))}%"></i></div></div><span style="color:var(--soft)">›</span></a>`; }).join("")}</div>
       ${pre ? `<div class="card" style="border-color:var(--acc)"><h2 style="font-size:23px">Et ensuite ?</h2><p style="margin:0;font-size:15px">Une fois votre date réservée, nous préparerons ensemble chaque détail : le déroulé de votre soirée, vos musiques moment par moment, des jeux à votre image, les surprises de vos proches… Chaque fête que j'anime est unique : rien n'est copié-collé d'une soirée à l'autre, et c'est ce qui la rendra vraiment la vôtre.</p></div>` : ""}`;
     app.querySelectorAll(".qsec").forEach(a => a.onclick = () => quest(j, pw, a.dataset.s));
     $("qback").onclick = back;
     wireLock(); if(admin) $("qimp").onclick = () => importer(j, pw);
+    $("qvue") && ($("qvue").onclick = () => { j._vueClient = true; quest(j, pw); });
     scrollTo(0, 0); return;
   }
   const i = secs.findIndex(sc => sc.id === secId), sc = secs[i];
@@ -350,7 +352,8 @@ function quest(j, pw, secId){
   $("qs").addEventListener("click", e => { const l = e.target.closest(".chip"); if(!l) return; const inp = l.querySelector("input");
     if(inp.type === "radio" && inp.checked && e.target === l){ e.preventDefault(); inp.checked = false; inp.dispatchEvent(new Event("change", { bubbles: true })); } });
   const go = id => { flush(); quest(j, pw, id); };
-  $("qback").onclick = () => pre ? (flush(), back()) : go(null); $("qend") && pre && ($("qend").onclick = () => { flush(); back(); toast("✓ Merci ! Je prépare votre devis."); }); $("qprev") && ($("qprev").onclick = () => go(secs[i - 1].id));
+  $("qvue") && ($("qvue").onclick = () => { flush(); j._vueClient = false; quest(j, pw); });
+  $("qback").onclick = () => pre ? (flush(), j._vueClient = false, back()) : go(null); $("qend") && pre && ($("qend").onclick = () => { flush(); j._vueClient = false; back(); toast("✓ Merci ! Je prépare votre devis."); }); $("qprev") && ($("qprev").onclick = () => go(secs[i - 1].id));
   $("qnext") && ($("qnext").onclick = () => go(secs[i + 1].id)); $("qend") && ($("qend").onclick = () => go(null));
   addEventListener("pagehide", flush, { once: true });
   $("iopen") && ($("iopen").onclick = () => { flush(); JEUX.invites({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = null; quest(j, pw, "inv"); } }, j); });
