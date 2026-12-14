@@ -5,13 +5,17 @@ window.MUSIQUE = (() => {
   const STYLES = ["Années 70-80", "Années 90", "Années 2000", "Hits actuels", "Variété française", "Disco / Funk", "Rock", "Électro / Dance", "Rap / RnB", "Latino / Salsa", "Zouk / Kompa", "Années 60 / Rock'n'roll", "Slows"];
   const MOMENTS = {
     mariage: ["Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Arrivée du gâteau", "Dernière chanson de la soirée"],
+    bapteme: ["Église : entrée", "Église : sortie", "Cérémonie : entrée", "Cérémonie : sortie"],
+    autre: ["Cérémonie : entrée", "Cérémonie : sortie"],
     anniv: ["Entrée de la personne fêtée", "Arrivée du gâteau", "Ouverture de la soirée dansante", "Dernière chanson de la soirée"],
     autre: ["Ouverture de la soirée dansante", "Arrivée du gâteau / du dessert", "Dernière chanson de la soirée"] };
   /* classiques qu'on oublie souvent : proposés en un toucher (selon le type de fête) */
   const IDEES = {
     tous: ["Arrivée des invités / apéritif", "Ouverture du buffet", "Entrée des plats", "Dessert : arrivée du dessert", "Dessert : coupe du gâteau", "Dessert : ouverture de la bouteille",
       "Discours", "Vidéo ou diaporama surprise", "Lancer du saucisson", "Course à la bouteille de vin", "Jeu des binômes", "Jeu des 12 mois", "Chanson pour les enfants", "Le slow de la soirée", "Chanson de groupe (danse en ligne)"],
-    mariage: ["Sortie de la mairie", "Sortie de la cérémonie", "Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Danse avec les parents", "Lancer du bouquet", "Lancer de la jarretière", "Arrivée de la pièce montée"],
+    mariage: ["Mairie : entrée", "Mairie : sortie", "Église : entrée", "Église : sortie", "Cérémonie laïque : entrée", "Cérémonie laïque : sortie", "Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Danse avec les parents", "Lancer du bouquet", "Lancer de la jarretière", "Arrivée de la pièce montée"],
+    bapteme: ["Église : entrée", "Église : sortie", "Cérémonie : entrée", "Cérémonie : sortie"],
+    autre: ["Cérémonie : entrée", "Cérémonie : sortie"],
     anniv: ["Entrée de la personne fêtée", "Souffler les bougies", "Ouverture des cadeaux"] };
   const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   let BASE = null;
