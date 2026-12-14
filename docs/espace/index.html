@@ -115,6 +115,7 @@ const qVis = (q, rep, tk) => (!q.pour || q.pour.includes(tk)) && (!q.si || (q.si
 const secsFor = tk => QUEST.filter(sc => !sc.pour || sc.pour.includes(tk));
 /* avant l'acceptation du devis, le client ne voit que l'essentiel pour chiffrer ; le détail vient une fois la date réservée */
 const AVANT = ["", "contact", "devis", "relance"];
+const OPTS = { photos: "📷 Photos posées (vous, vos proches, les groupes)", pb: "📸 Photobooth", opt_video: "📽 Vidéoprojecteur et écran géant", opt_eclairage: "💡 Éclairage d'ambiance", opt_boule: "🪩 Boule à facettes", opt_360: "🎥 Captation 360°", opt_livre: "☎️ Livre d'or audio" };
 const secsVue = (j, tk) => { const pre = j.role !== "admin" && AVANT.includes(j.statut || "");
   return secsFor(tk).map(sc => pre ? Object.assign({}, sc, { q: sc.q.filter(q => q.devis) }) : sc).filter(sc => sc.q.some(q => !q.pour || q.pour.includes(tk))); };
 const prog = (sc, rep, tk) => { const qs = sc.q.filter(q => qVis(q, rep, tk)); return [qs.filter(q => ANS(rep[q.k])).length, qs.length]; };
@@ -224,7 +225,7 @@ function showEspace(j, pw){
     <div class="card"><h2>Votre événement</h2>
       <div class="sec"><span class="ic">🖼</span><div class="t">Votre vitrine<small>${admin ? "Vide pour l'instant : « Bientôt vos photos »" : "Vos photos et vidéos y seront après la fête"}</small></div><a class="btn sm" href="${vitrine}">Ouvrir</a></div>
       <div class="sec"><span class="ic">📝</span><div class="t">Questionnaire<small>${qtot[0]} / ${qtot[1]} réponses · ${!admin && AVANT.includes(statut) ? "quelques infos pour votre devis" : "déroulé, lieux, horaires, contacts"}</small><div class="pbar${qtot[0] >= qtot[1] ? " full" : ""}" style="max-width:220px"><i style="width:${Math.round(100 * qtot[0] / Math.max(1, qtot[1]))}%"></i></div></div><button class="btn sm${admin ? "" : " pri"}" id="qopen">${qtot[0] ? "Ouvrir" : "Commencer"}</button></div>
-      <div class="sec"><span class="ic">🎵</span><div class="t">Musique<small>Vos titres par moment clé, votre playlist Deezer</small></div><span class="soon">bientôt</span></div>
+${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">🎵</span><div class="t">Musique<small>Vos titres par moment clé, votre playlist Deezer</small></div><span class="soon">bientôt</span></div>`}
       <div class="sec"><span class="ic">🎲</span><div class="t">Jeux<small>Binômes, 12 mois — en option${(j.jeux || {}).bin || (j.jeux || {}).m12 ? " · choix en cours" : ""}</small></div><button class="btn sm" id="jopen">Choisir</button></div>
       <div class="sec"><span class="ic">📄</span><div class="t">Devis<small>${admin ? "Création du devis depuis le catalogue" : "Votre devis à consulter et accepter"}</small></div><span class="soon">bientôt</span></div>
     </div>
@@ -282,7 +283,10 @@ function quest(j, pw, secId){
   const admin = j.role === "admin", f = j.fiche || {}, rep = j.rep = j.rep || {}, TK = QTYPE(f.type), pre = !admin && AVANT.includes(j.statut || "");
   let secs = secsVue(j, TK);
   /* avant le devis : une seule page, courte, sans sommaire */
-  if(pre){ secs = [{ id: "_devis", ic: "📝", t: "Pour votre devis", a: "Quelques questions, 2 minutes : c'est tout ce qu'il me faut pour un devis juste. « " + DEF + " » est toujours possible.", q: secs.flatMap(sc => sc.q) }]; secId = "_devis"; }
+  if(pre){ const all = secs.flatMap(sc => sc.q), ord = ["lieu_type", "nb_lieux", "lieux_detail", "acces", "acces_d", "elec", "abri", "salle_adr", "vh_deb", "fin", "ad_repas", "enfants", "ballons", "cer_presta"];
+    const opts = all.filter(q => OPTS[q.k]), rest = all.filter(q => !OPTS[q.k]).sort((a, b) => (ord.indexOf(a.k) + 1 || 99) - (ord.indexOf(b.k) + 1 || 99));
+    const Q = rest.concat(opts.length ? [{ k: "_opts", t: "c", nodef: true, l: "Qu'est-ce qui vous tente ?", a: "Cochez ce qui vous intéresse : vous pourrez changer d'avis, rien n'est engagé.", o: opts.map(q => OPTS[q.k]) }] : []);
+    secs = [{ id: "_devis", ic: "📝", t: "Pour votre devis", a: "Quelques questions, 2 minutes : c'est tout ce qu'il me faut pour un devis juste.", q: Q }]; secId = "_devis"; }
   const lock = !admin && j.verrou, back = () => { history.replaceState(null, "", "?g=" + encodeURIComponent(G)); showEspace(j, pw); scrollTo(0, 0); };
   const lim = j.limite ? fdate(j.limite, { day: "numeric", month: "long", year: "numeric" }) : "";
   const lastBy = {}; (j.hist || []).forEach(h => { if(String(h.champ).startsWith("q.")) lastBy[h.champ.slice(2)] = h; });
@@ -305,7 +309,7 @@ function quest(j, pw, secId){
   }
   const i = secs.findIndex(sc => sc.id === secId), sc = secs[i];
   const ops = q => q.nodef ? q.o : q.o ? q.o.concat(q.o.includes(DEF) || q.o.some(o => /^À définir/.test(o)) ? [] : [DEF]) : null;
-  const field = q => { const v = rep[q.k], dis = lock ? " disabled" : "";
+  const field = q => { const v = q.k === "_opts" ? Object.keys(OPTS).filter(k => ["Oui", "J'aimerais en savoir plus", "Je veux en savoir plus"].includes(rep[k])).map(k => OPTS[k]) : rep[q.k], dis = lock ? " disabled" : "";
     if(q.t === "r" || q.t === "c"){ const cur = [].concat(v == null || v === "" ? [] : v), o = ops(q); const all = o.concat(cur.filter(x => !o.includes(x)));
       return `<div class="chips">${all.map(x => `<label class="chip${cur.includes(x) ? " on" : ""}"><input type="${q.t === "r" ? "radio" : "checkbox"}" name="q_${q.k}" value="${esc(x)}"${cur.includes(x) ? " checked" : ""}${dis}>${esc(x)}</label>`).join("")}</div>`; }
     const isDef = v === DEF, s = isDef ? "" : (v || "");
@@ -328,7 +332,8 @@ function quest(j, pw, secId){
     call({ action: "esprep", album: G, pw, rep: r, who: f.prenoms || "" }).then(x => { if(!x.ok) throw new Error(x.error === "verrou" ? "questionnaire clos" : x.error);
       if(x.statut) j.statut = x.statut; const e = $("qsv"); if(e){ e.textContent = "✓ enregistré"; setTimeout(() => e.textContent = "", 1800); } })
       .catch(err => { Object.assign(pend, r); toast("Non enregistré (" + err.message + "). Nouvel essai…"); clearTimeout(tmr); tmr = setTimeout(flush, 5000); }); };
-  const put = (k, v) => { if(JSON.stringify(rep[k] == null ? "" : rep[k]) === JSON.stringify(v)) return;
+  const put = (k, v) => { if(k === "_opts"){ Object.entries(OPTS).forEach(([key, lab]) => { if(!secs[0].q.some(q => q.k === "_opts" && q.o.includes(lab))) return; const on = v.includes(lab), cur = rep[key];
+      const nv = on ? (["Oui", "J'aimerais en savoir plus", "Je veux en savoir plus"].includes(cur) ? cur : (key === "photos" || key === "pb" ? "Oui" : "J'aimerais en savoir plus")) : (cur === "Non" ? "Non" : ""); if(on || ["Oui", "J'aimerais en savoir plus", "Je veux en savoir plus"].includes(cur)) put(key, nv); }); return; } if(JSON.stringify(rep[k] == null ? "" : rep[k]) === JSON.stringify(v)) return;
     const avant = rep[k]; if(ANS(v)) rep[k] = v; else delete rep[k];
     if(admin) (j.hist = j.hist || []).push({ le: "à l'instant", par: "Alexis", champ: "q." + k, avant: avant == null ? "" : avant, apres: v });
     pend[k] = v; clearTimeout(tmr); tmr = setTimeout(flush, 600); refresh(); };
