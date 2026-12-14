@@ -1810,7 +1810,8 @@ function short_(url) {
 const M3U_LIEN = 'https://www.dropbox.com/scl/fo/qvwq3rws0707aeuk7tgcq/AJTPyRanAyXc9AmCIH7UjW0?rlkey=zmtujtmmtdlmyjydockcycws0&dl=0';
 function dbxApi_(t, ep, body) {
   const r = UrlFetchApp.fetch('https://api.dropboxapi.com/2/' + ep, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + t }, payload: JSON.stringify(body) });
-  const j = JSON.parse(r.getContentText() || '{}'); if (r.getResponseCode() !== 200) throw new Error((j.error_summary || r.getResponseCode() + '').slice(0, 160)); return j;
+  const txt = r.getContentText() || '{}'; let j = {}; try { j = JSON.parse(txt); } catch (e) { j = { error_summary: txt }; }
+  if (r.getResponseCode() !== 200) throw new Error((j.error_summary || r.getResponseCode() + '').slice(0, 200)); return j;
 }
 function m3u_(album) {
   const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
@@ -1835,6 +1836,6 @@ function m3u_(album) {
   const r = UrlFetchApp.fetch('https://content.dropboxapi.com/2/files/upload', { method: 'post', muteHttpExceptions: true, contentType: 'application/octet-stream',
     headers: { Authorization: 'Bearer ' + t, 'Dropbox-API-Arg': JSON.stringify({ path: dir + '/' + nom, mode: 'overwrite', mute: true }).replace(/[\u007f-￿]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4)) },
     payload: Utilities.newBlob(L.join('\r\n') + '\r\n').getBytes() });
-  const j = JSON.parse(r.getContentText() || '{}'); if (r.getResponseCode() !== 200) return { ok: false, error: /scope/.test(r.getContentText()) ? 'droits Dropbox à compléter (files.content.write)' : (j.error_summary || r.getResponseCode() + '').slice(0, 160) };
+  let j = {}; try { j = JSON.parse(r.getContentText() || '{}'); } catch (e) { j = { error_summary: r.getContentText() }; } if (r.getResponseCode() !== 200) return { ok: false, error: /scope/.test(r.getContentText()) ? 'droits Dropbox à compléter (files.content.write)' : (j.error_summary || r.getResponseCode() + '').slice(0, 160) };
   return { ok: true, chemin: j.path_display, morceaux: n, aTrouver: aTrouver };
 }
