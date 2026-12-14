@@ -639,8 +639,13 @@ function evtCode_(code) {
 /* Livre d'or audio : messages vocaux des invités et message d'accueil, dans le dossier « Audio » de l'album (créé au besoin) */
 const AUDIO_RX = /^(audio|sons?|messages?|livre d.or)$/i, OGM_RX = /\bOGM\b|annonce|accueil/i;
 function audioFolder_(album, create) {
-  const it = DriveApp.getFolderById(album).getFolders();
-  while (it.hasNext()) { const f = it.next(), n = f.getName(), lab = (n.match(/\(([^)]+)\)\s*$/) || [, n])[1].trim(); if (AUDIO_RX.test(lab) || AUDIO_RX.test(n.trim())) return f; }
+  // dossier du livre d'or audio : parmi les dossiers au nom évocateur (« Audio », « Livre d'or »…), celui qui contient déjà des sons ;
+  // sinon un dossier sans photos (un dossier « Livre d'or » peut contenir les photos du livre d'or papier)
+  const it = DriveApp.getFolderById(album).getFolders(), cand = [];
+  while (it.hasNext()) { const f = it.next(), n = f.getName(), lab = (n.match(/\(([^)]+)\)\s*$/) || [, n])[1].trim(); if (AUDIO_RX.test(lab) || AUDIO_RX.test(n.trim())) cand.push(f); }
+  const has = (f, t) => f.searchFiles("mimeType contains '" + t + "/' and trashed = false").hasNext();
+  const best = cand.find(f => has(f, 'audio')) || cand.find(f => !has(f, 'image'));
+  if (best) return best;
   return create ? DriveApp.getFolderById(album).createFolder('Audio') : null;
 }
 function ogmFile_(album) {
