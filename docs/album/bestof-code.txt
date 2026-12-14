@@ -890,10 +890,10 @@ function trameAdd_(cat, membres, pub) {
   return { ok: true, id: String(maxId + 1), ligne: last + 1 };
 }
 function espJeu_(album, role, g, data, resume, who) {
-  if (!TRAMES[g] && g !== 'defis') return { ok: false, error: 'jeu' };
+  if (!TRAMES[g] && g !== 'defis' && g !== 'inv') return { ok: false, error: 'jeu' };
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
   if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
-  const txt = JSON.stringify(data); if (txt.length > 60000) return { ok: false, error: 'trop long' };
+  const txt = JSON.stringify(data); if (txt.length > 90000) return { ok: false, error: 'trop long' };
   d.jeux = d.jeux || {}; const prev = d.jeux[g] || {};
   const nv = JSON.parse(txt); nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_();
   d.jeux[g] = nv;

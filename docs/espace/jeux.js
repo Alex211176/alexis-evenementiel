@@ -97,7 +97,8 @@ window.JEUX = (() => {
     const J = j.jeux.bin = j.jeux.bin || { on: C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: "" };
     const nn = k => parseInt(String(rep[k] || "").replace(/\D/g, "")) || 0;
     /* enfants de 4 à 10 ans : à part (personnages pour enfants) ou mêlés aux adultes s'ils sont peu nombreux ; les moins de 4 ans ne jouent pas, les 11-15 ans jouent avec les adultes */
-    const petits = nn("enf10"), grands = (nn("ad_repas") || parseInt(f.invites) || 0) + nn("enf15");
+    const ci = (() => { const L = ((j.jeux || {}).inv || {}).liste || []; if(!L.some(x => x.a)) return null; const n = k => L.filter(x => x.a === k).length; return { grands: n("A") + n("T"), petits: n("E") }; })();   // la liste des invités, si les âges y sont, passe avant le questionnaire
+    const petits = ci ? ci.petits : nn("enf10"), grands = ci ? ci.grands : (nn("ad_repas") || parseInt(f.invites) || 0) + nn("enf15");
     if(J.sep == null) J.sep = petits >= 8;
     const calc = () => { J.adultes = J.sep ? grands : grands + petits; J.enfants = J.sep ? petits : 0; };
     calc();
@@ -245,5 +246,57 @@ window.JEUX = (() => {
     const redrawPerso = k => { document.getElementById("jxp_" + k).innerHTML = J.plus[k].map((x, i) => `<div class="jx-perso"><span>✎ ${E.esc(x)}</span><button data-del="${k}|${i}" aria-label="Retirer">×</button></div>`).join(""); count(); sv.later(); };
     draw();
   }
-  return { view };
+  /* ---------------- Vos invités (facultatif) : le client ne remplit que ce qui sert à ce qu'il a choisi ---------------- */
+  const AGES = [["A", "Adulte"], ["T", "11-17 ans"], ["E", "4-10 ans"], ["B", "Moins de 4 ans"]];
+  const LIENS = ["Famille", "Amis", "Travail", "Voisins", "Sport / loisirs", "Enfance"];
+  const USAGES = [
+    ["photos", "📷 Photos de groupe", "Je prévois une photo par groupe (famille, amis, collègues…) : rien n'est oublié.", ["lien"]],
+    ["enfants", "🎈 Animations enfants", "Sculpture sur ballons, jeux : je prévois assez pour chaque enfant, selon son âge.", ["age"]],
+    ["binomes", "🎭 Jeu des binômes", "Le bon nombre de personnages, et des personnages pour enfants si besoin.", ["age"]],
+    ["melange", "🤝 Faire se rencontrer les invités", "Je choisis des jeux qui mélangent les groupes qui ne se connaissent pas.", ["lien"]]];
+  function invites(E, j){
+    css(); const app = E.app; app.onchange = app.onclick = null; j.jeux = j.jeux || {}; const lock = j.role !== "admin" && j.verrou, dis = lock ? " disabled" : "";
+    const J = j.jeux.inv = j.jeux.inv || { usages: [], liste: [] };
+    const sv = saver(E, j, "inv", (a, b) => { const na = (a.liste || []).length, nb = (b.liste || []).length; return nb !== na ? `liste : ${na} → ${nb} invités` : JSON.stringify(a.usages) !== JSON.stringify(b.usages) ? "usages : " + (b.usages || []).join(", ") : "liste modifiée"; });
+    const need = k => J.usages.some(u => (USAGES.find(x => x[0] === u) || [, , , []])[3].includes(k));
+    let cur = { g: "", a: "A" };
+    const draw = () => {
+      const L = J.liste, nA = k => L.filter(x => (x.a || "A") === k).length, groupes = [...new Set(L.map(x => x.g).filter(Boolean))];
+      const rep = j.rep || {}, idees = [];
+      if(nA("E") >= 4 && rep.ballons !== "Oui" && rep.ballons !== "Non") idees.push(["ballons", "Oui", `🎈 ${nA("E")} enfants de 4 à 10 ans : la sculpture sur ballons les occupe pendant le repas des grands.`]);
+      if(groupes.length >= 3 && !["Oui", "Non"].includes(rep.binomes)) idees.push(["binomes", "Oui", `🎭 ${groupes.length} groupes d'invités : le jeu des binômes les fait se rencontrer dès l'apéritif.`]);
+      if(L.length >= 40 && !["Oui", "Non"].includes(rep.bingo)) idees.push(["bingo", "Oui", `🎶 ${L.length} invités : un Bingo Disco par table met toute la salle dans le jeu.`]);
+      if(nA("T") >= 5) idees.push(["", "", `📸 ${nA("T")} ados : les défis photo sur leur téléphone leur plaisent beaucoup (déjà prévus sur le lien invités).`]);
+      app.innerHTML = `<button class="btn sm" id="jxback">← Votre espace</button><h1 style="margin-top:14px">👥 Vos invités</h1>
+        <p class="sub">Facultatif. Cochez seulement ce qui vous intéresse : je ne vous demande que les informations utiles. <span class="saved" id="jxsv"></span></p>
+        <div class="card"><b style="font-weight:400">À quoi votre liste va-t-elle servir ?</b>${USAGES.map(([k, t, d]) => `<label class="jx-g"><input type="checkbox" data-u="${k}"${J.usages.includes(k) ? " checked" : ""}${dis}><span class="t">${t}<small>${d}</small></span></label>`).join("")}</div>
+        ${J.usages.length ? `
+        <div class="jx-cnt"><span><b>${L.length}</b> invité${L.length > 1 ? "s" : ""}</span>${need("age") ? AGES.map(([k, l]) => `<span>${l} : <b>${nA(k)}</b></span>`).join("") : ""}${need("lien") ? `<span>${groupes.length} groupe${groupes.length > 1 ? "s" : ""}</span>` : ""}</div>
+        ${idees.length ? `<div class="card" style="border-color:var(--acc)"><b style="font-weight:400">💡 Idées pour vous</b>${idees.map(([k, v, t], i) => `<div class="row" style="padding:8px 0;border-top:${i ? "1px solid var(--line)" : "0"};flex-wrap:nowrap"><span style="flex:1;font-size:14.5px">${t}</span>${k && !lock ? `<button class="btn sm" data-idee="${k}|${v}">Ça m'intéresse</button>` : ""}</div>`).join("")}</div>` : ""}
+        ${lock ? "" : `<div class="card"><b style="font-weight:400">Ajouter des invités</b>
+          ${need("lien") ? `<label class="f" for="jig">Groupe ou lien</label><input id="jig" list="jil" value="${E.esc(cur.g)}" placeholder="Ex. : Famille Martin, Amis du rugby, Collègues…"><datalist id="jil">${groupes.concat(LIENS).filter((x, i, a) => a.indexOf(x) === i).map(x => `<option value="${E.esc(x)}">`).join("")}</datalist>` : ""}
+          ${need("age") ? `<label class="f">Âge</label><div class="chips" id="jia">${AGES.map(([k, l]) => `<label class="chip${cur.a === k ? " on" : ""}"><input type="radio" name="jia" value="${k}"${cur.a === k ? " checked" : ""}>${l}</label>`).join("")}</div>` : ""}
+          <label class="f" for="jin">Prénoms (et noms si vous voulez)</label><textarea id="jin" style="min-height:70px" placeholder="Un invité par ligne, ou séparés par des virgules"></textarea>
+          <div class="row" style="margin-top:8px"><button class="btn pri sm" id="jiadd">Ajouter</button><small style="color:var(--soft)">${need("lien") || need("age") ? "Le groupe et l'âge choisis s'appliquent à tous les noms ajoutés." : ""}</small></div></div>`}
+        <div class="card">${L.length ? (need("lien") ? groupes.concat(L.some(x => !x.g) ? [""] : []) : [null]).map(g => { const M = L.map((x, i) => [x, i]).filter(([x]) => g === null || (x.g || "") === g);
+          return `${g !== null ? `<b style="font-weight:400;display:block;margin:10px 0 2px">${E.esc(g || "Sans groupe")} <small style="color:var(--soft)">(${M.length})</small></b>` : ""}${M.map(([x, i]) => `<div class="jx-perso"><span>${E.esc(x.n)}</span>${need("age") ? `<select data-ia="${i}" style="width:auto;min-height:32px;font-size:13px;padding:2px 6px"${dis}>${AGES.map(([k, l]) => `<option value="${k}"${(x.a || "A") === k ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}${lock ? "" : `<button data-idel="${i}" aria-label="Retirer">×</button>`}</div>`).join("")}`; }).join("")
+          : '<p class="sub" style="margin:0">Aucun invité pour l\'instant.</p>'}</div>` : `<p class="sub">Rien n'est obligatoire : si vous ne cochez rien, le nombre d'invités du questionnaire me suffit.</p>`}`;
+      document.getElementById("jxback").onclick = () => { sv.flush(); E.back(); };
+    };
+    app.onchange = e => { const t = e.target;
+      if(t.dataset.u){ J.usages = [...app.querySelectorAll("[data-u]:checked")].map(i => i.dataset.u); sv.later(); draw(); return; }
+      if(t.name === "jia"){ cur.a = t.value; app.querySelectorAll("#jia .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); return; }
+      if(t.id === "jig"){ cur.g = t.value.trim(); return; }
+      if(t.dataset.ia != null){ J.liste[+t.dataset.ia].a = t.value; sv.later(); draw(); } };
+    app.onclick = e => { const a = e.target.closest("#jiadd"), d = e.target.closest("[data-idel]"), id = e.target.closest("[data-idee]");
+      if(a){ const g = document.getElementById("jig"); if(g) cur.g = g.value.trim(); const noms = document.getElementById("jin").value.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean).slice(0, 300);
+        if(!noms.length) return; noms.forEach(n => J.liste.push({ n: n.slice(0, 80), g: need("lien") ? cur.g : "", a: need("age") ? cur.a : "" })); sv.later(); draw(); const k = document.getElementById("jin"); k && k.focus(); }
+      if(d){ J.liste.splice(+d.dataset.idel, 1); sv.later(); draw(); }
+      if(id){ const [k, v] = id.dataset.idee.split("|"); (j.rep = j.rep || {})[k] = v; id.disabled = true; id.textContent = "✓ Noté";
+        E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [k]: v }, who: (j.fiche || {}).prenoms || "" }).catch(() => E.toast("Non enregistré, réessayez")); } };
+    draw(); scrollTo(0, 0);
+  }
+  /* nombres utiles aux jeux, tirés de la liste quand elle donne les âges */
+  const compteInv = j => { const L = ((j.jeux || {}).inv || {}).liste || []; if(!L.some(x => x.a)) return null; const n = k => L.filter(x => x.a === k).length; return { adultes: n("A") + n("T"), enfants: n("E"), petits: n("B") }; };
+  return { view, invites, compteInv };
 })();
