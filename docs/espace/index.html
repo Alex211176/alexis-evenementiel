@@ -94,7 +94,7 @@ input::-webkit-date-and-time-value{text-align:left}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=12"></script>
+<script src="questions.js?v=13"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=45"></script>
 <script src="musique.js?v=11"></script>
@@ -124,7 +124,7 @@ const qVis = (q, rep, tk) => (!q.pour || q.pour.includes(tk)) && (!q.vis || q.vi
 const secsFor = tk => QUEST.filter(sc => !sc.pour || sc.pour.includes(tk));
 /* avant l'acceptation du devis, le client ne voit que l'essentiel pour chiffrer ; le détail vient une fois la date réservée */
 const AVANT = ["", "contact", "devis", "relance"];
-const OPTS = { photos: "📷 Photos posées (vous, vos proches, les groupes)", pb: "📸 Photobooth", opt_video: "📽 Vidéoprojecteur et écran géant", opt_eclairage: "💡 Éclairage", opt_boule: "🪩 Boule à facettes", opt_360: "🎥 Captation 360°", opt_livre: "☎️ Livre d'or audio" };
+const OPTS = { photos: "📷 Photographie", pb: "📸 Photobooth", opt_video: "📽 Vidéoprojecteur et écran géant", opt_eclairage: "💡 Éclairage", opt_360: "🎥 Captation 360°", opt_livre: "☎️ Livre d'or audio" };
 const secsVue = (j, tk) => { const pre = j.role !== "admin" && AVANT.includes(j.statut || ""), cache = OPTIONS.masquees(j);   // questions reprises par un onglet (Musique, Animations, Photobooth…)
   return secsFor(tk).map(sc => Object.assign({}, sc, { q: sc.q.filter(q => !cache.has(q.k) && (!pre || q.devis)) })).filter(sc => sc.q.some(q => !q.pour || q.pour.includes(tk))); };
 const prog = (sc, rep, tk) => { const qs = sc.q.filter(q => qVis(q, rep, tk)); return [qs.filter(q => ANS(rep[q.k])).length, qs.length]; };

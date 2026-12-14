@@ -164,7 +164,6 @@ window.QUEST = (() => {
     { id: "opt", ic: "✨", t: "Options et infos", q: [
       opt("video", "Vidéoprojecteur et écran géant (diaporama, photos de la soirée, paroles)", "Vidéoprojecteur ultra courte focale et écran géant (diaporama, photos de la soirée, chorégraphies, paroles)", 54),
       opt("eclairage", "Éclairage (piste de danse, mise en valeur de la salle)", "Éclairage d'ambiance (8 projecteurs sur batterie)", 55),
-      opt("boule", "Boule à facettes + projecteur (ambiance disco)", "Boule à facettes + projecteur (ambiance disco années 70)", 56),
       opt("360", "Captation 360° des moments clés", "Captation 360° des moments clés de la soirée", 59),
       opt("livre", "Livre d'or audio : vos invités vous laissent un message vocal sur un vrai téléphone", "Livre d'or audio"),
       { k: "projet", t: "p", l: "Un projet particulier ou une info à me transmettre ?", v2: "Un projet particulier ou une info à me transmettre ?", old: 60 },
