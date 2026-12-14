@@ -125,7 +125,14 @@ function handle_(req) {
   if (req.action === 'musiques') {   // base musicale d'Alexis (export de sa bibliothèque Bingo Disco, chemins Dropbox) : Alexis seulement pour l'instant
     if (role !== 'admin') return { ok: false, error: 'admin' };
     const it = espFolder_().getFilesByName('musiques-12mois.json'); if (!it.hasNext()) return { ok: false, error: 'base absente' };
-    return { ok: true, base: it.next().getBlob().getDataAsString() };
+    const cd = props_().getProperty('MUS_COURSE');   // musique de course par défaut d'Alexis (pour tous ses clients)
+    return { ok: true, base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] } };
+  }
+  if (req.action === 'musdef') {   // « ⭐ Par défaut pour tous » : la liste de course proposée d'office aux prochains clients
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const c = req.course || {}, l = (Array.isArray(c.l) ? c.l : []).filter(m => m && m.p).slice(0, 20).map(m => ({ p: String(m.p).slice(0, 400), titre: String(m.titre || '').slice(0, 120), artiste: String(m.artiste || '').slice(0, 120), d: Math.max(0, +m.d || 0) }));
+    props_().setProperty('MUS_COURSE', JSON.stringify({ mode: ['alternance', 'aleatoire', 'unique'].indexOf(c.mode) >= 0 ? c.mode : 'alternance', l: l }));
+    return { ok: true };
   }
   if (req.action === 'cpladd' || req.action === 'cpldel') {   // les clients (ou Alexis) confient une animation à un ami
     const lk = LockService.getScriptLock(); lk.waitLock(25000);

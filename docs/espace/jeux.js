@@ -228,7 +228,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
 
   let MUSB = null;
   async function musBase(E){ if(MUSB) return MUSB; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
-    const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; return MUSB = B; }
+    const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.course = r.course; return MUSB = B; }
 
   /* Propositions « Spécial » : objets et gages autour des personnes fêtées, accordés selon F / H */
   function special(gens){
@@ -304,7 +304,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     if(j.role === "admin" && !J.musMap) musBase(E).then(B => { const M = B.map || {}; let n = 0;
       J.cal.forEach(c => { if(c.o && !J.mus["o|" + c.o] && (M.objets || {})[c.o]){ J.mus["o|" + c.o] = M.objets[c.o]; n++; } (c.g || []).forEach(g => { if(g && !J.mus["g|" + g] && (M.gages || {})[g]){ J.mus["g|" + g] = M.gages[g]; n++; } }); });
       if(!J.mus.finale && M.finale){ J.mus.finale = M.finale; n++; }
-      if(!J.mus.course && M.course && (M.course.l || []).length){ J.mus.course = JSON.parse(JSON.stringify(M.course)); n++; } if(n){ sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
+      if(!J.mus.course && B.course && (B.course.l || []).length){ J.mus.course = JSON.parse(JSON.stringify(B.course)); n++; }   /* ta liste par défaut */ if(n){ sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
     /* musique de course par défaut (objets sans musique propre) : J.mus.course = { mode: unique | alternance | aleatoire, l: [MUS…] } ; clés « c#0 », « c#new » */
     const mget = key => key.startsWith("c#") ? ((J.mus.course || {}).l || [])[+key.slice(2)] : J.mus[key];
     const mset = (key, v) => { if(!key.startsWith("c#")){ if(v) J.mus[key] = v; else delete J.mus[key]; return; }
@@ -321,7 +321,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const courseCard = () => { const c = J.mus.course || { mode: "alternance", l: [] }, L = c.l || [];
       return `<div class="card priv"><b style="font-weight:400">🏃 Musique de course par défaut</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Pour les objets sans musique 🎵 propre. Ajoute plusieurs morceaux pour varier (Benny Hill, puis un autre…).</small>
         ${L.map((m, k) => `<div class="jx-sr" style="margin-bottom:4px"><span style="align-self:center;color:var(--soft);font-size:13px;width:18px">${k + 1}.</span>${musBtn("c#" + k)}</div>`).join("")}
-        <button type="button" class="btn sm" data-mu="c#new">＋ Ajouter un morceau</button>
+        <div class="row" style="margin-top:4px"><button type="button" class="btn sm" data-mu="c#new">＋ Ajouter un morceau</button>${L.length ? '<button type="button" class="btn sm" id="jxcdef">⭐ Par défaut pour tous mes clients</button>' : ""}</div>
         ${L.length > 1 ? `<div class="chips" id="jxcmode" style="margin-top:8px">${[["alternance", "En alternance (chacun son tour)"], ["aleatoire", "Au hasard"], ["unique", "Toujours le 1er"]].map(([k, l]) => `<label class="chip${(c.mode || "alternance") === k ? " on" : ""}"><input type="radio" name="jxcm" value="${k}"${(c.mode || "alternance") === k ? " checked" : ""}>${l}</label>`).join("")}</div>` : ""}</div>`; };
     const draw = () => {
       const K = C.cadeaux.filter(x => okOcc(x) && okPub(x)), avecO = R.contenu !== "Gage seul", avecG = R.contenu !== "Objet seul";
@@ -444,6 +444,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         const r = t.closest("[data-r]"); if(r){ R[r.dataset.r] = t.value; if(r.dataset.r === "choix" && t.value === "1 seul gage") J.cal.forEach(c => c.g = (c.g || []).slice(0, 1)); syncLists(); sv.later(); redraw(); } };
       app.onclick = e => { const a = e.target.closest("[data-add]"), d = e.target.closest("[data-del]"), gd = e.target.closest("[data-gdel]"), sl = e.target.closest("[data-slot]");
         const mu = e.target.closest("[data-mu]"); if(mu) return musPicker(mu.dataset.mu);
+        if(e.target.id === "jxcdef"){ e.target.disabled = true; E.call({ action: "musdef", album: E.G, pw: E.pw, course: J.mus.course }).then(r => { if(!r.ok) throw new Error(r.error); if(MUSB) MUSB.course = JSON.parse(JSON.stringify(J.mus.course)); E.toast("⭐ Liste proposée d'office à tes prochains clients"); }).catch(err => E.toast("Non enregistré (" + err.message + ")")).finally(() => { e.target.disabled = false; }); return; }
         if(e.target.id === "jxsecret"){ J.secret = !J.secret; sv.later(); const y = scrollY; draw(); scrollTo(0, y); return E.toast(J.secret ? "🤫 De nouveau secret" : "👁 Visible par les clients"); }
         if(e.target.closest("[data-cp]") || e.target.id === "cpadd") return CB.click(e);
         if(sl && !lock){ const cb = document.getElementById("jxcal"); if(cb && cb.dataset.noclick) return; const [i, kind, n] = sl.dataset.slot.split("|"); return picker(+i, kind, +n); }
