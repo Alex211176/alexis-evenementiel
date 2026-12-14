@@ -64,6 +64,19 @@ textarea{min-height:90px;resize:vertical}
 .saved{font-size:12px;color:var(--ok);margin-left:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 @media (max-width:520px){.grid2{grid-template-columns:1fr}h1{font-size:30px}}
+/* questionnaire */
+.qsec{display:flex;gap:12px;align-items:center;padding:13px 0;border-top:1px solid var(--line);cursor:pointer;text-decoration:none}
+.qsec:first-child{border-top:0}.qsec .ic{font-size:22px;width:32px;text-align:center}.qsec .t{flex:1}
+.qsec .t small{display:block;color:var(--soft);font-size:13px}
+.pbar{height:5px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:6px}.pbar i{display:block;height:100%;background:var(--acc)}
+.pbar.full i{background:var(--ok)}
+.q{padding:14px 0;border-top:1px solid var(--line)}.q:first-child{border-top:0}
+.q>b{display:block;font-weight:400;margin:0 0 6px}.q>small{display:block;color:var(--soft);font-size:13px;margin:-4px 0 6px}
+.q .def{margin-top:6px;font-size:13px;color:var(--soft);background:none;border:1px dashed var(--line);border-radius:999px;padding:4px 10px;cursor:pointer}
+.q .def.on{border-style:solid;border-color:var(--acc);color:var(--acc)}
+.q .qh{font-size:12.5px;color:var(--soft);margin-top:6px}
+.qnav{display:flex;justify-content:space-between;gap:8px;margin-top:16px}
+.lock{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 14px}
 </style>
 </head>
 <body>
@@ -71,6 +84,7 @@ textarea{min-height:90px;resize:vertical}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
+<script src="questions.js?v=1"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -88,6 +102,12 @@ const PRESTA = ["DJ / animation", "Photographie", "Photobooth", "Captation 360°
 const STATUTS = [["contact", "Contact"], ["devis", "Devis envoyé"], ["relance", "Relance"], ["accepte", "Accepté"], ["acompte", "Acompte reçu"], ["preparation", "En préparation"], ["jourj", "Jour J"], ["livre", "Album livré"], ["perdu", "Perdu"]];
 const SL = Object.fromEntries(STATUTS); SL.album = "Album";
 const CHAMP = { type: "Type", date: "Date", titre: "Nom de l'événement", prenoms: "Prénoms", tel: "Téléphone", email: "E-mail", lieu: "Lieu", invites: "Invités", prestations: "Prestations", notes: "Notes", playlist: "Playlist", statut: "Statut" };
+QUEST.forEach(sec => sec.q.forEach(q => CHAMP["q." + q.k] = sec.t + " › " + q.l)); CHAMP.rouvert = "Questionnaire";
+const ANS = v => Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== "";
+const qVis = (q, rep, tk) => (!q.pour || q.pour.includes(tk)) && (!q.si || (q.si[1] === "*" ? ANS(rep[q.si[0]]) : [].concat(rep[q.si[0]] || []).some(v => q.si[1].includes(v))));
+const secsFor = tk => QUEST.filter(sc => !sc.pour || sc.pour.includes(tk));
+const prog = (sc, rep, tk) => { const qs = sc.q.filter(q => qVis(q, rep, tk)); return [qs.filter(q => ANS(rep[q.k])).length, qs.length]; };
+const DEF = "À définir ensemble";
 const titreAuto = (type, prenoms) => { const p = (prenoms || "").trim(); if(!p) return "";
   return type === "Mariage" ? "Mariage de " + p.replace(/\s+et\s+/i, " & ") : type === "Anniversaire" ? "Anniversaire de " + p : type === "Baptême" ? "Baptême de " + p : p; };
 const fdate = (iso, opt) => { const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString("fr-FR", opt || { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : ""; };
@@ -168,6 +188,8 @@ async function espace(){
 }
 function showEspace(j, pw){
   const admin = j.role === "admin", f = j.fiche || {}; let statut = j.statut || "";
+  const TK = QTYPE(f.type), qtot = secsFor(TK).reduce((t, sc) => { const p = prog(sc, j.rep || {}, TK); return [t[0] + p[0], t[1] + p[1]]; }, [0, 0]);
+  j.statut = statut;
   $("home").hidden = !admin; $("out").hidden = false;
   document.title = (f.titre || "Espace client") + " · Alexis Événementiel 81";
   const vitrine = SITE + "/album/?g=" + encodeURIComponent(G), lien = SITE + "/espace/?g=" + encodeURIComponent(G);
@@ -182,7 +204,7 @@ function showEspace(j, pw){
       <div class="row"><a class="btn sm" id="sms" href="sms:${esc((f.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msgTxt)}">💬 SMS</a><a class="btn sm" href="mailto:${esc(f.email || "")}?subject=${encodeURIComponent("Votre espace · " + (f.titre || ""))}&body=${encodeURIComponent(msgTxt)}">✉️ E-mail</a><button class="btn sm" id="cp">Copier</button></div></div></div>` : ""}
     <div class="card"><h2>Votre événement</h2>
       <div class="sec"><span class="ic">🖼</span><div class="t">Votre vitrine<small>${admin ? "Vide pour l'instant : « Bientôt vos photos »" : "Vos photos et vidéos y seront après la fête"}</small></div><a class="btn sm" href="${vitrine}">Ouvrir</a></div>
-      <div class="sec"><span class="ic">📝</span><div class="t">Questionnaire<small>Déroulé, lieux, horaires, contacts</small></div><span class="soon">bientôt</span></div>
+      <div class="sec"><span class="ic">📝</span><div class="t">Questionnaire<small>${qtot[0]} / ${qtot[1]} réponses · déroulé, lieux, horaires, contacts</small><div class="pbar${qtot[0] >= qtot[1] ? " full" : ""}" style="max-width:220px"><i style="width:${Math.round(100 * qtot[0] / Math.max(1, qtot[1]))}%"></i></div></div><button class="btn sm${admin ? "" : " pri"}" id="qopen">${qtot[0] ? "Ouvrir" : "Commencer"}</button></div>
       <div class="sec"><span class="ic">🎵</span><div class="t">Musique<small>Vos titres par moment clé, votre playlist Deezer</small></div><span class="soon">bientôt</span></div>
       <div class="sec"><span class="ic">🎲</span><div class="t">Jeux<small>Binômes, 12 mois, Bingo Disco — en option</small></div><span class="soon">bientôt</span></div>
       <div class="sec"><span class="ic">📄</span><div class="t">Devis<small>${admin ? "Création du devis depuis le catalogue" : "Votre devis à consulter et accepter"}</small></div><span class="soon">bientôt</span></div>
@@ -190,6 +212,7 @@ function showEspace(j, pw){
     <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
     ${admin ? `<div class="card"><h2>Historique</h2><ul class="hist" id="hist"></ul></div>
     <p style="text-align:center;margin:28px 0 8px"><button class="lnk" id="del" style="background:none;border:0;color:var(--soft);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">Supprimer cet événement (créé par erreur)</button></p>` : ""}`;
+  $("qopen").onclick = () => { j.statut = statut; quest(j, pw); };
   if(admin) $("del").onclick = () => { if(!confirm("Supprimer cet événement ? Possible seulement si l'album est encore vide. Le dossier part à la corbeille Drive.")) return;
     call({ action: "evdelete", album: G, pw }).then(r => { if(!r.ok) return alert(r.error); location.href = "./"; }).catch(e => alert(e.message)); };
   /* statut */
@@ -224,6 +247,100 @@ function showEspace(j, pw){
   function addHist(h){ if(!admin) return; H.unshift(h); drawHist(); }
   function drawHist(){ if(!admin) return; $("hist").innerHTML = H.slice(0, 80).map(h => `<li>${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2/$1 $4h$5"))} · ${esc(h.par)} · <b>${esc(CHAMP[h.champ] || h.champ)}</b> : ${h.champ === "statut" ? esc(SL[String(h.apres).split(" — ")[0]] || h.apres) + esc(String(h.apres).includes(" — ") ? " (" + String(h.apres).split(" — ")[1] + ")" : "") : (h.avant !== "" && h.avant != null ? esc(val(h.avant)) + " → " : "") + esc(val(h.apres))}</li>`).join("") || "<li>Rien pour l'instant.</li>"; }
   drawHist();
+}
+
+/* ================= Questionnaire ================= */
+function quest(j, pw, secId){
+  const admin = j.role === "admin", f = j.fiche || {}, rep = j.rep = j.rep || {}, TK = QTYPE(f.type), secs = secsFor(TK);
+  const lock = !admin && j.verrou, back = () => { history.replaceState(null, "", "?g=" + encodeURIComponent(G)); showEspace(j, pw); scrollTo(0, 0); };
+  const lim = j.limite ? fdate(j.limite, { day: "numeric", month: "long", year: "numeric" }) : "";
+  const lastBy = {}; (j.hist || []).forEach(h => { if(String(h.champ).startsWith("q.")) lastBy[h.champ.slice(2)] = h; });
+  const head = `<button class="btn sm" id="qback">← ${secId ? "Sommaire" : "Votre espace"}</button>`;
+  const lockTxt = j.verrou ? `<div class="lock">${admin ? `Date limite passée (${esc(lim)}) : le client ne peut plus modifier. <button class="btn sm" id="qrouvre" style="margin-left:6px">Rouvrir pour le client</button>` : `Le questionnaire est clos depuis le ${esc(lim)}. Pour un changement, contactez-moi directement.`}</div>`
+    : j.rouvert && admin ? `<div class="lock" style="background:var(--accbg);color:var(--acc)">Rouvert pour le client malgré la date limite. <button class="btn sm" id="qferme" style="margin-left:6px">Refermer</button></div>` : "";
+  if(!secId){
+    app.innerHTML = `${head}<h1 style="margin-top:14px">Questionnaire</h1>
+      <p class="sub">${admin ? "Les réponses du client, rubrique par rubrique." : "Répondez à votre rythme : tout s'enregistre au fur et à mesure, vous pouvez revenir quand vous voulez."}${lim && !j.verrou ? ` Modifiable jusqu'au ${esc(lim)}.` : ""} « ${DEF} » compte comme une réponse.</p>
+      ${lockTxt}
+      ${admin ? `<div class="card"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Reprendre un ancien formulaire</b><small style="display:block;color:var(--soft)">Recopie les réponses déjà envoyées (sans écraser celles d'ici)</small></div><button class="btn sm" id="qimp">⤓ Reprendre</button></div><div id="qimpl"></div></div>` : ""}
+      <div class="card">${secs.map(sc => { const p = prog(sc, rep, TK); return `<a class="qsec" data-s="${sc.id}"><span class="ic">${sc.ic}</span><div class="t">${esc(sc.t)}<small>${p[0]} / ${p[1]}</small><div class="pbar${p[0] >= p[1] ? " full" : ""}"><i style="width:${Math.round(100 * p[0] / Math.max(1, p[1]))}%"></i></div></div><span style="color:var(--soft)">›</span></a>`; }).join("")}</div>`;
+    app.querySelectorAll(".qsec").forEach(a => a.onclick = () => quest(j, pw, a.dataset.s));
+    $("qback").onclick = back;
+    wireLock(); if(admin) $("qimp").onclick = () => importer(j, pw);
+    scrollTo(0, 0); return;
+  }
+  const i = secs.findIndex(sc => sc.id === secId), sc = secs[i];
+  const ops = q => q.o ? q.o.concat(q.o.includes(DEF) || q.o.some(o => /^À définir/.test(o)) ? [] : [DEF]) : null;
+  const field = q => { const v = rep[q.k], dis = lock ? " disabled" : "";
+    if(q.t === "r" || q.t === "c"){ const cur = [].concat(v == null || v === "" ? [] : v), o = ops(q); const all = o.concat(cur.filter(x => !o.includes(x)));
+      return `<div class="chips">${all.map(x => `<label class="chip${cur.includes(x) ? " on" : ""}"><input type="${q.t === "r" ? "radio" : "checkbox"}" name="q_${q.k}" value="${esc(x)}"${cur.includes(x) ? " checked" : ""}${dis}>${esc(x)}</label>`).join("")}</div>`; }
+    const isDef = v === DEF, s = isDef ? "" : (v || "");
+    const inp = q.t === "p" ? `<textarea id="q_${q.k}"${dis}>${esc(s)}</textarea>`
+      : `<input id="q_${q.k}" ${q.t === "h" && (!s || /^\d\d:\d\d$/.test(s)) ? 'type="time"' : q.t === "n" ? 'type="text" inputmode="numeric"' : 'type="text"'} value="${esc(s)}"${dis}>`;
+    return inp + `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`; };
+  const qhist = q => { if(!admin || !lastBy[q.k]) return ""; const h = lastBy[q.k];
+    return `<div class="qh">${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2 $4h$5"))} · ${esc(h.par)}${ANS(h.avant) ? " · avant : " + esc(val(h.avant)) : ""}</div>`; };
+  app.innerHTML = `${head}<p class="sub" style="margin:14px 0 2px">Rubrique ${i + 1} / ${secs.length}</p><h1>${sc.ic} ${esc(sc.t)}</h1>${sc.a ? `<p class="sub">${esc(sc.a)}</p>` : ""}${lockTxt}
+    <div class="card"><div style="text-align:right;margin:-4px 0 -6px"><span class="saved" id="qsv"></span></div><div id="qs">${sc.q.filter(q => !q.pour || q.pour.includes(TK)).map(q => `<div class="q" data-k="${q.k}"><b>${esc(q.l)}</b>${q.a ? `<small>${esc(q.a)}</small>` : ""}${field(q)}${qhist(q)}</div>`).join("")}</div></div>
+    <div class="qnav">${i > 0 ? `<button class="btn" id="qprev">← ${esc(secs[i - 1].t)}</button>` : "<span></span>"}${i < secs.length - 1 ? `<button class="btn pri" id="qnext">${esc(secs[i + 1].t)} →</button>` : `<button class="btn pri" id="qend">Terminer</button>`}</div>`;
+  const refresh = () => app.querySelectorAll(".q").forEach(d => { const q = sc.q.find(x => x.k === d.dataset.k); d.hidden = !qVis(q, rep, TK); });
+  refresh();
+  /* enregistrement en tâche de fond : on regroupe les changements et on envoie sans faire attendre */
+  const pend = {}; let tmr = 0;
+  const flush = () => { const r = Object.assign({}, pend); Object.keys(pend).forEach(k => delete pend[k]); if(!Object.keys(r).length) return;
+    $("qsv") && ($("qsv").textContent = "enregistrement…");
+    call({ action: "esprep", album: G, pw, rep: r, who: f.prenoms || "" }).then(x => { if(!x.ok) throw new Error(x.error === "verrou" ? "questionnaire clos" : x.error);
+      if(x.statut) j.statut = x.statut; const e = $("qsv"); if(e){ e.textContent = "✓ enregistré"; setTimeout(() => e.textContent = "", 1800); } })
+      .catch(err => { Object.assign(pend, r); toast("Non enregistré (" + err.message + "). Nouvel essai…"); clearTimeout(tmr); tmr = setTimeout(flush, 5000); }); };
+  const put = (k, v) => { if(JSON.stringify(rep[k] == null ? "" : rep[k]) === JSON.stringify(v)) return;
+    const avant = rep[k]; if(ANS(v)) rep[k] = v; else delete rep[k];
+    if(admin) (j.hist = j.hist || []).push({ le: "à l'instant", par: "Photographe", champ: "q." + k, avant: avant == null ? "" : avant, apres: v });
+    pend[k] = v; clearTimeout(tmr); tmr = setTimeout(flush, 600); refresh(); };
+  $("qs").addEventListener("change", e => { const t = e.target, d = t.closest(".q"); if(!d) return; const k = d.dataset.k;
+    if(t.type === "radio" || t.type === "checkbox"){ const q = sc.q.find(x => x.k === k);
+      if(t.type === "radio" && rep[k] === t.value){ t.checked = false; }   // re-toucher le choix l'annule
+      d.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked));
+      const sel = [...d.querySelectorAll("input:checked")].map(x => x.value); put(k, q.t === "r" ? (sel[0] || "") : sel); }
+    else { put(k, t.value.trim()); const b = d.querySelector(".def"); b && b.classList.remove("on"); } });
+  $("qs").addEventListener("click", e => { const b = e.target.closest(".def"); if(!b) return; const k = b.dataset.def, el = $("q_" + k);
+    if(b.classList.toggle("on")){ if(el) el.value = ""; put(k, DEF); } else put(k, ""); });
+  $("qs").addEventListener("click", e => { const l = e.target.closest(".chip"); if(!l) return; const inp = l.querySelector("input");
+    if(inp.type === "radio" && inp.checked && e.target === l){ e.preventDefault(); inp.checked = false; inp.dispatchEvent(new Event("change", { bubbles: true })); } });
+  const go = id => { flush(); quest(j, pw, id); };
+  $("qback").onclick = () => go(null); $("qprev") && ($("qprev").onclick = () => go(secs[i - 1].id));
+  $("qnext") && ($("qnext").onclick = () => go(secs[i + 1].id)); $("qend") && ($("qend").onclick = () => go(null));
+  addEventListener("pagehide", flush, { once: true });
+  wireLock(); scrollTo(0, 0);
+  function wireLock(){ const o = $("qrouvre"), c = $("qferme");
+    const set = on => call({ action: "espouvre", album: G, pw, on }).then(x => { if(!x.ok) throw new Error(x.error); j.rouvert = on; j.verrou = x.verrou; quest(j, pw, secId); toast(on ? "Rouvert pour le client" : "Refermé"); }).catch(err => toast("Impossible (" + err.message + ")"));
+    o && (o.onclick = () => set(true)); c && (c.onclick = () => set(false)); }
+}
+/* Reprise d'un ancien formulaire (photographe) : on choisit la réponse, les cases vides de l'espace sont remplies */
+async function importer(j, pw){
+  const box = $("qimpl"); box.innerHTML = '<p class="sub" style="margin:10px 0 0">Lecture des formulaires…</p>';
+  let r; try{ r = await call({ action: "espforms", album: G, pw }); if(!r.ok) throw new Error(r.error); }catch(e){ box.innerHTML = `<p class="sub">Lecture impossible (${esc(e.message)}).</p>`; return; }
+  const iso = d => { const m = String(d || "").match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
+  const cand = [];
+  const v2 = r.v2 || [], old = r.old || [];
+  if(v2.length){ const h = v2[0], c = n => h.indexOf(n); v2.slice(1).forEach(row => cand.push({ src: "V2", date: iso(row[c("Date du mariage")]), le: row[0], noms: [row[c("Prénom de la mariée / du marié 1")], row[c("Prénom du marié / de la mariée 2")]].filter(Boolean).join(" et "), h, row })); }
+  old.slice(1).forEach(row => cand.push({ src: "ancien", date: iso(row[1]), le: row[0], noms: row[2], row }));
+  const fd = (j.fiche || {}).date; cand.sort((a, b) => (b.date === fd) - (a.date === fd) || String(b.date).localeCompare(a.date));
+  box.innerHTML = `<p class="sub" style="margin:10px 0 6px">Choisissez la réponse de ce client${fd ? " (même date en premier)" : ""} :</p><div class="chips">${cand.map((c, n) => `<button class="chip${c.date === fd ? " on" : ""}" data-n="${n}">${esc(c.date ? fdate(c.date, { day: "2-digit", month: "2-digit", year: "numeric" }) : "?")} · ${esc(String(c.noms || "").trim())} <small style="color:var(--soft)">${c.src}</small></button>`).join("")}</div>`;
+  box.onclick = async e => { const b = e.target.closest("[data-n]"); if(!b) return; const c = cand[+b.dataset.n], rep = j.rep, out = {};
+    const tm = v => /^\d{1,2}:\d{2}(:\d{2})?$/.test(v) ? v.replace(/^(\d):/, "0$1:").slice(0, 5) : v;
+    QUEST.forEach(sc => sc.q.forEach(q => { if(ANS(rep[q.k])) return; let v = "";
+      if(c.src === "V2"){ if(!q.v2) return; const x = c.h.indexOf(q.v2); v = x < 0 ? "" : String(c.row[x] || "").trim();
+        if(v && q.t === "c") v = v.split(/,\s*/); }
+      else { if(q.old == null) return; v = [].concat(q.old).map(x => String(c.row[x] || "").trim()).filter(Boolean).join(" — ");
+        if(q.k === "pb" && /^Oui/i.test(v)){ if(/illimit/i.test(v) && !ANS(rep.pb_impr)) out.pb_impr = "Illimitée"; v = "Oui"; } }
+      if(q.t === "h" && typeof v === "string") v = tm(v);
+      if(ANS(v)) out[q.k] = v; }));
+    const n = Object.keys(out).length; if(!n){ toast("Rien de nouveau à reprendre"); return; }
+    if(!confirm(`Reprendre ${n} réponse${n > 1 ? "s" : ""} de « ${String(c.noms || "").trim()} » ? Les réponses déjà saisies ici ne sont pas touchées.`)) return;
+    b.disabled = true;
+    try{ const x = await call({ action: "esprep", album: G, pw, rep: out, src: "Repris du formulaire " + (c.src === "V2" ? "V2" : "ancien") + " du " + String(c.le).slice(0, 10) }); if(!x.ok) throw new Error(x.error);
+      Object.assign(rep, out); toast(`✓ ${n} réponses reprises`); const k = await call({ action: "espget", album: G, pw }); if(k.ok) Object.assign(j, k); quest(j, pw); }
+    catch(err){ b.disabled = false; toast("Reprise impossible (" + err.message + ")"); } };
 }
 
 $("out").onclick = () => { store.set("bo_admin", ""); if(G) store.set("bo_" + G, ""); ADMIN = ""; location.href = G ? "?g=" + encodeURIComponent(G) : "./"; };

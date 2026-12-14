@@ -86,6 +86,11 @@ function handle_(req) {
 
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
   if (req.action === 'espget') return espGet_(album, role);
+  if (req.action === 'espforms') return role === 'admin' ? espForms_() : { ok: false, error: 'admin' };
+  if (req.action === 'esprep' || req.action === 'espouvre') {
+    const lk = LockService.getScriptLock(); lk.waitLock(25000);
+    try { return req.action === 'esprep' ? espRep_(album, role, req.rep || {}, String(req.who || ''), String(req.src || '')) : espOuvre_(album, role, !!req.on); } finally { lk.releaseLock(); }
+  }
   if (req.action === 'espput' || req.action === 'espstatut') {
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
     try { return req.action === 'espput' ? espPut_(album, role, req.champs || {}, String(req.who || '')) : espStatut_(album, role, String(req.statut || ''), String(req.note || '')); } finally { lk.releaseLock(); }
@@ -712,7 +717,8 @@ function evDelete_(album) {
 function espGet_(album, role) {
   const d = espData_(album) || { fiche: {}, statut: '', hist: [] };
   const out = { ok: true, role: role, fiche: d.fiche || {}, statut: d.statut || '', cree: d.cree || '' };
-  if (role === 'admin') { out.hist = (d.hist || []).slice(-300); out.code = props_().getProperty('pw_' + album) || ''; }
+  out.rep = d.rep || {}; out.rouvert = !!d.rouvert; out.limite = espLimite_(d); out.verrou = espVerrou_(d);
+  if (role === 'admin') { out.hist = (d.hist || []).slice(-600); out.code = props_().getProperty('pw_' + album) || ''; }
   return out;
 }
 function espPut_(album, role, champs, who) {
@@ -725,6 +731,48 @@ function espPut_(album, role, champs, who) {
     d.hist.push({ le: le, par: par, champ: k, avant: av == null ? '' : av, apres: v }); d.fiche[k] = v; });
   d.hist = d.hist.slice(-2000); espSave_(album, d);
   return { ok: true, fiche: d.fiche };
+}
+/* Questionnaire : réponses libres par clé (d.rep), modifiables en plusieurs fois, chaque changement entre dans l'historique.
+   Le client ne peut plus modifier après la date limite (21 jours avant l'événement), sauf si le photographe rouvre. */
+const ESP_DELAI = 21;
+function espLimite_(d) { const m = String((d.fiche || {}).date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return '';
+  const t = new Date(+m[1], +m[2] - 1, +m[3] - ESP_DELAI); return Utilities.formatDate(t, 'Europe/Paris', 'yyyy-MM-dd'); }
+function espVerrou_(d) { const l = espLimite_(d); return !!l && !d.rouvert && Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd') > l; }
+function espRepVal_(v) {
+  if (Array.isArray(v)) return v.slice(0, 30).map(x => String(x).slice(0, 200));
+  return String(v == null ? '' : v).slice(0, 5000);
+}
+function espRep_(album, role, rep, who, src) {
+  const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
+  if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
+  d.rep = d.rep || {};
+  const par = src && role === 'admin' ? src.slice(0, 80) : role === 'admin' ? 'Photographe' : (who.slice(0, 60) || 'Client'), le = stamp_();
+  let n = 0;
+  Object.keys(rep).slice(0, 200).forEach(k => { if (!/^[a-z0-9_]{1,30}$/.test(k)) return;
+    const v = espRepVal_(rep[k]), av = d.rep[k];
+    if (JSON.stringify(av == null ? '' : av) === JSON.stringify(v)) return;
+    d.hist.push({ le: le, par: par, champ: 'q.' + k, avant: av == null ? '' : av, apres: v });
+    if (v === '' || (Array.isArray(v) && !v.length)) delete d.rep[k]; else d.rep[k] = v; n++; });
+  if (n && role !== 'admin' && (d.statut === 'accepte' || d.statut === 'acompte')) {   // le client remplit : l'événement passe « En préparation »
+    d.hist.push({ le: le, par: par, champ: 'statut', avant: d.statut, apres: 'preparation' }); d.statut = 'preparation'; }
+  if (n) { d.hist = d.hist.slice(-3000); espSave_(album, d); }
+  return { ok: true, n: n, statut: d.statut };
+}
+function espOuvre_(album, role, on) {
+  if (role !== 'admin') return { ok: false, error: 'admin' };
+  const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
+  d.rouvert = on; d.hist.push({ le: stamp_(), par: 'Photographe', champ: 'rouvert', avant: '', apres: on ? 'questionnaire rouvert' : 'questionnaire refermé' });
+  espSave_(album, d); return { ok: true, verrou: espVerrou_(d) };
+}
+/* Reprise des anciens formulaires : lecture des deux feuilles de réponses (export CSV via l'API Drive, sans nouvelle autorisation). */
+const ESP_FORMS = { v2: '130yGibTYkHQcB-mV3T3LA_FToIZgW_2iRB--S0eZPz4', old: '16vA16fhY4IREx-ebbFHQOonZYeI9MAr87OGw3hY0aes' };
+function espForms_() {
+  const out = { ok: true }, tok = ScriptApp.getOAuthToken();
+  Object.keys(ESP_FORMS).forEach(k => {
+    const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + ESP_FORMS[k] + '/export?mimeType=text/csv', { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+    out[k] = r.getResponseCode() === 200 ? Utilities.parseCsv(r.getContentText('UTF-8')) : [];
+  });
+  return out;
 }
 function espStatut_(album, role, statut, note) {
   if (role !== 'admin') return { ok: false, error: 'admin' };
