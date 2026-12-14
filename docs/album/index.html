@@ -170,6 +170,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <div class="tabs" id="tabs" role="tablist"></div>
   <span class="count" id="count"></span>
   <div class="dens" role="group" aria-label="Photos par ligne"><span>Photos par ligne</span><button class="btn" id="dMinus" aria-label="Moins de photos par ligne">−</button><b id="dVal"></b><button class="btn" id="dPlus" aria-label="Plus de photos par ligne">+</button></div>
+  <a class="btn" id="moiB" href="#" title="Un selfie suffit : retrouvez les photos où vous apparaissez">🙂 Où j'apparais</a>
   <button class="btn" id="bo" hidden>☆ Best of</button>
   <span class="svs" id="svs" hidden role="status" aria-live="polite"></span>
   <a class="btn" id="zip" href="#" target="_blank" rel="noopener">⤓ Tout télécharger</a>
@@ -701,7 +702,7 @@ async function openLb(i){
 }
 
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
-const rank = x => x.best ? -1 : x.mine ? -0.5 : x.guest ? (x.video ? 1.9 : 1.8) : x.audio ? 2.2 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.guest ? (x.video ? 1.9 : 1.8) : x.audio ? 2.2 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
 /* ★ Best of (clients et photographe) ; ♥ = cœurs des visiteurs, à part */
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
@@ -1105,6 +1106,9 @@ async function setPriv(fid, on){
 /* ===== ♥ Cœurs des visiteurs (au nom de la personne, sans mot de passe) ===== */
 const LK = { counts: {}, mine: new Set(), name: "", ok: false };
 const lkName = () => { try{ return localStorage.getItem("invite_nom") || ""; }catch(e){ return ""; } };
+$("moiB").addEventListener("click", e => { e.preventDefault(); location.href = "envoi.html?g=" + encodeURIComponent(rootId) + "&moi=1"; });
+/* retour depuis la page selfie : l'onglet « Où j'apparais » se met à jour */
+addEventListener("pageshow", () => { if(typeof rootId !== "undefined" && rootId && sets.length){ rebuildMine(); rerenderKeep(); } });
 async function likesLoad(){
   LK.name = lkName();
   try{ const j = await boCall({ action: "likes", name: LK.name }); if(j.ok){ LK.counts = j.counts || {}; LK.mine = new Set(j.mine || []); LK.ok = true; rebuildMine(); rerenderKeep(); } }catch(e){}
@@ -1138,6 +1142,11 @@ function rebuildMine(){
   sets.forEach(x => { if(x.best || x.audio || x.raw) return; x.photos.forEach(p => { if(LK.mine.has(p.id) && !seen.has(p.id)){ seen.add(p.id); ph.push(p); } }); });
   const im = ph.filter(p => (p.mimeType || "").startsWith("image/"));
   if(im.length) sets.push({ id: rootId, name: "Mes favoris", photos: im, mine: true });
+  /* « Où j'apparais » : résultat de la recherche par selfie faite sur ce téléphone (vitrine ou lien invités) */
+  sets = sets.filter(x => !x.moi); let r = null; try{ r = JSON.parse(localStorage.getItem("moi_" + rootId) || "null"); }catch(e){}
+  if(r && r.ids && r.ids.length){ const non = new Set(r.non || []), all = new Map(); sets.forEach(x => { if(x.best || x.audio || x.raw || x.mine) return; x.photos.forEach(p => all.set(p.id, p)); });
+    const ph = r.ids.filter(id => !non.has(id) && all.has(id)).map(id => all.get(id)); if(ph.length) sets.push({ id: rootId, name: "Où j'apparais", photos: ph, moi: true }); }
+  const mb = document.getElementById("moiB"); if(mb) mb.textContent = sets.some(x => x.moi) ? "🙂 Affiner ma recherche" : "🙂 Où j'apparais";
   sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(curSet));
 }
 function renderTabsOnly(){ const y = scrollY; render(); scrollTo(0, y); }
@@ -1454,7 +1463,7 @@ async function start(){
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     sets.sort((a,b) => rank(a) - rank(b));
-    privApply(); setTimeout(likesLoad, 0);
+    privApply(); rebuildMine(); setTimeout(likesLoad, 0);
     window.__label = label;
     const apf = items.find(f => f.name === "_apercus" && f.mimeType === "application/vnd.google-apps.folder");
     if(apf && sets.some(x => x.raw)){ try{ (await list(apf.id)).forEach(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; if(im.width && Math.max(im.width, im.height || 0) < 1000) SMALLTH.add(m[1]); else RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
