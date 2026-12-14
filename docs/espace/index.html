@@ -137,7 +137,7 @@ function loginForm(title, text, onOk, kind){
     <input id="pw" type="${kind === "client" ? "text" : "password"}" autocomplete="${kind === "client" ? "one-time-code" : "current-password"}" ${kind === "client" ? 'autocapitalize="none" autocorrect="off" spellcheck="false" style="letter-spacing:.08em"' : ""}>
     <p id="le" style="color:var(--warn);font-size:14px;margin:8px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn pri" type="submit">Ouvrir</button></div></form>`;
   $("lf").onsubmit = async e => { e.preventDefault(); const v = $("pw").value.trim(); if(!v) return; $("le").textContent = "";
-    try{ if(!(await onOk(v)) && !(kind === "client" && v !== v.toUpperCase() && await onOk(v.toUpperCase())))   // tel quel (« Audrey », mot de passe d'Alexis), puis en majuscules (codes « AFNB95 ») $("le").textContent = kind === "client" ? "Code incorrect." : "Mot de passe incorrect."; }catch(err){ $("le").textContent = "Connexion impossible (" + err.message + ")."; } };
+    try{ if(!(await onOk(v)) && !(kind === "client" && v !== v.toUpperCase() && await onOk(v.toUpperCase())))   /* tel quel (« Audrey », mot de passe d'Alexis), puis en majuscules (codes « AFNB95 ») */ $("le").textContent = kind === "client" ? "Code incorrect." : "Mot de passe incorrect."; }catch(err){ $("le").textContent = "Connexion impossible (" + err.message + ")."; } };
   setTimeout(() => $("pw").focus(), 50);
 }
 async function dashboard(){
