@@ -51,9 +51,16 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
   /* Espace clients : tableau de bord et création d'un événement (photographe seulement, sans album précis) */
-  if (req.action === 'evlist' || req.action === 'evcreate' || req.action === 'evdelete') {
+  if (req.action === 'evlist' || req.action === 'evcreate' || req.action === 'evdelete' || req.action === 'defiadd') {
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
     if (req.action === 'evlist') return evList_();
+    if (req.action === 'defiadd') {   // ajout d'un modèle de défi photo dans « _Défis photo » (photographe)
+      const bytes = Utilities.base64Decode(String(req.data || '')), mime = String(req.mime || 'image/jpeg');
+      if (!bytes.length || bytes.length > 20e6 || !/^image\//.test(mime)) return { ok: false, error: 'image' };
+      const name = String(req.name || 'défi.jpg').replace(/[\/\\:*?"<>|]/g, ' ').slice(0, 120), fo = defiFolder_();
+      if (fo.getFilesByName(name).hasNext()) return { ok: true, skipped: true };
+      const f = fo.createFile(Utilities.newBlob(bytes, mime, name)); CacheService.getScriptCache().remove('defis1'); return { ok: true, id: f.getId() };
+    }
     if (req.action === 'evdelete') { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return evDelete_(String(req.album || '')); } finally { lk.releaseLock(); } }
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return evCreate_(req.fiche || {}); } finally { lk.releaseLock(); }
   }
