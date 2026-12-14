@@ -14,7 +14,7 @@
   const code = q.get("code"), pw = localStorage.getItem("bo_admin") || "";
   if(!code || !S.v) return fin(false, "Il manque des informations : relance la connexion depuis l'espace.");
   if(!pw) return fin(false, "Connecte-toi d'abord à ton espace (compte Alexis), puis relance la connexion.");
-  try{ const r = await fetch(API, { method: "POST", body: JSON.stringify({ action: "dbxsetup", pw, code, verifier: S.v, redirect: S.redir }) }).then(r => r.json());
+  try{ const r = await fetch(API, { method: "POST", body: JSON.stringify({ action: "dbxsetup", album: S.album || "", pw, code, verifier: S.v, redirect: S.redir }) }).then(r => r.json());
     history.replaceState(null, "", location.pathname); localStorage.removeItem("dbx_pkce");
     if(!r.ok) return fin(false, r.error || "Erreur");
     fin(true, "L'écoute des morceaux est prête. Retour à l'espace dans 2 secondes…"); setTimeout(() => location.href = back, 2000);

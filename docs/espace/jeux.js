@@ -424,7 +424,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(e.target.id === "muhere"){ if(!au || !au.src) return E.toast("Lance d'abord l'écoute ▶"); const v = Math.round(au.currentTime * 2) / 2; mset(key, Object.assign({}, mget(key), { d: v })); const di = ov.querySelector("#mud"); di && (di.value = v); E.toast("⏱ Départ : " + v + " s"); sv.later(); return; }
         if(e.target.id === "dbgo"){ (async () => { const a = new Uint8Array(48); crypto.getRandomValues(a); const v = btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
             const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))), ch = btoa(String.fromCharCode(...h)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-            const redir = location.origin + "/espace/dropbox.html"; localStorage.setItem("dbx_pkce", JSON.stringify({ v, back: location.href, redir }));
+            const redir = location.origin + "/espace/dropbox.html"; localStorage.setItem("dbx_pkce", JSON.stringify({ v, back: location.href, redir, album: E.G }));
             location.href = "https://www.dropbox.com/oauth2/authorize?response_type=code&token_access_type=offline&client_id=8ke1bo9isbbmtl2&code_challenge_method=S256&code_challenge=" + ch + "&redirect_uri=" + encodeURIComponent(redir); })(); return; }
         if(e.target.closest("[data-clear]")){ mset(key, null); close(); return save(); }
         const b = e.target.closest("[data-trk]"); if(b){ const t = B.t[+b.dataset.trk]; mset(key, { p: B.dirs[t[0]] + "/" + t[1], titre: t[2] || t[1].replace(/\.[^.]+$/, ""), artiste: t[3], d: (mget(key) || {}).d || 0 }); close(); save(); } };
