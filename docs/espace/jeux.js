@@ -52,6 +52,17 @@ window.JEUX = (() => {
       catch(e){ E.toast("Envoi impossible (" + e.message + ")"); b.disabled = false; b.textContent = "⇪ Envoyer dans le Sheet"; } };
   }
 
+  /* « Ce jeu vous tente ? » : Oui / Non / À voir, enregistré pour Alexis ; « Non » au défi photo le retire du lien invités */
+  const CHX = [["oui", "👍 Oui"], ["avoir", "🤔 À voir"], ["non", "👎 Non"]];
+  const badge = (j, g) => { const v = ((j.jeux || {}).choix || {})[g]; return v === "oui" ? ' <span class="jx-tag" style="color:var(--ok)">👍 oui</span>' : v === "non" ? ' <span class="jx-tag" style="color:var(--warn)">👎 non</span>' : v === "avoir" ? ' <span class="jx-tag">🤔 à voir</span>' : ""; };
+  function choixBar(E, j, g, lock){ const v = ((j.jeux || {}).choix || {})[g] || "";
+    return `<div class="card" id="jxchx"><b style="font-weight:400">Ce jeu vous tente ?</b>${g === "defis" ? '<small style="display:block;color:var(--soft)">Si vous répondez non, les défis photo n\'apparaîtront pas sur le lien de vos invités.</small>' : ""}<div class="chips" style="margin-top:8px">${CHX.map(([k, l]) => `<label class="chip${v === k ? " on" : ""}"><input type="radio" name="jxchx" value="${k}"${v === k ? " checked" : ""}${lock ? " disabled" : ""}>${l}</label>`).join("")}</div></div>`; }
+  function wireChoix(E, j, g){ const box = document.getElementById("jxchx"); if(!box) return;
+    box.onchange = e => { e.stopPropagation(); const v = e.target.value; j.jeux.choix = Object.assign({}, j.jeux.choix || {}, { [g]: v });
+      box.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked));
+      E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "choix", data: j.jeux.choix, resume: g + " : " + v, who: (j.fiche || {}).prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error); E.toast("✓ Noté"); }).catch(err => E.toast("Non enregistré (" + err.message + ")"));
+      const rk = { bin: "binomes", m12: "m12", bingo: "bingo" }[g]; if(rk && v !== "avoir"){ (j.rep = j.rep || {})[rk] = v === "oui" ? "Oui" : "Non"; E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [rk]: j.rep[rk] }, who: (j.fiche || {}).prenoms || "" }).catch(() => {}); } }; }
+
   /* ---------------- sommaire ---------------- */
   async function view(E, j, g){
     css(); const app = E.app; app.onchange = app.onclick = null; j.jeux = j.jeux || {}; const lock = j.role !== "admin" && j.verrou;
@@ -62,10 +73,10 @@ window.JEUX = (() => {
       app.innerHTML = `<button class="btn sm" id="jxback">← Votre espace</button><h1 style="margin-top:14px">Jeux</h1>
         <p class="sub">En option. Choisissez ce qui vous ressemble : je prépare le matériel à partir de vos choix.</p>
         <div class="card">
-          <a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
-          <a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>
-${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices || []).filter(x => x.jeu === k); return `<a class="qsec" data-g="${k}"><span class="ic">${S.ic}</span><div class="t">${S.t}<small>Une surprise préparée en secret par un ami${cp.length ? " · confié à " + E.esc(cp.map(x => x.nom).join(", ")) : ""}</small></div><span style="color:var(--soft)">›</span></a>`; }).join("")}
-          <a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois<small>13 joueurs, un objet à rapporter par mois, des gages${m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
+          <a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes${badge(j, "bin")}<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
+          <a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo${badge(j, "defis")}<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>
+${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices || []).filter(x => x.jeu === k); return `<a class="qsec" data-g="${k}"><span class="ic">${S.ic}</span><div class="t">${S.t}${badge(j, k)}<small>Une surprise préparée en secret par un ami${cp.length ? " · confié à " + E.esc(cp.map(x => x.nom).join(", ")) : ""}</small></div><span style="color:var(--soft)">›</span></a>`; }).join("")}
+          <a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois${badge(j, "m12")}<small>13 joueurs, un objet à rapporter par mois, des gages${m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
         </div>`;
       document.getElementById("jxback").onclick = E.back;
       app.querySelectorAll("[data-g]").forEach(a => a.onclick = () => view(E, j, a.dataset.g));
@@ -81,7 +92,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const msg = c => `Coucou ! On aimerait te confier une animation surprise pour ${f.titre || "notre fête"} : « ${SC.t} », avec Alexis. Tout est expliqué ici (chut, on ne verra rien) : ${lien(c)}`;
     const S = (j.secretJeux || {})[jeu] || {};
     app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">${SC.ic} ${SC.t}</h1>
-      <p class="sub">${SC.desc} C'est une surprise : un ami ou une amie le prépare avec moi, en secret, et vous n'en voyez rien.</p>
+      <p class="sub">${SC.desc} C'est une surprise : un ami ou une amie le prépare avec moi, en secret, et vous n'en voyez rien.</p>${choixBar(E, j, jeu, lock)}
       <div class="card"><h2>À qui le confier ?</h2>
         ${CP.map(x => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1">🤫 <b style="font-weight:400">${E.esc(x.nom)}</b><small style="display:block;color:var(--soft)">${x.pret ? "Préparation commencée" : "Pas encore commencé"}</small></span>
           <a class="btn sm" href="sms:${E.esc((x.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msg(x.code))}">💬 Lui envoyer</a><button class="btn sm" data-cp="${x.code}">Copier le lien</button></div>`).join("")}
@@ -90,7 +101,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         <div class="row" style="margin-top:10px"><button class="btn pri" id="cpadd">${CP.length ? "Ajouter un autre complice" : "Confier le jeu"}</button></div>`}
       </div>
       ${admin ? `<div class="card" style="border-color:var(--warn)"><h2>🔒 Pour toi : sa préparation</h2>${(S.manches || []).length ? S.manches.map((m, i) => `<p style="margin:8px 0"><b style="font-weight:400">${i + 1}. ${E.esc(m[SC.champs[0][0]] || "?")}</b><br><small style="color:var(--soft)">${SC.champs.slice(1).map(c => m[c[0]] ? E.esc(c[1].replace(/ \(.*\)/, "")) + " : " + E.esc(m[c[0]]) : "").filter(Boolean).join(" · ")}</small></p>`).join("") + `<small style="color:var(--soft)">Par ${E.esc(S.par || "")}, ${E.esc(String(S.maj || "").slice(0, 10))}</small>` : '<p class="sub" style="margin:0">Rien pour l\'instant.</p>'}</div>` : ""}`;
-    document.getElementById("jxback").onclick = () => view(E, j);
+    document.getElementById("jxback").onclick = () => view(E, j); wireChoix(E, j, jeu);
     app.onclick = async e => { const c = e.target.closest("[data-cp]"); if(c){ navigator.clipboard.writeText(msg(c.dataset.cp)).then(() => E.toast("Message et lien copiés")); return; }
       if(e.target.id !== "cpadd") return; const nom = document.getElementById("cpn").value.trim(); if(nom.length < 2) return document.getElementById("cpn").focus();
       e.target.disabled = true; try{ const r = await E.call({ action: "cpladd", album: E.G, pw: E.pw, jeu, nom, tel: document.getElementById("cpt").value.trim() }); if(!r.ok) throw new Error(r.error);
@@ -105,11 +116,12 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const sv = saver(E, j, "defis", (a, b) => diff(a.on, b.on, id => byId[id] || id));
     const th = id => "https://lh3.googleusercontent.com/d/" + encodeURIComponent(id) + "=w300";
     app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">📸 Défis photo</h1>
-      <p class="sub">Pendant la fête, sur le lien des invités : chacun choisit un défi, montre la photo modèle à ses complices, la reproduit et l'envoie. Tout le monde vote ♥ pour les meilleures, et on peut désigner un gagnant. <span class="saved" id="jxsv"></span></p>
+      <p class="sub">Pendant la fête, sur le lien des invités : chacun choisit un défi, montre la photo modèle à ses complices, la reproduit et l'envoie. Tout le monde vote ♥ pour les meilleures, et on peut désigner un gagnant. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "defis", lock)}
       <div class="jx-cnt" id="jxcnt"></div>
       ${L.length ? `<div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px">${L.map(d => `<label style="cursor:pointer;display:block"><img src="${th(d.id)}" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--line)">
         <span style="display:flex;gap:6px;align-items:flex-start;margin-top:5px;font-size:13.5px;line-height:1.3"><input type="checkbox" value="${E.esc(d.id)}"${J.on.includes(d.id) ? " checked" : ""}${dis} style="width:18px;height:18px;min-height:0;margin:1px 0 0;flex:none;accent-color:var(--acc)">${E.esc(d.t)}</span></label>`).join("")}</div></div>`
         : `<div class="card"><p class="sub" style="margin:0">La liste des défis arrive bientôt.</p></div>`}`;
+    wireChoix(E, j, "defis");
     const count = () => { document.getElementById("jxcnt").innerHTML = J.on.length ? `<span>✓ <b>${J.on.length}</b> défi${J.on.length > 1 ? "s" : ""} choisi${J.on.length > 1 ? "s" : ""} : seuls ceux-là seront proposés</span>` : `<span>Aucun coché : <b>les ${L.length} défis</b> seront proposés. Cochez-en si vous préférez une sélection.</span>`; };
     count();
     app.onchange = e => { if(e.target.type !== "checkbox") return; J.on = [...app.querySelectorAll("input[type=checkbox]:checked")].map(i => i.value); count(); sv.later(); };
@@ -134,7 +146,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const dis = lock ? " disabled" : "";
     const titreDef = (f.titre || "") + (f.date ? " – " + E.fdate(f.date, { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
     app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">🎭 Jeu des binômes</h1>
-      <p class="sub">Chaque invité reçoit une étiquette avec un personnage, et doit retrouver son ou ses partenaires (Tom… et Jerry !). Cochez les groupes qui vous plaisent : il en faut autant que d'invités. <span class="saved" id="jxsv"></span></p>
+      <p class="sub">Chaque invité reçoit une étiquette avec un personnage, et doit retrouver son ou ses partenaires (Tom… et Jerry !). Cochez les groupes qui vous plaisent : il en faut autant que d'invités. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "bin", lock)}
       <div class="card"><b style="font-weight:400">Les enfants de 4 à 10 ans${petits ? ` (${petits} prévus)` : ""}</b>
         <small style="display:block;color:var(--soft);margin:2px 0 8px">À part, ils cherchent entre eux des personnages qu'ils connaissent (👶). S'ils sont peu nombreux, mieux vaut les mêler aux adultes. Les moins de 4 ans ne jouent pas ; les 11-15 ans jouent avec les adultes.</small>
         <div class="chips" id="jxsep"><label class="chip${J.sep ? "" : " on"}"><input type="radio" name="jxsep" value="0"${J.sep ? "" : " checked"}${dis}>Avec les adultes</label><label class="chip${J.sep ? " on" : ""}"><input type="radio" name="jxsep" value="1"${J.sep ? " checked" : ""}${dis}>Un jeu à part pour eux</label></div></div>
@@ -172,7 +184,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       else return; count(); sv.later(); };
     document.getElementById("jxduos").addEventListener("input", e => { J.duos = e.target.value.split("\n").map(s => s.trim()).filter(String); count(); });
     document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
-    wireSync(E, j, "bin", sv);
+    wireSync(E, j, "bin", sv); wireChoix(E, j, "bin");
   }
 
   /* Propositions « Spécial » : objets et gages autour des personnes fêtées, accordés selon F / H */
@@ -228,7 +240,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       const SP = special(R.gens);
       const O = SP.O.concat(C.objets.filter(x => okOcc(x) && okPub(x))), G = SP.G.filter(okType).concat(C.gages.filter(x => okOcc(x) && okPub(x) && okType(x))), K = C.cadeaux.filter(x => okOcc(x) && okPub(x));
       app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">📅 Jeu des 12 mois</h1>
-        <p class="sub">13 joueurs montent sur scène. À chaque mois, il faut rapporter un objet : le dernier revenu fait un gage. Le dernier joueur en jeu gagne un cadeau. <span class="saved" id="jxsv"></span></p>
+        <p class="sub">13 joueurs montent sur scène. À chaque mois, il faut rapporter un objet : le dernier revenu fait un gage. Le dernier joueur en jeu gagne un cadeau. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "m12", lock)}
         <div class="jx-cnt" id="jxcnt"></div>
         ${syncBox(E, j, "m12")}
         <div class="card"><h2>Réglages</h2>
@@ -265,7 +277,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(a){ const k = a.dataset.add, inp = document.getElementById("jxa_" + k), v = inp.value.trim(); if(!v) return; J.plus[k].push(v.slice(0, 200)); inp.value = ""; redrawPerso(k); }
         if(d){ const [k, i] = d.dataset.del.split("|"); J.plus[k].splice(+i, 1); redrawPerso(k); } };
       app.querySelectorAll(".jx-add input").forEach(i => i.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); app.querySelector(`[data-add="${i.id.slice(4)}"]`).click(); } });
-      wireSync(E, j, "m12", sv); }
+      wireSync(E, j, "m12", sv); wireChoix(E, j, "m12"); }
     const redraw = () => { const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc), y = scrollY; draw(); scrollTo(0, y);
       open.forEach(lc => { const el = app.querySelector(`[data-lc="${CSS.escape(lc)}"]`); el && (el.closest("details").open = true); }); };
     const redrawPerso = k => { document.getElementById("jxp_" + k).innerHTML = J.plus[k].map((x, i) => `<div class="jx-perso"><span>✎ ${E.esc(x)}</span><button data-del="${k}|${i}" aria-label="Retirer">×</button></div>`).join(""); count(); sv.later(); };

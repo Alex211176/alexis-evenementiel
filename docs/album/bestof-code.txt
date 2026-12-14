@@ -855,6 +855,7 @@ function defisAll_() {
 }
 function defisAlbum_(album) {   // tous les défis, sauf si les clients n'en ont coché que certains
   const all = defisAll_(), d = espData_(album), on = d && d.jeux && d.jeux.defis && d.jeux.defis.on;
+  if (d && d.jeux && d.jeux.choix && d.jeux.choix.defis === 'non') return [];   // les clients n'en veulent pas : rien sur le lien invités
   return on && on.length ? all.filter(x => on.indexOf(x.id) >= 0) : all;
 }
 function defiRes_(album) {
@@ -913,7 +914,7 @@ function trameAdd_(cat, membres, pub) {
   return { ok: true, id: String(maxId + 1), ligne: last + 1 };
 }
 function espJeu_(album, role, g, data, resume, who) {
-  if (!TRAMES[g] && g !== 'defis' && g !== 'inv') return { ok: false, error: 'jeu' };
+  if (!TRAMES[g] && ['defis', 'inv', 'choix'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
   if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
   const txt = JSON.stringify(data); if (txt.length > 90000) return { ok: false, error: 'trop long' };
