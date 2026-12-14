@@ -941,7 +941,9 @@ function jeuSync_(album, role, g) {
   if (J.sid) { try { file = DriveApp.getFileById(J.sid); if (file.isTrashed()) file = null; } catch (e) { file = null; } }
   if (!file && f.date) {   // une copie déjà créée par le formulaire V2 pour cette date ?
     const it = DriveApp.searchFiles("title contains '" + f.date + "' and title contains '" + (g === 'bin' ? 'inôme' : '12 mois') + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
-    while (it.hasNext()) { const x = it.next(); if (x.getId() !== TRAMES[g]) { file = x; break; } }
+    const toks = String(f.prenoms || f.titre || '').toLowerCase().split(/[^a-zà-öø-ÿ]+/).filter(t => t.length >= 3 && ['mariage', 'anniversaire', 'les', 'des'].indexOf(t) < 0);
+    while (it.hasNext()) { const x = it.next(), n = x.getName().toLowerCase();   // même date ET un prénom du client : jamais la copie d'un autre client du même jour
+      if (x.getId() !== TRAMES[g] && toks.length && toks.some(t => n.indexOf(t) >= 0)) { file = x; break; } }
   }
   if (!file) file = DriveApp.getFileById(TRAMES[g]).makeCopy((f.date || '') + ' ' + nomJeu + ' ' + (f.titre || f.prenoms || ''), DriveApp.getFolderById(DOSSIER_JEUX));
   const id = file.getId(), data = [];

@@ -157,7 +157,8 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Un groupe par ligne, les noms séparés par « / ». Ex. : Julie / Marc, ou vos personnages préférés.</small>
         <textarea id="jxduos"${dis}>${E.esc((J.duos || []).join("\n"))}</textarea>${j.role === "admin" ? `<div id="jxtr" style="margin-top:8px"></div>` : ""}
         <label class="f" for="jxtit">Texte sur les étiquettes</label><input id="jxtit" value="${E.esc(J.titre || titreDef)}"${dis}>
-        <label class="f" for="jxev">Personnages ou univers à éviter</label><textarea id="jxev" style="min-height:60px"${dis}>${E.esc(J.eviter || "")}</textarea></div>`;
+        <label class="f" for="jxev">Personnages ou univers à éviter</label><textarea id="jxev" style="min-height:60px"${dis}>${E.esc(J.eviter || "")}</textarea></div>
+      ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Repartir de la présélection</button></p>`}`;
     if(!J.titre) J.titre = titreDef;
     const count = () => { let a = 0, e = 0; J.on.forEach(id => { const x = byId[id]; if(!x) return; x.pub === "Enfant" && J.sep ? e += x.n : a += x.n; }); duos().forEach(d => a += d.length);
       const adultes = J.adultes, enfants = J.enfants;
@@ -185,6 +186,8 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     document.getElementById("jxduos").addEventListener("input", e => { J.duos = e.target.value.split("\n").map(s => s.trim()).filter(String); count(); });
     document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
     wireSync(E, j, "bin", sv); wireChoix(E, j, "bin");
+    const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Repartir de la présélection d'Alexis ? Vos groupes cochés et vos groupes à vous seront effacés.")) return;
+      j.jeux.bin = { on: C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: "", sid: J.sid, sync: J.sync }; sv.later(); binomes(E, j, C, lock); });
   }
 
   /* Propositions « Spécial » : objets et gages autour des personnes fêtées, accordés selon F / H */
@@ -256,7 +259,8 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         </div>
         ${R.contenu === "Gage seul" ? "" : `<div class="card"><h2>Objets à rapporter</h2><p class="sub" style="margin-bottom:4px">Il en faut au moins 12.</p>${list("objets", O, x => x.dif ? ` <span class="jx-tag">${E.esc(x.dif)}</span>` : "")}${persoList("objets")}</div>`}
         ${R.contenu === "Objet seul" ? "" : `<div class="card"><h2>Gages</h2><p class="sub" style="margin-bottom:4px">Au moins 12, je complète si besoin.</p>${list("gages", G, x => x.type && R.type === "Les deux" ? ` <span class="jx-tag">${E.esc(x.type)}</span>` : "")}${persoList("gages")}</div>`}
-        ${R.cadeau !== "Cadeaux cochés" ? "" : `<div class="card"><h2>Cadeau du gagnant</h2>${list("cadeaux", K, x => x.bud ? ` <span class="jx-tag">${E.esc(x.bud)}</span>` : "")}${persoList("cadeaux")}</div>`}`;
+        ${R.cadeau !== "Cadeaux cochés" ? "" : `<div class="card"><h2>Cadeau du gagnant</h2>${list("cadeaux", K, x => x.bud ? ` <span class="jx-tag">${E.esc(x.bud)}</span>` : "")}${persoList("cadeaux")}</div>`}
+        ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Repartir de la présélection</button></p>`}`;
       count(); wire(); };
     const count = () => { const n = k => J[k].length + J.plus[k].length;
       const t = (k, lab, min) => `<span>${lab} : <b>${n(k)}</b>${min ? (n(k) >= min ? ' <span class="jx-ok">✓</span>' : ` <span class="jx-warn">/ ${min}</span>`) : ""}</span>`;
@@ -277,7 +281,9 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(a){ const k = a.dataset.add, inp = document.getElementById("jxa_" + k), v = inp.value.trim(); if(!v) return; J.plus[k].push(v.slice(0, 200)); inp.value = ""; redrawPerso(k); }
         if(d){ const [k, i] = d.dataset.del.split("|"); J.plus[k].splice(+i, 1); redrawPerso(k); } };
       app.querySelectorAll(".jx-add input").forEach(i => i.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); app.querySelector(`[data-add="${i.id.slice(4)}"]`).click(); } });
-      wireSync(E, j, "m12", sv); wireChoix(E, j, "m12"); }
+      wireSync(E, j, "m12", sv); wireChoix(E, j, "m12");
+      const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Repartir de la présélection d'Alexis ? Vos objets, gages et cadeaux cochés et ajoutés seront effacés (les réglages restent).")) return;
+        Object.assign(J, { objets: C.objets.filter(x => x.def).map(x => x.nom), gages: C.gages.filter(x => x.def).map(x => x.nom), cadeaux: C.cadeaux.filter(x => x.def).map(x => x.nom), plus: { objets: [], gages: [], cadeaux: [] } }); sv.later(); draw(); }); }
     const redraw = () => { const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc), y = scrollY; draw(); scrollTo(0, y);
       open.forEach(lc => { const el = app.querySelector(`[data-lc="${CSS.escape(lc)}"]`); el && (el.closest("details").open = true); }); };
     const redrawPerso = k => { document.getElementById("jxp_" + k).innerHTML = J.plus[k].map((x, i) => `<div class="jx-perso"><span>✎ ${E.esc(x)}</span><button data-del="${k}|${i}" aria-label="Retirer">×</button></div>`).join(""); count(); sv.later(); };
