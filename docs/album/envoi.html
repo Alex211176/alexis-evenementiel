@@ -159,11 +159,12 @@ function vocal(acc){
 
 /* ===== « Retrouvez les photos où vous apparaissez » (selfie, avec accord explicite) ===== */
 const MK = "moi_" + album;
-const moiGet = () => { try{ return JSON.parse(store.get(MK) || "null"); }catch(e){ return null; } };
+const uniq = L => [...new Set(L || [])];   // une photo trouvée par plusieurs selfies n'apparaît qu'une fois
+const moiGet = () => { try{ const r = JSON.parse(store.get(MK) || "null"); if(r && r.ids) r.ids = uniq(r.ids); return r; }catch(e){ return null; } };
 const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, thS = (id, s) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s${s}`;
 /* plein écran ; avec « av » (recherche par selfie) : boutons ✓ c'est moi / ✕ pas moi, puis photo suivante */
 function zoom(ids, k, av){
-  ids = ids.slice();
+  const k0 = ids[k]; ids = uniq(ids); k = Math.max(0, ids.indexOf(k0));
   const d = document.createElement("div"); d.className = "lb";
   d.innerHTML = `<img alt="">${av ? '<div class="r"><button class="btn" data-o="1" style="background:#2f6b46;border-color:#2f6b46;color:#fff">✓ C\'est moi</button><button class="btn alt" data-o="0">✕ Ce n\'est pas moi</button></div>' : ""}<div class="r"><button class="btn alt" data-m="-1">‹</button><a class="btn" target="_blank" rel="noopener">⤓ Télécharger</a><button class="btn alt" data-x>Fermer</button><button class="btn alt" data-m="1">›</button></div>`;
   if(av) d.style.gridTemplateRows = "1fr auto auto";
@@ -206,7 +207,7 @@ function moi(){
       if(!r.sid) return;
       call({ action: "facefb", sid: r.sid, oui: ok ? [id] : [], non: ok ? [] : [id] }).then(j => {
         if(!j || !j.ok) return;
-        const cur = moiGet() || r, nv = j.matches.map(m => m.id).filter(x => !cur.non.includes(x) && !cur.ids.includes(x));
+        const cur = moiGet() || r, nv = uniq(j.matches.map(m => m.id)).filter(x => !cur.non.includes(x) && !cur.ids.includes(x));
         if(!nv.length) return;
         cur.ids = cur.ids.concat(nv); store.set(MK, JSON.stringify(cur));
         if(!document.querySelector(".lb")) moi();   // pas de rechargement pendant le plein écran
@@ -219,7 +220,7 @@ function moi(){
       g.appendChild(d); });
     /* actualiser : photos ajoutées depuis (analysées par Alexis ou à analyser sur ce téléphone) */
     $("moiUp").onclick = async () => { $("moiUp").disabled = true;
-      try{ if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [] }); if(j.ok){ r.ids = j.matches.map(m => m.id).filter(x => !r.non.includes(x)); r.vu = Array.from(new Set((r.vu || []).concat(j.done || []))); } }
+      try{ if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [] }); if(j.ok){ r.ids = uniq(j.matches.map(m => m.id)).filter(x => !r.non.includes(x)); r.vu = Array.from(new Set((r.vu || []).concat(j.done || []))); } }
         r.fini = false; store.set(MK, JSON.stringify(r)); const V = await import("./visages.js?v=4"); await V.charger(false, st); await surTel(r, V, box);
       }catch(e){ st("Actualisation impossible (" + (e.message || e) + ")."); $("moiUp").disabled = false; } };
     /* selfie supplémentaire (3 au plus) : la recherche tient compte de tous, donc retrouve plus de photos */
@@ -228,7 +229,7 @@ function moi(){
         try{ const V = await import("./visages.js?v=4"); await V.charger(false, st); st("Analyse de votre visage…");
           const me = await V.selfie(f); if(!me || me.profil){ st(me ? "Ce selfie est trop de profil : tournez-vous un peu plus vers l'objectif." : "Aucun visage détecté sur ce selfie. Réessayez bien éclairé."); $("moiAdd").disabled = false; return; }
           r.d = r.d + "," + me.d;
-          if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [], ref: me.d }); if(j.ok){ r.ids = j.matches.map(m => m.id).filter(x => !r.non.includes(x)); r.vu = j.done || []; } else r.vu = []; } else r.vu = [];
+          if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [], ref: me.d }); if(j.ok){ r.ids = uniq(j.matches.map(m => m.id)).filter(x => !r.non.includes(x)); r.vu = j.done || []; } else r.vu = []; } else r.vu = [];
           r.fini = false; store.set(MK, JSON.stringify(r)); await surTel(r, V, box);
         }catch(e){ st("Ajout impossible (" + (e.message || e) + ")."); $("moiAdd").disabled = false; } }; }
     $("moiRe").onclick = () => { store.set(MK, ""); moi(); };

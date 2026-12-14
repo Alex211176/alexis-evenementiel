@@ -1285,7 +1285,7 @@ function rebuildMine(){
   /* « Où j'apparais » : résultat de la recherche par selfie faite sur ce téléphone (vitrine ou lien invités) */
   sets = sets.filter(x => !x.moi); let r = null; try{ r = JSON.parse(localStorage.getItem("moi_" + rootId) || "null"); }catch(e){}
   if(r && r.ids && r.ids.length){ const non = new Set(r.non || []), all = new Map(); sets.forEach(x => { if(x.best || x.audio || x.raw || x.mine) return; x.photos.forEach(p => all.set(p.id, p)); });
-    const ph = r.ids.filter(id => !non.has(id) && all.has(id)).map(id => all.get(id)); if(ph.length) sets.push({ id: rootId, name: "Où j'apparais", photos: ph, moi: true }); }
+    const ph = [...new Set(r.ids)].filter(id => !non.has(id) && all.has(id)).map(id => all.get(id));   /* sans doublon */ if(ph.length) sets.push({ id: rootId, name: "Où j'apparais", photos: ph, moi: true }); }
   const mb = document.getElementById("moiB"); if(mb) mb.textContent = sets.some(x => x.moi) ? "🙂 Affiner ma recherche" : "🙂 Où j'apparais";
   sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(curSet));
 }
