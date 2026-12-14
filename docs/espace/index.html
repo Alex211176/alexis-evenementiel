@@ -113,7 +113,7 @@ function showDash(evs){
   $("out").hidden = false; let filt = "actifs";
   const today = new Date().toISOString().slice(0, 10);
   const draw = () => {
-    const sel = evs.filter(e => filt === "tous" ? true : filt === "actifs" ? (e.s !== "perdu" && e.s !== "album" && e.s !== "livre" && (!e.d || e.d >= today)) : filt === "passes" ? (e.d && e.d < today) || e.s === "livre" || e.s === "album" : e.s === filt);
+    const sel = evs.filter(e => filt === "tous" ? true : filt === "actifs" ? (e.s !== "perdu" && e.s !== "livre" && (!e.d || e.d >= today)) : filt === "passes" ? (e.d && e.d < today) || e.s === "livre" : e.s === filt);
     const n = k => evs.filter(e => e.s === k).length;
     app.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h1>Mes événements</h1><button class="btn pri" id="nv">＋ Nouveau client</button></div>
       <div class="filt">${[["actifs", "À venir"], ["contact", "Contact"], ["devis", "Devis"], ["accepte", "Acceptés"], ["preparation", "En préparation"], ["passes", "Passés"], ["perdu", "Perdus"], ["tous", "Tous"]]
