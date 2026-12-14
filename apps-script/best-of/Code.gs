@@ -783,6 +783,7 @@ const DOSSIER_JEUX = '1yh-anDvw14JtlQ32AM9mqaa6QmpvHQLM';   // même dossier que
 function sheetsGet_(id, ranges) {
   const q = ranges.map(r => 'ranges=' + encodeURIComponent(r)).join('&');
   const r = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values:batchGet?' + q, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() === 403) throw new Error("l'API Google Sheets n'est pas encore activée dans le script");
   if (r.getResponseCode() !== 200) throw new Error('Sheets ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
   return JSON.parse(r.getContentText()).valueRanges.map(v => v.values || []);
 }
@@ -791,10 +792,15 @@ function sheetsPut_(id, data) {
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true, payload: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: data }) });
   if (r.getResponseCode() !== 200) throw new Error('Sheets ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
 }
+function csv_(id, gid) {   // lecture d'un onglet par l'export CSV (aucune API à activer)
+  const r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + id + '/export?format=csv&gid=' + gid, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('lecture ' + r.getResponseCode());
+  return Utilities.parseCsv(r.getContentText('UTF-8'));
+}
 const yes_ = v => String(v).toUpperCase() === 'TRUE';
 function jeuCat_() {
   const c = CacheService.getScriptCache(), k = 'jeucat1', hit = c.get(k); if (hit) return JSON.parse(hit);
-  const b = sheetsGet_(TRAMES.bin, ['Binômes!A2:N400'])[0], m = sheetsGet_(TRAMES.m12, ['Objets!A2:F300', 'Gages!A2:G300', 'Cadeaux!A2:F200']);
+  const b = csv_(TRAMES.bin, 0).slice(1), m = [2, 3, 4].map(g => csv_(TRAMES.m12, g).slice(1));
   const out = { ok: true,
     bin: b.filter(r => r[1] && r[5]).map(r => ({ id: String(r[5]), cat: r[0], nom: r[1], pub: r[3] || 'Tous', n: +r[4] || 0, def: yes_(r[2]), m: r.slice(6, 14).filter(String) })),
     objets: m[0].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], dif: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]) })),

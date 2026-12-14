@@ -77,8 +77,11 @@ window.JEUX = (() => {
     const app = E.app, f = j.fiche || {}, rep = j.rep || {};
     const J = j.jeux.bin = j.jeux.bin || { on: C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: "" };
     const nn = k => parseInt(String(rep[k] || "").replace(/\D/g, "")) || 0;
-    const adultes = nn("ad_repas") || parseInt(f.invites) || 0, enfants = nn("enf4") + nn("enf10") + nn("enf15");
-    J.adultes = adultes; J.enfants = enfants;
+    /* enfants de 4 à 10 ans : à part (personnages pour enfants) ou mêlés aux adultes s'ils sont peu nombreux ; les moins de 4 ans ne jouent pas, les 11-15 ans jouent avec les adultes */
+    const petits = nn("enf10"), grands = (nn("ad_repas") || parseInt(f.invites) || 0) + nn("enf15");
+    if(J.sep == null) J.sep = petits >= 8;
+    const calc = () => { J.adultes = J.sep ? grands : grands + petits; J.enfants = J.sep ? petits : 0; };
+    calc();
     const byId = Object.fromEntries(C.bin.map(x => [x.id, x])), cats = [...new Set(C.bin.map(x => x.cat))];
     const duos = () => (J.duos || []).map(x => x.split("/").map(s => s.trim()).filter(String)).filter(x => x.length > 1);
     const sv = saver(E, j, "bin", (a, b) => [diff(a.on, b.on, id => (byId[id] || {}).nom || id), JSON.stringify(a.duos) !== JSON.stringify(b.duos) ? "duos perso : " + (b.duos || []).join(" ; ") : "",
@@ -87,6 +90,9 @@ window.JEUX = (() => {
     const titreDef = (f.titre || "") + (f.date ? " – " + E.fdate(f.date, { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
     app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">🎭 Jeu des binômes</h1>
       <p class="sub">Chaque invité reçoit une étiquette avec un personnage, et doit retrouver son ou ses partenaires (Tom… et Jerry !). Cochez les groupes qui vous plaisent : il en faut autant que d'invités. <span class="saved" id="jxsv"></span></p>
+      <div class="card"><b style="font-weight:400">Les enfants de 4 à 10 ans${petits ? ` (${petits} prévus)` : ""}</b>
+        <small style="display:block;color:var(--soft);margin:2px 0 8px">À part, ils cherchent entre eux des personnages qu'ils connaissent (👶). S'ils sont peu nombreux, mieux vaut les mêler aux adultes. Les moins de 4 ans ne jouent pas ; les 11-15 ans jouent avec les adultes.</small>
+        <div class="chips" id="jxsep"><label class="chip${J.sep ? "" : " on"}"><input type="radio" name="jxsep" value="0"${J.sep ? "" : " checked"}${dis}>Avec les adultes</label><label class="chip${J.sep ? " on" : ""}"><input type="radio" name="jxsep" value="1"${J.sep ? " checked" : ""}${dis}>Un jeu à part pour eux</label></div></div>
       <div class="jx-cnt" id="jxcnt"></div>
       ${syncBox(E, j, "bin")}
       <div class="card">${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
@@ -96,13 +102,16 @@ window.JEUX = (() => {
         <label class="f" for="jxtit">Texte sur les étiquettes</label><input id="jxtit" value="${E.esc(J.titre || titreDef)}"${dis}>
         <label class="f" for="jxev">Personnages ou univers à éviter</label><textarea id="jxev" style="min-height:60px"${dis}>${E.esc(J.eviter || "")}</textarea></div>`;
     if(!J.titre) J.titre = titreDef;
-    const count = () => { let a = 0, e = 0; J.on.forEach(id => { const x = byId[id]; if(!x) return; x.pub === "Enfant" ? e += x.n : a += x.n; }); duos().forEach(d => a += d.length);
+    const count = () => { let a = 0, e = 0; J.on.forEach(id => { const x = byId[id]; if(!x) return; x.pub === "Enfant" && J.sep ? e += x.n : a += x.n; }); duos().forEach(d => a += d.length);
+      const adultes = J.adultes, enfants = J.enfants;
       const tag = (n, p) => !p ? "" : n === p ? ' <span class="jx-ok">✓ pile</span>' : n > p ? ` <span class="jx-ok">(${n - p} en réserve)</span>` : ` <span class="jx-warn">(il en manque ${p - n})</span>`;
-      document.getElementById("jxcnt").innerHTML = `<span>🧑 Adultes : <b>${a}</b> personnages / ${adultes || "?"} prévus${tag(a, adultes)}</span><span>👶 Enfants : <b>${e}</b> / ${enfants || "?"}${tag(e, enfants)}</span>`;
+      document.getElementById("jxcnt").innerHTML = J.sep ? `<span>🧑 Adultes et ados : <b>${a}</b> personnages / ${adultes || "?"} joueurs${tag(a, adultes)}</span><span>👶 Enfants : <b>${e}</b> / ${enfants || "?"}${tag(e, enfants)}</span>`
+        : `<span>🧑 Tous les joueurs : <b>${a}</b> personnages / ${adultes || "?"} prévus${tag(a, adultes)}</span>`;
       cats.forEach(c => { const el = app.querySelector(`[data-cc="${CSS.escape(c)}"]`); const k = C.bin.filter(x => x.cat === c && J.on.includes(x.id)).length; el && (el.textContent = k ? k + " choisi" + (k > 1 ? "s" : "") : ""); }); };
     count();
     app.onchange = e => { const t = e.target;
-      if(t.type === "checkbox"){ J.on = [...app.querySelectorAll(".jx-g input:checked")].map(i => i.value); }
+      if(t.name === "jxsep"){ J.sep = t.value === "1"; calc(); app.querySelectorAll("#jxsep .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); }
+      else if(t.type === "checkbox"){ J.on = [...app.querySelectorAll(".jx-g input:checked")].map(i => i.value); }
       else if(t.id === "jxduos") J.duos = t.value.split("\n").map(s => s.trim()).filter(String);
       else if(t.id === "jxtit") J.titre = t.value.trim();
       else if(t.id === "jxev") J.eviter = t.value.trim();
