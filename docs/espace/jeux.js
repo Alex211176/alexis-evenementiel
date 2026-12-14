@@ -123,21 +123,22 @@ window.JEUX = (() => {
 
   /* Propositions « Spécial » : objets et gages autour des personnes fêtées, accordés selon F / H */
   function special(gens){
+    const de = n => /^[aeiouyhéèêàâîïôû]/i.test(n) ? "d'" + n : "de " + n;   // « d'Audrey », « de Thomas »
     const P = gens.filter(g => g.n), O = [], G = [];
     if(!P.length) return { O, G, cat: "" };
     const cat = "✨ Spécial " + P.map(g => g.n).join(" et ");
     P.forEach(({ n, s }) => { const e = s === "F" ? "e" : s === "H" ? "" : "(e)", il = s === "F" ? "elle" : s === "H" ? "il" : "il ou elle";
-      O.push([`${n}, assis${e} sur vos genoux`, "Moyen"], [`Une photo de ${n} dans un téléphone`, "Facile"], [`Un selfie avec ${n}`, "Facile"], [`Un autographe de ${n} sur une serviette`, "Moyen"],
-        [`Une chaussure de ${n}`, "Moyen"], [`Un ami d'enfance de ${n}`, "Difficile"], [`Une personne qui connaît ${n} depuis plus de 20 ans`, "Moyen"], [`Un objet qui appartient à ${n}`, "Moyen"]);
-      if(s === "H") O.push([`La cravate, le nœud papillon ou la veste de ${n}`, "Moyen"]);
-      if(s === "F") O.push([`Un bijou de ${n}`, "Moyen"], [`Une trace de rouge à lèvres de ${n} sur une joue`, "Difficile"]);
+      O.push([`${n}, assis${e} sur vos genoux`, "Moyen"], [`Une photo ${de(n)} dans un téléphone`, "Facile"], [`Un selfie avec ${n}`, "Facile"], [`Un autographe ${de(n)} sur une serviette`, "Moyen"],
+        [`Une chaussure ${de(n)}`, "Moyen"], [`Un ami d'enfance ${de(n)}`, "Difficile"], [`Une personne qui connaît ${n} depuis plus de 20 ans`, "Moyen"], [`Un objet qui appartient à ${n}`, "Moyen"]);
+      if(s === "H") O.push([`La cravate, le nœud papillon ou la veste ${de(n)}`, "Moyen"]);
+      if(s === "F") O.push([`Un bijou ${de(n)}`, "Moyen"], [`Une trace de rouge à lèvres ${de(n)} sur une joue`, "Difficile"]);
       G.push([`Faire une déclaration d'amour à ${n}, à genoux`, "Sur place"], [`Danser un slow avec ${n}`, "Sur place"], [`Chanter une chanson à ${n}`, "Sur place"], [`Imiter ${n}`, "Sur place"],
-        [`Dire trois qualités de ${n}`, "Sur place"], [`Raconter un souvenir avec ${n}`, "Sur place"], [`Faire un compliment à ${n} devant toute la salle`, "Sur place"],
-        [`Masser les épaules de ${n} pendant une chanson`, "Sur place"], [`Servir un verre à ${n} façon maître d'hôtel`, "Sur place"], [`Faire un bisou sur la joue de ${n}`, "Sur place"],
+        [`Dire trois qualités ${de(n)}`, "Sur place"], [`Raconter un souvenir avec ${n}`, "Sur place"], [`Faire un compliment à ${n} devant toute la salle`, "Sur place"],
+        [`Masser les épaules ${de(n)} pendant une chanson`, "Sur place"], [`Servir un verre à ${n} façon maître d'hôtel`, "Sur place"], [`Faire un bisou sur la joue ${de(n)}`, "Sur place"],
         [`Inviter ${n} à dîner dans l'année`, "Dans l'année"], [`Offrir un petit cadeau à ${n} pendant le mois de la carte`, "Dans l'année"]);
       if(s === "F") G.push([`Faire le baisemain à ${n}`, "Sur place"], [`Offrir une fleur à ${n}, un genou à terre`, "Sur place"]);
-      if(s === "H") G.push([`Refaire le nœud de cravate de ${n}`, "Sur place"], [`Faire une révérence à ${n} comme à un roi`, "Sur place"]); });
-    if(P.length > 1){ const t = P.map(g => g.n).join(" et "); O.push([`Un selfie avec ${t} ensemble`, "Moyen"]); G.push([`Mimer la rencontre de ${t}`, "Sur place"], [`Raconter comment on a connu ${t}`, "Sur place"]); }
+      if(s === "H") G.push([`Refaire le nœud de cravate ${de(n)}`, "Sur place"], [`Faire une révérence à ${n} comme à un roi`, "Sur place"]); });
+    if(P.length > 1){ const t = P.map(g => g.n).join(" et "); O.push([`Un selfie avec ${t} ensemble`, "Moyen"]); G.push([`Mimer la rencontre ${de(t)}`, "Sur place"], [`Raconter comment on a connu ${t}`, "Sur place"]); }
     return { cat, O: O.map(([nom, dif]) => ({ nom, cat, dif, pub: "Tous", occ: "Toutes" })), G: G.map(([nom, type]) => ({ nom, cat, type, pub: "Tous", occ: "Toutes" })) };
   }
   const gensDe = f => String(f.prenoms || "").split(/\s*(?:,|&|\bet\b)\s*/i).map(x => x.trim()).filter(Boolean).slice(0, 4).map(n => ({ n, s: "" }));
