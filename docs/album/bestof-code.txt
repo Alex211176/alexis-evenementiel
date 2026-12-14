@@ -122,9 +122,14 @@ function handle_(req) {
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
   if (req.action === 'espget') return espGet_(album, role);
   if (req.action === 'jeucat') return jeuCat_();
-  if (req.action === 'musiques') {   // base musicale d'Alexis (export de sa bibliothèque Bingo Disco, chemins Dropbox) : Alexis seulement pour l'instant
-    if (role !== 'admin') return { ok: false, error: 'admin' };
+  if (req.action === 'musiques') {   // base musicale d'Alexis (export de sa bibliothèque Bingo Disco, chemins Dropbox) ; les clients ne voient que les Playlists 320 kbps
     const it = espFolder_().getFilesByName('musiques-12mois.json'); if (!it.hasNext()) return { ok: false, error: 'base absente' };
+    if (role !== 'admin') {
+      const B = JSON.parse(it.next().getBlob().getDataAsString()), garde = {}, dirs = [];
+      B.dirs.forEach((dd, i) => { if (dd.indexOf(MUS_CLIENT) === 0) { garde[i] = dirs.length; dirs.push(dd); } });
+      const t = B.t.filter(x => garde[x[0]] != null).map(x => [garde[x[0]]].concat(x.slice(1)));
+      return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: JSON.stringify({ v: B.v, dirs: dirs, t: t, map: {} }) };
+    }
     const cd = props_().getProperty('MUS_COURSE');   // musique de course par défaut d'Alexis (pour tous ses clients)
     return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] } };
   }
@@ -142,8 +147,8 @@ function handle_(req) {
     return { ok: true };
   }
   if (req.action === 'dbxlink') {   // lien temporaire (4 h) vers le fichier, pour l'écouter dans la page
-    if (role !== 'admin') return { ok: false, error: 'admin' };
     const p = String(req.p || ''); if (!/^\//.test(p) || /\.\./.test(p)) return { ok: false, error: 'chemin' };
+    if (role !== 'admin' && p.indexOf(MUS_CLIENT + '/') !== 0) return { ok: false, error: 'admin' };   // le client n'écoute que les Playlists 320 kbps
     const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
     const r = UrlFetchApp.fetch('https://api.dropboxapi.com/2/files/get_temporary_link', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + t }, payload: JSON.stringify({ path: p }) });
@@ -325,6 +330,7 @@ function settings_() {
   try { return JSON.parse(props_().getProperty('SETTINGS') || '{}') || {}; } catch (e) { return {}; }
 }
 const DBX_APP = '8ke1bo9isbbmtl2';   // identifiant PUBLIC de l'appli Dropbox « Alexis Evenementiel 81 Musiques » (connexion PKCE, sans secret)
+const MUS_CLIENT = '/Musique/Playlists 320 kbps';   // ce que les clients peuvent choisir et écouter
 function dbxToken_() {
   const c = CacheService.getScriptCache(), hit = c.get('dbx_at'); if (hit) return hit;
   const p = props_(), rt = p.getProperty('DBX_REFRESH'); if (!rt) return '';
