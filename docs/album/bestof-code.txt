@@ -837,7 +837,7 @@ function evCreate_(fiche) {
   /* ce qui est noté au premier rendez-vous pré-remplit la page « Pour votre devis » du client : il n'a rien à ressaisir */
   const rep = {}, P = f.prestations || [], plus = "J'aimerais en savoir plus";
   if (f.invites) rep.ad_repas = f.invites; if (f.lieu) rep.salle_adr = f.lieu;
-  [['Photographie', 'photos', 'Oui'], ['Photobooth', 'pb', 'Oui'], ['Captation 360°', 'opt_360', plus], ['Vidéoprojecteur et écran géant', 'opt_video', plus], ["Éclairage d'ambiance", 'opt_eclairage', plus],
+  [['Photographie', 'photos', 'Oui'], ['Photobooth', 'pb', 'Oui'], ['Captation 360°', 'opt_360', plus], ['Vidéoprojecteur et écran géant', 'opt_video', plus], ["Éclairage", 'opt_eclairage', plus], ["Éclairage d'ambiance", 'opt_eclairage', plus],
    ['Boule à facettes', 'opt_boule', plus], ["Livre d'or audio", 'opt_livre', plus], ['Sculpture sur ballons', 'ballons', 'Oui']].forEach(([lab, k, v]) => { if (P.indexOf(lab) >= 0) rep[k] = v; });
   if (rep.ballons) rep.enfants = 'Oui';
   if (Object.keys(rep).length) { d.rep = rep; Object.keys(rep).forEach(k => d.hist.push({ le: stamp_(), par: 'Alexis', champ: 'q.' + k, avant: '', apres: rep[k] })); }

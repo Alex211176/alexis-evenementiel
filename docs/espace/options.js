@@ -11,7 +11,7 @@ window.OPTIONS = (() => {
 
   /* Onglets de l'espace : ceux des prestations cochées au premier contact (fiche). Fiche sans prestations (anciens
      événements) : on se fie aux réponses du questionnaire, et Musique / Animations restent affichés. */
-  const normPresta = L => [...new Set((L || []).flatMap(x => x === "DJ / animation" ? ["DJ", "Animation"] : [x]))];   // ancienne case commune
+  const normPresta = L => [...new Set((L || []).flatMap(x => x === "DJ / animation" ? ["DJ", "Animation"] : x === "Éclairage d'ambiance" ? ["Éclairage"] : [x]))];   // ancienne case commune
   const P = j => normPresta((j.fiche || {}).prestations);
   const parFiche = j => P(j).length > 0;
   const aMusique = j => !parFiche(j) || P(j).includes("DJ");
@@ -77,7 +77,7 @@ window.OPTIONS = (() => {
     if(k === "livre"){
       const draw = () => { const pris = livrePris(j);
         app.innerHTML = `${back}<h1 style="margin-top:14px">🎙 Livre d'or audio</h1><p class="sub">Un vrai téléphone : vos invités décrochent et vous laissent un message vocal. Vous les écoutez après la fête, dans votre vitrine. <span class="saved" id="opsv"></span></p>
-          ${((j.fiche || {}).prestations || []).includes("Livre d'or audio") ? "" : `<div class="card"><h2>L'option · ${PRIX_LIVRE} €</h2><small style="display:block;color:var(--soft);margin:-4px 0 8px">Ajoutée à votre devis si vous la prenez.</small>${chips("opt_livre", ["Oui", "Non", "J'aimerais en savoir plus"])}</div>`}
+          ${((j.fiche || {}).prestations || []).includes("Livre d'or audio") ? "" : `<div class="card"><h2>Ça vous tente ?</h2>${chips("opt_livre", ["Oui", "Non", "J'aimerais en savoir plus"])}</div>`}
           ${pris ? `<div class="card"><h2>Le message d'accueil</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Ce que vos invités entendent en décrochant, avant de parler (30 secondes environ). Enregistrez-le vous-même, ou je le fais pour vous avec le texte ci-dessous.</small>
               <textarea id="oplt" rows="3" placeholder="Ex. : Bonjour ! Merci d'être là pour mes 40 ans. Laissez-moi un petit message après le bip !"${dis}>${E.esc(R.livre_texte || "")}</textarea>
               <div id="oprec" style="margin-top:10px"></div></div>
