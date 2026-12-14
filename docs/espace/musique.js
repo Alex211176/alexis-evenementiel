@@ -7,6 +7,12 @@ window.MUSIQUE = (() => {
     mariage: ["Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Arrivée du gâteau", "Dernière chanson de la soirée"],
     anniv: ["Entrée de la personne fêtée", "Arrivée du gâteau", "Ouverture de la soirée dansante", "Dernière chanson de la soirée"],
     autre: ["Ouverture de la soirée dansante", "Arrivée du gâteau / du dessert", "Dernière chanson de la soirée"] };
+  /* classiques qu'on oublie souvent : proposés en un toucher (selon le type de fête) */
+  const IDEES = {
+    tous: ["Arrivée des invités / apéritif", "Ouverture du buffet", "Entrée des plats", "Dessert : arrivée du dessert", "Dessert : coupe du gâteau", "Dessert : ouverture de la bouteille",
+      "Discours", "Vidéo ou diaporama surprise", "Lancer du saucisson", "Course à la bouteille de vin", "Jeu des binômes", "Jeu des 12 mois", "Chanson pour les enfants", "Le slow de la soirée", "Chanson de groupe (danse en ligne)"],
+    mariage: ["Sortie de la mairie", "Sortie de la cérémonie", "Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Danse avec les parents", "Lancer du bouquet", "Lancer de la jarretière", "Arrivée de la pièce montée"],
+    anniv: ["Entrée de la personne fêtée", "Souffler les bougies", "Ouverture des cadeaux"] };
   const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   let BASE = null;
   const base = async E => { if(BASE) return BASE; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
@@ -28,7 +34,9 @@ window.MUSIQUE = (() => {
         <div class="card"><h2>Les moments clés</h2><p class="sub" style="margin:0 0 6px">Un ou plusieurs morceaux par moment, à écouter avant de choisir.</p>
           ${J.moments.map((m, i) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${E.esc(m.l)}</b>${lock ? "" : `<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-add="m${i}">＋ Morceau</button>${m.perso ? `<button class="jx-mu" data-delm="${i}" aria-label="Retirer ce moment">✕</button>` : ""}</span>`}</div>
             ${m.t.map((x, k) => trk(x, `m${i}.${k}`)).join("") || '<small style="color:var(--soft)">Pas encore choisi : Alexis peut vous proposer.</small>'}</div>`).join("")}
-          ${lock ? "" : `<div class="jx-add"><input id="mumom" placeholder="Autre moment (ex. : lancer de bouquet, surprise des amis…)"><button class="btn sm" id="mumadd">Ajouter</button></div>`}</div>
+          ${lock ? "" : (() => { const deja = new Set(J.moments.map(m => norm(m.l))), I = (IDEES[typ] || []).concat(IDEES.tous).filter(x => !deja.has(norm(x)));
+            return (I.length ? `<p class="jx-ph" style="margin-top:14px">💡 Moments souvent oubliés : touchez pour ajouter</p><div class="chips">${I.map(x => `<button type="button" class="chip" data-idee="${E.esc(x)}">＋ ${E.esc(x)}</button>`).join("")}</div>` : "")
+              + `<div class="jx-add"><input id="mumom" placeholder="Autre moment, à votre façon"><button class="btn sm" id="mumadd">Ajouter</button></div>`; })()}</div>
         <div class="card"><h2>Vos styles préférés</h2><div class="chips">${STYLES.map(s => `<label class="chip${J.styles.includes(s) ? " on" : ""}"><input type="checkbox" data-sty value="${E.esc(s)}"${J.styles.includes(s) ? " checked" : ""}${dis}>${E.esc(s)}</label>`).join("")}</div></div>
         <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Vos coups de cœur</h2>${lock ? "" : '<button class="btn sm" data-add="c">＋ Morceau</button>'}</div><p class="sub" style="margin:4px 0 6px">Les morceaux qui vous ressemblent, à passer pendant la soirée.</p>${J.coeur.map((x, k) => trk(x, `c.${k}`)).join("")}</div>
         <div class="card"><h2>À éviter</h2><textarea id="muev" placeholder="Artistes, morceaux ou styles à ne pas passer"${dis}>${E.esc(J.eviter)}</textarea></div>
@@ -53,6 +61,7 @@ window.MUSIQUE = (() => {
         const d = e.target.closest("[data-del]"); if(d){ const [L, k] = get(d.dataset.del); const x = L.splice(k, 1)[0]; save("− " + x.titre); return draw(); }
         const p = e.target.closest("[data-play]"); if(p){ const [L, k] = get(p.dataset.play); return jouer(L[k]); }
         const dm = e.target.closest("[data-delm]"); if(dm){ J.moments.splice(+dm.dataset.delm, 1); save("moment retiré"); return draw(); }
+        const id = e.target.closest("[data-idee]"); if(id){ const y = scrollY; J.moments.push({ l: id.dataset.idee, t: [], perso: true }); save("moment : " + id.dataset.idee); draw(); scrollTo(0, y); return; }
         if(e.target.id === "mumadd"){ const v = document.getElementById("mumom").value.trim(); if(!v) return; J.moments.push({ l: v.slice(0, 80), t: [], perso: true }); save("moment : " + v); return draw(); }
         if(e.target.id === "mucopy"){ const L = J.moments.flatMap(m => m.t.map(x => [m.l, x])).concat(J.coeur.map(x => ["Coup de cœur", x]));
           navigator.clipboard.writeText(L.map(([m, x]) => `${x.artiste ? x.artiste + " - " : ""}${x.titre}   (${m}${x.src === "alexis" ? ", déjà dans ta discothèque" : ""})`).join("\n")).then(() => E.toast("✓ " + L.length + " morceaux copiés")); } };
