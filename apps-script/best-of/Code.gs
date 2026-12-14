@@ -43,6 +43,9 @@ function doGet() {
 function handle_(req) {
   /* QR du t-shirt (alexisevenementiel.fr/photos) : code de l'événement en cours → album + lien invités */
   if (req.action === 'evtcode') return evtCode_(String(req.code || ''));
+  /* liens courts pour les QR codes : alexisevenementiel.fr/L/AB12CD → une page du site (QR plus petit, lisible de plus loin) */
+  if (req.action === 'short') return short_(String(req.url || ''));
+  if (req.action === 'unshort') { const u = props_().getProperty('L_' + String(req.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return u ? { ok: true, url: u } : { ok: false, error: 'lien' }; }
   /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
   if (req.action === 'likes' || req.action === 'like') {
     const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
@@ -1782,3 +1785,17 @@ function pdf(album, role, par) {
 }
 return { pdf };
 })();
+
+/* Liens courts : seulement vers des pages d'alexisevenementiel.fr ; le même lien donne toujours le même code. */
+function short_(url) {
+  if (!/^https:\/\/alexisevenementiel\.fr\/[^\s]{1,600}$/.test(url)) return { ok: false, error: 'url' };
+  const p = props_(), h = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, url)).slice(0, 16), deja = p.getProperty('LU_' + h);
+  if (deja && p.getProperty('L_' + deja) === url) return { ok: true, id: deja };
+  const lk = LockService.getScriptLock(); lk.waitLock(20000);
+  try {
+    let id = '';
+    do { id = ''; for (let i = 0; i < 6; i++) id += EVT_ABC[Math.floor(Math.random() * EVT_ABC.length)]; } while (p.getProperty('L_' + id));
+    p.setProperty('L_' + id, url); p.setProperty('LU_' + h, id);
+    return { ok: true, id: id };
+  } finally { lk.releaseLock(); }
+}

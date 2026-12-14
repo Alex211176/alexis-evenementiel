@@ -76,6 +76,7 @@ dialog p{margin:12px 0 4px;font-size:14px;color:var(--soft);overflow-wrap:anywhe
 
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="/court.js?v=1"></script>
 <script>
 {
 const CONFIG = {
@@ -219,10 +220,11 @@ function render(){
   }
 }
 
-function showQR(link, title){
+async function showQR(link, title){
   const box = $("qrBox"); box.innerHTML = "";
-  new QRCode(box, {text:link, width:260, height:260, correctLevel:QRCode.CorrectLevel.M});
-  $("qrTxt").textContent = title + " — " + link;
+  const c = window.COURT ? await COURT(link) : { qr: link, texte: link };   // lien court : QR plus simple
+  new QRCode(box, {text:c.qr, width:260, height:260, correctLevel:QRCode.CorrectLevel.M});
+  $("qrTxt").textContent = title + " — " + c.texte;
   setTimeout(() => { const cv = box.querySelector("canvas"); if(cv){ $("qrDl").href = cv.toDataURL("image/png"); $("qrDl").download = "QR album " + title + ".png"; } }, 200);
   $("qrDlg").showModal();
 }

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Alexis Événementiel 81</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;font:300 17px/1.6 Jost,system-ui,sans-serif;background:light-dark(#fff,#111312);color:light-dark(#1b1d1c,#ecebe8);display:grid;place-items:center;min-height:100vh;text-align:center;padding:24px;box-sizing:border-box}
+a{color:inherit}
+</style>
+</head>
+<body>
+<main><p id="m">Un instant…</p></main>
+<script>
+/* GitHub Pages n'a pas de redirections : les liens courts des QR codes (/L/AB12CD) arrivent ici et sont résolus. */
+{
+  const m = location.pathname.match(/^\/l\/([a-z0-9]{4,10})\/?$/i);
+  const perdu = () => { document.getElementById("m").innerHTML = 'Cette page n\'existe pas (ou plus).<br><a href="/">Retour à l\'accueil</a>'; };
+  if(!m) perdu();
+  else fetch("https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec", { method: "POST", body: JSON.stringify({ action: "unshort", id: m[1] }) })
+    .then(r => r.json()).then(j => { if(j.ok && /^https:\/\/alexisevenementiel\.fr\//.test(j.url)) location.replace(j.url); else perdu(); }).catch(perdu);
+}
+</script>
+</body>
+</html>

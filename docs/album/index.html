@@ -1417,7 +1417,9 @@ function boInit(){
     try{ const j = await boCall({ action: "guestlink", pw: BO.pw, reset: !!reset }); if(!j.ok) throw new Error(j.error);
       const u = gstUrl(j.k); $("boGsL").textContent = u; BO.gstUrl = u;
       if(!window.qrcode) await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
-      const q = qrcode(0, "M"); q.addData(u); q.make(); $("boGsQr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); $("boGsQr").firstElementChild.style.cssText = "width:100%;height:100%;display:block";
+      if(!window.COURT) await new Promise(ok => { const sc = document.createElement("script"); sc.src = "/court.js?v=1"; sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
+      const c = window.COURT ? await COURT(u) : { qr: u, texte: u }; $("boGsL").textContent = c.texte; BO.gstUrl = c.url || u;   // lien court : QR plus simple, plus lisible
+      const q = qrcode(0, "M"); q.addData(c.qr, c.qr === u ? "Byte" : "Alphanumeric"); q.make(); $("boGsQr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); $("boGsQr").firstElementChild.style.cssText = "width:100%;height:100%;display:block";
       $("boGsSh").hidden = !navigator.share; st.textContent = reset ? "Nouveau lien prêt : l'ancien ne fonctionne plus." : "";
     }catch(e){ st.textContent = "Impossible d'obtenir le lien (" + (e.message || e) + "). Pense à déployer la nouvelle version du script."; } };
   /* code événement + créneau ; par défaut : jour de l'événement de 12 h au lendemain 8 h */
