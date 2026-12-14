@@ -226,10 +226,11 @@ function showEspace(j, pw){
     <p class="sub" style="margin:0 0 2px">${esc(f.type || "")}${f.date ? " · " + esc(fdate(f.date)) : ""}</p>
     <h1>${esc(f.titre || "Votre événement")}</h1>
     ${admin ? `<div class="steps priv-in" id="steps" title="Visible par toi seul">${STATUTS.map(([k, l]) => `<button type="button" data-s="${k}" class="${k}">${l}</button>`).join("")}</div>` : `<p class="sub">Bienvenue ! Ici, vous me transmettez tout pour préparer votre événement, à votre rythme : tout s'enregistre au fur et à mesure.</p>`}
-    ${admin ? `<div class="card priv">${nouveau ? '<p style="margin:0 0 8px;color:var(--ok)">✓ Espace créé. Montrez-le au client, puis envoyez-lui son lien et son code.</p>' : ""}
-      <div class="row" style="justify-content:space-between"><div><small style="color:var(--soft)">Code client</small><div class="code">${esc(j.code || "—")}</div></div>
-      <div class="row"><a class="btn sm" id="sms" href="sms:${esc((f.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msgTxt)}">💬 SMS</a><a class="btn sm" href="mailto:${esc(f.email || "")}?subject=${encodeURIComponent("Votre espace · " + (f.titre || ""))}&body=${encodeURIComponent(msgTxt)}">✉️ E-mail</a><button class="btn sm" id="cp">Copier</button></div></div></div>
-      <details class="card priv" id="adm"><summary style="cursor:pointer"><b style="font-weight:400">⚙️ Codes et accès</b> <small style="color:var(--soft)">· code client, code animation, lien invités, accès aux photos</small></summary><div id="admb" style="margin-top:8px"><small style="color:var(--soft)">Chargement…</small></div></details>` : ""}
+    ${admin ? `<details class="card priv" id="adm"${nouveau ? " open" : ""}><summary style="cursor:pointer"><b style="font-weight:400">⚙️ Codes et accès</b> <small style="color:var(--soft)">· code client <b id="admcode" style="color:var(--ink);letter-spacing:.05em">${esc(j.code || "—")}</b></small></summary>
+      ${nouveau ? '<p style="margin:10px 0 0;color:var(--ok)">✓ Espace créé. Montrez-le au client, puis envoyez-lui son lien et son code.</p>' : ""}
+      <small style="display:block;color:var(--soft);margin:10px 0 6px">Envoyer au client son lien et son code :</small>
+      <div class="row"><a class="btn sm" id="sms" href="sms:${esc((f.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msgTxt)}">💬 SMS</a><a class="btn sm" href="mailto:${esc(f.email || "")}?subject=${encodeURIComponent("Votre espace · " + (f.titre || ""))}&body=${encodeURIComponent(msgTxt)}">✉️ E-mail</a><button class="btn sm" id="cp">Copier</button></div>
+      <div id="admb" style="margin-top:8px"><small style="color:var(--soft)">Chargement…</small></div></details>` : ""}
     ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">Notes secrètes</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Surprises des proches, animations cachées, choses à ne pas oublier.</small><div id="sx"></div>
       <div class="jx-add" style="display:flex;gap:8px;margin-top:8px"><input id="sxin" placeholder="Ex. : surprise des témoins au dessert, vidéo à projeter…" style="flex:1"><button class="btn sm" id="sxadd">Ajouter</button></div></div>` : ""}
     <div class="card"><h2>Votre événement</h2>
@@ -291,11 +292,12 @@ ${OPTIONS.aLivre(j) || OPTIONS.aPhotobooth(j) ? `<div class="sec"><span class="i
         <p style="margin:12px 0 0"><a class="btn sm" href="${vitrine}">🖼 Vitrine (réglages photos : couverture, tri, visages…)</a></p>`; };
     const admLoad = () => call({ action: "adminget", album: G, pw }).then(a => { if(!a.ok) throw new Error(a.error); admOk = true; admDraw(a); }).catch(err => $("admb").innerHTML = `<small style="color:var(--warn)">Indisponible (${esc(err.message)})</small>`);
     adm.ontoggle = () => { if(adm.open && !admOk) admLoad(); };
+    if(adm.open) admLoad();
     const go = async (btn, body, msg) => { btn.disabled = true; try{ const r = await call(Object.assign({ album: G, pw }, body)); if(!r.ok) throw new Error(r.error === "court" ? "4 caractères minimum" : r.error); toast(msg); return r; }
       catch(err){ toast("Non enregistré (" + err.message + ")"); } finally { btn.disabled = false; } };
     adm.onclick = async e => { const id = e.target.id;
       if(id === "adpwok"){ const v = $("adpw").value.trim(); if(v === j.code) return; if(!confirm("Changer le code client en « " + v + " » ? L'ancien ne marchera plus : pensez à prévenir le client.")) return;
-        if(await go(e.target, { action: "setpw", newPw: v }, "✓ Code client : " + v)){ msgTxt = msgTxt.replace("Votre code : " + (j.code || ""), "Votre code : " + v); j.code = v; app.querySelector(".code").textContent = v;
+        if(await go(e.target, { action: "setpw", newPw: v }, "✓ Code client : " + v)){ msgTxt = msgTxt.replace("Votre code : " + (j.code || ""), "Votre code : " + v); j.code = v; $("admcode").textContent = v;
           const sm = $("sms"); sm.href = sm.href.replace(/body=.*$/, "body=" + encodeURIComponent(msgTxt)); } }
       if(id === "adevok" || id === "adevnew"){ const r = await go(e.target, { action: "evtset", code: $("adev").value.trim(), newCode: id === "adevnew", from: new Date($("adevf").value).toISOString(), to: new Date($("adevt").value).toISOString() }, "✓ Code animation enregistré");
         if(r) $("adev").value = r.evt.code; }
