@@ -121,12 +121,36 @@ window.JEUX = (() => {
     wireSync(E, j, "bin", sv);
   }
 
+  /* Propositions « Spécial » : objets et gages autour des personnes fêtées, accordés selon F / H */
+  function special(gens){
+    const P = gens.filter(g => g.n), O = [], G = [];
+    if(!P.length) return { O, G, cat: "" };
+    const cat = "✨ Spécial " + P.map(g => g.n).join(" et ");
+    P.forEach(({ n, s }) => { const e = s === "F" ? "e" : s === "H" ? "" : "(e)", il = s === "F" ? "elle" : s === "H" ? "il" : "il ou elle";
+      O.push([`${n}, assis${e} sur vos genoux`, "Moyen"], [`Une photo de ${n} dans un téléphone`, "Facile"], [`Un selfie avec ${n}`, "Facile"], [`Un autographe de ${n} sur une serviette`, "Moyen"],
+        [`Une chaussure de ${n}`, "Moyen"], [`Un ami d'enfance de ${n}`, "Difficile"], [`Une personne qui connaît ${n} depuis plus de 20 ans`, "Moyen"], [`Un objet qui appartient à ${n}`, "Moyen"]);
+      if(s === "H") O.push([`La cravate, le nœud papillon ou la veste de ${n}`, "Moyen"]);
+      if(s === "F") O.push([`Un bijou de ${n}`, "Moyen"], [`Une trace de rouge à lèvres de ${n} sur une joue`, "Difficile"]);
+      G.push([`Faire une déclaration d'amour à ${n}, à genoux`, "Sur place"], [`Danser un slow avec ${n}`, "Sur place"], [`Chanter une chanson à ${n}`, "Sur place"], [`Imiter ${n}`, "Sur place"],
+        [`Dire trois qualités de ${n}`, "Sur place"], [`Raconter un souvenir avec ${n}`, "Sur place"], [`Faire un compliment à ${n} devant toute la salle`, "Sur place"],
+        [`Masser les épaules de ${n} pendant une chanson`, "Sur place"], [`Servir un verre à ${n} façon maître d'hôtel`, "Sur place"], [`Faire un bisou sur la joue de ${n}`, "Sur place"],
+        [`Inviter ${n} à dîner dans l'année`, "Dans l'année"], [`Offrir un petit cadeau à ${n} pendant le mois de la carte`, "Dans l'année"]);
+      if(s === "F") G.push([`Faire le baisemain à ${n}`, "Sur place"], [`Offrir une fleur à ${n}, un genou à terre`, "Sur place"]);
+      if(s === "H") G.push([`Refaire le nœud de cravate de ${n}`, "Sur place"], [`Faire une révérence à ${n} comme à un roi`, "Sur place"]); });
+    if(P.length > 1){ const t = P.map(g => g.n).join(" et "); O.push([`Un selfie avec ${t} ensemble`, "Moyen"]); G.push([`Mimer la rencontre de ${t}`, "Sur place"], [`Raconter comment on a connu ${t}`, "Sur place"]); }
+    return { cat, O: O.map(([nom, dif]) => ({ nom, cat, dif, pub: "Tous", occ: "Toutes" })), G: G.map(([nom, type]) => ({ nom, cat, type, pub: "Tous", occ: "Toutes" })) };
+  }
+  const gensDe = f => String(f.prenoms || "").split(/\s*(?:,|&|\bet\b)\s*/i).map(x => x.trim()).filter(Boolean).slice(0, 4).map(n => ({ n, s: "" }));
+
   /* ---------------- 12 mois ---------------- */
   function douze(E, j, C, lock){
     const app = E.app, f = j.fiche || {}, occ = occasion(f.type);
     const J = j.jeux.m12 = j.jeux.m12 || { reglages: { titre: f.titre || "", sous: f.date ? E.fdate(f.date, { day: "2-digit", month: "2-digit", year: "numeric" }) : "", perso: f.prenoms || "", occasion: occ, type: "Sur place", contenu: "Objet + gage", cadeau: "Cadeaux cochés", public: "Tous publics" },
       objets: C.objets.filter(x => x.def).map(x => x.nom), gages: C.gages.filter(x => x.def).map(x => x.nom), cadeaux: C.cadeaux.filter(x => x.def).map(x => x.nom), plus: { objets: [], gages: [], cadeaux: [] } };
     J.plus = J.plus || { objets: [], gages: [], cadeaux: [] }; const R = J.reglages;
+    if(!R.gens) R.gens = gensDe(f);
+    const perso = t => R.gens.some(g => g.n) ? String(t).replace(/la personne fêtée/g, R.gens.filter(g => g.n).map(g => g.n).join(" et ")) : t;   // affichage seulement : le Sheet fait la même chose avec le réglage « Personne fêtée »
+    const syncPerso = () => { R.perso = R.gens.filter(g => g.n).map(g => g.n).join(" et "); };
     const dis = lock ? " disabled" : "";
     const sv = saver(E, j, "m12", (a, b) => { const ra = a.reglages || {}, rb = b.reglages || {};
       return [Object.keys(rb).filter(k => ra[k] !== rb[k]).map(k => k + " : " + rb[k]).join(", "),
@@ -138,11 +162,12 @@ window.JEUX = (() => {
     const okType = x => R.type === "Les deux" || !x.type || x.type === R.type;
     const chips = (k, opts) => `<div class="chips" data-r="${k}">${opts.map(o => `<label class="chip${R[k] === o[0] ? " on" : ""}"><input type="radio" name="r_${k}" value="${E.esc(o[0])}"${R[k] === o[0] ? " checked" : ""}${dis}>${E.esc(o[1] || o[0])}</label>`).join("")}</div>`;
     const list = (key, items, extra) => { const cats = [...new Set(items.map(x => x.cat || "Autres"))];
-      return cats.map(c => `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-lc="${key}|${E.esc(c)}"></small></summary>${items.filter(x => (x.cat || "Autres") === c).map(x => `<label class="jx-g"><input type="checkbox" data-l="${key}" value="${E.esc(x.nom)}"${J[key].includes(x.nom) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)}${extra(x)}</span></label>`).join("")}</details>`).join(""); };
+      return cats.map(c => `<details class="jx"${c.startsWith("✨") ? " open" : ""}><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-lc="${key}|${E.esc(c)}"></small></summary>${items.filter(x => (x.cat || "Autres") === c).map(x => `<label class="jx-g"><input type="checkbox" data-l="${key}" value="${E.esc(x.nom)}"${J[key].includes(x.nom) ? " checked" : ""}${dis}><span class="t">${E.esc(perso(x.nom))}${extra(x)}</span></label>`).join("")}</details>`).join(""); };
     const persoList = key => `<div id="jxp_${key}">${J.plus[key].map((x, i) => `<div class="jx-perso"><span>✎ ${E.esc(x)}</span>${lock ? "" : `<button data-del="${key}|${i}" aria-label="Retirer">×</button>`}</div>`).join("")}</div>
       ${lock ? "" : `<div class="jx-add"><input id="jxa_${key}" placeholder="Ajouter le vôtre…"><button class="btn sm" data-add="${key}">Ajouter</button></div>`}`;
     const draw = () => {
-      const O = C.objets.filter(x => okOcc(x) && okPub(x)), G = C.gages.filter(x => okOcc(x) && okPub(x) && okType(x)), K = C.cadeaux.filter(x => okOcc(x) && okPub(x));
+      const SP = special(R.gens);
+      const O = SP.O.concat(C.objets.filter(x => okOcc(x) && okPub(x))), G = SP.G.filter(okType).concat(C.gages.filter(x => okOcc(x) && okPub(x) && okType(x))), K = C.cadeaux.filter(x => okOcc(x) && okPub(x));
       app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">📅 Jeu des 12 mois</h1>
         <p class="sub">13 joueurs montent sur scène. À chaque mois, il faut rapporter un objet : le dernier revenu fait un gage. Le dernier joueur en jeu gagne un cadeau. <span class="saved" id="jxsv"></span></p>
         <div class="jx-cnt" id="jxcnt"></div>
@@ -150,7 +175,9 @@ window.JEUX = (() => {
         <div class="card"><h2>Réglages</h2>
           <label class="f" for="jr_titre">Titre sur les cartes</label><input id="jr_titre" data-t="titre" value="${E.esc(R.titre || "")}"${dis}>
           <label class="f" for="jr_sous">Sous-titre (date, lieu…)</label><input id="jr_sous" data-t="sous" value="${E.esc(R.sous || "")}"${dis}>
-          <label class="f" for="jr_perso">Prénom(s) de la ou des personnes fêtées</label><input id="jr_perso" data-t="perso" value="${E.esc(R.perso || "")}"${dis}>
+          <label class="f">Les personnes fêtées</label><small style="display:block;color:var(--soft);margin:-2px 0 6px">Leur prénom (et F / H) sert à vous proposer des objets et des gages rien que pour elles, dans « ✨ Spécial ».</small>
+          <div id="jxgens">${R.gens.map((g, i) => `<div class="row" style="margin:0 0 6px;flex-wrap:nowrap"><input data-gn="${i}" value="${E.esc(g.n)}" placeholder="Prénom"${dis} style="flex:1"><div class="chips" style="flex:none">${["F", "H"].map(x => `<label class="chip${g.s === x ? " on" : ""}"><input type="radio" name="gs${i}" data-gs="${i}" value="${x}"${g.s === x ? " checked" : ""}${dis}>${x}</label>`).join("")}</div>${lock ? "" : `<button class="btn sm" data-gdel="${i}" aria-label="Retirer">×</button>`}</div>`).join("")}</div>
+          ${lock || R.gens.length >= 4 ? "" : `<button class="btn sm" id="jxgadd">＋ Ajouter une personne</button>`}
           <label class="f">Type de gages</label>${chips("type", [["Sur place", "Sur place (tout de suite)"], ["Dans l'année", "Dans l'année (invitation ou cadeau pendant le mois)"], ["Les deux"]])}
           <label class="f">Public</label>${chips("public", [["Tous publics"], ["Adultes", "Gages adultes acceptés"]])}
           <label class="f">Sur les cartes</label>${chips("contenu", [["Objet + gage"], ["Objet seul"], ["Gage seul"]])}
@@ -169,13 +196,19 @@ window.JEUX = (() => {
       app.onchange = e => { const t = e.target;
         if(t.dataset.l){ const k = t.dataset.l; J[k] = J[k].filter(x => x !== t.value); if(t.checked) J[k].push(t.value); count(); sv.later(); return; }
         if(t.dataset.t){ R[t.dataset.t] = t.value.trim(); sv.later(); return; }
+        if(t.dataset.gn != null){ R.gens[+t.dataset.gn].n = t.value.trim(); syncPerso(); sv.later(); redraw(); return; }
+        if(t.dataset.gs != null){ R.gens[+t.dataset.gs].s = t.value; syncPerso(); sv.later(); redraw(); return; }
         const r = t.closest("[data-r]"); if(r){ const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc); R[r.dataset.r] = t.value; sv.later(); const y = scrollY; draw(); scrollTo(0, y);
           open.forEach(lc => { const el = app.querySelector(`[data-lc="${CSS.escape(lc)}"]`); el && (el.closest("details").open = true); }); } };
-      app.onclick = e => { const a = e.target.closest("[data-add]"), d = e.target.closest("[data-del]");
+      app.onclick = e => { const a = e.target.closest("[data-add]"), d = e.target.closest("[data-del]"), gd = e.target.closest("[data-gdel]");
+        if(e.target.id === "jxgadd"){ R.gens.push({ n: "", s: "" }); redraw(); const k = app.querySelector(`[data-gn="${R.gens.length - 1}"]`); k && k.focus(); return; }
+        if(gd){ R.gens.splice(+gd.dataset.gdel, 1); syncPerso(); sv.later(); redraw(); return; }
         if(a){ const k = a.dataset.add, inp = document.getElementById("jxa_" + k), v = inp.value.trim(); if(!v) return; J.plus[k].push(v.slice(0, 200)); inp.value = ""; redrawPerso(k); }
         if(d){ const [k, i] = d.dataset.del.split("|"); J.plus[k].splice(+i, 1); redrawPerso(k); } };
       app.querySelectorAll(".jx-add input").forEach(i => i.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); app.querySelector(`[data-add="${i.id.slice(4)}"]`).click(); } });
       wireSync(E, j, "m12", sv); }
+    const redraw = () => { const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc), y = scrollY; draw(); scrollTo(0, y);
+      open.forEach(lc => { const el = app.querySelector(`[data-lc="${CSS.escape(lc)}"]`); el && (el.closest("details").open = true); }); };
     const redrawPerso = k => { document.getElementById("jxp_" + k).innerHTML = J.plus[k].map((x, i) => `<div class="jx-perso"><span>✎ ${E.esc(x)}</span><button data-del="${k}|${i}" aria-label="Retirer">×</button></div>`).join(""); count(); sv.later(); };
     draw();
   }

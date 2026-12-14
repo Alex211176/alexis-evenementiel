@@ -857,7 +857,8 @@ function jeuSync_(album, role, g) {
     const coche = (rows, sheet, list) => { const set = (list || []).map(s => String(s).trim());
       rows.forEach((r, i) => { if (r[1] && r[2] !== 'Personnalisé' && r[3] !== 'Personnalisé') data.push({ range: sheet + '!A' + (i + 2), values: [[set.indexOf(String(r[1]).trim()) >= 0 ? 'TRUE' : 'FALSE']] }); }); };
     coche(ob, 'Objets', J.objets); coche(ga, 'Gages', J.gages); coche(ca, 'Cadeaux', J.cadeaux);
-    const P = J.plus || {};
+    const P = J.plus || {}, hors = (rows, list) => { const noms = rows.map(r => String(r[1] || '').trim()); return (list || []).filter(x => noms.indexOf(String(x).trim()) < 0); };
+    P.objets = (P.objets || []).concat(hors(ob, J.objets)); P.gages = (P.gages || []).concat(hors(ga, J.gages)); P.cadeaux = (P.cadeaux || []).concat(hors(ca, J.cadeaux));   // propositions « Spécial » générées dans l'espace
     perso(ob, 2, P.objets || [], x => ['TRUE', x, 'Personnalisé', 'Moyen', 'Tous', 'Toutes'], 6, 2, 'Objets');
     perso(ga, 3, P.gages || [], x => ['TRUE', x, R.type === "Dans l'année" ? "Dans l'année" : 'Sur place', 'Personnalisé', '', 'Tous', 'Toutes'], 7, 2, 'Gages');
     perso(ca, 2, P.cadeaux || [], x => ['TRUE', x, 'Personnalisé', '', 'Tous', 'Toutes'], 6, 2, 'Cadeaux');
