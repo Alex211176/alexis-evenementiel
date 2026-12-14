@@ -86,6 +86,18 @@ function handle_(req) {
 
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
   if (req.action === 'espget') return espGet_(album, role);
+  if (req.action === 'jeucat') return jeuCat_();
+  if (req.action === 'espsecret') {   // notes secrètes du photographe : jamais renvoyées au client
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const lk = LockService.getScriptLock(); lk.waitLock(25000);
+    try { const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
+      d.secret = (Array.isArray(req.secret) ? req.secret : []).slice(0, 100).map(x => ({ t: String(x.t || '').slice(0, 1000), fait: !!x.fait, le: String(x.le || stamp_()).slice(0, 20) })).filter(x => x.t);
+      espSave_(album, d); return { ok: true }; } finally { lk.releaseLock(); }
+  }
+  if (req.action === 'espjeu' || req.action === 'jeusync') {
+    const lk = LockService.getScriptLock(); lk.waitLock(25000);
+    try { return req.action === 'espjeu' ? espJeu_(album, role, String(req.g || ''), req.data || {}, String(req.resume || ''), String(req.who || '')) : jeuSync_(album, role, String(req.g || '')); } finally { lk.releaseLock(); }
+  }
   if (req.action === 'espforms') return role === 'admin' ? espForms_() : { ok: false, error: 'admin' };
   if (req.action === 'esprep' || req.action === 'espouvre') {
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
@@ -669,7 +681,7 @@ function espData_(album) { const f = espFile_(album, false); try { return f ? JS
 function espSave_(album, d) {
   espFile_(album, true).setContent(JSON.stringify(d));
   let idx = {}; try { idx = JSON.parse(props_().getProperty('ESPACE_IDX') || '{}'); } catch (e) {}
-  const f = d.fiche || {}; idx[album] = { t: f.titre || '', d: f.date || '', type: f.type || '', s: d.statut || 'contact', n: f.prenoms || '', maj: stamp_() };
+  const f = d.fiche || {}; idx[album] = { t: f.titre || '', d: f.date || '', type: f.type || '', s: d.statut || 'contact', n: f.prenoms || '', maj: stamp_(), sx: (d.secret || []).filter(x => !x.fait).length };
   props_().setProperty('ESPACE_IDX', JSON.stringify(idx));
 }
 function espClean_(k, v) {
@@ -717,8 +729,9 @@ function evDelete_(album) {
 function espGet_(album, role) {
   const d = espData_(album) || { fiche: {}, statut: '', hist: [] };
   const out = { ok: true, role: role, fiche: d.fiche || {}, statut: d.statut || '', cree: d.cree || '' };
+  out.jeux = d.jeux || {};
   out.rep = d.rep || {}; out.rouvert = !!d.rouvert; out.limite = espLimite_(d); out.verrou = espVerrou_(d);
-  if (role === 'admin') { out.hist = (d.hist || []).slice(-600); out.code = props_().getProperty('pw_' + album) || ''; }
+  if (role === 'admin') { out.secret = d.secret || []; out.hist = (d.hist || []).slice(-600); out.code = props_().getProperty('pw_' + album) || ''; }
   return out;
 }
 function espPut_(album, role, champs, who) {
@@ -763,6 +776,89 @@ function espOuvre_(album, role, on) {
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
   d.rouvert = on; d.hist.push({ le: stamp_(), par: 'Photographe', champ: 'rouvert', avant: '', apres: on ? 'questionnaire rouvert' : 'questionnaire refermé' });
   espSave_(album, d); return { ok: true, verrou: espVerrou_(d) };
+}
+/* ---------- Jeux (binômes, 12 mois) : le client choisit dans l'espace, le photographe envoie les choix dans la copie du Sheet ---------- */
+const TRAMES = { bin: '1bSMczmy79GEPpVx0aj2MHZ5c63c0Iydq7vds9ea8LMI', m12: '1XDNUq-WFIcvWWHmywRxHmFAN5zduffTOZmp-SpxWlIM' };
+const DOSSIER_JEUX = '1yh-anDvw14JtlQ32AM9mqaa6QmpvHQLM';   // même dossier que les copies créées par le formulaire V2
+function sheetsGet_(id, ranges) {
+  const q = ranges.map(r => 'ranges=' + encodeURIComponent(r)).join('&');
+  const r = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values:batchGet?' + q, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Sheets ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
+  return JSON.parse(r.getContentText()).valueRanges.map(v => v.values || []);
+}
+function sheetsPut_(id, data) {
+  const r = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values:batchUpdate', { method: 'post', contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true, payload: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: data }) });
+  if (r.getResponseCode() !== 200) throw new Error('Sheets ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
+}
+const yes_ = v => String(v).toUpperCase() === 'TRUE';
+function jeuCat_() {
+  const c = CacheService.getScriptCache(), k = 'jeucat1', hit = c.get(k); if (hit) return JSON.parse(hit);
+  const b = sheetsGet_(TRAMES.bin, ['Binômes!A2:N400'])[0], m = sheetsGet_(TRAMES.m12, ['Objets!A2:F300', 'Gages!A2:G300', 'Cadeaux!A2:F200']);
+  const out = { ok: true,
+    bin: b.filter(r => r[1] && r[5]).map(r => ({ id: String(r[5]), cat: r[0], nom: r[1], pub: r[3] || 'Tous', n: +r[4] || 0, def: yes_(r[2]), m: r.slice(6, 14).filter(String) })),
+    objets: m[0].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], dif: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]) })),
+    gages: m[1].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), type: r[2], cat: r[3], pub: r[5] || 'Tous', occ: r[6] || 'Toutes', def: yes_(r[0]) })),
+    cadeaux: m[2].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], bud: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]) })) };
+  try { c.put(k, JSON.stringify(out), 21600); } catch (e) {}
+  return out;
+}
+function espJeu_(album, role, g, data, resume, who) {
+  if (!TRAMES[g]) return { ok: false, error: 'jeu' };
+  const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
+  if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
+  const txt = JSON.stringify(data); if (txt.length > 60000) return { ok: false, error: 'trop long' };
+  d.jeux = d.jeux || {}; const prev = d.jeux[g] || {};
+  const nv = JSON.parse(txt); nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_();
+  d.jeux[g] = nv;
+  if (resume) d.hist.push({ le: stamp_(), par: role === 'admin' ? 'Photographe' : (who.slice(0, 60) || 'Client'), champ: 'jeu.' + g, avant: '', apres: resume.slice(0, 600) });
+  d.hist = d.hist.slice(-3000); espSave_(album, d);
+  return { ok: true };
+}
+function jeuSync_(album, role, g) {
+  if (role !== 'admin') return { ok: false, error: 'admin' };
+  if (!TRAMES[g]) return { ok: false, error: 'jeu' };
+  const d = espData_(album), J = d && d.jeux && d.jeux[g]; if (!J) return { ok: false, error: 'Aucun choix enregistré pour ce jeu' };
+  const f = d.fiche || {}, nomJeu = g === 'bin' ? 'Binômes' : '12 mois';
+  let file = null;
+  if (J.sid) { try { file = DriveApp.getFileById(J.sid); if (file.isTrashed()) file = null; } catch (e) { file = null; } }
+  if (!file && f.date) {   // une copie déjà créée par le formulaire V2 pour cette date ?
+    const it = DriveApp.searchFiles("title contains '" + f.date + "' and title contains '" + (g === 'bin' ? 'inôme' : '12 mois') + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+    while (it.hasNext()) { const x = it.next(); if (x.getId() !== TRAMES[g]) { file = x; break; } }
+  }
+  if (!file) file = DriveApp.getFileById(TRAMES[g]).makeCopy((f.date || '') + ' ' + nomJeu + ' ' + (f.titre || f.prenoms || ''), DriveApp.getFolderById(DOSSIER_JEUX));
+  const id = file.getId(), data = [];
+  /* lignes « Personnalisé » : réécrites à chaque envoi (on garde les autres lignes et l'ordre de la trame) */
+  const perso = (rows, col0, list, mk, width, startRow, sheet) => {
+    const pr = []; let last = startRow - 1;
+    rows.forEach((r, i) => { if (r.some(String)) last = startRow + i; if (r[col0] === 'Personnalisé') pr.push(startRow + i); });
+    list.forEach((x, i) => { const row = pr.length ? pr.shift() : ++last; data.push({ range: sheet + '!A' + row, values: [mk(x, i)] }); });
+    pr.forEach(row => data.push({ range: sheet + '!A' + row, values: [new Array(width).fill('')] }));
+  };
+  if (g === 'bin') {
+    const rows = sheetsGet_(id, ['Binômes!A2:N400'])[0], on = (J.on || []).map(String);
+    rows.forEach((r, i) => { if (r[5] && r[0] !== 'Personnalisé') data.push({ range: 'Binômes!C' + (i + 2), values: [[on.indexOf(String(r[5])) >= 0 ? 'TRUE' : 'FALSE']] }); });
+    perso(rows, 0, (J.duos || []).map(x => String(x).split('/').map(s => s.trim()).filter(String)).filter(x => x.length > 1),
+      (m, i) => ['Personnalisé', m.join(' et '), 'TRUE', 'Tous', m.length, 900 + i].concat(m.slice(0, 8)).concat(new Array(8 - Math.min(8, m.length)).fill('')), 14, 2, 'Binômes');
+    if (J.titre) data.push({ range: 'Binômes!Q8', values: [[J.titre]] });
+    if (J.adultes !== undefined) data.push({ range: 'Binômes!Q4', values: [[J.adultes]] });
+    if (J.enfants !== undefined) data.push({ range: 'Binômes!Q3', values: [[J.enfants]] });
+  } else {
+    const R = J.reglages || {};
+    [['B3', 'titre'], ['B4', 'sous'], ['B5', 'perso'], ['B6', 'occasion'], ['B7', 'type'], ['B14', 'contenu'], ['B16', 'cadeau'], ['B17', 'public']]
+      .forEach(([c, k]) => { if (R[k] != null && R[k] !== '') data.push({ range: 'Réglages!' + c, values: [[String(R[k])]] }); });
+    const [ob, ga, ca] = sheetsGet_(id, ['Objets!A2:F300', 'Gages!A2:G300', 'Cadeaux!A2:F200']);
+    const coche = (rows, sheet, list) => { const set = (list || []).map(s => String(s).trim());
+      rows.forEach((r, i) => { if (r[1] && r[2] !== 'Personnalisé' && r[3] !== 'Personnalisé') data.push({ range: sheet + '!A' + (i + 2), values: [[set.indexOf(String(r[1]).trim()) >= 0 ? 'TRUE' : 'FALSE']] }); }); };
+    coche(ob, 'Objets', J.objets); coche(ga, 'Gages', J.gages); coche(ca, 'Cadeaux', J.cadeaux);
+    const P = J.plus || {};
+    perso(ob, 2, P.objets || [], x => ['TRUE', x, 'Personnalisé', 'Moyen', 'Tous', 'Toutes'], 6, 2, 'Objets');
+    perso(ga, 3, P.gages || [], x => ['TRUE', x, R.type === "Dans l'année" ? "Dans l'année" : 'Sur place', 'Personnalisé', '', 'Tous', 'Toutes'], 7, 2, 'Gages');
+    perso(ca, 2, P.cadeaux || [], x => ['TRUE', x, 'Personnalisé', '', 'Tous', 'Toutes'], 6, 2, 'Cadeaux');
+  }
+  for (let i = 0; i < data.length; i += 400) sheetsPut_(id, data.slice(i, i + 400));
+  J.sid = id; J.sync = stamp_(); espSave_(album, d);
+  return { ok: true, sid: id, url: 'https://docs.google.com/spreadsheets/d/' + id + '/edit', sync: J.sync };
 }
 /* Reprise des anciens formulaires : lecture des deux feuilles de réponses (export CSV via l'API Drive, sans nouvelle autorisation). */
 const ESP_FORMS = { v2: '130yGibTYkHQcB-mV3T3LA_FToIZgW_2iRB--S0eZPz4', old: '16vA16fhY4IREx-ebbFHQOonZYeI9MAr87OGw3hY0aes' };
