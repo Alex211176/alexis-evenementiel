@@ -90,7 +90,8 @@ textarea{min-height:90px;resize:vertical}
 <div class="toast" id="toast"></div>
 
 <script src="questions.js?v=6"></script>
-<script src="jeux.js?v=14"></script>
+<script src="secrets.js?v=1"></script>
+<script src="jeux.js?v=15"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -381,23 +382,29 @@ async function complice(){
   const C = (P.get("c") || "").toUpperCase(); app.innerHTML = '<p class="sub">Chargement…</p>';
   let j; try{ j = await call({ action: "cplget", album: G, c: C }); }catch(e){ j = { ok: false }; }
   if(!j.ok){ app.innerHTML = '<h1>Lien incomplet</h1><p class="sub">Ce lien de préparation n\'est pas valable. Demandez-le à nouveau.</p>'; return; }
+  const SC = (window.SECRETS || {})[j.jeu] || window.SECRETS.diff, noms = (j.noms || []).filter(Boolean);
   document.title = "Surprise · " + (j.titre || "Alexis Événementiel 81");
-  const M = (j.contenu.manches || []).slice(); if(!M.length) M.push({ point: "", qui: "", phrase: "" }, { point: "", qui: "", phrase: "" }, { point: "", qui: "", phrase: "" });
+  const vide = () => Object.fromEntries(SC.champs.map(c => [c[0], ""]));
+  const M = (j.contenu.manches || []).slice(); while(M.length < SC.nb) M.push(vide());
   let tmr = 0; const save = () => { clearTimeout(tmr); tmr = setTimeout(() => { $("sv").textContent = "enregistrement…";
-    call({ action: "cplput", album: G, c: C, contenu: { manches: M.filter(m => m.point || m.qui || m.phrase) } }).then(r => { if(!r.ok) throw new Error(r.error); $("sv").textContent = "✓ enregistré"; setTimeout(() => $("sv").textContent = "", 1800); })
+    call({ action: "cplput", album: G, c: C, contenu: { manches: M.filter(m => SC.champs.some(c => m[c[0]])) } }).then(r => { if(!r.ok) throw new Error(r.error); $("sv").textContent = "✓ enregistré"; setTimeout(() => $("sv").textContent = "", 1800); })
       .catch(e => { $("sv").textContent = ""; toast("Non enregistré (" + e.message + ")"); }); }, 700); };
-  const draw = () => { app.innerHTML = `<p class="sub" style="margin:0 0 2px">${esc(j.titre)}${j.date ? " · " + esc(fdate(j.date)) : ""}</p><h1>🕵️ Jeu des différences</h1>
-    <p class="sub">Bonjour ${esc(j.nom)} ! Merci de préparer cette surprise : les personnes fêtées ne voient rien de cette page. <span class="saved" id="sv"></span></p>
-    <div class="card"><h2>Le principe</h2><p style="margin:0;font-size:15px">À chaque manche, je lis une phrase au micro : les invités concernés se lèvent. Les personnes fêtées doivent deviner ce qu'ils ont en commun. Prévoyez 3 à 6 manches, avec des points communs drôles ou touchants, que vous connaissez bien.</p>
-      <p style="margin:10px 0 0;font-size:14px;color:var(--soft)">Exemple : point commun « ont tous fait du camping avec la mariée » · phrase lue « Levez-vous si vous avez déjà dormi sous une tente avec Julie »  · qui : Marc, Léa, Sophie.</p></div>
-    ${M.map((m, i) => `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Manche ${i + 1}</h2><button class="btn sm" data-del="${i}">Retirer</button></div>
-      <label class="f">Le point commun (secret)</label><input data-k="point" data-i="${i}" value="${esc(m.point)}" placeholder="Ex. : ont tous raté leur permis la première fois">
-      <label class="f">La phrase que je lirai au micro</label><input data-k="phrase" data-i="${i}" value="${esc(m.phrase)}" placeholder="Ex. : Levez-vous si vous avez passé votre permis plus d'une fois">
-      <label class="f">Qui va se lever ? (pour que je vérifie)</label><textarea data-k="qui" data-i="${i}" style="min-height:60px" placeholder="Prénoms">${esc(m.qui)}</textarea></div>`).join("")}
-    <button class="btn" id="add">＋ Une manche de plus</button>
+  const champ = (c, m, i) => { const [k, l, ph, t] = c;
+    if(t === "noms" && noms.length) return `<label class="f">${esc(l)}</label><div class="chips">${noms.concat(noms.length > 1 ? ["Les deux"] : []).map(n => `<label class="chip${m[k] === n ? " on" : ""}"><input type="radio" name="r${i}" data-k="${k}" data-i="${i}" value="${esc(n)}"${m[k] === n ? " checked" : ""}>${esc(n)}</label>`).join("")}</div>`;
+    return `<label class="f">${esc(l)}</label>${t === "p" ? `<textarea data-k="${k}" data-i="${i}" style="min-height:60px" placeholder="${esc(ph || "")}">${esc(m[k] || "")}</textarea>` : `<input data-k="${k}" data-i="${i}" value="${esc(m[k] || "")}" placeholder="${esc(ph || "")}">`}`; };
+  const draw = () => { const deja = new Set(M.map(m => m.question));
+    app.innerHTML = `<p class="sub" style="margin:0 0 2px">${esc(j.titre)}${j.date ? " · " + esc(fdate(j.date)) : ""}</p><h1>${SC.ic} ${SC.t}</h1>
+    <p class="sub">Bonjour ${esc(j.nom)} ! Merci de préparer cette surprise${noms.length ? " pour " + esc(noms.join(" et ")) : ""} : ${noms.length > 1 ? "ils ne voient" : "les personnes fêtées ne voient"} rien de cette page. <span class="saved" id="sv"></span></p>
+    <div class="card"><h2>Le principe</h2><p style="margin:0;font-size:15px">${esc(SC.principe)}</p><p style="margin:10px 0 0;font-size:14px;color:var(--soft)">Exemple : ${esc(SC.exemple)}</p></div>
+    ${SC.idees ? `<div class="card"><h2>💡 Idées de questions</h2><p class="sub" style="margin:0 0 8px">Touchez une idée pour l'ajouter, puis indiquez votre réponse.</p><div class="chips">${SC.idees.filter(x => !deja.has(x)).map(x => `<button class="chip" data-idee="${esc(x)}">＋ ${esc(x)}</button>`).join("")}</div></div>` : ""}
+    ${M.map((m, i) => `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${SC.mot} ${i + 1}</h2><button class="btn sm" data-del="${i}">Retirer</button></div>${SC.champs.map(c => champ(c, m, i)).join("")}</div>`).join("")}
+    <button class="btn" id="add">＋ ${SC.mot === "Question" ? "Une question" : "Une manche"} de plus</button>
     <p class="sub" style="margin-top:18px">Tout s'enregistre au fur et à mesure : vous pouvez revenir avec ce lien quand vous voulez. Une question ? Appelez Alexis au 06 18 85 58 92.</p>`;
-    app.oninput = e => { const t = e.target; if(t.dataset.k){ M[+t.dataset.i][t.dataset.k] = t.value; save(); } };
-    app.onclick = e => { if(e.target.id === "add"){ M.push({ point: "", qui: "", phrase: "" }); draw(); } const d = e.target.closest("[data-del]"); if(d){ M.splice(+d.dataset.del, 1); save(); draw(); } }; };
+    app.oninput = e => { const t = e.target; if(t.dataset.k && t.type !== "radio"){ M[+t.dataset.i][t.dataset.k] = t.value; save(); } };
+    app.onchange = e => { const t = e.target; if(t.type === "radio" && t.dataset.k){ M[+t.dataset.i][t.dataset.k] = t.value; t.closest(".chips").querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); save(); } };
+    app.onclick = e => { if(e.target.id === "add"){ M.push(vide()); draw(); }
+      const d = e.target.closest("[data-del]"); if(d){ M.splice(+d.dataset.del, 1); save(); draw(); }
+      const id = e.target.closest("[data-idee]"); if(id){ const y = scrollY, k = M.findIndex(m => !SC.champs.some(c => m[c[0]])); const m = k >= 0 ? M[k] : (M.push(vide()), M[M.length - 1]); m[SC.champs[0][0]] = id.dataset.idee; save(); draw(); scrollTo(0, y); } }; };
   draw();
 }
 G && P.get("c") ? complice() : G ? espace() : dashboard();

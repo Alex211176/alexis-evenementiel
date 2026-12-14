@@ -98,7 +98,8 @@ function handle_(req) {
   if (req.action === 'cplget' || req.action === 'cplput') {
     const d = espData_(album), c = String(req.c || '').toUpperCase(), cp = d && (d.complices || []).find(x => x.code === c);
     if (!cp) { Utilities.sleep(800); return { ok: false, error: 'code' }; }
-    if (req.action === 'cplget') return { ok: true, nom: cp.nom, jeu: cp.jeu, titre: (d.fiche || {}).titre || '', date: (d.fiche || {}).date || '', contenu: ((d.secretJeux || {})[cp.jeu]) || {} };
+    if (req.action === 'cplget') { const r = d.rep || {}, noms = [1, 2, 3, 4].map(i => String(r['fete' + i] || '').trim()).filter(x => x && x !== 'À définir ensemble');
+      return { ok: true, nom: cp.nom, jeu: cp.jeu, titre: (d.fiche || {}).titre || '', date: (d.fiche || {}).date || '', noms: noms.length ? noms : String((d.fiche || {}).prenoms || '').split(/\s*(?:,|&|\bet\b)\s*/i).filter(String), contenu: ((d.secretJeux || {})[cp.jeu]) || {} }; }
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
     try { const txt = JSON.stringify(req.contenu || {}); if (txt.length > 60000) return { ok: false, error: 'trop long' };
       const dd = espData_(album); dd.secretJeux = dd.secretJeux || {}; dd.secretJeux[cp.jeu] = JSON.parse(txt); dd.secretJeux[cp.jeu].maj = stamp_(); dd.secretJeux[cp.jeu].par = cp.nom;
