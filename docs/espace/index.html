@@ -94,12 +94,12 @@ input::-webkit-date-and-time-value{text-align:left}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=9"></script>
+<script src="questions.js?v=10"></script>
 <script src="secrets.js?v=1"></script>
-<script src="jeux.js?v=44"></script>
+<script src="jeux.js?v=45"></script>
 <script src="musique.js?v=10"></script>
 <script src="disco.js?v=6"></script>
-<script src="options.js?v=1"></script>
+<script src="options.js?v=2"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -114,7 +114,7 @@ const call = async body => { const r = await fetch(API, { method: "POST", body: 
 /* ---- vocabulaire selon le type d'événement ---- */
 const TYPES = ["Mariage", "Anniversaire", "Baptême", "Fête d'entreprise", "Soirée privée", "Autre"];
 const PRIX = { "Livre d'or audio": "+50 €" };   // options à prix fixe, rappelées sur la fiche (et plus tard au devis)
-const PRESTA = ["DJ / animation", "Photographie", "Photobooth", "Captation 360°", "Vidéoprojecteur et écran géant", "Éclairage d'ambiance", "Boule à facettes", "Livre d'or audio", "Sculpture sur ballons"];
+const PRESTA = ["DJ", "Animation", "Photographie", "Photobooth", "Captation 360°", "Vidéoprojecteur et écran géant", "Éclairage d'ambiance", "Boule à facettes", "Livre d'or audio", "Sculpture sur ballons"];
 const STATUTS = [["contact", "Contact"], ["devis", "Devis envoyé"], ["relance", "Relance"], ["accepte", "Accepté"], ["acompte", "Acompte reçu"], ["preparation", "En préparation"], ["jourj", "Jour J"], ["livre", "Album livré"], ["perdu", "Perdu"]];
 const SL = Object.fromEntries(STATUTS); SL.album = "Album";
 const CHAMP = { type: "Type", date: "Date", titre: "Nom de l'événement", prenoms: "Prénoms", tel: "Téléphone", email: "E-mail", lieu: "Lieu", invites: "Invités", prestations: "Prestations", notes: "Notes", playlist: "Playlist", statut: "Statut" };
@@ -125,8 +125,8 @@ const secsFor = tk => QUEST.filter(sc => !sc.pour || sc.pour.includes(tk));
 /* avant l'acceptation du devis, le client ne voit que l'essentiel pour chiffrer ; le détail vient une fois la date réservée */
 const AVANT = ["", "contact", "devis", "relance"];
 const OPTS = { photos: "📷 Photos posées (vous, vos proches, les groupes)", pb: "📸 Photobooth", opt_video: "📽 Vidéoprojecteur et écran géant", opt_eclairage: "💡 Éclairage d'ambiance", opt_boule: "🪩 Boule à facettes", opt_360: "🎥 Captation 360°", opt_livre: "☎️ Livre d'or audio" };
-const secsVue = (j, tk) => { const pre = j.role !== "admin" && AVANT.includes(j.statut || "");
-  return secsFor(tk).map(sc => pre ? Object.assign({}, sc, { q: sc.q.filter(q => q.devis) }) : sc).filter(sc => sc.q.some(q => !q.pour || q.pour.includes(tk))); };
+const secsVue = (j, tk) => { const pre = j.role !== "admin" && AVANT.includes(j.statut || ""), cache = OPTIONS.masquees(j);   // questions reprises par un onglet (Musique, Animations, Photobooth…)
+  return secsFor(tk).map(sc => Object.assign({}, sc, { q: sc.q.filter(q => !cache.has(q.k) && (!pre || q.devis)) })).filter(sc => sc.q.some(q => !q.pour || q.pour.includes(tk))); };
 const prog = (sc, rep, tk) => { const qs = sc.q.filter(q => qVis(q, rep, tk)); return [qs.filter(q => ANS(rep[q.k])).length, qs.length]; };
 const DEF = "À définir ensemble";
 const titreAuto = (type, prenoms) => { const p = (prenoms || "").trim(); if(!p) return "";
@@ -236,10 +236,10 @@ function showEspace(j, pw){
     <div class="card"><h2>Votre événement</h2>
       <div class="sec"><span class="ic">🖼</span><div class="t">Votre vitrine<small>${admin ? "Vide pour l'instant : « Bientôt vos photos »" : "Vos photos et vidéos y seront après la fête"}</small></div><a class="btn sm" href="${vitrine}">Ouvrir</a></div>
       <div class="sec"><span class="ic">📝</span><div class="t">Questionnaire<small>${qtot[0]} / ${qtot[1]} réponses · ${!admin && AVANT.includes(statut) ? "quelques infos pour votre devis" : "déroulé, lieux, horaires, contacts"}</small><div class="pbar${qtot[0] >= qtot[1] ? " full" : ""}" style="max-width:220px"><i style="width:${Math.round(100 * qtot[0] / Math.max(1, qtot[1]))}%"></i></div></div><div class="row" style="flex:none;gap:6px">${admin && AVANT.includes(statut) ? '<button class="btn sm" id="qcli" title="Voir la page du client">👁 Vue client</button>' : ""}<button class="btn sm${admin ? "" : " pri"}" id="qopen">${qtot[0] ? "Ouvrir" : "Commencer"}</button></div></div>
-${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">🎵</span><div class="t">Musique<small>Vos morceaux par moment clé, vos styles, votre playlist${((j.jeux || {}).musique || {}).moments ? " · choix en cours" : ""}</small></div><button class="btn sm" id="mopen">Choisir</button></div>`}
+${(!admin && AVANT.includes(statut)) || !OPTIONS.aMusique(j) ? "" : `<div class="sec"><span class="ic">🎵</span><div class="t">Musique<small>Vos morceaux par moment clé, vos styles, votre playlist${((j.jeux || {}).musique || {}).moments ? " · choix en cours" : ""}</small></div><button class="btn sm" id="mopen">Choisir</button></div>`}
 ${OPTIONS.aPhotobooth(j) ? `<div class="sec"><span class="ic">📸</span><div class="t">Photobooth<small>Votre modèle, le texte sur les photos, l'impression${(j.rep || {}).pb_tpl ? " · " + esc(String(j.rep.pb_tpl).slice(0, 40)) : ""}</small></div><button class="btn sm" id="pbopen">Choisir</button></div>` : ""}
-${OPTIONS.aLivre(j) || OPTIONS.aPhotobooth(j) ? `<div class="sec"><span class="ic">🎙</span><div class="t">Livre d'or audio<small>${(j.fiche && (j.fiche.prestations || []).includes("Livre d'or audio")) || (j.rep || {}).opt_livre === "Oui" ? "Votre message d'accueil, l'emplacement" : "En option · " + OPTIONS.PRIX_LIVRE + " €"}</small></div><button class="btn sm" id="lvopen">${(j.rep || {}).opt_livre === "Non" ? "Voir" : "Choisir"}</button></div>` : ""}
-      <div class="sec"><span class="ic">🎲</span><div class="t">Jeux<small>Binômes, 12 mois — en option${(j.jeux || {}).bin || (j.jeux || {}).m12 ? " · choix en cours" : ""}</small></div><button class="btn sm" id="jopen">Choisir</button></div>
+${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="t">Livre d'or audio<small>${(j.fiche && (j.fiche.prestations || []).includes("Livre d'or audio")) || (j.rep || {}).opt_livre === "Oui" ? "Votre message d'accueil, l'emplacement" : "En option · " + OPTIONS.PRIX_LIVRE + " €"}</small></div><button class="btn sm" id="lvopen">${(j.rep || {}).opt_livre === "Non" ? "Voir" : "Choisir"}</button></div>` : ""}
+      ${OPTIONS.aAnimations(j) ? `<div class="sec"><span class="ic">🎲</span><div class="t">Animations<small>Jeux, blind test, karaoké, Bingo Disco${(j.jeux || {}).bin || (j.jeux || {}).m12 ? " · choix en cours" : ""}</small></div><button class="btn sm" id="jopen">Choisir</button></div>` : ""}
       <div class="sec"><span class="ic">📄</span><div class="t">Devis<small>${admin ? "Création du devis depuis le catalogue" : "Votre devis à consulter et accepter"}</small></div><span class="soon">bientôt</span></div>
     </div>
     <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
@@ -259,7 +259,7 @@ ${OPTIONS.aLivre(j) || OPTIONS.aPhotobooth(j) ? `<div class="sec"><span class="i
   const optE = () => ({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } });
   $("pbopen") && ($("pbopen").onclick = () => OPTIONS.view(optE(), j, "pb"));
   $("lvopen") && ($("lvopen").onclick = () => OPTIONS.view(optE(), j, "livre"));
-  $("jopen").onclick = () => { j.statut = statut; JEUX.view({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = null; showEspace(j, pw); scrollTo(0, 0); } }, j); };
+  $("jopen") && ($("jopen").onclick = () => { j.statut = statut; JEUX.view({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = null; showEspace(j, pw); scrollTo(0, 0); } }, j); });
   if(admin) $("del").onclick = () => { if(!confirm("Supprimer cet événement ? Possible seulement si l'album est encore vide. Le dossier part à la corbeille Drive.")) return;
     call({ action: "evdelete", album: G, pw }).then(r => { if(!r.ok) return alert(r.error); location.href = "./"; }).catch(e => alert(e.message)); };
   /* statut */
@@ -313,7 +313,7 @@ ${OPTIONS.aLivre(j) || OPTIONS.aPhotobooth(j) ? `<div class="sec"><span class="i
   $("fiche").innerHTML = champs.map(([k, t]) => `<label class="f" for="c_${k}">${CHAMP[k]}${!admin && k === "notes" ? " (une info à me transmettre ?)" : ""}</label>` + (
     t === "select" ? `<select id="c_${k}">${TYPES.map(x => `<option${x === f[k] ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>` :
     t === "area" ? `<textarea id="c_${k}">${esc(f[k] || "")}</textarea>` :
-    t === "multi" ? `<div class="chips" id="c_${k}">${PRESTA.concat((f[k] || []).filter(x => !PRESTA.includes(x))).map(p => `<label class="chip${(f[k] || []).includes(p) ? " on" : ""}"><input type="checkbox" value="${esc(p)}"${(f[k] || []).includes(p) ? " checked" : ""}> ${esc(p)}${PRIX[p] ? ` <small style="color:var(--soft)">${PRIX[p]}</small>` : ""}</label>`).join("")}</div>` :
+    t === "multi" ? `<div class="chips" id="c_${k}">${PRESTA.concat(OPTIONS.normPresta(f[k]).filter(x => !PRESTA.includes(x))).map(p => `<label class="chip${OPTIONS.normPresta(f[k]).includes(p) ? " on" : ""}"><input type="checkbox" value="${esc(p)}"${OPTIONS.normPresta(f[k]).includes(p) ? " checked" : ""}> ${esc(p)}${PRIX[p] ? ` <small style="color:var(--soft)">${PRIX[p]}</small>` : ""}</label>`).join("")}</div>` :
     `<input id="c_${k}" type="${t || "text"}" value="${esc(f[k] || "")}">`)).join("");
   const save = (k, v) => { const avant = f[k]; if(JSON.stringify(avant == null ? "" : avant) === JSON.stringify(v)) return; f[k] = v; $("sv").textContent = "enregistrement…";
     addHist({ le: "à l'instant", par: admin ? "Alexis" : "Vous", champ: k, avant, apres: v });

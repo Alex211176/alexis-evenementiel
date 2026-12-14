@@ -9,9 +9,23 @@ window.OPTIONS = (() => {
   const vignette = slug => CDN + "/" + encodeURIComponent(slug) + "/marketing-photo-layout.png?width=400&format=png";
   const IMPR = ["Illimitée", "Sans impression (galerie en ligne)", "À définir"];
 
-  /* la section est-elle proposée pour cet événement ? */
-  const aPhotobooth = j => ((j.fiche || {}).prestations || []).includes("Photobooth") || (j.rep || {}).pb === "Oui";
-  const aLivre = j => ((j.fiche || {}).prestations || []).includes("Livre d'or audio") || ["Oui", "J'aimerais en savoir plus"].includes((j.rep || {}).opt_livre);
+  /* Onglets de l'espace : ceux des prestations cochées au premier contact (fiche). Fiche sans prestations (anciens
+     événements) : on se fie aux réponses du questionnaire, et Musique / Animations restent affichés. */
+  const normPresta = L => [...new Set((L || []).flatMap(x => x === "DJ / animation" ? ["DJ", "Animation"] : [x]))];   // ancienne case commune
+  const P = j => normPresta((j.fiche || {}).prestations);
+  const parFiche = j => P(j).length > 0;
+  const aMusique = j => !parFiche(j) || P(j).includes("DJ");
+  const aAnimations = j => !parFiche(j) || P(j).includes("Animation") || !!((j.jeux || {}).bin || (j.jeux || {}).m12);
+  const aPhotobooth = j => parFiche(j) ? P(j).includes("Photobooth") : (j.rep || {}).pb === "Oui";
+  const aLivre = j => parFiche(j) ? P(j).includes("Livre d'or audio") : ["Oui", "J'aimerais en savoir plus"].includes((j.rep || {}).opt_livre);
+  /* questions du questionnaire reprises par un onglet : masquées là-bas (les réponses restent, l'onglet les montre) */
+  const REPRISES = {
+    musique: ["entree_mode", "entree_mus", "dessert", "bal_mus", "styles_ok", "styles_ko", "playlists"],
+    animations: ["jeux", "jeux_autres", "jeux_txt", "jeux_moment", "blind", "blindtest", "karaoke", "kara_titres", "kara_moment", "binomes", "bin_univers", "bin_texte", "bin_duos", "bin_eviter", "bin_moment",
+      "m12", "m12_texte", "m12_gages", "m12_public", "m12_cadeau", "m12_objets", "bingo", "bingo_format", "bingo_moment", "bingo_titres", "bingo_lots"],
+    photobooth: ["pb", "pb_tpl", "pb_texte", "pb_impr", "pb_envie"],
+    livre: ["opt_livre"] };
+  const masquees = j => new Set([].concat(aMusique(j) ? REPRISES.musique : [], aAnimations(j) ? REPRISES.animations : [], aPhotobooth(j) ? REPRISES.photobooth : [], aLivre(j) ? REPRISES.livre : []));
   const livrePris = j => ((j.fiche || {}).prestations || []).includes("Livre d'or audio") || (j.rep || {}).opt_livre === "Oui";
 
   function view(E, j, k){
@@ -87,5 +101,5 @@ window.OPTIONS = (() => {
       draw(); return;
     }
   }
-  return { view, aPhotobooth, aLivre, PRIX_LIVRE };
+  return { view, normPresta, aMusique, aAnimations, aPhotobooth, aLivre, masquees, PRIX_LIVRE };
 })();

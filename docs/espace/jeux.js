@@ -101,19 +101,47 @@ window.JEUX = (() => {
       E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "choix", data: j.jeux.choix, resume: g + " : " + v, who: (j.fiche || {}).prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error); E.toast("✓ Noté"); }).catch(err => E.toast("Non enregistré (" + err.message + ")"));
       const rk = { bin: "binomes", m12: "m12", bingo: "bingo" }[g]; if(rk && v !== "avoir"){ (j.rep = j.rep || {})[rk] = v === "oui" ? "Oui" : "Non"; E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [rk]: j.rep[rk] }, who: (j.fiche || {}).prenoms || "" }).catch(() => {}); } }; }
 
+  /* ---------------- blind test, karaoké, Bingo Disco : questions du questionnaire, posées ici ---------------- */
+  const ANIMS = [
+    { g: "blind", k: "blind", ic: "🎧", t: "Blind test", d: "Des extraits à reconnaître, par équipes, avec vos années et vos souvenirs", q: ["blindtest"] },
+    { g: "kara", k: "karaoke", ic: "🎤", t: "Karaoké", d: "Paroles sur grand écran, micro sans fil", q: ["kara_titres", "kara_moment"] },
+    { g: "bingo", k: "bingo", ic: "🪩", t: "Bingo Disco", d: "Le bingo musical : des grilles de titres, la salle chante et coche", q: ["bingo_format", "bingo_moment", "bingo_titres", "bingo_lots"] } ];
+  const repBadge = (j, k) => { const v = (j.rep || {})[k]; return v === "Oui" ? ' <span class="jx-tag" style="color:var(--ok)">👍 oui</span>' : v === "Non" ? ' <span class="jx-tag" style="color:var(--warn)">👎 non</span>' : v ? ' <span class="jx-tag">🤔 à voir</span>' : ""; };
+  function animV(E, j, an){
+    const app = E.app, R = j.rep = j.rep || {}, lock = j.role !== "admin" && j.verrou, dis = lock ? " disabled" : "", tm = {};
+    const Q = {}; (window.QUEST || []).forEach(sc => sc.q.forEach(q => Q[q.k] = q));
+    const save = (k, v, ms) => { R[k] = v; clearTimeout(tm[k]); tm[k] = setTimeout(() => { delete tm[k]; E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [k]: v }, who: (j.fiche || {}).prenoms || "" })
+      .then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => E.toast("Non enregistré (" + err.message + ")")); }, ms || 0); };
+    const champ = q => { const v = R[q.k];
+      if(q.t === "r" || q.t === "c") return `<div class="chips" data-q="${q.k}" data-t="${q.t}">${q.o.map(o => { const on = q.t === "c" ? [].concat(v || []).includes(o) : v === o;
+        return `<label class="chip${on ? " on" : ""}"><input type="${q.t === "c" ? "checkbox" : "radio"}" name="an_${q.k}" value="${E.esc(o)}"${on ? " checked" : ""}${dis}> ${E.esc(o)}</label>`; }).join("")}</div>`;
+      return q.t === "p" ? `<textarea data-q="${q.k}" rows="3"${dis}>${E.esc(v || "")}</textarea>` : `<input data-q="${q.k}" value="${E.esc(v || "")}"${dis}>`; };
+    const draw = () => { const oui = R[an.k] === "Oui";
+      app.innerHTML = `<button class="btn sm" id="jxback">← Animations</button><h1 style="margin-top:14px">${an.ic} ${an.t}</h1><p class="sub">${an.d}.</p>
+        <div class="card"><h2>Ça vous tente ?</h2>${champ(Q[an.k])}</div>
+        ${oui ? `<div class="card">${an.q.filter(k => Q[k]).map(k => `<label class="f">${E.esc(Q[k].l)}</label>${champ(Q[k])}`).join("")}</div>` : ""}`;
+      document.getElementById("jxback").onclick = () => { Object.keys(tm).forEach(k => { clearTimeout(tm[k]); save(k, R[k]); }); view(E, j); }; };
+    app.onchange = e => { const c = e.target.closest(".chips[data-q]"); if(!c) return; const k = c.dataset.q;
+      save(k, c.dataset.t === "c" ? [...c.querySelectorAll("input:checked")].map(i => i.value) : e.target.value);
+      if(k === an.k){ const y = scrollY; draw(); scrollTo(0, y); } else c.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.querySelector("input").checked)); };
+    app.oninput = e => { const k = e.target.dataset.q; if(k && /TEXTAREA|INPUT/.test(e.target.tagName) && e.target.type !== "radio" && e.target.type !== "checkbox") save(k, e.target.value, 700); };
+    app.onclick = null; draw();
+  }
+
   /* ---------------- sommaire ---------------- */
   async function view(E, j, g){
-    css(); const app = E.app; app.onchange = app.onclick = null; j.jeux = j.jeux || {}; const lock = j.role !== "admin" && j.verrou;
-    app.innerHTML = '<p class="sub">Chargement des jeux…</p>';
+    css(); const app = E.app; app.onchange = app.onclick = app.oninput = null; j.jeux = j.jeux || {}; const lock = j.role !== "admin" && j.verrou;
+    app.innerHTML = '<p class="sub">Chargement des animations…</p>';
     let C; try{ C = await cat(E); }catch(e){ app.innerHTML = `<button class="btn sm" id="jxback">← Votre espace</button><p class="sub">Jeux indisponibles pour le moment (${E.esc(e.message)}).</p>`; document.getElementById("jxback").onclick = E.back; return; }
     if(!g){
       const nb = (j.jeux.bin || {}).on, m12 = j.jeux.m12 || {};
-      app.innerHTML = `<button class="btn sm" id="jxback">← Votre espace</button><h1 style="margin-top:14px">Jeux</h1>
+      app.innerHTML = `<button class="btn sm" id="jxback">← Votre espace</button><h1 style="margin-top:14px">Animations</h1>
         <p class="sub">En option. Choisissez ce qui vous ressemble : je prépare le matériel à partir de vos choix.</p>
         <div class="card">
           <a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes${badge(j, "bin")}<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
           <a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo${badge(j, "defis")}<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>
 ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices || []).filter(x => x.jeu === k); return `<a class="qsec" data-g="${k}"><span class="ic">${S.ic}</span><div class="t">${S.t}${badge(j, k)}<small>Une surprise préparée en secret par un ami${cp.length ? " · confié à " + E.esc(cp.map(x => x.nom).join(", ")) : ""}</small></div><span style="color:var(--soft)">›</span></a>`; }).join("")}
+          ${ANIMS.map(a => `<a class="qsec" data-g="${a.g}"><span class="ic">${a.ic}</span><div class="t">${a.t}${repBadge(j, a.k)}<small>${a.d}</small></div><span style="color:var(--soft)">›</span></a>`).join("")}
           <a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois${badge(j, "m12")}<small>13 joueurs, un objet à rapporter par mois, des gages${m12.secret ? " · 🤫 préparé en secret" + ((j.complices || []).some(x => x.jeu === "m12") ? " par " + E.esc((j.complices || []).filter(x => x.jeu === "m12").map(x => x.nom).join(", ")) : "") : m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
         </div>`;
       if(j.role === "admin") app.insertAdjacentHTML("beforeend", `<div class="card priv"><h2 style="font-size:23px">Tes trames</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Ce que tu coches dans les trames devient la présélection proposée à tous les clients.</small>
@@ -122,6 +150,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       app.querySelectorAll("[data-g]").forEach(a => a.onclick = () => view(E, j, a.dataset.g));
       scrollTo(0, 0); return;
     }
+    const an = ANIMS.find(a => a.g === g); if(an){ animV(E, j, an); scrollTo(0, 0); return; }
     (g === "bin" ? binomes : g === "defis" ? defisV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
   }
 
