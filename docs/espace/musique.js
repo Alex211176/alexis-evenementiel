@@ -126,6 +126,8 @@ window.MUSIQUE = (() => {
       const inp = ov.querySelector(".jx-ps"), res = ov.querySelector(".jx-pr"), mm = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
       let D = [], tq = 0;
       const render = async () => { const q = inp.value.trim(), nq = norm(q);
+        inp.style.display = onglet === "alexis" ? "none" : "";   // la case de saisie revient en quittant l'onglet discothèque
+        if(onglet === "libre") inp.placeholder = "Titre - Artiste, ou lien YouTube"; else if(onglet === "deezer") inp.placeholder = "Titre, artiste…";
         if(onglet === "libre"){ res.innerHTML = q ? `<button class="btn pri" data-libre="1" style="margin-top:10px">＋ Ajouter « ${E.esc(q)} »</button><small style="display:block;color:var(--soft);margin-top:6px">${/^https?:\/\//i.test(q) ? "Le lien sera ouvert depuis la liste (▶)." : "Écrivez « Titre - Artiste », Alexis le trouvera."}</small>` : '<p class="sub" style="margin-top:10px">Écrivez « Titre - Artiste », ou collez le lien d\'une vidéo YouTube (ou autre).</p>'; return; }
         if(onglet === "alexis"){ inp.style.display = "none"; res.innerHTML = '<button class="btn pri" data-disco="1" style="margin-top:12px">🎧 Ouvrir la discothèque d\'Alexis</button><p class="sub" style="margin-top:8px">Recherche, styles, décennies, écoute en entier.</p>'; return; }
         inp.style.display = "";
