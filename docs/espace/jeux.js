@@ -153,7 +153,7 @@ window.JEUX = (() => {
       objets: C.objets.filter(x => x.def).map(x => x.nom), gages: C.gages.filter(x => x.def).map(x => x.nom), cadeaux: C.cadeaux.filter(x => x.def).map(x => x.nom), plus: { objets: [], gages: [], cadeaux: [] } };
     J.plus = J.plus || { objets: [], gages: [], cadeaux: [] }; const R = J.reglages;
     const auto = gensDe(f, j.rep);
-    if(!R.gens || (!R.gensManuel && JSON.stringify(R.gens) !== JSON.stringify(auto))) R.gens = auto;   // suit le questionnaire tant que personne ne les a changées ici
+    if(!R.gens || (!R.gensManuel && JSON.stringify(R.gens) !== JSON.stringify(auto))){ R.gens = auto; if(auto.length) R.perso = auto.map(g => g.n).join(" et "); }   // suit le questionnaire tant que personne ne les a changées ici
     const perso = t => R.gens.some(g => g.n) ? String(t).replace(/la personne fêtée/g, R.gens.filter(g => g.n).map(g => g.n).join(" et ")) : t;   // affichage seulement : le Sheet fait la même chose avec le réglage « Personne fêtée »
     const syncPerso = () => { R.perso = R.gens.filter(g => g.n).map(g => g.n).join(" et "); };
     const dis = lock ? " disabled" : "";
