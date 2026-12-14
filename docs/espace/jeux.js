@@ -303,8 +303,14 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     J.mus = J.mus || {};
     if(j.role === "admin" && !J.musMap) musBase(E).then(B => { const M = B.map || {}; let n = 0;
       J.cal.forEach(c => { if(c.o && !J.mus["o|" + c.o] && (M.objets || {})[c.o]){ J.mus["o|" + c.o] = M.objets[c.o]; n++; } (c.g || []).forEach(g => { if(g && !J.mus["g|" + g] && (M.gages || {})[g]){ J.mus["g|" + g] = M.gages[g]; n++; } }); });
-      if(!J.mus.finale && M.finale){ J.mus.finale = M.finale; n++; } if(n){ sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
-    const musBtn = key => { if(j.role !== "admin") return ""; const m = J.mus[key];
+      if(!J.mus.finale && M.finale){ J.mus.finale = M.finale; n++; }
+      if(!J.mus.course && M.course && (M.course.l || []).length){ J.mus.course = JSON.parse(JSON.stringify(M.course)); n++; } if(n){ sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
+    /* musique de course par défaut (objets sans musique propre) : J.mus.course = { mode: unique | alternance | aleatoire, l: [MUS…] } ; clés « c#0 », « c#new » */
+    const mget = key => key.startsWith("c#") ? ((J.mus.course || {}).l || [])[+key.slice(2)] : J.mus[key];
+    const mset = (key, v) => { if(!key.startsWith("c#")){ if(v) J.mus[key] = v; else delete J.mus[key]; return; }
+      const c = J.mus.course = J.mus.course || { mode: "alternance", l: [] }, k = key.slice(2);
+      if(k === "new"){ if(v) c.l.push(v); } else if(v) c.l[+k] = v; else c.l.splice(+k, 1); };
+    const musBtn = key => { if(j.role !== "admin") return ""; const m = mget(key);
       return `<button type="button" class="jx-mu${m ? " on" : ""}" data-mu="${E.esc(key)}" title="Musique">🎵${m ? " " + E.esc(m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : "") : ""}</button>`; };
     const slot = (i, kind, n) => { const c = J.cal[i], v = kind === "o" ? c.o : (c.g || [])[n];
       return `<div class="jx-sr"><button type="button" class="jx-slot${v ? " on" : ""}" data-slot="${i}|${kind}|${n || 0}"${dis}>${v ? E.esc(perso(v)) : kind === "o" ? "＋ Objet" : n ? "＋ 2e gage" : "＋ Gage"}</button>${v ? musBtn(kind + "|" + v) : ""}${kind === "o" && v && i !== DER && uniq(v) ? '<small style="display:block;color:var(--warn);margin-top:3px">⚠️ Un seul exemplaire dans la salle : à mettre en décembre</small>' : ""}</div>`; };
@@ -312,6 +318,11 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const CPm = () => (j.complices || []).filter(x => x.jeu === "m12");
     const secretAdmin = () => J.secret || CPm().length ? `<div class="card priv"><b style="font-weight:400">🤫 ${J.secret ? "Secret : les clients ne voient pas ce jeu" : "Visible par les clients"}</b><small style="display:block;color:var(--soft);margin-top:4px">${CPm().length ? "Confié à " + E.esc(CPm().map(x => x.nom).join(", ")) + (J.par ? " · dernière retouche par " + E.esc(J.par) : "") : "Aucun complice pour l'instant."}</small>
         <div class="row" style="margin-top:8px"><button class="btn sm" id="jxsecret">${J.secret ? "👁 Rendre visible aux clients" : "🤫 Remettre en secret"}</button></div></div>` : "";
+    const courseCard = () => { const c = J.mus.course || { mode: "alternance", l: [] }, L = c.l || [];
+      return `<div class="card priv"><b style="font-weight:400">🏃 Musique de course par défaut</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Pour les objets sans musique 🎵 propre. Ajoute plusieurs morceaux pour varier (Benny Hill, puis un autre…).</small>
+        ${L.map((m, k) => `<div class="jx-sr" style="margin-bottom:4px"><span style="align-self:center;color:var(--soft);font-size:13px;width:18px">${k + 1}.</span>${musBtn("c#" + k)}</div>`).join("")}
+        <button type="button" class="btn sm" data-mu="c#new">＋ Ajouter un morceau</button>
+        ${L.length > 1 ? `<div class="chips" id="jxcmode" style="margin-top:8px">${[["alternance", "En alternance (chacun son tour)"], ["aleatoire", "Au hasard"], ["unique", "Toujours le 1er"]].map(([k, l]) => `<label class="chip${(c.mode || "alternance") === k ? " on" : ""}"><input type="radio" name="jxcm" value="${k}"${(c.mode || "alternance") === k ? " checked" : ""}>${l}</label>`).join("")}</div>` : ""}</div>`; };
     const draw = () => {
       const K = C.cadeaux.filter(x => okOcc(x) && okPub(x)), avecO = R.contenu !== "Gage seul", avecG = R.contenu !== "Objet seul";
       app.innerHTML = `${cpl ? `<p class="sub" style="margin:0 0 2px">${E.esc(f.titre || "")}${f.date ? " · " + E.esc(E.fdate(f.date)) : ""}</p>` : '<button class="btn sm" id="jxback">← Jeux</button>'}<h1 style="margin-top:14px">📅 Jeu des 12 mois</h1>
@@ -334,6 +345,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         <div class="card"><h2>Votre calendrier</h2><p class="sub" style="margin-bottom:8px">Pour chaque mois : ${avecO ? "l'objet à rapporter" : ""}${avecO && avecG ? " et " : ""}${avecG ? (nbG() === 2 ? "2 gages au choix" : "le gage") : ""}. Touchez une case pour choisir. Glissez ⠿ pour déplacer tout le mois ; pour échanger un seul objet ou un seul gage, gardez le doigt appuyé dessus puis glissez-le sur un autre mois. Du plus facile au plus difficile, c'est mieux !</p>
           ${lock ? "" : `<div class="row" style="margin-bottom:8px"><button class="btn sm" id="jxauto">✨ Compléter avec mes suggestions</button></div>`}
           <div id="jxcal">${J.cal.map((c, i) => `<div class="jx-mois" data-m="${i}">${lock ? "" : `<span class="jx-h" data-h="${i}" aria-label="Déplacer">⠿</span>`}<span class="jx-mn">${MOIS_E[i]} ${MOIS[i]}</span><div class="jx-sl">${avecO ? slot(i, "o") : ""}${avecG ? slot(i, "g", 0) + (nbG() === 2 ? slot(i, "g", 1) : "") : ""}</div></div>`).join("")}</div></div>
+        ${j.role === "admin" ? courseCard() : ""}
         ${j.role === "admin" ? `<div class="card priv"><b style="font-weight:400">🏆 Musique de la finale (gagnant et cadeau)</b><div style="margin-top:6px">${musBtn("finale")}</div><small style="display:block;color:var(--soft);margin-top:6px">Les 🎵 de chaque objet et gage, comme celle-ci, viennent de ta base (Playlists 320 kbps d'abord) ; tes associations du programme sont reprises d'office.</small></div>` : ""}
         ${R.cadeau !== "Cadeaux cochés" ? "" : `<div class="card"><h2>Cadeau du gagnant</h2>${list("cadeaux", K, x => x.bud ? ` <span class="jx-tag">${E.esc(x.bud)}</span>` : "")}${persoList("cadeaux")}</div>`}
         ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Tout vider et recommencer</button></p>`}
@@ -374,10 +386,10 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     async function musPicker(key){
       const ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
       const close = () => { ov.remove(); document.body.style.overflow = ""; };
-      const nom = key === "finale" ? "Finale" : perso(key.slice(2));
+      const nom = key === "finale" ? "Finale" : key.startsWith("c#") ? "Course par défaut" : perso(key.slice(2));
       ov.innerHTML = `<div class="jx-pc"><p class="sub">Chargement de ta base musicale…</p></div>`;
       let B; try{ B = await musBase(E); }catch(err){ ov.querySelector(".jx-pc").innerHTML = `<p class="sub">Base indisponible (${E.esc(err.message)}).</p><button class="btn sm" data-x="1">Fermer</button>`; ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) close(); }; return; }
-      const cur = J.mus[key];
+      const cur = mget(key);
       ov.querySelector(".jx-pc").innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">🎵 ${E.esc(nom)}</b><button class="btn sm" data-x="1">Fermer</button></div>
         ${cur ? `<div class="card" style="margin:10px 0 0;padding:10px"><div>${E.esc(cur.titre || cur.p.split("/").pop())}${cur.artiste ? " · " + E.esc(cur.artiste) : ""}</div>
           <div class="row" style="margin-top:6px;flex-wrap:nowrap"><label style="font-size:14px;color:var(--soft)">Départ</label><input id="mud" type="number" min="0" step="0.5" value="${cur.d || 0}" style="width:90px;min-height:36px"><span style="font-size:14px;color:var(--soft)">secondes</span><button class="btn sm" data-clear="1" style="margin-left:auto">Retirer</button></div>
@@ -391,10 +403,10 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         res.innerHTML = out.length ? out.map(t => `<button class="jx-pi" data-trk="${t.k}">${E.esc(t[2] || t[1])}${t[3] ? ` <span style="color:var(--soft)">· ${E.esc(t[3])}</span>` : ""}<small style="display:block;color:var(--soft);font-size:12px">${E.esc(B.dirs[t[0]].split("/").pop())} · ${mm(t[4])}${t[5] ? " · " + "★".repeat(Math.min(5, Math.round(t[5] / (t[5] > 5 ? 20 : 1)))) : ""}</small></button>`).join("") : '<p class="sub" style="margin-top:10px">Aucun morceau trouvé.</p>'; };
       inp.oninput = () => render(inp.value); render(""); setTimeout(() => inp.focus(), 50);
       const save = () => { sv.later(); const y = scrollY; draw(); scrollTo(0, y); };
-      const d = ov.querySelector("#mud"); d && (d.onchange = () => { J.mus[key].d = Math.max(0, +d.value || 0); save(); });
+      const d = ov.querySelector("#mud"); d && (d.onchange = () => { mset(key, Object.assign({}, mget(key), { d: Math.max(0, +d.value || 0) })); save(); });
       ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close();
-        if(e.target.closest("[data-clear]")){ delete J.mus[key]; close(); return save(); }
-        const b = e.target.closest("[data-trk]"); if(b){ const t = B.t[+b.dataset.trk]; J.mus[key] = { p: B.dirs[t[0]] + "/" + t[1], titre: t[2] || t[1].replace(/\.[^.]+$/, ""), artiste: t[3], d: (J.mus[key] || {}).d || 0 }; close(); save(); } };
+        if(e.target.closest("[data-clear]")){ mset(key, null); close(); return save(); }
+        const b = e.target.closest("[data-trk]"); if(b){ const t = B.t[+b.dataset.trk]; mset(key, { p: B.dirs[t[0]] + "/" + t[1], titre: t[2] || t[1].replace(/\.[^.]+$/, ""), artiste: t[3], d: (mget(key) || {}).d || 0 }); close(); save(); } };
     }
     /* glisser-déposer d'un mois (poignée ⠿), au doigt comme à la souris */
     function dnd(){ const box = document.getElementById("jxcal"); if(!box || lock) return; let from = -1, over = -1;
@@ -424,6 +436,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       const bk = document.getElementById("jxback"); bk && (bk.onclick = () => { sv.flush(); view(E, j); });
       dnd();
       app.onchange = e => { const t = e.target;
+        if(t.name === "jxcm"){ J.mus.course.mode = t.value; sv.later(); const y = scrollY; draw(); scrollTo(0, y); return; }
         if(t.dataset.l){ const k = t.dataset.l; J[k] = J[k].filter(x => x !== t.value); if(t.checked) J[k].push(t.value); count(); sv.later(); return; }
         if(t.dataset.t){ R[t.dataset.t] = t.value.trim(); sv.later(); return; }
         if(t.dataset.gn != null){ R.gensManuel = true; R.gens[+t.dataset.gn].n = t.value.trim(); syncPerso(); sv.later(); redraw(); return; }
