@@ -348,6 +348,7 @@ $("dPlus").addEventListener("click", () => setCols(cols + 1));
 let rw = innerWidth;
 addEventListener("resize", () => { if(Math.abs(innerWidth - rw) > 80){ rw = innerWidth; if(cols > maxCols()) setCols(maxCols()); } });
 
+let DEFMOD = (() => { try{ return localStorage.getItem("defmod") !== "0"; }catch(e){ return true; } })();   /* défis photo : modèle incrusté dans un coin (coché par défaut) */
 function render(){
   /* Best of : toujours en premier, et invisible tant qu'il est vide */
   const emptyBest = x => x.best && !x.photos.length && !(x.audioFavs && x.audioFavs.length);
@@ -369,6 +370,10 @@ function render(){
   $("dVal").textContent = cols;
   $("dMinus").disabled = cols <= 1; $("dPlus").disabled = cols >= maxCols();
   const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = ""; document.querySelectorAll(".boaudio").forEach(x => x.remove());
+  document.querySelectorAll(".defbar").forEach(x => x.remove());
+  if(s.defis){ const bar = document.createElement("label"); bar.className = "defbar"; bar.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;margin:0 0 12px;color:var(--soft)";
+    bar.innerHTML = `<input type="checkbox" ${DEFMOD ? "checked" : ""} style="width:18px;height:18px"> Afficher le modèle dans un coin`; g.before(bar);
+    bar.querySelector("input").onchange = e => { DEFMOD = e.target.checked; try{ localStorage.setItem("defmod", DEFMOD ? "1" : "0"); }catch(x){} document.querySelectorAll(".defmod").forEach(i => i.hidden = !DEFMOD); }; }
   if(s.best && s.audioFavs && s.audioFavs.length){ const host = document.createElement("div"); host.className = "boaudio"; host.style.cssText = "margin-top:30px"; const h = document.createElement("h3"); h.textContent = "Livre d'or audio"; h.style.cssText = "text-align:center;font-weight:400;margin:0 0 12px";
     host.appendChild(h); setTimeout(() => g.after(host), 0); import("./livredor.js?v=" + LOV).then(m => m.renderAudio({ ...s.audioSet, photos: s.audioFavs }, host, { embedded: true })); }
   if(!s.photos.length && !(s.best && s.audioFavs && s.audioFavs.length)){ s.best ? showMsg("Votre Best of", "Touchez le cœur ♡ sur vos photos préférées, dans n'importe quel onglet : elles apparaîtront ici.") : showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
@@ -430,6 +435,14 @@ function render(){
     if(s.raw && !RAWTH.has(p.id) && !RAWBLOB.has(p.id)){ img.alt = p.name; b.classList.add("rawph"); b.dataset.name = p.name.replace(/^\d{4}-\d{2}-\d{2}\s*/, ""); rawLazy(img, p, b); }
     else setImg(img, p.id, tw);
     b.appendChild(img);
+    if(s.defis){ let dd = {}; try{ dd = JSON.parse(p.description || "{}"); }catch(e){}
+      if(dd.defi){ const m = document.createElement("img"); m.className = "defmod"; m.alt = ""; m.loading = "lazy"; m.src = thumb(dd.defi, 300); m.hidden = !DEFMOD;
+        m.style.cssText = "position:absolute;left:6px;bottom:6px;width:32%;border:3px solid #fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none"; b.style.position = "relative"; b.appendChild(m); }
+      if(dd.win) b.insertAdjacentHTML("beforeend", '<span style="position:absolute;top:6px;left:6px;background:#ffd60a;color:#1b1d1c;border-radius:99px;padding:2px 9px;font-size:12px">🏆</span>');
+      if(BO.role){ const w = document.createElement("button"); w.type = "button"; w.title = dd.win ? "Retirer le titre de gagnant" : "Désigner gagnant(e)"; w.textContent = dd.win ? "🏆" : "🏅";
+        w.style.cssText = "position:absolute;top:6px;right:6px;z-index:2;border:0;border-radius:99px;width:34px;height:34px;background:rgba(255,255,255,.9);cursor:pointer;font-size:16px";
+        w.onclick = ev => { ev.stopPropagation(); dd.win = !dd.win; p.description = JSON.stringify(dd); render(); boSend({ action: "defiwin", fileId: p.id, win: dd.win }); };
+        setTimeout(() => b.parentNode && b.parentNode.appendChild(w), 0); } }
     b.addEventListener("click", () => { const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
     if(BO.role) cell.appendChild(heartBtn(p.id));
@@ -1540,7 +1553,7 @@ async function start(){
         webs.filter(w => !orig.some(v => v.web === w)).forEach(w => orig.push(w));
         sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
       else if(/^vos\s+photos$/i.test(f.name.trim())){ if(ph.length) sets.push({id:f.id, name:"Vos photos", photos:ph, guest:true}); if(vi.length) sets.push({id:f.id, name:"Vos vidéos", photos:vi, video:true, guest:true}); }   /* envois des invités : onglet visible seulement s'il y a des photos */
-      else sets.push({id:f.id, name:label(f.name), photos:ph}); }
+      else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim())}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     sets.sort((a,b) => rank(a) - rank(b));

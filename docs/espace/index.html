@@ -85,7 +85,7 @@ textarea{min-height:90px;resize:vertical}
 <div class="toast" id="toast"></div>
 
 <script src="questions.js?v=4"></script>
-<script src="jeux.js?v=6"></script>
+<script src="jeux.js?v=7"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -103,7 +103,7 @@ const PRESTA = ["DJ / animation", "Photographie", "Photobooth", "Captation 360°
 const STATUTS = [["contact", "Contact"], ["devis", "Devis envoyé"], ["relance", "Relance"], ["accepte", "Accepté"], ["acompte", "Acompte reçu"], ["preparation", "En préparation"], ["jourj", "Jour J"], ["livre", "Album livré"], ["perdu", "Perdu"]];
 const SL = Object.fromEntries(STATUTS); SL.album = "Album";
 const CHAMP = { type: "Type", date: "Date", titre: "Nom de l'événement", prenoms: "Prénoms", tel: "Téléphone", email: "E-mail", lieu: "Lieu", invites: "Invités", prestations: "Prestations", notes: "Notes", playlist: "Playlist", statut: "Statut" };
-QUEST.forEach(sec => sec.q.forEach(q => CHAMP["q." + q.k] = sec.t + " › " + q.l)); CHAMP.rouvert = "Questionnaire"; CHAMP["jeu.bin"] = "Jeu des binômes"; CHAMP["jeu.m12"] = "Jeu des 12 mois";
+QUEST.forEach(sec => sec.q.forEach(q => CHAMP["q." + q.k] = sec.t + " › " + q.l)); CHAMP.rouvert = "Questionnaire"; CHAMP["jeu.bin"] = "Jeu des binômes"; CHAMP["jeu.m12"] = "Jeu des 12 mois"; CHAMP["jeu.defis"] = "Défis photo";
 const ANS = v => Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== "";
 const qVis = (q, rep, tk) => (!q.pour || q.pour.includes(tk)) && (!q.si || (q.si[1] === "*" ? ANS(rep[q.si[0]]) : [].concat(rep[q.si[0]] || []).some(v => q.si[1].includes(v))));
 const secsFor = tk => QUEST.filter(sc => !sc.pour || sc.pour.includes(tk));

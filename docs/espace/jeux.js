@@ -63,13 +63,32 @@ window.JEUX = (() => {
         <p class="sub">En option. Choisissez ce qui vous ressemble : je prépare le matériel à partir de vos choix.</p>
         <div class="card">
           <a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
+          <a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>
           <a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois<small>13 joueurs, un objet à rapporter par mois, des gages${m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
         </div>`;
       document.getElementById("jxback").onclick = E.back;
       app.querySelectorAll("[data-g]").forEach(a => a.onclick = () => view(E, j, a.dataset.g));
       scrollTo(0, 0); return;
     }
-    (g === "bin" ? binomes : douze)(E, j, C, lock); scrollTo(0, 0);
+    (g === "bin" ? binomes : g === "defis" ? defisV : douze)(E, j, C, lock); scrollTo(0, 0);
+  }
+
+  /* ---------------- défis photo : tous proposés, sauf si le client coche seulement ceux qu'il veut ---------------- */
+  function defisV(E, j, C, lock){
+    const app = E.app, L = C.defis || [], J = j.jeux.defis = j.jeux.defis || { on: [] }, dis = lock ? " disabled" : "";
+    const byId = Object.fromEntries(L.map(d => [d.id, d.t]));
+    const sv = saver(E, j, "defis", (a, b) => diff(a.on, b.on, id => byId[id] || id));
+    const th = id => "https://lh3.googleusercontent.com/d/" + encodeURIComponent(id) + "=w300";
+    app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">📸 Défis photo</h1>
+      <p class="sub">Pendant la fête, sur le lien des invités : chacun choisit un défi, montre la photo modèle à ses complices, la reproduit et l'envoie. Tout le monde vote ♥ pour les meilleures, et on peut désigner un gagnant. <span class="saved" id="jxsv"></span></p>
+      <div class="jx-cnt" id="jxcnt"></div>
+      ${L.length ? `<div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px">${L.map(d => `<label style="cursor:pointer;display:block"><img src="${th(d.id)}" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--line)">
+        <span style="display:flex;gap:6px;align-items:flex-start;margin-top:5px;font-size:13.5px;line-height:1.3"><input type="checkbox" value="${E.esc(d.id)}"${J.on.includes(d.id) ? " checked" : ""}${dis} style="width:18px;height:18px;min-height:0;margin:1px 0 0;flex:none;accent-color:var(--acc)">${E.esc(d.t)}</span></label>`).join("")}</div></div>`
+        : `<div class="card"><p class="sub" style="margin:0">La liste des défis arrive bientôt.</p></div>`}`;
+    const count = () => { document.getElementById("jxcnt").innerHTML = J.on.length ? `<span>✓ <b>${J.on.length}</b> défi${J.on.length > 1 ? "s" : ""} choisi${J.on.length > 1 ? "s" : ""} : seuls ceux-là seront proposés</span>` : `<span>Aucun coché : <b>les ${L.length} défis</b> seront proposés. Cochez-en si vous préférez une sélection.</span>`; };
+    count();
+    app.onchange = e => { if(e.target.type !== "checkbox") return; J.on = [...app.querySelectorAll("input[type=checkbox]:checked")].map(i => i.value); count(); sv.later(); };
+    document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
   }
 
   /* ---------------- binômes ---------------- */
