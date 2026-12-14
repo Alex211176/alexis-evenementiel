@@ -62,7 +62,7 @@ function handle_(req) {
   if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb') {
     const k = props_().getProperty('gst_' + album);
     if (!k || k !== String(req.k || '')) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()) } : null }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'facefind') return faceFind_(album, req);
     if (req.action === 'guestvid') return guestVid_(album, req);
@@ -647,6 +647,11 @@ function audioFolder_(album, create) {
   const best = cand.find(f => has(f, 'audio')) || cand.find(f => !has(f, 'image'));
   if (best) return best;
   return create ? DriveApp.getFolderById(album).createFolder('Audio') : null;
+}
+/* transcription d'un message (fichier _livredor.json du dossier audio, rempli par la transcription automatique ou « ✎ Corriger ») */
+function loText_(album, id) {
+  try { const fo = audioFolder_(album, false); if (!fo) return ''; const it = fo.getFilesByName('_livredor.json'); if (!it.hasNext()) return '';
+    const d = JSON.parse(it.next().getBlob().getDataAsString()); return String(((d.items || {})[id] || {}).t || ''); } catch (e) { return ''; }
 }
 function ogmFile_(album) {
   const fo = audioFolder_(album, false); if (!fo) return null;

@@ -195,11 +195,17 @@ async function pcm16k(f){
   ab.copyToChannel(p.ch, 0); const src = off.createBufferSource(); src.buffer = ab; src.connect(off.destination); src.start();
   return { pcm: (await off.startRendering()).getChannelData(0), dur };
 }
-async function transcribeAll(s, files, d, st, btn){
-  const todo = files.filter(f => !(d.items[f.id] || {}).t && !(d.items[f.id] || {}).hide);
+/* transcription automatique, sans question : lancée par l'album quand le photographe l'ouvre sur son ordinateur (comme l'analyse des visages) */
+export async function autoTranscribe(s, st){
+  const d = await loadData(s), todo = s.photos.filter(f => { const it = d.items[f.id] || {}; return !it.t && !it.hide && !it.tried; });
+  if(!todo.length) return 0;
+  await transcribeAll(s, s.photos, d, st, null, true); return todo.length;
+}
+async function transcribeAll(s, files, d, st, btn, auto){
+  const todo = files.filter(f => { const it = d.items[f.id] || {}; return !it.t && !it.hide && !(auto && it.tried); });
   if(!todo.length){ st("Tous les messages ont déjà une transcription."); return; }
-  if(!confirm(`Transcrire automatiquement ${todo.length} message(s) ? Le modèle tourne sur cet appareil (Mac conseillé) ; garde la page ouverte.`)) return;
-  btn.disabled = true; let wake = null; try{ wake = await navigator.wakeLock.request("screen"); }catch(e){}
+  if(!auto && !confirm(`Transcrire automatiquement ${todo.length} message(s) ? Le modèle tourne sur cet appareil (Mac conseillé) ; garde la page ouverte.`)) return;
+  if(btn) btn.disabled = true; let wake = null; try{ wake = await navigator.wakeLock.request("screen"); }catch(e){}
   try{
     const run = await asr(st); let k = 0, batch = {};
     for(const f of todo){
@@ -209,7 +215,7 @@ async function transcribeAll(s, files, d, st, btn){
         let t = "";
         if(dur >= 1){ const r = await run(pcm, { language: "french", task: "transcribe", chunk_length_s: 30, stride_length_s: 5 }); t = String((r && r.text) || "").trim(); }
         const empty = !t || dur < 1.5 || /^[\s.…,!?-]*$/.test(t);
-        batch[f.id] = { t: empty ? "" : "« " + t.replace(/^["«\s]+|["»\s]+$/g, "") + " »", dur, auto: true, ...(empty ? { hide: true } : {}) };
+        batch[f.id] = { t: empty ? "" : "« " + t.replace(/^["«\s]+|["»\s]+$/g, "") + " »", dur, auto: true, tried: true, ...(empty && !isOGM(f) ? { hide: true } : {}) };
         const c = document.querySelector(`.lo .card[data-id="${f.id}"] .tx`); if(c && !empty){ c.textContent = batch[f.id].t; c.classList.remove("none"); }
       }catch(e){ console.warn("transcription", f.name, e); }
       if(Object.keys(batch).length >= 5 || k === todo.length){ if(Object.keys(batch).length) await put(s, d, batch, "Transcription automatique"); batch = {}; }
@@ -217,7 +223,7 @@ async function transcribeAll(s, files, d, st, btn){
     st(`Transcription terminée (${todo.length} message(s)). Relis et corrige si besoin avec ✎ Corriger.`);
   }catch(e){ console.error(e); st("Transcription impossible sur cet appareil (" + (e.message || e) + "). Essaie depuis Chrome sur le Mac."); }
   try{ wake && wake.release(); }catch(e){}
-  btn.disabled = false; setTimeout(() => A().rerender(), 1500);
+  if(btn) btn.disabled = false; setTimeout(() => A().rerender(), 1500);
 }
 
 /* ---------- tout télécharger : MP3 + un PDF avec toutes les transcriptions ---------- */

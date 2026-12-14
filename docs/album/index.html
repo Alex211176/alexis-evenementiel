@@ -257,7 +257,7 @@ function showValid(){
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "", gSort = "chrono", gWho = "";
 const TRIV = "23";
-const LOV = "8";
+const LOV = "9";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };
@@ -1316,7 +1316,12 @@ function boInit(){
     b.disabled = false; BO.fcBusy = false;
   };
   $("boFcGo").addEventListener("click", () => fcRun(false));
-  BO.fcAuto = () => { if(BO.role === "admin" && matchMedia("(pointer:fine)").matches && innerWidth >= 900) setTimeout(() => fcRun(true), 6000); };
+  /* à l'ouverture de l'album par le photographe sur son ordinateur : visages, puis transcription des nouveaux messages vocaux (sans rien demander) */
+  const loAuto = async () => { for(const s of sets.filter(x => x.audio)){ const e = $("svs");
+      try{ const m = await import("./livredor.js?v=" + LOV); const n = await m.autoTranscribe(s, t => { e.hidden = false; e.textContent = "🎙 " + String(t).split(" : ")[0].replace(/^Chargement du modèle.*$/, "préparation de la transcription…"); });
+        if(n){ e.textContent = "🎙 transcriptions à jour"; setTimeout(() => { if(e.textContent === "🎙 transcriptions à jour") e.hidden = true; }, 4000); } }
+      catch(err){ console.warn("transcription auto", err); e.hidden = true; } } };
+  BO.fcAuto = () => { if(BO.role === "admin" && matchMedia("(pointer:fine)").matches && innerWidth >= 900) setTimeout(async () => { await fcRun(true); await loAuto(); }, 6000); };
   $("boFcLs").addEventListener("click", async () => {
     const L = $("boFcList"); L.textContent = "Chargement…";
     try{ const j = await boCall({ action: "facelist", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
