@@ -112,10 +112,13 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const msg = c => `Coucou ! On aimerait te confier une animation surprise pour ${f.titre || "notre fête"} : « ${titre} », avec Alexis. Tout est expliqué ici (chut, on ne verra rien) : ${lien(c)}`;
     const html = `${CP.map(x => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1">🤫 <b style="font-weight:400">${E.esc(x.nom)}</b><small style="display:block;color:var(--soft)">${x.pret ? "Préparation commencée" : "Pas encore commencé"}</small></span>
           <a class="btn sm" href="sms:${E.esc((x.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msg(x.code))}">💬 Lui envoyer</a><button class="btn sm" data-cp="${x.code}">Copier le lien</button></div>`).join("")}
-        ${lock ? "" : `<label class="f" for="cpn">Prénom de votre complice</label><input id="cpn" placeholder="Ex. : Julie (témoin, meilleure amie…)">
+        ${lock ? "" : `<label class="f" for="cpn">Prénom de votre complice</label>${(() => { const deja = new Set(CP.map(x => x.nom.toLowerCase())), vus = new Set();
+          const D = (j.complices || []).filter(x => x.jeu !== jeu && !deja.has(x.nom.toLowerCase()) && !vus.has(x.nom.toLowerCase()) && vus.add(x.nom.toLowerCase()));
+          return D.length ? `<small style="display:block;color:var(--soft);margin:-2px 0 6px">Déjà complice d'un autre jeu : touchez son prénom.</small><div class="chips" style="margin-bottom:6px">${D.map(x => `<button type="button" class="chip" data-cpre="${E.esc(x.nom)}" data-cpt="${E.esc(x.tel || "")}">🤫 ${E.esc(x.nom)}</button>`).join("")}</div>` : ""; })()}<input id="cpn" placeholder="Ex. : Julie (témoin, meilleure amie…)">
         <label class="f" for="cpt">Son téléphone (facultatif)</label><input id="cpt" type="tel">
         <div class="row" style="margin-top:10px"><button class="btn pri" id="cpadd">${CP.length ? "Ajouter un autre complice" : "Confier le jeu"}</button></div>`}`;
-    const click = async e => { const c = e.target.closest("[data-cp]"); if(c){ navigator.clipboard.writeText(msg(c.dataset.cp)).then(() => E.toast("Message et lien copiés")); return true; }
+    const click = async e => { const pr = e.target.closest("[data-cpre]"); if(pr){ document.getElementById("cpn").value = pr.dataset.cpre; document.getElementById("cpt").value = pr.dataset.cpt || ""; document.getElementById("cpadd").focus(); return true; }
+      const c = e.target.closest("[data-cp]"); if(c){ navigator.clipboard.writeText(msg(c.dataset.cp)).then(() => E.toast("Message et lien copiés")); return true; }
       if(e.target.id !== "cpadd") return false; const nom = document.getElementById("cpn").value.trim(); if(nom.length < 2){ document.getElementById("cpn").focus(); return true; }
       e.target.disabled = true; try{ if(avant) await avant(); const r = await E.call({ action: "cpladd", album: E.G, pw: E.pw, jeu, nom, tel: document.getElementById("cpt").value.trim() }); if(!r.ok) throw new Error(r.error);
         (j.complices = j.complices || []).push(r.complice); E.toast("✓ Confié à " + nom + " : envoyez-lui le lien"); apres(); }
@@ -469,7 +472,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         const mu = e.target.closest("[data-mu]"); if(mu) return musPicker(mu.dataset.mu);
         if(e.target.id === "jxcdef"){ e.target.disabled = true; E.call({ action: "musdef", album: E.G, pw: E.pw, course: J.mus.course }).then(r => { if(!r.ok) throw new Error(r.error); if(MUSB) MUSB.course = JSON.parse(JSON.stringify(J.mus.course)); E.toast("⭐ Liste proposée d'office à tes prochains clients"); }).catch(err => E.toast("Non enregistré (" + err.message + ")")).finally(() => { e.target.disabled = false; }); return; }
         if(e.target.id === "jxsecret"){ J.secret = !J.secret; sv.later(); const y = scrollY; draw(); scrollTo(0, y); return E.toast(J.secret ? "🤫 De nouveau secret" : "👁 Visible par les clients"); }
-        if(e.target.closest("[data-cp]") || e.target.id === "cpadd") return CB.click(e);
+        if(e.target.closest("[data-cp],[data-cpre]") || e.target.id === "cpadd") return CB.click(e);
         if(sl && !lock){ const cb = document.getElementById("jxcal"); if(cb && cb.dataset.noclick) return; const [i, kind, n] = sl.dataset.slot.split("|"); return picker(+i, kind, +n); }
         if(e.target.id === "jxauto"){ const P = pool(), rank = x => ({ Facile: 0, Moyen: 1, Difficile: 2 })[x.dif] ?? 1;
           const libres = (L, kind) => L.filter(x => (x.def || String(x.cat).startsWith("✨")) && dejaOu(x.nom, kind) < 0);
