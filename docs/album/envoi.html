@@ -408,7 +408,7 @@ async function send(files){
   $("more").onclick = pick;
 }
 
-if(!/^[\w-]{10,}$/.test(album) || !key){ $("ld").textContent = "Lien incomplet. Vérifiez l'adresse ou scannez à nouveau le QR code."; $("ld").classList.add("err"); }
+if(!/^[\w-]{10,}$/.test(album) || (!key && P.get("moi") !== "1")){ $("ld").textContent = "Lien incomplet. Vérifiez l'adresse ou scannez à nouveau le QR code."; $("ld").classList.add("err"); }
 else if(P.get("ecran")) ecran(); else form();
 }
 </script>
