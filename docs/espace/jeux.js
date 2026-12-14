@@ -63,7 +63,7 @@ window.JEUX = (() => {
       <div class="row">${J.sid ? `<a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/${E.esc(J.sid)}/edit" id="jxopen">Ouvrir</a>` : ""}<button class="btn sm pri" id="jxsync">⇪ Envoyer dans le Sheet</button></div></div></div>`;
   }
   /* 🖨️ PDF à imprimer : généré par le serveur (dessin repris de la trame), chaque version est gardée */
-  const PDF_OUVERT = false;   // le temps d'activer le service Slides : bouton visible par Alexis seul
+  const PDF_OUVERT = true;   // service Slides activé le 14/12
   function pdfBox(E, j, g){
     if(!PDF_OUVERT && j.role !== "admin") return "";
     const P = (j.jeux[g] || {}).pdfs || [], lien = id => "https://drive.google.com/file/d/" + encodeURIComponent(id) + "/view";
