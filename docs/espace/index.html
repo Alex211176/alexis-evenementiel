@@ -155,20 +155,24 @@ function showDash(evs){
   $("out").hidden = false; let filt = "actifs";
   const today = new Date().toISOString().slice(0, 10);
   const draw = () => {
-    const sel = evs.filter(e => filt === "tous" ? true : filt === "actifs" ? (e.s !== "perdu" && e.s !== "livre" && (!e.d || e.d >= today)) : filt === "passes" ? (e.d && e.d < today) || e.s === "livre" : e.s === filt);
+    const passes = store.get("esp_passes") === "1", passe = e => (e.d && e.d < today) || e.s === "livre";   // case « Voir aussi les événements passés »
+    const ok = e => passes || !passe(e);
+    const sel = evs.filter(e => ok(e) && (filt === "tous" ? true : filt === "actifs" ? e.s !== "perdu" : e.s === filt));
     /* tri par date : du plus proche au plus lointain (ou l'inverse) ; les événements sans date à la fin */
-    const asc = (store.get("esp_tri") || (filt === "passes" ? "desc" : "asc")) === "asc";
+    const asc = (store.get("esp_tri") || "asc") === "asc";
     sel.sort((a, b) => (!a.d) - (!b.d) || (asc ? String(a.d).localeCompare(b.d) : String(b.d).localeCompare(a.d)));
-    const n = k => evs.filter(e => e.s === k).length;
+    const n = k => evs.filter(e => e.s === k && ok(e)).length;
     app.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h1>Mes événements</h1><button class="btn pri" id="nv">＋ Nouveau client</button></div>
       <div class="row" style="justify-content:flex-end;margin:-2px 0 8px"><button class="btn sm" id="tri" title="Changer l'ordre">${asc ? "↓ Du plus proche au plus lointain" : "↑ Du plus lointain au plus proche"}</button></div>
-      <div class="filt">${[["actifs", "À venir"], ["contact", "Contact"], ["devis", "Devis"], ["accepte", "Acceptés"], ["preparation", "En préparation"], ["passes", "Passés"], ["perdu", "Perdus"], ["tous", "Tous"]]
+      <label class="chip${passes ? " on" : ""}" style="margin:0 0 8px;display:inline-flex"><input type="checkbox" id="pas"${passes ? " checked" : ""}> Voir aussi les événements passés</label>
+      <div class="filt">${[["actifs", passes ? "Sauf perdus" : "À venir"], ["contact", "Contact"], ["devis", "Devis"], ["accepte", "Acceptés"], ["preparation", "En préparation"], ["perdu", "Perdus"], ["tous", "Tous"]]
         .map(([k, l]) => `<span class="chip${filt === k ? " on" : ""}" data-f="${k}">${l}${["contact", "devis", "accepte", "preparation", "perdu"].includes(k) ? " · " + n(k) : ""}</span>`).join("")}</div>
       <div class="list">${sel.length ? sel.map(e => { const dt = e.d ? new Date(e.d + "T12:00") : null;
         return `<a class="ev" href="?g=${encodeURIComponent(e.id)}"><div class="d">${dt ? `<b>${dt.getDate()}</b>${dt.toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}` : "—"}</div>
           <div class="t"><b>${esc(e.t)}</b><small>${esc([e.type, e.fiche ? "" : "album sans fiche"].filter(Boolean).join(" · "))}</small></div>${e.sx ? `<span class="st" style="background:var(--warnbg);color:var(--warn)" title="Notes secrètes à faire">🔒 ${e.sx}</span>` : ""}<span class="st ${e.s}">${esc(SL[e.s] || e.s)}</span></a>`; }).join("")
         : '<p class="sub" style="padding:16px;margin:0">Aucun événement ici.</p>'}</div>`;
     app.querySelectorAll("[data-f]").forEach(c => c.onclick = () => { filt = c.dataset.f; draw(); });
+    $("pas").onchange = e => { store.set("esp_passes", e.target.checked ? "1" : ""); draw(); };
     $("tri").onclick = () => { store.set("esp_tri", asc ? "desc" : "asc"); draw(); };
     $("nv").onclick = newClient;
   };
