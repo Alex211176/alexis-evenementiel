@@ -131,6 +131,16 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 .bom[hidden],.bom [hidden],#bo[hidden]{display:none!important}
 .bom form{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(420px,100%);display:grid;gap:12px}
 .bom h3{font:400 30px/1.1 Cormorant,Georgia,serif;margin:0}
+.bom details.sec{border:1px solid var(--line);border-radius:10px;padding:0 12px}
+.bom details.sec>summary{cursor:pointer;padding:11px 0;font-size:15px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.bom details.sec>summary::-webkit-details-marker{display:none}
+.bom details.sec>summary::after{content:"›";opacity:.5;transition:transform .2s}
+.bom details.sec[open]>summary::after{transform:rotate(90deg)}
+.bom details.sec[open]{padding-bottom:12px}
+.bom details.sec:has(>#boOgm[hidden]),.bom details.sec:has(>#boDup[hidden]){display:none}
+.bom details.sec>div>b:first-child{display:none}
+#boGst,#boFc,#boCfgB{display:none!important}
+.bom details.sec>div{margin:0!important;padding:0!important;border:0!important}
 .bom p{margin:0;color:var(--soft);font-size:14px;line-height:1.5}
 .bom input{font:inherit;font-size:16px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--ink)}
 .bom .row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
@@ -171,29 +181,32 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <span class="count" id="count"></span>
   <div class="dens" role="group" aria-label="Photos par ligne"><span>Photos par ligne</span><button class="btn" id="dMinus" aria-label="Moins de photos par ligne">−</button><b id="dVal"></b><button class="btn" id="dPlus" aria-label="Plus de photos par ligne">+</button></div>
   <a class="btn" id="moiB" href="#" title="Un selfie suffit : retrouvez les photos où vous apparaissez">🙂 Où j'apparais</a>
-  <button class="btn" id="bo" hidden>☆ Best of</button>
+  <button class="btn" id="bo" hidden>🔑 Espace organisateurs</button>
   <span class="svs" id="svs" hidden role="status" aria-live="polite"></span>
   <a class="btn" id="zip" href="#" target="_blank" rel="noopener">⤓ Tout télécharger</a>
 </div></nav>
 <div class="bom" id="bom" hidden><form id="boF" autocomplete="on">
-  <h3>Best of</h3>
+  <h3 id="boH">Espace organisateurs</h3>
   <div id="boIn">
-    <p>Entrez votre mot de passe pour choisir vos photos favorites (cœur sur chaque photo) et retrouver votre sélection dans l'onglet « Best of ».</p>
+    <p>Entrez votre mot de passe pour gérer l'album : Best of (★ sur vos photos préférées), photos des invités et QR codes, livre d'or, doublons…</p>
   </div>
   <input type="password" id="boPw" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe">
   <p id="boSt" hidden></p>
-  <div id="boOgm" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boOgmB">🎙 Message d'accueil du livre d'or</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Les invités l'entendent avant de laisser leur message vocal. Le nouveau remplace l'ancien, qui reste récupérable.</p><div id="boOgmR" style="margin-top:8px"></div></div>
-  <div id="boDup" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boDupB">🧹 Doublons</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Photos et vidéos en double dans l'album (copies identiques ou presque). Supprimer les range dans le dossier caché, récupérables.</p></div>
-  <div id="boAdm" hidden>
-    <hr><p>Mot de passe client pour cet album :</p>
+  <details class="sec"><summary>🎙 Livre d'or audio</summary><div id="boOgm" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boOgmB">🎙 Message d'accueil du livre d'or</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Les invités l'entendent avant de laisser leur message vocal. Le nouveau remplace l'ancien, qui reste récupérable.</p><div id="boOgmR" style="margin-top:8px"></div></div></details>
+  <details class="sec"><summary>🧹 Doublons</summary><div id="boDup" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boDupB">Chercher les doublons</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Photos et vidéos en double dans l'album (copies identiques ou presque). Supprimer les range dans le dossier caché, récupérables.</p></div></details>
+  <div id="boAdm" hidden style="display:grid;gap:12px">
+    <details class="sec"><summary>⚙ Réglages de l'album</summary><div>
+    <p>Mot de passe client pour cet album :</p>
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe client"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les clients à retoucher les photos</label>
     <div class="row" style="justify-content:flex-start;gap:8px;margin-top:10px;flex-wrap:wrap"><span>Album en ligne jusqu'au</span><input type="date" id="boExp" aria-label="Album en ligne jusqu'au"><button type="button" class="btn" id="boExpSet">Enregistrer</button><span id="boExpSt" style="font-size:12px;opacity:.7"></span></div>
     <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boImp">Importer des retouches</button><input type="file" id="boImpF" accept="image/jpeg,.jpg,.jpeg" multiple hidden><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button><button type="button" class="btn" id="boTri">Tri automatique des négatifs</button><button type="button" class="btn" id="boCfgB">⚙︎ Réglages</button><button type="button" class="btn" id="boGst">📲 Photos des invités</button><button type="button" class="btn" id="boFc">🙂 Visages</button></div>
-    <div id="boFcP" hidden style="margin-top:10px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px"><b>Reconnaissance des visages</b><p style="font-size:13px;margin:4px 0 8px;opacity:.75">Les invités (lien invités) peuvent retrouver les photos où ils apparaissent grâce à un selfie, avec leur accord. Analyse d'abord les photos de l'album, idéalement sur le Mac : les empreintes restent dans un fichier caché de l'album et ne sont jamais envoyées aux invités.</p>
+    </div></details>
+    <details class="sec"><summary>🙂 Reconnaissance des visages</summary><div id="boFcP" hidden style="margin-top:10px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px"><b>Reconnaissance des visages</b><p style="font-size:13px;margin:4px 0 8px;opacity:.75">Les invités (lien invités) peuvent retrouver les photos où ils apparaissent grâce à un selfie, avec leur accord. Analyse d'abord les photos de l'album, idéalement sur le Mac : les empreintes restent dans un fichier caché de l'album et ne sont jamais envoyées aux invités.</p>
       <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="boFcGo">Analyser les photos</button><button type="button" class="btn" id="boFcLs">Selfies des invités</button></div>
       <p id="boFcSt" style="font-size:13px;margin:8px 0 0"></p><div id="boFcList"></div></div>
-    <div id="boGs" hidden style="margin-top:10px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px;text-align:center"><b>Photos des invités</b><p style="font-size:13px;margin:4px 0 10px;opacity:.75">Les invités scannent ce code (ou ouvrent le lien) et ajoutent leurs photos, sans mot de passe. Elles apparaissent dans l'onglet « Vos photos », qui reste caché tant que personne n'a rien envoyé.</p><div id="boGsQr" style="background:#fff;padding:12px;border-radius:10px;width:min(240px,70%);margin:0 auto;aspect-ratio:1"></div><p id="boGsL" style="font-size:12px;word-break:break-all;margin:8px 0;opacity:.75"></p>
+    </details>
+    <details class="sec"><summary>📲 Photos des invités et QR codes</summary><div id="boGs" hidden style="margin-top:10px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px;text-align:center"><b>Photos des invités</b><p style="font-size:13px;margin:4px 0 10px;opacity:.75">Les invités scannent ce code (ou ouvrent le lien) et ajoutent leurs photos, sans mot de passe. Elles apparaissent dans l'onglet « Vos photos », qui reste caché tant que personne n'a rien envoyé.</p><div id="boGsQr" style="background:#fff;padding:12px;border-radius:10px;width:min(240px,70%);margin:0 auto;aspect-ratio:1"></div><p id="boGsL" style="font-size:12px;word-break:break-all;margin:8px 0;opacity:.75"></p>
       <div style="margin:10px 0;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--line,#ddd) 40%,transparent);text-align:left"><b>Code événement (QR du t-shirt)</b>
         <p style="font-size:12px;margin:2px 0 8px;opacity:.75">Le QR du t-shirt mène à alexisevenementiel.fr/photos : l'invité tape ce code, valable seulement pendant le créneau. Le QR ci-dessus, lui, contient déjà tout.</p>
         <div style="font:500 34px/1.1 Jost,system-ui;letter-spacing:.18em;text-align:center" id="boEvC">—</div>
@@ -201,9 +214,12 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
         <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boEvS">Enregistrer le créneau</button><button type="button" class="btn" id="boEvN">Nouveau code</button></div>
         <p id="boEvSt" style="font-size:12px;margin:6px 0 0;opacity:.75"></p>
         <p style="font-size:13px;margin:8px 0 0">QR du t-shirt (le même pour tous les événements) : <a href="/photos/qr-tshirt.svg" download>SVG pour l'imprimeur</a> · <a href="/photos/qr-tshirt.png" download>PNG</a></p></div><div class="row" style="justify-content:center;flex-wrap:wrap;gap:8px"><button type="button" class="btn" id="boGsBig">Afficher en grand</button><button type="button" class="btn" id="boGsCp">Copier le lien</button><button type="button" class="btn" id="boGsSh" hidden>Partager…</button><button type="button" class="btn" id="boGsNew">Nouveau lien</button></div><p id="boGsSt" style="font-size:12px;margin:6px 0 0;opacity:.7"></p></div>
+    </details>
+    <details class="sec"><summary>🖌 Réglages de l'éditeur</summary>
     <div id="boCfg" hidden style="margin-top:10px;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px"><b>Réglages</b> <span style="opacity:.6;font-size:12px">(valables pour tous les albums, sur tous tes appareils)</span>
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-set="autoOpen"> Éditeur : appliquer ✨ Auto à l'ouverture d'une photo</label>
       <p id="boCfgSt" style="font-size:12px;margin:6px 0 0;opacity:.7"></p></div>
+    </details>
     <p id="boNbSt" style="font-size:13px;margin:6px 0 0"></p>
   </div>
   <p class="err" id="boE"></p>
@@ -880,7 +896,7 @@ function modeBtn(p, ctx){
   b.addEventListener("click", e => { e.stopPropagation(); switchMode(p.id, ctx); });
   return b;
 }
-function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); const bs = sets.find(x => x.best); b.textContent = BO.role ? "★ Best of · " + (bs ? bs.photos.length + ((bs.audioFavs || []).length) : BO.favs.size) + (BO.pending ? " · enregistrement…" : "") : "☆ Best of"; }
+function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); b.textContent = BO.role ? "⚙ Gérer l'album" + (BO.pending ? " · enregistrement…" : "") : "🔑 Espace organisateurs"; }
 async function boLogin(pw, quiet){
   const j = await boCall({ action: "login", pw });
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
@@ -899,7 +915,7 @@ async function boLogin(pw, quiet){
 function boOpen(){
   const logged = !!BO.role;
   $("boE").textContent = ""; $("boPw").value = "";
-  $("boPw").hidden = logged; $("boGo").hidden = logged; $("boOut").hidden = !logged; $("boIn").hidden = logged;
+  $("boPw").hidden = logged; $("boGo").hidden = logged; $("boOut").hidden = !logged; $("boIn").hidden = logged; $("boH").textContent = logged ? "Gérer l'album" : "Espace organisateurs";
   $("boSt").hidden = !logged; $("boSt").className = "ok";
   $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant que photographe." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
   $("boOgm").hidden = !logged; $("boOgmR").innerHTML = ""; $("boDup").hidden = !logged;
@@ -1420,6 +1436,9 @@ function boInit(){
         try{ if(await envoyer(M, f)) fini(); else fp.textContent = "L'envoi n'a pas abouti."; }catch(e){ fp.textContent = "Fichier illisible (" + (e.message || e) + ")."; } }; }); });
   /* 🧹 Doublons : copies identiques (même empreinte Drive) et presque identiques (même signature visuelle : recompression WhatsApp, export iCloud…) */
   $("boDupB").addEventListener("click", () => dupPanel());
+  /* rubriques repliables : ouvrir « Photos des invités », « Visages » ou « Réglages de l'éditeur » charge son contenu (comme les anciens boutons) */
+  [["boGs", "boGst"], ["boFcP", "boFc"], ["boCfg", "boCfgB"]].forEach(([p, b]) => { const el = $(p), d = el.closest("details");
+    d.addEventListener("toggle", () => { if(d.open === el.hidden) $(b).click(); }); });
   $("boCfgB").addEventListener("click", () => { const c = $("boCfg"); c.hidden = !c.hidden; c.querySelectorAll("[data-set]").forEach(i => i.checked = !!(BO.settings || {})[i.dataset.set]); $("boCfgSt").textContent = ""; });
   $("boCfg").querySelectorAll("[data-set]").forEach(i => i.addEventListener("change", async () => { const k = i.dataset.set, v = i.checked; BO.settings = Object.assign({ autoOpen: true }, BO.settings, { [k]: v });
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
