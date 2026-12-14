@@ -17,6 +17,8 @@ window.MUSIQUE = (() => {
     bapteme: ["Église : entrée", "Église : sortie", "Cérémonie : entrée", "Cérémonie : sortie"],
     autre: ["Cérémonie : entrée", "Cérémonie : sortie"],
     anniv: ["Entrée de la personne fêtée", "Souffler les bougies", "Ouverture des cadeaux"] };
+  const TYPES_I = [["mariage", "Mariage"], ["bapteme", "Baptême"], ["anniv", "Anniversaire"], ["autre", "Autres fêtes"], ["tous", "Toutes les fêtes"]];
+  let IDE = null, IDE_LU = false;   // la liste d'Alexis (serveur), sinon celle ci-dessus
   const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   let BASE = null;
   const base = async E => { if(BASE) return BASE; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
@@ -38,7 +40,7 @@ window.MUSIQUE = (() => {
         <div class="card"><h2>Les moments clés</h2><p class="sub" style="margin:0 0 6px">Un ou plusieurs morceaux par moment, à écouter avant de choisir.</p>
           ${J.moments.map((m, i) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${E.esc(m.l)}</b>${lock ? "" : `<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-add="m${i}">＋ Morceau</button>${m.perso ? `<button class="jx-mu" data-delm="${i}" aria-label="Retirer ce moment">✕</button>` : ""}</span>`}</div>
             ${m.t.map((x, k) => trk(x, `m${i}.${k}`)).join("") || '<small style="color:var(--soft)">Pas encore choisi : Alexis peut vous proposer.</small>'}</div>`).join("")}
-          ${lock ? "" : (() => { const deja = new Set(J.moments.map(m => norm(m.l))), I = (IDEES[typ] || []).concat(IDEES.tous).filter(x => !deja.has(norm(x)));
+          ${lock ? "" : (() => { const S = IDE || IDEES, deja = new Set(J.moments.map(m => norm(m.l))), I = (S[typ] || []).concat(S.tous || []).filter(x => !deja.has(norm(x)));
             return (I.length ? `<p class="jx-ph" style="margin-top:14px">💡 Moments souvent oubliés : touchez pour ajouter</p><div class="chips">${I.map(x => `<button type="button" class="chip" data-idee="${E.esc(x)}">＋ ${E.esc(x)}</button>`).join("")}</div>` : "")
               + `<div class="jx-add"><input id="mumom" placeholder="Autre moment, à votre façon"><button class="btn sm" id="mumadd">Ajouter</button></div>`; })()}</div>
         <div class="card"><h2>Vos styles préférés</h2><div class="chips">${STYLES.map(s => `<label class="chip${J.styles.includes(s) ? " on" : ""}"><input type="checkbox" data-sty value="${E.esc(s)}"${J.styles.includes(s) ? " checked" : ""}${dis}>${E.esc(s)}</label>`).join("")}</div></div>
@@ -46,6 +48,10 @@ window.MUSIQUE = (() => {
         <div class="card"><h2>À éviter</h2><textarea id="muev" placeholder="Artistes, morceaux ou styles à ne pas passer"${dis}>${E.esc(J.eviter)}</textarea></div>
         <div class="card"><h2>Playlist partagée</h2><p class="sub" style="margin:0 0 6px">Facultatif : le lien d'une playlist Deezer ou Spotify collaborative, où vos invités peuvent ajouter leurs envies.</p><input id="mupl" placeholder="https://…" value="${E.esc(J.playlist)}"${dis}>
           <label class="f" for="muno">Un mot pour Alexis</label><textarea id="muno" placeholder="Ambiance souhaitée, moments à éviter, dédicaces…"${dis}>${E.esc(J.notes)}</textarea></div>
+        ${admin ? `<div class="card priv"><b style="font-weight:400">💡 Mes suggestions de moments</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Proposées à tous tes clients selon le type de fête. Touche ✕ pour retirer, ajoute les tiennes.</small>
+          ${TYPES_I.map(([k, l]) => `<p class="jx-ph">${l}</p><div class="chips">${((IDE || IDEES)[k] || []).map((x, i) => `<span class="chip on" style="gap:6px">${E.esc(x)}<button type="button" data-idel="${k}|${i}" aria-label="Retirer" style="border:0;background:none;color:var(--soft);font-size:16px;cursor:pointer;padding:0 0 0 4px">✕</button></span>`).join("")}</div>
+          <div class="jx-add"><input id="miad_${k}" placeholder="Ajouter (${l.toLowerCase()})"><button class="btn sm" data-iadd="${k}">Ajouter</button></div>`).join("")}
+          <p style="margin:12px 0 0"><button class="btn sm" id="mireset">↺ Revenir à la liste d'origine</button></p></div>` : ""}
         ${admin ? `<div class="card priv"><b style="font-weight:400">📋 Liste à préparer</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Tous les morceaux choisis (moments et coups de cœur), à copier pour ton téléchargeur Deezer.</small><button class="btn sm" id="mucopy">Copier la liste</button></div>` : ""}
         <audio id="muau" controls preload="none" style="width:100%;display:none;position:sticky;bottom:8px"></audio>`;
       wire(); };
@@ -65,6 +71,10 @@ window.MUSIQUE = (() => {
         const d = e.target.closest("[data-del]"); if(d){ const [L, k] = get(d.dataset.del); const x = L.splice(k, 1)[0]; save("− " + x.titre); return draw(); }
         const p = e.target.closest("[data-play]"); if(p){ const [L, k] = get(p.dataset.play); return jouer(L[k]); }
         const dm = e.target.closest("[data-delm]"); if(dm){ J.moments.splice(+dm.dataset.delm, 1); save("moment retiré"); return draw(); }
+        const ideSave = msg => { E.call({ action: "musidees", album: E.G, pw: E.pw, idees: IDE }).then(r => { if(!r.ok) throw new Error(r.error); E.toast(msg); }).catch(err => E.toast("Non enregistré (" + err.message + ")")); const y = scrollY; draw(); scrollTo(0, y); };
+        const idl = e.target.closest("[data-idel]"); if(idl){ const [k, i] = idl.dataset.idel.split("|"); IDE = JSON.parse(JSON.stringify(IDE || IDEES)); const x = IDE[k].splice(+i, 1)[0]; return ideSave("✓ « " + x + " » retiré des suggestions"); }
+        const ida = e.target.closest("[data-iadd]"); if(ida){ const k = ida.dataset.iadd, v = document.getElementById("miad_" + k).value.trim(); if(!v) return; IDE = JSON.parse(JSON.stringify(IDE || IDEES)); (IDE[k] = IDE[k] || []).push(v.slice(0, 80)); return ideSave("✓ « " + v + " » ajouté aux suggestions"); }
+        if(e.target.id === "mireset"){ if(!confirm("Revenir à la liste de suggestions d'origine ?")) return; IDE = JSON.parse(JSON.stringify(IDEES)); return ideSave("✓ Liste d'origine rétablie"); }
         const id = e.target.closest("[data-idee]"); if(id){ const y = scrollY; J.moments.push({ l: id.dataset.idee, t: [], perso: true }); save("moment : " + id.dataset.idee); draw(); scrollTo(0, y); return; }
         if(e.target.id === "mumadd"){ const v = document.getElementById("mumom").value.trim(); if(!v) return; J.moments.push({ l: v.slice(0, 80), t: [], perso: true }); save("moment : " + v); return draw(); }
         if(e.target.id === "mucopy"){ const L = J.moments.flatMap(m => m.t.map(x => [m.l, x])).concat(J.coeur.map(x => ["Coup de cœur", x]));
@@ -99,6 +109,7 @@ window.MUSIQUE = (() => {
         if(e.target.closest("[data-libre]")){ const [ti, ar] = inp.value.split(/\s+-\s+/); return add({ src: "libre", titre: (ti || "").trim().slice(0, 120), artiste: (ar || "").trim().slice(0, 120) }); } };
     }
     draw(); scrollTo(0, 0);
+    if(!IDE_LU) E.call({ action: "musidees", album: E.G, pw: E.pw }).then(r => { IDE_LU = true; if(r.ok && r.idees){ IDE = r.idees; const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
   }
   return { view };
 })();

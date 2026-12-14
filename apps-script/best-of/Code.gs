@@ -155,6 +155,14 @@ function handle_(req) {
     const j = JSON.parse(r.getContentText() || '{}');
     return j.link ? { ok: true, link: j.link } : { ok: false, error: (j.error_summary || r.getResponseCode() + '').slice(0, 120) };
   }
+  if (req.action === 'musidees') {   // suggestions de moments (écran Musique) : la liste d'Alexis, modifiable par lui seul
+    if (req.idees) {
+      if (role !== 'admin') return { ok: false, error: 'admin' };
+      const I = {}; ['tous', 'mariage', 'bapteme', 'anniv', 'autre'].forEach(k => { I[k] = (Array.isArray(req.idees[k]) ? req.idees[k] : []).map(x => String(x).trim().slice(0, 80)).filter(String).slice(0, 60); });
+      props_().setProperty('MUS_IDEES', JSON.stringify(I)); return { ok: true, idees: I };
+    }
+    const v = props_().getProperty('MUS_IDEES'); return { ok: true, idees: v ? JSON.parse(v) : null };
+  }
   if (req.action === 'deezer') {   // recherche Deezer (API publique) pour l'écran Musique : titres + extrait 30 s
     const u = req.id ? 'https://api.deezer.com/track/' + encodeURIComponent(String(req.id).replace(/\D/g, '')) : 'https://api.deezer.com/search?limit=25&q=' + encodeURIComponent(String(req.q || '').slice(0, 100));
     const j = JSON.parse(UrlFetchApp.fetch(u, { muteHttpExceptions: true }).getContentText() || '{}');
