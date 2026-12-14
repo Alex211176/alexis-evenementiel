@@ -84,7 +84,7 @@ textarea{min-height:90px;resize:vertical}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=1"></script>
+<script src="questions.js?v=2"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -98,7 +98,7 @@ const call = async body => { const r = await fetch(API, { method: "POST", body: 
 
 /* ---- vocabulaire selon le type d'événement ---- */
 const TYPES = ["Mariage", "Anniversaire", "Baptême", "Fête d'entreprise", "Soirée privée", "Autre"];
-const PRESTA = ["DJ / animation", "Photographie", "Photobooth", "Captation 360°", "Vidéoprojecteur et écran géant", "Éclairage d'ambiance", "Boule à facettes", "Livre d'or audio", "Sculpture sur ballons", "Étincelles froides"];
+const PRESTA = ["DJ / animation", "Photographie", "Photobooth", "Captation 360°", "Vidéoprojecteur et écran géant", "Éclairage d'ambiance", "Boule à facettes", "Livre d'or audio", "Sculpture sur ballons"];
 const STATUTS = [["contact", "Contact"], ["devis", "Devis envoyé"], ["relance", "Relance"], ["accepte", "Accepté"], ["acompte", "Acompte reçu"], ["preparation", "En préparation"], ["jourj", "Jour J"], ["livre", "Album livré"], ["perdu", "Perdu"]];
 const SL = Object.fromEntries(STATUTS); SL.album = "Album";
 const CHAMP = { type: "Type", date: "Date", titre: "Nom de l'événement", prenoms: "Prénoms", tel: "Téléphone", email: "E-mail", lieu: "Lieu", invites: "Invités", prestations: "Prestations", notes: "Notes", playlist: "Playlist", statut: "Statut" };
