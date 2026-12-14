@@ -3,6 +3,8 @@
    pour (types d'événement concernés, sinon tous), v2 (titre de la colonne du formulaire V2), old (n° de colonne de l'ancien formulaire), a (aide).
    Types : t texte court, p texte long, n nombre, h heure, r choix unique, c choix multiples.
    Types d'événement : mariage, bapteme, anniv, entreprise, privee, autre. */
+/* styles de musique : même liste pour la page avant devis et l'onglet Musique */
+window.STYLES_MUS = ["Années 60 / Rock'n'roll", "Années 70-80", "Années 90", "Années 2000", "Hits actuels", "Variété française", "Disco / Funk", "Rock", "Électro / Dance", "Rap / RnB", "Latino / Salsa", "Zouk / Kompa", "Slows"];
 window.QUEST = (() => {
   const ON = ["Oui", "Non"], ONS = ["Oui", "Non", "Je veux en savoir plus"], POUR = ["Surprises", "Jeux", "Discours", "Logistique / horaires", "Musique"];
   const CER = ["mariage", "bapteme", "autre"];
@@ -38,6 +40,8 @@ window.QUEST = (() => {
       { k: "fete3_s", t: "r", l: "Elle ou il ?", o: ["Femme", "Homme"], nodef: true, si: ["fete3", "*"] },
       { k: "fete4", t: "t", l: "Personne n°4 — prénom (facultatif)", nodef: true, si: ["fete3", "*"] },
       { k: "fete4_s", t: "r", l: "Elle ou il ?", o: ["Femme", "Homme"], nodef: true, si: ["fete4", "*"] },
+      { devis: 1, k: "ages", t: "t", l: "Quel âge fêtez-vous ?", a: "Plusieurs personnes fêtées ? Indiquez chaque âge (ex. : 40 et 45).", pour: ["anniv"], def: j => window.OPTIONS ? OPTIONS.agesTitre(j) : "" },
+      { devis: 1, k: "mstyles", t: "c", l: "Vos styles préférés", a: "Cochez ce que vous aimeriez entendre : je compose la soirée à partir de là. Déjà cochés : ce qui plaît en général à cet âge, à ajuster.", o: window.STYLES_MUS, nodef: true, def: j => window.OPTIONS ? OPTIONS.stylesDefaut(j) : [] },
       { k: "theme", t: "t", l: "Thème ou couleurs", a: "Ex. : champêtre, bohème, couleur pêche", v2: "Thème ou couleurs du mariage", old: 4 },
       { k: "tel2", t: "t", l: "Second téléphone (autre organisateur)", v2: "Téléphone marié(e) 2" },
     ] },

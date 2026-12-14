@@ -94,12 +94,12 @@ input::-webkit-date-and-time-value{text-align:left}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=13"></script>
+<script src="questions.js?v=14"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=45"></script>
-<script src="musique.js?v=11"></script>
+<script src="musique.js?v=12"></script>
 <script src="disco.js?v=6"></script>
-<script src="options.js?v=5"></script>
+<script src="options.js?v=6"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -112,7 +112,7 @@ const toast = t => { const e = $("toast"); e.textContent = t; e.classList.add("o
 const call = async body => { const r = await fetch(API, { method: "POST", body: JSON.stringify(body) }); if(!r.ok) throw new Error("Erreur " + r.status); return r.json(); };
 
 /* ---- vocabulaire selon le type d'événement ---- */
-const TYPES = ["Mariage", "Anniversaire", "Baptême", "Fête d'entreprise", "Soirée privée", "Autre"];
+const TYPES = ["Mariage", "Anniversaire", "Baptême", "Fête d'entreprise", "Comité des fêtes", "Soirée privée", "Autre"];
 const PRIX = {};   // les prix se verront dans le devis
 const PRESTA = ["DJ", "Animation", "Photographie", "Photobooth", "Captation 360°", "Vidéoprojecteur et écran géant", "Éclairage", "Livre d'or audio"];
 const STATUTS = [["contact", "Contact"], ["devis", "Devis envoyé"], ["relance", "Relance"], ["accepte", "Accepté"], ["acompte", "Acompte reçu"], ["preparation", "En préparation"], ["jourj", "Jour J"], ["livre", "Album livré"], ["perdu", "Perdu"]];
@@ -126,7 +126,8 @@ const secsFor = tk => QUEST.filter(sc => !sc.pour || sc.pour.includes(tk));
 const AVANT = ["", "contact", "devis", "relance"];
 const OPTS = { photos: "📷 Photographie", pb: "📸 Photobooth", opt_video: "📽 Vidéoprojecteur et écran géant", opt_eclairage: "💡 Éclairage", opt_360: "🎥 Captation 360°", opt_livre: "☎️ Livre d'or audio" };
 const secsVue = (j, tk) => { const pre = j.role !== "admin" && AVANT.includes(j.statut || ""), cache = OPTIONS.masquees(j);   // questions reprises par un onglet (Musique, Animations, Photobooth…)
-  return secsFor(tk).map(sc => Object.assign({}, sc, { q: sc.q.filter(q => !cache.has(q.k) && (!pre || q.devis)) })).filter(sc => sc.q.some(q => !q.pour || q.pour.includes(tk))); };
+  return secsFor(tk).map(sc => Object.assign({}, sc, { q: sc.q.filter(q => q.k === "mstyles" ? pre && OPTIONS.aMusique(j) && (j.fiche || {}).prestations && OPTIONS.normPresta(j.fiche.prestations).includes("DJ")   // styles : avant devis seulement (ensuite, onglet Musique)
+    : !cache.has(q.k) && (!pre || q.devis)) })).filter(sc => sc.q.some(q => !q.pour || q.pour.includes(tk))); };
 const prog = (sc, rep, tk) => { const qs = sc.q.filter(q => qVis(q, rep, tk)); return [qs.filter(q => ANS(rep[q.k])).length, qs.length]; };
 const DEF = "À définir ensemble";
 const titreAuto = (type, prenoms) => { const p = (prenoms || "").trim(); if(!p) return "";
@@ -334,7 +335,7 @@ function quest(j, pw, secId){
   const admin = j.role === "admin", f = j.fiche || {}, rep = j.rep = j.rep || {}, TK = QTYPE(f.type), asCli = admin && j._vueClient, pre = (!admin || asCli) && AVANT.includes(j.statut || "");
   let secs = secsVue(asCli ? Object.assign({}, j, { role: "client" }) : j, TK);
   /* avant le devis : une seule page, courte, sans sommaire */
-  if(pre){ const all = secs.flatMap(sc => sc.q), ord = ["lieu_type", "nb_lieux", "lieux_detail", "acces", "acces_d", "elec", "abri", "salle_adr", "vh_deb", "fin", "ad_repas", "enfants", "enf4", "enf10", "ballons", "cer_presta"];
+  if(pre){ const all = secs.flatMap(sc => sc.q), ord = ["lieu_type", "nb_lieux", "lieux_detail", "acces", "acces_d", "elec", "abri", "salle_adr", "vh_deb", "fin", "ages", "ad_repas", "enfants", "enf4", "enf10", "ballons", "mstyles", "cer_presta"];
     const opts = all.filter(q => OPTS[q.k]), rest = all.filter(q => !OPTS[q.k]).sort((a, b) => (ord.indexOf(a.k) + 1 || 99) - (ord.indexOf(b.k) + 1 || 99));
     const Q = rest.concat(opts.length ? [{ k: "_opts", t: "c", nodef: true, l: "Qu'est-ce qui vous tente ?", a: "Cochez ce qui vous intéresse : vous pourrez changer d'avis, rien n'est engagé.", o: opts.map(q => OPTS[q.k]) }] : []);
     secs = [{ id: "_devis", ic: "📝", t: "Pour votre devis", a: "Quelques questions, 2 minutes : c'est tout ce qu'il me faut pour un devis juste.", q: Q }]; secId = "_devis"; }
@@ -362,7 +363,7 @@ function quest(j, pw, secId){
   }
   const i = secs.findIndex(sc => sc.id === secId), sc = secs[i];
   const ops = q => q.nodef ? q.o : q.o ? q.o.concat(q.o.includes(DEF) || q.o.some(o => /^À définir/.test(o)) ? [] : [DEF]) : null;
-  const field = q => { const v = q.k === "_opts" ? Object.keys(OPTS).filter(k => ["Oui", "J'aimerais en savoir plus", "Je veux en savoir plus"].includes(rep[k])).map(k => OPTS[k]) : rep[q.k], dis = lock ? " disabled" : "";
+  const field = q => { const v = q.k === "_opts" ? Object.keys(OPTS).filter(k => ["Oui", "J'aimerais en savoir plus", "Je veux en savoir plus"].includes(rep[k])).map(k => OPTS[k]) : q.k === "mstyles" ? OPTIONS.styles(j) : rep[q.k] == null && q.def ? q.def(j) : rep[q.k], dis = lock ? " disabled" : "";
     if(q.t === "r" || q.t === "c"){ const cur = [].concat(v == null || v === "" ? [] : v), o = ops(q); const all = o.concat(cur.filter(x => !o.includes(x)));
       return `<div class="chips">${all.map(x => `<label class="chip${cur.includes(x) ? " on" : ""}"><input type="${q.t === "r" ? "radio" : "checkbox"}" name="q_${q.k}" value="${esc(x)}"${cur.includes(x) ? " checked" : ""}${dis}>${esc(x)}</label>`).join("")}</div>`; }
     const isDef = v === DEF, s = isDef ? "" : (v || "");

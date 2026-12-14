@@ -18,9 +18,19 @@ window.OPTIONS = (() => {
   const aAnimations = j => !parFiche(j) || P(j).includes("Animation");
   const aPhotobooth = j => parFiche(j) ? P(j).includes("Photobooth") : (j.rep || {}).pb === "Oui";
   const aLivre = j => parFiche(j) ? P(j).includes("Livre d'or audio") : ["Oui", "J'aimerais en savoir plus"].includes((j.rep || {}).opt_livre);
+  /* âge(s) fêté(s) : réponse du client, sinon lu dans le nom de l'événement (« 40 ans Audrey », « 60 ans Laurine et Fred ») */
+  const agesTitre = j => { const f = j.fiche || {}; return [...String((f.titre || "") + " " + (f.prenoms || "")).matchAll(/(\d{1,3})\s*ans\b/gi)].map(m => m[1]).join(" et "); };
+  const ages = j => (String((j.rep || {}).ages || agesTitre(j)).match(/\d{1,3}/g) || []).map(Number).filter(a => a > 0 && a < 120);
+  /* styles proposés d'office : la musique de leurs 15-25 ans, pour chaque âge fêté */
+  const stylesDefaut = j => { const an = +(String((j.fiche || {}).date || "").slice(0, 4)) || new Date().getFullYear(), S = new Set();
+    const dec = y => y < 1970 ? "Années 60 / Rock'n'roll" : y < 1990 ? "Années 70-80" : y < 2000 ? "Années 90" : y < 2010 ? "Années 2000" : "Hits actuels";
+    ages(j).forEach(a => [15, 20, 25].forEach(k => { if(a >= k) S.add(dec(an - a + k)); else S.add("Hits actuels"); }));
+    return (window.STYLES_MUS || []).filter(s => S.has(s)); };
+  /* styles du client : sa réponse, sinon l'onglet Musique, sinon la proposition selon l'âge */
+  const styles = j => { const r = (j.rep || {}).mstyles; if(Array.isArray(r)) return r; const m = (((j.jeux || {}).musique || {}).styles) || []; return m.length ? m : stylesDefaut(j); };
   /* questions du questionnaire reprises par un onglet : masquées là-bas (les réponses restent, l'onglet les montre) */
   const REPRISES = {
-    musique: ["entree_mode", "entree_mus", "dessert", "bal_mus", "choree", "choree_lien", "styles_ok", "styles_ko", "playlists"],   // toute la rubrique Musique : l'onglet Musique la remplace
+    musique: ["mstyles", "entree_mode", "entree_mus", "dessert", "bal_mus", "choree", "choree_lien", "styles_ok", "styles_ko", "playlists"],   // toute la rubrique Musique : l'onglet Musique la remplace
     animations: ["jeux", "jeux_autres", "jeux_txt", "jeux_moment", "blind", "blindtest", "karaoke", "kara_titres", "kara_moment", "binomes", "bin_univers", "bin_texte", "bin_duos", "bin_eviter", "bin_moment",
       "m12", "m12_texte", "m12_gages", "m12_public", "m12_cadeau", "m12_objets", "bingo", "bingo_format", "bingo_moment", "bingo_titres", "bingo_lots"],
     photobooth: ["pb", "pb_tpl", "pb_texte", "pb_impr", "pb_envie"],
@@ -101,5 +111,5 @@ window.OPTIONS = (() => {
       draw(); return;
     }
   }
-  return { view, normPresta, aMusique, aAnimations, aPhotobooth, aLivre, masquees, PRIX_LIVRE };
+  return { view, agesTitre, ages, stylesDefaut, styles, normPresta, aMusique, aAnimations, aPhotobooth, aLivre, masquees, PRIX_LIVRE };
 })();

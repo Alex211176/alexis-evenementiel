@@ -2,7 +2,7 @@
    Trois façons de choisir un morceau : la discothèque d'Alexis (écoute complète), Deezer (extrait de 30 s), ou l'écrire.
    Tout s'enregistre en tâche de fond (action espjeu, g = "musique"). */
 window.MUSIQUE = (() => {
-  const STYLES = ["Années 70-80", "Années 90", "Années 2000", "Hits actuels", "Variété française", "Disco / Funk", "Rock", "Électro / Dance", "Rap / RnB", "Latino / Salsa", "Zouk / Kompa", "Années 60 / Rock'n'roll", "Slows"];
+  const STYLES = window.STYLES_MUS;   // liste partagée avec la page avant devis (questions.js)
   const MOMENTS = {
     mariage: ["Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Arrivée du gâteau", "Dernière chanson de la soirée"],
     bapteme: ["Église : entrée", "Église : sortie", "Cérémonie : entrée", "Cérémonie : sortie"],
@@ -29,6 +29,7 @@ window.MUSIQUE = (() => {
     j.jeux = j.jeux || {};
     const typ = QTYPE(f.type);
     const J = j.jeux.musique = j.jeux.musique || { moments: (MOMENTS[typ] || MOMENTS.autre).map(l => ({ l, t: [] })), styles: [], eviter: "", playlist: "", coeur: [], notes: "" };
+    if(!J.styles.length) J.styles = OPTIONS.styles(j).slice();   // déjà cochés avant devis, sinon proposés selon l'âge fêté
     let last = JSON.stringify(J), tmr = 0;
     const save = (resume) => { clearTimeout(tmr); tmr = setTimeout(() => { const cur = JSON.stringify(J); if(cur === last) return; const sv = document.getElementById("musv"); sv && (sv.textContent = "enregistrement…");
       E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: J, resume: resume || "musique", who: f.prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error === "verrou" ? "fiche close" : r.error); last = cur; const e = document.getElementById("musv"); if(e){ e.textContent = "✓ enregistré"; setTimeout(() => e.textContent = "", 1800); } })
@@ -70,7 +71,7 @@ window.MUSIQUE = (() => {
       const repSave = (k, v) => { (j.rep = j.rep || {})[k] = v; clearTimeout(repSave[k]); repSave[k] = setTimeout(() => E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [k]: v }, who: f.prenoms || "" }).catch(() => E.toast("Non enregistré, réessayez")), 600); };   // questions du questionnaire reprises ici
       app.onchange = e => { const t = e.target;
         if(t.name === "mucho"){ repSave("choree", t.value); const y = scrollY; draw(); scrollTo(0, y); return; }
-        if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); } };
+        if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); (j.rep = j.rep || {}).mstyles = J.styles.slice(); E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { mstyles: J.styles }, who: f.prenoms || "" }).catch(() => {}); } };
       app.oninput = e => { if(e.target.id === "muchl") return repSave("choree_lien", e.target.value); const t = e.target, k = { muev: "eviter", mupl: "playlist", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
       app.onclick = e => {
         const a = e.target.closest("[data-add]"); if(a) return picker(a.dataset.add);
