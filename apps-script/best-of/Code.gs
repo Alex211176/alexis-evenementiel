@@ -107,6 +107,10 @@ function handle_(req) {
       d.secret = (Array.isArray(req.secret) ? req.secret : []).slice(0, 100).map(x => ({ t: String(x.t || '').slice(0, 1000), fait: !!x.fait, le: String(x.le || stamp_()).slice(0, 20) })).filter(x => x.t);
       espSave_(album, d); return { ok: true }; } finally { lk.releaseLock(); }
   }
+  if (req.action === 'trameadd') {   // un groupe proposé par un client rejoint la trame des binômes (photographe)
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return trameAdd_(String(req.cat || 'Personnalisé'), req.membres || [], String(req.pub || 'Tous')); } finally { lk.releaseLock(); }
+  }
   if (req.action === 'espjeu' || req.action === 'jeusync') {
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
     try { return req.action === 'espjeu' ? espJeu_(album, role, String(req.g || ''), req.data || {}, String(req.resume || ''), String(req.who || '')) : jeuSync_(album, role, String(req.g || '')); } finally { lk.releaseLock(); }
@@ -873,6 +877,17 @@ function jeuCat_() {
   try { c.put(k, JSON.stringify(out), 21600); } catch (e) {}
   out.defis = defisAll_();
   return out;
+}
+function trameAdd_(cat, membres, pub) {
+  const m = (Array.isArray(membres) ? membres : []).map(x => String(x).trim().slice(0, 60)).filter(String).slice(0, 8);
+  if (m.length < 2) return { ok: false, error: 'au moins 2 personnages' };
+  const rows = sheetsGet_(TRAMES.bin, ['Binômes!A2:N400'])[0], nom = m.join(' et ');
+  if (rows.some(r => String(r[1] || '').toLowerCase() === nom.toLowerCase())) return { ok: true, deja: true };
+  let last = 1, maxId = 0; rows.forEach((r, i) => { if (r.some(String)) last = i + 2; maxId = Math.max(maxId, +r[5] || 0); });
+  const pb = ['Enfant', 'Adulte', 'Tous'].indexOf(pub) >= 0 ? pub : 'Tous';
+  sheetsPut_(TRAMES.bin, [{ range: 'Binômes!A' + (last + 1), values: [[cat.slice(0, 40), nom, 'FALSE', pb, m.length, maxId + 1].concat(m)] }]);
+  CacheService.getScriptCache().remove('jeucat1');
+  return { ok: true, id: String(maxId + 1), ligne: last + 1 };
 }
 function espJeu_(album, role, g, data, resume, who) {
   if (!TRAMES[g] && g !== 'defis') return { ok: false, error: 'jeu' };

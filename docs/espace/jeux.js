@@ -117,7 +117,7 @@ window.JEUX = (() => {
       <div class="card">${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
         return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span></label>`).join("")}</details>`; }).join("")}</div>
       <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Un groupe par ligne, les noms séparés par « / ». Ex. : Julie / Marc, ou vos personnages préférés.</small>
-        <textarea id="jxduos"${dis}>${E.esc((J.duos || []).join("\n"))}</textarea>
+        <textarea id="jxduos"${dis}>${E.esc((J.duos || []).join("\n"))}</textarea>${j.role === "admin" ? `<div id="jxtr" style="margin-top:8px"></div>` : ""}
         <label class="f" for="jxtit">Texte sur les étiquettes</label><input id="jxtit" value="${E.esc(J.titre || titreDef)}"${dis}>
         <label class="f" for="jxev">Personnages ou univers à éviter</label><textarea id="jxev" style="min-height:60px"${dis}>${E.esc(J.eviter || "")}</textarea></div>`;
     if(!J.titre) J.titre = titreDef;
@@ -127,11 +127,20 @@ window.JEUX = (() => {
       document.getElementById("jxcnt").innerHTML = J.sep ? `<span>🧑 Adultes et ados : <b>${a}</b> personnages / ${adultes || "?"} joueurs${tag(a, adultes)}</span><span>👶 Enfants : <b>${e}</b> / ${enfants || "?"}${tag(e, enfants)}</span>`
         : `<span>🧑 Tous les joueurs : <b>${a}</b> personnages / ${adultes || "?"} prévus${tag(a, adultes)}</span>`;
       cats.forEach(c => { const el = app.querySelector(`[data-cc="${CSS.escape(c)}"]`); const k = C.bin.filter(x => x.cat === c && J.on.includes(x.id)).length; el && (el.textContent = k ? k + " choisi" + (k > 1 ? "s" : "") : ""); }); };
+    /* photographe : faire entrer un groupe proposé par le client dans la trame (pour tous les prochains clients) */
+    const drawTr = () => { const box = document.getElementById("jxtr"); if(!box) return; const D = duos();
+      box.innerHTML = D.length ? `<small style="display:block;color:var(--soft);margin:4px 0">🔒 Pour toi : ajouter un de ces groupes à ta trame, pour le proposer aux prochains clients.</small>` + D.map((d, i) => { const nom = d.join(" et "), deja = C.bin.some(x => x.nom.toLowerCase() === nom.toLowerCase());
+        return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:140px">${E.esc(nom)}</span>${deja ? '<small style="color:var(--ok)">✓ dans ta trame</small>' : `<select data-tc="${i}" style="width:auto;min-height:36px">${cats.concat(["Personnalisé"]).filter((c, k, a) => a.indexOf(c) === k).map(c => `<option>${E.esc(c)}</option>`).join("")}</select><select data-tp="${i}" style="width:auto;min-height:36px"><option>Tous</option><option>Enfant</option><option>Adulte</option></select><button class="btn sm" data-ta="${i}">＋ À ma trame</button>`}</div>`; }).join("") : ""; };
+    drawTr();
+    app.onclick = async e => { const b = e.target.closest("[data-ta]"); if(!b) return; const i = +b.dataset.ta, d = duos()[i]; b.disabled = true; b.textContent = "Ajout…";
+      try{ const r = await E.call({ action: "trameadd", album: E.G, pw: E.pw, cat: app.querySelector(`[data-tc="${i}"]`).value, pub: app.querySelector(`[data-tp="${i}"]`).value, membres: d }); if(!r.ok) throw new Error(r.error);
+        C.bin.push({ id: r.id || "", cat: "", nom: d.join(" et "), pub: "Tous", n: d.length, def: false, m: d }); E.toast(r.deja ? "Déjà dans ta trame" : "✓ Ajouté à ta trame"); drawTr(); }
+      catch(err){ E.toast("Ajout impossible (" + err.message + ")"); b.disabled = false; b.textContent = "＋ À ma trame"; } };
     count();
     app.onchange = e => { const t = e.target;
       if(t.name === "jxsep"){ J.sep = t.value === "1"; calc(); app.querySelectorAll("#jxsep .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); }
       else if(t.type === "checkbox"){ J.on = [...app.querySelectorAll(".jx-g input:checked")].map(i => i.value); }
-      else if(t.id === "jxduos") J.duos = t.value.split("\n").map(s => s.trim()).filter(String);
+      else if(t.id === "jxduos"){ J.duos = t.value.split("\n").map(s => s.trim()).filter(String); drawTr(); }
       else if(t.id === "jxtit") J.titre = t.value.trim();
       else if(t.id === "jxev") J.eviter = t.value.trim();
       else return; count(); sv.later(); };
