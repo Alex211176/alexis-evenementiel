@@ -94,7 +94,9 @@ window.MUSIQUE = (() => {
       let D = [], tq = 0;
       const render = async () => { const q = inp.value.trim(), nq = norm(q);
         if(onglet === "libre"){ res.innerHTML = q ? `<button class="btn pri" data-libre="1" style="margin-top:10px">＋ Ajouter « ${E.esc(q)} »</button><small style="display:block;color:var(--soft);margin-top:6px">${/^https?:\/\//i.test(q) ? "Le lien sera ouvert depuis la liste (▶)." : "Écrivez « Titre - Artiste », Alexis le trouvera."}</small>` : '<p class="sub" style="margin-top:10px">Écrivez « Titre - Artiste », ou collez le lien d\'une vidéo YouTube (ou autre).</p>'; return; }
-        if(nq.length < 2){ res.innerHTML = (onglet === "alexis" ? '<button class="btn pri" data-disco="1" style="margin-top:10px">🎧 Parcourir la discothèque (styles, décennies)</button>' : "") + '<p class="sub" style="margin-top:10px">Ou tapez au moins 2 lettres.</p>'; return; }
+        if(onglet === "alexis"){ inp.style.display = "none"; res.innerHTML = '<button class="btn pri" data-disco="1" style="margin-top:12px">🎧 Ouvrir la discothèque d\'Alexis</button><p class="sub" style="margin-top:8px">Recherche, styles, décennies, écoute en entier.</p>'; return; }
+        inp.style.display = "";
+        if(nq.length < 2){ res.innerHTML = '<p class="sub" style="margin-top:10px">Tapez au moins 2 lettres.</p>'; return; }
         if(onglet === "alexis"){ let B; try{ res.innerHTML = BASE ? "" : '<p class="sub" style="margin-top:10px">Chargement de la discothèque…</p>'; B = await base(E); }catch(err){ res.innerHTML = `<p class="sub">Discothèque indisponible (${E.esc(err.message)}).</p>`; return; }
           const ws = nq.split(" "), out = []; for(const t of B.t){ const h = B.n[t.k] || (B.n[t.k] = norm(t[2] + " " + t[3] + " " + t[1])); if(ws.every(w => h.includes(w))){ out.push(t); if(out.length >= 50) break; } }
           D = out.map(t => ({ src: "alexis", p: B.dirs[t[0]] + "/" + t[1], titre: t[2] || t[1].replace(/\.[^.]+$/, ""), artiste: t[3] || "", dur: t[4] }));
