@@ -7,7 +7,7 @@ window.QUEST = (() => {
   const ON = ["Oui", "Non"], ONS = ["Oui", "Non", "Je veux en savoir plus"], POUR = ["Surprises", "Jeux", "Discours", "Logistique / horaires", "Musique"];
   const CER = ["mariage", "bapteme", "autre"];
   const ceremonie = (k, nom, pour, v, old, avecMairie) => [
-    { k, t: "r", l: `Y a-t-il une ${nom} ?`, o: ON, pour, v2: `Y a-t-il une ${nom} ?`, old: old && old[0] },
+    { devis: 1, k, t: "r", l: `Y a-t-il une ${nom} ?`, o: ON, pour, v2: `Y a-t-il une ${nom} ?`, old: old && old[0] },
     { k: k + "_h", t: "h", l: "Horaire", si: [k, ["Oui"]], pour, v2: v + " — Horaire", old: old && old[1] },
     { k: k + "_l", t: "t", l: "Lieu et adresse", si: [k, ["Oui"]], pour, v2: avecMairie ? v + " — Lieu" : v + " — Lieu et adresse", old: old && old[2] },
     { k: k + "_maps", t: "t", l: "Lien Google Maps", si: [k, ["Oui"]], pour, v2: v + " — Lien Google Maps" },
@@ -26,7 +26,7 @@ window.QUEST = (() => {
     { k: "c" + n + "_pour", t: "c", l: "À contacter pour", o: POUR, si: ["c" + n, "*"], v2: `Contact ${n} — À contacter pour` },
   ];
   const trad = (k, l) => ({ k: "trad_" + k, t: "r", l, o: ["Oui", "Non", "À définir"], pour: ["mariage"], v2: `Traditions [${l}]` });
-  const opt = (k, l, v2, old) => ({ k: "opt_" + k, t: "r", l, o: ["Oui", "Non", "J'aimerais en savoir plus"], v2: v2 ? `Options souhaitées [${v2}]` : undefined, old });
+  const opt = (k, l, v2, old) => ({ devis: 1, k: "opt_" + k, t: "r", l, o: ["Oui", "Non", "J'aimerais en savoir plus"], v2: v2 ? `Options souhaitées [${v2}]` : undefined, old });
 
   return [
     { id: "evt", ic: "🎉", t: "L'événement", q: [
@@ -42,13 +42,13 @@ window.QUEST = (() => {
       { k: "tel2", t: "t", l: "Second téléphone (autre organisateur)", v2: "Téléphone marié(e) 2" },
     ] },
     { id: "inv", ic: "👥", t: "Les invités", q: [
-      { k: "ad_vh", t: "n", l: "Adultes au vin d'honneur / à l'apéritif", a: "Approximatif", v2: "Nombre d'adultes au vin d'honneur" },
-      { k: "ad_repas", t: "n", l: "Adultes au repas", a: "Approximatif", v2: "Nombre d'adultes au repas", old: 9 },
+      { devis: 1, k: "ad_vh", t: "n", l: "Adultes au vin d'honneur / à l'apéritif", a: "Approximatif", v2: "Nombre d'adultes au vin d'honneur" },
+      { devis: 1, k: "ad_repas", t: "n", l: "Adultes au repas", a: "Approximatif", v2: "Nombre d'adultes au repas", old: 9 },
       { k: "tables", t: "n", l: "Nombre de tables", a: "Utile pour le Bingo Disco et le blind test par table", v2: "Nombre de tables" },
       { k: "connaissent", t: "r", l: "Vos invités se connaissent-ils bien ?", o: ["Oui", "La plupart", "Peu", "Pas du tout"], v2: "Les deux familles se connaissent-elles bien ?", old: 6 },
-      { k: "enfants", t: "r", l: "Y aura-t-il des enfants ?", o: ON, v2: "Y aura-t-il des enfants ?" },
+      { devis: 1, k: "enfants", t: "r", l: "Y aura-t-il des enfants ?", o: ON, v2: "Y aura-t-il des enfants ?" },
       { k: "enf4", t: "n", l: "Enfants de moins de 4 ans", si: ["enfants", ["Oui"]], v2: "Nombre d'enfants de moins de 4 ans" },
-      { k: "enf10", t: "n", l: "Enfants de 4 à 10 ans", si: ["enfants", ["Oui"]], v2: "Nombre d'enfants de 4 à 10 ans", old: 10 },
+      { devis: 1, k: "enf10", t: "n", l: "Enfants de 4 à 10 ans", si: ["enfants", ["Oui"]], v2: "Nombre d'enfants de 4 à 10 ans", old: 10 },
       { k: "enf15", t: "n", l: "Ados de 11 à 15 ans", si: ["enfants", ["Oui"]], v2: "Nombre d'ados de 11 à 15 ans" },
     ] },
     { id: "con", ic: "📇", t: "Vos proches à contacter", a: "Les personnes que je pourrai appeler pour préparer les surprises, les jeux ou la logistique.", q: [
@@ -69,7 +69,7 @@ window.QUEST = (() => {
       { k: "laique_sortie", t: "t", l: "Musique de sortie", si: ["laique", ["Oui"]], pour: CER, v2: "Cérémonie laïque — Musique de sortie" },
     ] },
     { id: "pho", ic: "📷", t: "Photos", q: [
-      { k: "photos", t: "r", l: "Souhaitez-vous que je m'occupe de photos posées ?", o: ON, v2: "Souhaitez-vous que je m'occupe de photos (préparatifs, couple, groupe) ?" },
+      { devis: 1, k: "photos", t: "r", l: "Souhaitez-vous que je m'occupe de photos posées ?", o: ON, v2: "Souhaitez-vous que je m'occupe de photos (préparatifs, couple, groupe) ?" },
       { k: "photos_quoi", t: "c", l: "Quelles photos ?", o: ["Préparatifs", "Photos de vous (couple, personne fêtée)", "Photos de groupe"], si: ["photos", ["Oui"]], v2: "Quelles photos souhaitez-vous ?" },
       { k: "prep_hl", t: "t", l: "Préparatifs : heure et lieu", si: ["photos", ["Oui"]], v2: "Heure et lieu des préparatifs" },
       { k: "couple_h", t: "h", l: "Photos de vous : heure", si: ["photos", ["Oui"]], v2: "Heure des photos de couple", old: 39 },
@@ -78,17 +78,17 @@ window.QUEST = (() => {
       { k: "groupe_l", t: "t", l: "Photos de groupe : lieu (+ lien Maps)", si: ["photos", ["Oui"]], v2: "Lieu des photos de groupe (+ lien Maps)", old: 37 },
     ] },
     { id: "lie", ic: "📍", t: "Lieux et horaires", q: [
-      { k: "vh_deb", t: "h", l: "Début du vin d'honneur / de l'apéritif", v2: "Heure de début du vin d'honneur", old: 41 },
+      { devis: 1, k: "vh_deb", t: "h", l: "Début du vin d'honneur / de l'apéritif", v2: "Heure de début du vin d'honneur", old: 41 },
       { k: "vh_fin", t: "h", l: "Fin du vin d'honneur / de l'apéritif", v2: "Heure de fin du vin d'honneur" },
       { k: "vh_lieu", t: "t", l: "Lieu du vin d'honneur / de l'apéritif (+ lien Maps)", v2: "Lieu du vin d'honneur (+ lien Maps)", old: 42 },
       { k: "sirop", t: "r", l: "Bar à sirop ?", o: ON, v2: "Bar à sirop ?" },
-      { k: "salle", t: "t", l: "Nom du lieu de réception", v2: "Nom du lieu de réception" },
-      { k: "salle_adr", t: "t", l: "Adresse du lieu de réception (+ lien Maps)", v2: "Adresse du lieu de réception (+ lien Maps)" },
+      { devis: 1, k: "salle", t: "t", l: "Nom du lieu de réception", v2: "Nom du lieu de réception" },
+      { devis: 1, k: "salle_adr", t: "t", l: "Adresse du lieu de réception (+ lien Maps)", v2: "Adresse du lieu de réception (+ lien Maps)" },
       { k: "gerant", t: "t", l: "Contact du gérant (nom et téléphone)", v2: "Contact du gérant (nom et téléphone)" },
       { k: "install", t: "h", l: "Heure d'installation possible", v2: "Heure d'installation possible" },
-      { k: "fin", t: "h", l: "Heure de fin imposée par la salle", v2: "Heure de fin imposée par la salle" },
+      { devis: 1, k: "fin", t: "h", l: "Heure de fin imposée par la salle", v2: "Heure de fin imposée par la salle" },
       { k: "limiteur", t: "r", l: "Limiteur de son ou contraintes particulières ?", o: ["Non", "Oui (précisez dans le dernier écran)", "Je ne sais pas"], v2: "Limiteur de son ou contraintes particulières ?" },
-      { k: "inout", t: "r", l: "Repas et soirée en intérieur ou en extérieur ?", o: ["Intérieur", "Extérieur", "Les deux"], v2: "Repas et soirée en intérieur ou en extérieur ?" },
+      { devis: 1, k: "inout", t: "r", l: "Repas et soirée en intérieur ou en extérieur ?", o: ["Intérieur", "Extérieur", "Les deux"], v2: "Repas et soirée en intérieur ou en extérieur ?" },
     ] },
     { id: "der", ic: "🕰", t: "Déroulé", q: [
       { k: "table_h", t: "h", l: "Heure du passage à table", v2: "Heure du passage à table" },
@@ -117,7 +117,7 @@ window.QUEST = (() => {
       { k: "playlists", t: "p", l: "Liens de vos playlists", v2: "Liens de vos playlists", old: 45 },
     ] },
     { id: "ani", ic: "🎲", t: "Animations", q: [
-      { k: "jeux", t: "r", l: "Souhaitez-vous des jeux ?", o: ["Oui", "Quelques-uns, sans excès", "Non"], v2: "Souhaitez-vous des jeux pendant votre mariage ?", old: 5 },
+      { devis: 1, k: "jeux", t: "r", l: "Souhaitez-vous des jeux ?", o: ["Oui", "Quelques-uns, sans excès", "Non"], v2: "Souhaitez-vous des jeux pendant votre mariage ?", old: 5 },
       { k: "jeux_autres", t: "c", l: "Jeux qui vous tentent", o: ["Blind test personnalisé", "Jeu des différences", "Quiz sur vous"], si: ["jeux", ["Oui", "Quelques-uns, sans excès"]], v2: "Autres jeux qui vous tentent" },
       { k: "jeux_txt", t: "p", l: "Autres envies de jeux", si: ["jeux", ["Oui", "Quelques-uns, sans excès"]], old: [7, 8] },
       { k: "blindtest", t: "p", l: "Pour le blind test : années ou souvenirs marquants", si: ["jeux", ["Oui", "Quelques-uns, sans excès"]], v2: "Pour le blind test : années ou souvenirs marquants" },
@@ -139,11 +139,11 @@ window.QUEST = (() => {
       { k: "bingo_moment", t: "r", l: "Moment", o: ["Entre les plats", "Au dessert", "En soirée", "À définir"], si: ["bingo", ["Oui"]], v2: "Bingo Disco — Moment" },
       { k: "bingo_titres", t: "p", l: "Titres à glisser dans les grilles", si: ["bingo", ["Oui"]], v2: "Titres à glisser dans les grilles" },
       { k: "bingo_lots", t: "r", l: "Lots", o: ["Nous les fournissons", "À définir ensemble"], si: ["bingo", ["Oui"]], v2: "Bingo Disco — Lots" },
-      { k: "ballons", t: "r", l: "Sculpture sur ballons ?", o: ["Oui", "Non", "À définir"], si: ["enfants", ["Oui"]], v2: "Sculpture sur ballons ?", old: 11 },
+      { devis: 1, k: "ballons", t: "r", l: "Sculpture sur ballons ?", o: ["Oui", "Non", "À définir"], si: ["enfants", ["Oui"]], v2: "Sculpture sur ballons ?", old: 11 },
       { k: "enf_jeux", t: "c", l: "Jeux pour les enfants ?", o: ["Chaises musicales", "Danse des enfants", "Je ne sais pas, proposez-moi"], si: ["enfants", ["Oui"]], v2: "Jeux pour les enfants ?" },
       { k: "enf_moment", t: "r", l: "Moment préféré pour les enfants", o: ["Vin d'honneur", "Entre les plats", "Début de soirée"], si: ["enfants", ["Oui"]], v2: "Moment préféré pour les enfants" },
       { k: "enf_anim", t: "t", l: "Espace ou animateur enfants prévu par ailleurs ?", si: ["enfants", ["Oui"]], v2: "Espace ou animateur enfants prévu par ailleurs ?" },
-      { k: "pb", t: "r", l: "Photobooth ?", o: ["Oui", "Non", "J'aimerais en savoir plus"], v2: "Photobooth ?", old: 58 },
+      { devis: 1, k: "pb", t: "r", l: "Photobooth ?", o: ["Oui", "Non", "J'aimerais en savoir plus"], v2: "Photobooth ?", old: 58 },
       { k: "pb_tpl", t: "t", l: "Template(s) choisi(s)", a: "Ouvrez la galerie, puis notez ici le nom du ou des templates qui vous plaisent.", url: ["/templates-photobooth.html", "🖼 Voir les templates photobooth"], si: ["pb", ["Oui"]], v2: "Template(s) choisi(s)" },
       { k: "pb_texte", t: "t", l: "Texte à afficher sur les photos", si: ["pb", ["Oui"]], v2: "Texte à afficher sur les photos" },
       { k: "pb_impr", t: "r", l: "Impression", o: ["Illimitée", "Sans impression (galerie en ligne)", "À définir"], si: ["pb", ["Oui"]], v2: "Impression" },
@@ -156,7 +156,7 @@ window.QUEST = (() => {
       opt("360", "Captation 360° des moments clés", "Captation 360° des moments clés de la soirée", 59),
       opt("livre", "Livre d'or audio", "Livre d'or audio"),
       { k: "projet", t: "p", l: "Un projet particulier ou une info à me transmettre ?", v2: "Un projet particulier ou une info à me transmettre ?", old: 60 },
-      { k: "connu", t: "r", l: "Comment m'avez-vous connu ?", o: ["Bouche-à-oreille", "Lieu de réception", "Facebook / Instagram", "Site internet", "Salon"], v2: "Comment m'avez-vous connu ?" },
+      { devis: 1, k: "connu", t: "r", l: "Comment m'avez-vous connu ?", o: ["Bouche-à-oreille", "Lieu de réception", "Facebook / Instagram", "Site internet", "Salon"], v2: "Comment m'avez-vous connu ?" },
     ] },
   ];
 })();
