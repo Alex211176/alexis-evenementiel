@@ -37,15 +37,16 @@ window.JEUX = (() => {
     .jx-mu.on{color:var(--acc);border-color:var(--acc)}
     @media (max-width:520px){.jx-mn{width:74px;font-size:13px}}`; document.head.appendChild(s); }
 
-  async function cat(E){ if(CAT) return CAT; const r = await E.call({ action: "jeucat", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error || "catalogue"); return CAT = r; }
+  async function cat(E){ if(CAT) return CAT; const r = await E.call(E.cpl ? { action: "cplcat", album: E.G, c: E.cpl } : { action: "jeucat", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error || "catalogue"); return CAT = r; }
 
   /* enregistrement en tâche de fond, avec un résumé lisible pour l'historique */
   function saver(E, j, g, resumeOf){
     let tmr = 0, last = JSON.stringify(j.jeux[g] || {}), lastObj = JSON.parse(last);
-    const flush = () => { clearTimeout(tmr); const cur = JSON.stringify(j.jeux[g]); if(cur === last) return;
+    const flush = () => { clearTimeout(tmr); const cur = JSON.stringify(j.jeux[g]); if(cur === last) return Promise.resolve();
       const resume = resumeOf(lastObj, j.jeux[g]), sv = document.getElementById("jxsv"); sv && (sv.textContent = "enregistrement…");
-      E.call({ action: "espjeu", album: E.G, pw: E.pw, g, data: j.jeux[g], resume, who: (j.fiche || {}).prenoms || "" })
-        .then(r => { if(!r.ok) throw new Error(r.error === "verrou" ? "jeux clos" : r.error); last = cur; lastObj = JSON.parse(cur);
+      return E.call(E.cpl ? { action: "cplput", album: E.G, c: E.cpl, contenu: j.jeux[g], resume } : { action: "espjeu", album: E.G, pw: E.pw, g, data: j.jeux[g], resume, who: (j.fiche || {}).prenoms || "" })
+        .then(r => { if(!r.ok && r.error === "secret"){ last = cur; lastObj = JSON.parse(cur); return; }   // confié à un complice entre-temps : plus rien à écrire ici
+          if(!r.ok) throw new Error(r.error === "verrou" ? "jeux clos" : r.error); last = cur; lastObj = JSON.parse(cur);
           if(resume && j.role === "admin") (j.hist = j.hist || []).push({ le: "à l'instant", par: "Alexis", champ: "jeu." + g, avant: "", apres: resume });
           const e = document.getElementById("jxsv"); if(e){ e.textContent = "✓ enregistré"; setTimeout(() => e.textContent = "", 1800); } })
         .catch(err => { E.toast("Non enregistré (" + err.message + "). Nouvel essai…"); tmr = setTimeout(flush, 5000); }); };
@@ -92,7 +93,7 @@ window.JEUX = (() => {
           <a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes${badge(j, "bin")}<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
           <a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo${badge(j, "defis")}<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>
 ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices || []).filter(x => x.jeu === k); return `<a class="qsec" data-g="${k}"><span class="ic">${S.ic}</span><div class="t">${S.t}${badge(j, k)}<small>Une surprise préparée en secret par un ami${cp.length ? " · confié à " + E.esc(cp.map(x => x.nom).join(", ")) : ""}</small></div><span style="color:var(--soft)">›</span></a>`; }).join("")}
-          <a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois${badge(j, "m12")}<small>13 joueurs, un objet à rapporter par mois, des gages${m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
+          <a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois${badge(j, "m12")}<small>13 joueurs, un objet à rapporter par mois, des gages${m12.secret ? " · 🤫 préparé en secret" + ((j.complices || []).some(x => x.jeu === "m12") ? " par " + E.esc((j.complices || []).filter(x => x.jeu === "m12").map(x => x.nom).join(", ")) : "") : m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
         </div>`;
       if(j.role === "admin") app.insertAdjacentHTML("beforeend", `<div class="card priv"><h2 style="font-size:23px">Tes trames</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Ce que tu coches dans les trames devient la présélection proposée à tous les clients.</small>
         <div class="row"><a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/1bSMczmy79GEPpVx0aj2MHZ5c63c0Iydq7vds9ea8LMI/edit">🎭 Trame binômes</a><a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/1XDNUq-WFIcvWWHmywRxHmFAN5zduffTOZmp-SpxWlIM/edit">📅 Trame 12 mois</a><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1Pg2da7txrMPuwMVdATRLDZXTdI5Ubdk6">📸 Défis photo</a><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1yh-anDvw14JtlQ32AM9mqaa6QmpvHQLM">📁 Copies des clients</a></div></div>`);
@@ -103,28 +104,44 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     (g === "bin" ? binomes : g === "defis" ? defisV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
   }
 
-  /* ---------------- jeu des différences : les clients le confient à un ami, qui le prépare avec son propre code ---------------- */
-  function secretV(E, j, C, lock, jeu){
-    const SC = window.SECRETS[jeu], app = E.app, admin = j.role === "admin", f = j.fiche || {}, CP = (j.complices || []).filter(x => x.jeu === jeu);
+  /* ---------------- complices : confier un jeu en secret à un ami (lien + code à lui envoyer) ---------------- */
+  function cplBox(E, j, jeu, titre, lock, apres, avant){
+    const f = j.fiche || {}, CP = (j.complices || []).filter(x => x.jeu === jeu);
     const lien = c => location.origin + "/espace/?g=" + encodeURIComponent(E.G) + "&c=" + c;
-    const msg = c => `Coucou ! On aimerait te confier une animation surprise pour ${f.titre || "notre fête"} : « ${SC.t} », avec Alexis. Tout est expliqué ici (chut, on ne verra rien) : ${lien(c)}`;
-    const S = (j.secretJeux || {})[jeu] || {};
-    app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">${SC.ic} ${SC.t}</h1>
-      <p class="sub">${SC.desc} C'est une surprise : un ami ou une amie le prépare avec moi, en secret, et vous n'en voyez rien.</p>${choixBar(E, j, jeu, lock)}
-      <div class="card"><h2>À qui le confier ?</h2>
-        ${CP.map(x => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1">🤫 <b style="font-weight:400">${E.esc(x.nom)}</b><small style="display:block;color:var(--soft)">${x.pret ? "Préparation commencée" : "Pas encore commencé"}</small></span>
+    const msg = c => `Coucou ! On aimerait te confier une animation surprise pour ${f.titre || "notre fête"} : « ${titre} », avec Alexis. Tout est expliqué ici (chut, on ne verra rien) : ${lien(c)}`;
+    const html = `${CP.map(x => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1">🤫 <b style="font-weight:400">${E.esc(x.nom)}</b><small style="display:block;color:var(--soft)">${x.pret ? "Préparation commencée" : "Pas encore commencé"}</small></span>
           <a class="btn sm" href="sms:${E.esc((x.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msg(x.code))}">💬 Lui envoyer</a><button class="btn sm" data-cp="${x.code}">Copier le lien</button></div>`).join("")}
         ${lock ? "" : `<label class="f" for="cpn">Prénom de votre complice</label><input id="cpn" placeholder="Ex. : Julie (témoin, meilleure amie…)">
         <label class="f" for="cpt">Son téléphone (facultatif)</label><input id="cpt" type="tel">
-        <div class="row" style="margin-top:10px"><button class="btn pri" id="cpadd">${CP.length ? "Ajouter un autre complice" : "Confier le jeu"}</button></div>`}
-      </div>
+        <div class="row" style="margin-top:10px"><button class="btn pri" id="cpadd">${CP.length ? "Ajouter un autre complice" : "Confier le jeu"}</button></div>`}`;
+    const click = async e => { const c = e.target.closest("[data-cp]"); if(c){ navigator.clipboard.writeText(msg(c.dataset.cp)).then(() => E.toast("Message et lien copiés")); return true; }
+      if(e.target.id !== "cpadd") return false; const nom = document.getElementById("cpn").value.trim(); if(nom.length < 2){ document.getElementById("cpn").focus(); return true; }
+      e.target.disabled = true; try{ if(avant) await avant(); const r = await E.call({ action: "cpladd", album: E.G, pw: E.pw, jeu, nom, tel: document.getElementById("cpt").value.trim() }); if(!r.ok) throw new Error(r.error);
+        (j.complices = j.complices || []).push(r.complice); E.toast("✓ Confié à " + nom + " : envoyez-lui le lien"); apres(); }
+      catch(err){ E.toast("Impossible (" + err.message + ")"); e.target.disabled = false; } return true; };
+    return { html, click };
+  }
+
+  /* ---------------- 12 mois confié en secret : les clients ne voient plus que leurs complices ---------------- */
+  function douzeSecret(E, j, C, lock){
+    const app = E.app, B = cplBox(E, j, "m12", "Jeu des 12 mois", lock, () => douzeSecret(E, j, C, lock));
+    app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">📅 Jeu des 12 mois</h1>
+      <p class="sub">🤫 Ce jeu est préparé en secret avec Alexis : les objets, les gages et les cadeaux seront une surprise. Vous découvrirez tout le jour J.</p>${choixBar(E, j, "m12", lock)}
+      <div class="card"><h2>Vos complices</h2>${B.html}</div>`;
+    document.getElementById("jxback").onclick = () => view(E, j); wireChoix(E, j, "m12");
+    app.onclick = e => { B.click(e); };
+  }
+
+  /* ---------------- jeu des différences : les clients le confient à un ami, qui le prépare avec son propre code ---------------- */
+  function secretV(E, j, C, lock, jeu){
+    const SC = window.SECRETS[jeu], app = E.app, admin = j.role === "admin", B = cplBox(E, j, jeu, SC.t, lock, () => secretV(E, j, C, lock, jeu));
+    const S = (j.secretJeux || {})[jeu] || {};
+    app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">${SC.ic} ${SC.t}</h1>
+      <p class="sub">${SC.desc} C'est une surprise : un ami ou une amie le prépare avec moi, en secret, et vous n'en voyez rien.</p>${choixBar(E, j, jeu, lock)}
+      <div class="card"><h2>À qui le confier ?</h2>${B.html}</div>
       ${admin ? `<div class="card priv"><h2>Sa préparation</h2>${(S.manches || []).length ? S.manches.map((m, i) => `<p style="margin:8px 0"><b style="font-weight:400">${i + 1}. ${E.esc(m[SC.champs[0][0]] || "?")}</b><br><small style="color:var(--soft)">${SC.champs.slice(1).map(c => m[c[0]] ? E.esc(c[1].replace(/ \(.*\)/, "")) + " : " + E.esc(m[c[0]]) : "").filter(Boolean).join(" · ")}</small></p>`).join("") + `<small style="color:var(--soft)">Par ${E.esc(S.par || "")}, ${E.esc(String(S.maj || "").slice(0, 10))}</small>` : '<p class="sub" style="margin:0">Rien pour l\'instant.</p>'}</div>` : ""}`;
     document.getElementById("jxback").onclick = () => view(E, j); wireChoix(E, j, jeu);
-    app.onclick = async e => { const c = e.target.closest("[data-cp]"); if(c){ navigator.clipboard.writeText(msg(c.dataset.cp)).then(() => E.toast("Message et lien copiés")); return; }
-      if(e.target.id !== "cpadd") return; const nom = document.getElementById("cpn").value.trim(); if(nom.length < 2) return document.getElementById("cpn").focus();
-      e.target.disabled = true; try{ const r = await E.call({ action: "cpladd", album: E.G, pw: E.pw, jeu, nom, tel: document.getElementById("cpt").value.trim() }); if(!r.ok) throw new Error(r.error);
-        (j.complices = j.complices || []).push(r.complice); E.toast("✓ Confié à " + nom + " : envoyez-lui le lien"); secretV(E, j, C, lock, jeu); }
-      catch(err){ E.toast("Impossible (" + err.message + ")"); e.target.disabled = false; } };
+    app.onclick = e => { B.click(e); };
   }
 
   /* ---------------- défis photo : tous proposés, sauf si le client coche seulement ceux qu'il veut ---------------- */
@@ -239,9 +256,10 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
 
   /* ---------------- 12 mois ---------------- */
   function douze(E, j, C, lock){
-    const app = E.app, f = j.fiche || {}, occ = occasion(f.type);
-    const J = j.jeux.m12 = j.jeux.m12 || { reglages: { titre: f.titre || "", sous: f.date ? E.fdate(f.date, { day: "2-digit", month: "2-digit", year: "numeric" }) : "", perso: f.prenoms || "", occasion: occ, type: "Sur place", contenu: "Objet + gage", cadeau: "Cadeaux cochés", public: "Tous publics" },
-      objets: C.objets.filter(x => x.def).map(x => x.nom), gages: C.gages.filter(x => x.def).map(x => x.nom), cadeaux: C.cadeaux.filter(x => x.def).map(x => x.nom), plus: { objets: [], gages: [], cadeaux: [] } };
+    const app = E.app, f = j.fiche || {}, occ = occasion(f.type), admin = j.role === "admin", cpl = j.role === "complice";
+    if(!admin && !cpl && (j.jeux.m12 || {}).secret) return douzeSecret(E, j, C, lock);
+    const J = j.jeux.m12 = (j.jeux.m12 && j.jeux.m12.reglages) ? j.jeux.m12 : Object.assign({ reglages: { titre: f.titre || "", sous: f.date ? E.fdate(f.date, { day: "2-digit", month: "2-digit", year: "numeric" }) : "", perso: f.prenoms || "", occasion: occ, type: "Sur place", contenu: "Objet + gage", cadeau: "Cadeaux cochés", public: "Tous publics" },
+      objets: C.objets.filter(x => x.def).map(x => x.nom), gages: C.gages.filter(x => x.def).map(x => x.nom), cadeaux: C.cadeaux.filter(x => x.def).map(x => x.nom), plus: { objets: [], gages: [], cadeaux: [] } }, j.jeux.m12 || {});   // { secret: true } seul : confié avant tout choix
     J.plus = J.plus || { objets: [], gages: [], cadeaux: [] }; const R = J.reglages;
     const auto = gensDe(f, j.rep);
     if(!R.gens || (!R.gensManuel && JSON.stringify(R.gens) !== JSON.stringify(auto))){ R.gens = auto; if(auto.length) R.perso = auto.map(g => g.n).join(" et "); }   // suit le questionnaire tant que personne ne les a changées ici
@@ -278,10 +296,15 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       return `<button type="button" class="jx-mu${m ? " on" : ""}" data-mu="${E.esc(key)}" title="Musique">🎵${m ? " " + E.esc(m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : "") : ""}</button>`; };
     const slot = (i, kind, n) => { const c = J.cal[i], v = kind === "o" ? c.o : (c.g || [])[n];
       return `<div class="jx-sr"><button type="button" class="jx-slot${v ? " on" : ""}" data-slot="${i}|${kind}|${n || 0}"${dis}>${v ? E.esc(perso(v)) : kind === "o" ? "＋ Objet" : n ? "＋ 2e gage" : "＋ Gage"}</button>${v ? musBtn(kind + "|" + v) : ""}</div>`; };
+    const CB = cplBox(E, j, "m12", "Jeu des 12 mois", lock, () => { J.secret = true; douzeSecret(E, j, C, lock); }, () => sv.flush());
+    const CPm = () => (j.complices || []).filter(x => x.jeu === "m12");
+    const secretAdmin = () => J.secret || CPm().length ? `<div class="card priv"><b style="font-weight:400">🤫 ${J.secret ? "Secret : les clients ne voient pas ce jeu" : "Visible par les clients"}</b><small style="display:block;color:var(--soft);margin-top:4px">${CPm().length ? "Confié à " + E.esc(CPm().map(x => x.nom).join(", ")) + (J.par ? " · dernière retouche par " + E.esc(J.par) : "") : "Aucun complice pour l'instant."}</small>
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="jxsecret">${J.secret ? "👁 Rendre visible aux clients" : "🤫 Remettre en secret"}</button></div></div>` : "";
     const draw = () => {
       const K = C.cadeaux.filter(x => okOcc(x) && okPub(x)), avecO = R.contenu !== "Gage seul", avecG = R.contenu !== "Objet seul";
-      app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">📅 Jeu des 12 mois</h1>
-        <p class="sub">13 joueurs montent sur scène. À chaque mois, il faut rapporter un objet : le dernier revenu fait un gage. Le dernier joueur en jeu gagne un cadeau. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "m12", lock)}
+      app.innerHTML = `${cpl ? `<p class="sub" style="margin:0 0 2px">${E.esc(f.titre || "")}${f.date ? " · " + E.esc(E.fdate(f.date)) : ""}</p>` : '<button class="btn sm" id="jxback">← Jeux</button>'}<h1 style="margin-top:14px">📅 Jeu des 12 mois</h1>
+        <p class="sub">${cpl ? `Bonjour ${E.esc(j.cplNom || "")} ! Merci de préparer cette surprise${R.perso ? " pour " + E.esc(R.perso) : ""} : elles ne voient rien de cette page. ` : ""}13 joueurs montent sur scène. À chaque mois, il faut rapporter un objet : le dernier revenu fait un gage. Le dernier joueur en jeu gagne un cadeau. <span class="saved" id="jxsv"></span></p>${cpl ? "" : choixBar(E, j, "m12", lock)}
+        ${admin ? secretAdmin() : ""}
         <div class="jx-cnt" id="jxcnt"></div>
         ${syncBox(E, j, "m12")}
         <div class="card"><h2>Réglages</h2>
@@ -301,7 +324,9 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
           <div id="jxcal">${J.cal.map((c, i) => `<div class="jx-mois" data-m="${i}">${lock ? "" : `<span class="jx-h" data-h="${i}" aria-label="Déplacer">⠿</span>`}<span class="jx-mn">${MOIS_E[i]} ${MOIS[i]}</span><div class="jx-sl">${avecO ? slot(i, "o") : ""}${avecG ? slot(i, "g", 0) + (nbG() === 2 ? slot(i, "g", 1) : "") : ""}</div></div>`).join("")}</div></div>
         ${j.role === "admin" ? `<div class="card priv"><b style="font-weight:400">🏆 Musique de la finale (gagnant et cadeau)</b><div style="margin-top:6px">${musBtn("finale")}</div><small style="display:block;color:var(--soft);margin-top:6px">Les 🎵 de chaque objet et gage, comme celle-ci, viennent de ta base (Playlists 320 kbps d'abord) ; tes associations du programme sont reprises d'office.</small></div>` : ""}
         ${R.cadeau !== "Cadeaux cochés" ? "" : `<div class="card"><h2>Cadeau du gagnant</h2>${list("cadeaux", K, x => x.bud ? ` <span class="jx-tag">${E.esc(x.bud)}</span>` : "")}${persoList("cadeaux")}</div>`}
-        ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Tout vider et recommencer</button></p>`}`;
+        ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Tout vider et recommencer</button></p>`}
+        ${!admin && !cpl && !lock ? `<div class="card"><h2>🤫 Et si c'était une surprise ?</h2><p class="sub" style="margin:0 0 4px">Vous pouvez confier ce jeu à un ami ou une amie : il le prépare avec Alexis, avec son propre lien. Vous ne verrez alors plus rien de ce qui est choisi, tout sera une surprise le jour J.</p>${CB.html}</div>` : ""}
+        ${cpl ? '<p class="sub" style="margin-top:18px">Tout s\'enregistre au fur et à mesure : vous pouvez revenir avec ce lien quand vous voulez. Une question ? Appelez Alexis au 06 18 85 58 92.</p>' : ""}`;
       count(); wire(); };
     const count = () => { const o = J.cal.filter(c => c.o).length, g = J.cal.filter(c => (c.g || []).filter(Boolean).length >= nbG()).length;
       const t = (lab, n) => `<span>${lab} : <b>${n}</b> / 12${n >= 12 ? ' <span class="jx-ok">✓</span>' : ""}</span>`;
@@ -362,7 +387,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(e.clientY < 60) scrollBy(0, -12); else if(e.clientY > innerHeight - 60) scrollBy(0, 12); };
       box.onpointerup = box.onpointercancel = () => { if(from < 0) return; if(over >= 0 && over !== from){ const [x] = J.cal.splice(from, 1); J.cal.splice(over, 0, x); syncLists(); sv.later(); } from = -1; const y = scrollY; draw(); scrollTo(0, y); }; }
     function wire(){
-      document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
+      const bk = document.getElementById("jxback"); bk && (bk.onclick = () => { sv.flush(); view(E, j); });
       dnd();
       app.onchange = e => { const t = e.target;
         if(t.dataset.l){ const k = t.dataset.l; J[k] = J[k].filter(x => x !== t.value); if(t.checked) J[k].push(t.value); count(); sv.later(); return; }
@@ -372,6 +397,8 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         const r = t.closest("[data-r]"); if(r){ R[r.dataset.r] = t.value; if(r.dataset.r === "choix" && t.value === "1 seul gage") J.cal.forEach(c => c.g = (c.g || []).slice(0, 1)); syncLists(); sv.later(); redraw(); } };
       app.onclick = e => { const a = e.target.closest("[data-add]"), d = e.target.closest("[data-del]"), gd = e.target.closest("[data-gdel]"), sl = e.target.closest("[data-slot]");
         const mu = e.target.closest("[data-mu]"); if(mu) return musPicker(mu.dataset.mu);
+        if(e.target.id === "jxsecret"){ J.secret = !J.secret; sv.later(); const y = scrollY; draw(); scrollTo(0, y); return E.toast(J.secret ? "🤫 De nouveau secret" : "👁 Visible par les clients"); }
+        if(e.target.closest("[data-cp]") || e.target.id === "cpadd") return CB.click(e);
         if(sl && !lock){ const [i, kind, n] = sl.dataset.slot.split("|"); return picker(+i, kind, +n); }
         if(e.target.id === "jxauto"){ const P = pool(), rank = x => ({ Facile: 0, Moyen: 1, Difficile: 2 })[x.dif] ?? 1;
           const libres = (L, kind) => L.filter(x => (x.def || String(x.cat).startsWith("✨")) && dejaOu(x.nom, kind) < 0);

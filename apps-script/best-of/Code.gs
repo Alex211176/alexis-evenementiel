@@ -95,9 +95,20 @@ function handle_(req) {
     return guestPut_(album, req);   // sans verrou global : plusieurs photos peuvent arriver en même temps
   }
   /* complices : un ami des clients prépare une animation surprise avec son propre code (les clients n'en voient rien) */
-  if (req.action === 'cplget' || req.action === 'cplput') {
+  if (req.action === 'cplget' || req.action === 'cplput' || req.action === 'cplcat') {
     const d = espData_(album), c = String(req.c || '').toUpperCase(), cp = d && (d.complices || []).find(x => x.code === c);
     if (!cp) { Utilities.sleep(800); return { ok: false, error: 'code' }; }
+    if (req.action === 'cplcat') return cp.jeu === 'm12' ? jeuCat_() : { ok: false, error: 'jeu' };
+    if (cp.jeu === 'm12') {   // jeu des 12 mois confié en secret : le complice prépare le calendrier, les clients n'en voient rien
+      if (req.action === 'cplget') { const r = d.rep || {}, rep = {}; Object.keys(r).forEach(k => { if (/^fete\d/.test(k)) rep[k] = r[k]; });
+        const f = d.fiche || {}; return { ok: true, nom: cp.nom, jeu: 'm12', fiche: { titre: f.titre || '', date: f.date || '', type: f.type || '', prenoms: f.prenoms || '' }, rep: rep, contenu: (d.jeux || {}).m12 || {} }; }
+      const lk = LockService.getScriptLock(); lk.waitLock(25000);
+      try { const txt = JSON.stringify(req.contenu || {}); if (txt.length > 90000) return { ok: false, error: 'trop long' };
+        const dd = espData_(album); dd.jeux = dd.jeux || {}; const prev = dd.jeux.m12 || {}, nv = JSON.parse(txt);
+        nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.secret = true; nv.maj = stamp_(); nv.par = cp.nom; dd.jeux.m12 = nv;
+        if (req.resume) dd.hist.push({ le: stamp_(), par: cp.nom + ' (complice)', champ: 'jeu.m12', avant: '', apres: String(req.resume).slice(0, 600) });
+        dd.hist = dd.hist.slice(-3000); espSave_(album, dd); return { ok: true }; } finally { lk.releaseLock(); }
+    }
     if (req.action === 'cplget') { const r = d.rep || {}, noms = [1, 2, 3, 4].map(i => String(r['fete' + i] || '').trim()).filter(x => x && x !== 'À définir ensemble');
       return { ok: true, nom: cp.nom, jeu: cp.jeu, titre: (d.fiche || {}).titre || '', date: (d.fiche || {}).date || '', noms: noms.length ? noms : String((d.fiche || {}).prenoms || '').split(/\s*(?:,|&|\bet\b)\s*/i).filter(String), contenu: ((d.secretJeux || {})[cp.jeu]) || {} }; }
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
@@ -123,6 +134,7 @@ function handle_(req) {
       const nom = String(req.nom || '').trim().slice(0, 60); if (nom.length < 2) return { ok: false, error: 'prénom' };
       let code = ''; for (let i = 0; i < 6; i++) code += EVT_ABC[Math.floor(Math.random() * EVT_ABC.length)];
       const cp = { code: code, nom: nom, tel: String(req.tel || '').slice(0, 40), jeu: String(req.jeu || 'diff').replace(/\W/g, '').slice(0, 20), le: stamp_() };
+      if (cp.jeu === 'm12') { d.jeux = d.jeux || {}; d.jeux.m12 = d.jeux.m12 || {}; d.jeux.m12.secret = true; }   // dès qu'il est confié, les clients ne voient plus le contenu
       d.complices.push(cp); d.hist.push({ le: stamp_(), par: role === 'admin' ? 'Alexis' : 'Client', champ: 'complice', avant: '', apres: nom + ' (' + cp.jeu + ')' });
       espSave_(album, d); return { ok: true, complice: cp }; } finally { lk.releaseLock(); }
   }
@@ -787,6 +799,7 @@ function espGet_(album, role) {
   const d = espData_(album) || { fiche: {}, statut: '', hist: [] };
   const out = { ok: true, role: role, fiche: d.fiche || {}, statut: d.statut || '', cree: d.cree || '' };
   out.jeux = d.jeux || {};
+  if (role !== 'admin' && out.jeux.m12 && out.jeux.m12.secret) out.jeux = Object.assign({}, out.jeux, { m12: { secret: true } });   // 12 mois confié à un complice : surprise
   out.complices = (d.complices || []).map(x => ({ code: x.code, nom: x.nom, tel: x.tel, jeu: x.jeu, le: x.le, pret: !!((d.secretJeux || {})[x.jeu] || {}).maj }));   // sans le contenu : c'est une surprise
   if (role === 'admin') out.secretJeux = d.secretJeux || {};
   out.rep = d.rep || {}; out.rouvert = !!d.rouvert; out.limite = espLimite_(d); out.verrou = espVerrou_(d);
@@ -931,7 +944,9 @@ function espJeu_(album, role, g, data, resume, who) {
   if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
   const txt = JSON.stringify(data); if (txt.length > 90000) return { ok: false, error: 'trop long' };
   d.jeux = d.jeux || {}; const prev = d.jeux[g] || {};
+  if (g === 'm12' && prev.secret && role !== 'admin') return { ok: false, error: 'secret' };
   const nv = JSON.parse(txt); nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_();
+  if (g === 'm12' && !('secret' in nv) && prev.secret) nv.secret = true;   // seul Alexis lève le secret (secret: false)
   d.jeux[g] = nv;
   if (resume) d.hist.push({ le: stamp_(), par: role === 'admin' ? 'Alexis' : (who.slice(0, 60) || 'Client'), champ: 'jeu.' + g, avant: '', apres: resume.slice(0, 600) });
   d.hist = d.hist.slice(-3000); espSave_(album, d);

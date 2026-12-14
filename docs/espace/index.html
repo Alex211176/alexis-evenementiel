@@ -96,7 +96,7 @@ input::-webkit-date-and-time-value{text-align:left}
 
 <script src="questions.js?v=8"></script>
 <script src="secrets.js?v=1"></script>
-<script src="jeux.js?v=21"></script>
+<script src="jeux.js?v=22"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -400,6 +400,11 @@ async function complice(){
   const C = (P.get("c") || "").toUpperCase(); app.innerHTML = '<p class="sub">Chargement…</p>';
   let j; try{ j = await call({ action: "cplget", album: G, c: C }); }catch(e){ j = { ok: false }; }
   if(!j.ok){ app.innerHTML = '<h1>Lien incomplet</h1><p class="sub">Ce lien de préparation n\'est pas valable. Demandez-le à nouveau.</p>'; return; }
+  if(j.jeu === "m12"){   // jeu des 12 mois confié en secret : même écran que dans l'espace, enregistré avec le code du complice
+    document.title = "Surprise · " + (j.fiche.titre || "Alexis Événementiel 81");
+    const jj = { role: "complice", cplNom: j.nom, fiche: j.fiche || {}, rep: j.rep || {}, jeux: { m12: j.contenu || {} }, complices: [] };
+    return JEUX.view({ app, G, pw: "", cpl: C, call, esc, toast, fdate, back: () => scrollTo(0, 0) }, jj, "m12");
+  }
   const SC = (window.SECRETS || {})[j.jeu] || window.SECRETS.diff, noms = (j.noms || []).filter(Boolean);
   document.title = "Surprise · " + (j.titre || "Alexis Événementiel 81");
   const vide = () => Object.fromEntries(SC.champs.map(c => [c[0], ""]));
