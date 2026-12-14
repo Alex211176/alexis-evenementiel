@@ -172,6 +172,10 @@ function handle_(req) {
     const L = req.id ? (j.id ? [j] : []) : (j.data || []);
     return { ok: true, res: L.map(x => ({ id: String(x.id), titre: x.title || '', artiste: (x.artist || {}).name || '', album: (x.album || {}).title || '', dur: x.duration || 0, preview: x.preview || '', lien: x.link || '' })) };
   }
+  if (req.action === 'm3u') {   // playlist M3U des moments clés dans le Dropbox d'Alexis : « Moment - Artiste - Titre »
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    return m3u_(album);
+  }
   if (req.action === 'musdef') {   // « ⭐ Par défaut pour tous » : la liste de course proposée d'office aux prochains clients
     if (role !== 'admin') return { ok: false, error: 'admin' };
     const c = req.course || {}, l = (Array.isArray(c.l) ? c.l : []).filter(m => m && m.p).slice(0, 20).map(m => ({ p: String(m.p).slice(0, 400), titre: String(m.titre || '').slice(0, 120), artiste: String(m.artiste || '').slice(0, 120), d: Math.max(0, +m.d || 0) }));
@@ -1798,4 +1802,39 @@ function short_(url) {
     p.setProperty('L_' + id, url); p.setProperty('LU_' + h, id);
     return { ok: true, id: id };
   } finally { lk.releaseLock(); }
+}
+
+/* Playlist M3U de l'événement, écrite dans le dossier Dropbox des playlists (lien partagé ci-dessous, ou réglage M3U_LIEN).
+   Les morceaux de la discothèque y sont avec leur chemin relatif au fichier M3U (VirtualDJ, Rekordbox… les retrouvent sur le Mac) ;
+   ceux à trouver (Deezer, texte libre, liens) y sont en commentaires « À trouver ». */
+const M3U_LIEN = 'https://www.dropbox.com/scl/fo/qvwq3rws0707aeuk7tgcq/AJTPyRanAyXc9AmCIH7UjW0?rlkey=zmtujtmmtdlmyjydockcycws0&dl=0';
+function dbxApi_(t, ep, body) {
+  const r = UrlFetchApp.fetch('https://api.dropboxapi.com/2/' + ep, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + t }, payload: JSON.stringify(body) });
+  const j = JSON.parse(r.getContentText() || '{}'); if (r.getResponseCode() !== 200) throw new Error((j.error_summary || r.getResponseCode() + '').slice(0, 160)); return j;
+}
+function m3u_(album) {
+  const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
+  const d = espData_(album) || {}, f = d.fiche || {}, M = ((d.jeux || {}).musique) || {};
+  let dir = props_().getProperty('M3U_DIR');
+  try {
+    if (!dir) { const meta = dbxApi_(t, 'sharing/get_shared_link_metadata', { url: props_().getProperty('M3U_LIEN') || M3U_LIEN });
+      dir = meta.path_lower ? dbxApi_(t, 'files/get_metadata', { path: meta.path_lower }).path_display : ''; if (!dir) return { ok: false, error: 'dossier des playlists introuvable' };
+      props_().setProperty('M3U_DIR', dir); }
+  } catch (e) { return { ok: false, error: /scope/.test(e.message) ? 'droits Dropbox à compléter (sharing.read, files.content.write)' : e.message }; }
+  const seg = x => String(x).split('/').filter(String), D = seg(dir);
+  const rel = p => { const P = seg(p); let i = 0; while (i < D.length && i < P.length && D[i].toLowerCase() === P[i].toLowerCase()) i++; return new Array(D.length - i).fill('..').concat(P.slice(i)).join('/'); };
+  const L = ['#EXTM3U', '#PLAYLIST:' + [f.date, f.titre].filter(String).join(' ')], net = x => String(x || '').replace(/[\r\n]+/g, ' ').trim();
+  let n = 0, aTrouver = 0;
+  const ajoute = (moment, x) => { const nom = [moment, x.artiste, x.titre].map(net).filter(String).join(' - ');
+    if (x.src === 'alexis' && x.p) { L.push('#EXTINF:' + (Math.round(+x.dur) || -1) + ',' + nom); L.push(rel(x.p)); n++; }
+    else { L.push('# À trouver : ' + nom + (x.src === 'deezer' ? ' (Deezer)' : x.lien ? ' (' + net(x.lien) + ')' : '')); aTrouver++; } };
+  (M.moments || []).forEach(m => (m.t || []).forEach(x => ajoute(m.l, x)));
+  (M.coeur || []).forEach(x => ajoute('Coup de cœur', x));
+  if (!n && !aTrouver) return { ok: false, error: 'aucun morceau choisi' };
+  const nom = ([f.date, f.titre].filter(String).join(' ') || 'Événement').replace(/[\/\\:*?"<>|]/g, ' ').trim() + '.m3u';
+  const r = UrlFetchApp.fetch('https://content.dropboxapi.com/2/files/upload', { method: 'post', muteHttpExceptions: true, contentType: 'application/octet-stream',
+    headers: { Authorization: 'Bearer ' + t, 'Dropbox-API-Arg': JSON.stringify({ path: dir + '/' + nom, mode: 'overwrite', mute: true }).replace(/[\u007f-￿]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4)) },
+    payload: Utilities.newBlob(L.join('\r\n') + '\r\n').getBytes() });
+  const j = JSON.parse(r.getContentText() || '{}'); if (r.getResponseCode() !== 200) return { ok: false, error: /scope/.test(r.getContentText()) ? 'droits Dropbox à compléter (files.content.write)' : (j.error_summary || r.getResponseCode() + '').slice(0, 160) };
+  return { ok: true, chemin: j.path_display, morceaux: n, aTrouver: aTrouver };
 }

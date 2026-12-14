@@ -62,7 +62,7 @@ window.MUSIQUE = (() => {
           ${TYPES_I.map(([k, l]) => `<p class="jx-ph">${l}</p><div class="chips">${((IDE || IDEES)[k] || []).map((x, i) => `<span class="chip on" style="gap:6px">${E.esc(x)}<button type="button" data-idel="${k}|${i}" aria-label="Retirer" style="border:0;background:none;color:var(--soft);font-size:16px;cursor:pointer;padding:0 0 0 4px">✕</button></span>`).join("")}</div>
           <div class="jx-add"><input id="miad_${k}" placeholder="Ajouter (${l.toLowerCase()})"><button class="btn sm" data-iadd="${k}">Ajouter</button></div>`).join("")}
           <p style="margin:12px 0 0"><button class="btn sm" id="mireset">↺ Revenir à la liste d'origine</button></p></div>` : ""}
-        ${admin ? `<div class="card priv"><b style="font-weight:400">📋 Liste à préparer</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Tous les morceaux choisis (moments et coups de cœur), à copier pour ton téléchargeur Deezer.</small><button class="btn sm" id="mucopy">Copier la liste</button></div>` : ""}
+        ${admin ? `<div class="card priv"><b style="font-weight:400">📋 Liste à préparer</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Tous les morceaux choisis (moments et coups de cœur), à copier pour ton téléchargeur Deezer.</small><div class="row"><button class="btn sm" id="mucopy">Copier la liste</button><button class="btn sm" id="mum3u">⤓ Playlist M3U dans Dropbox</button></div></div>` : ""}
         <audio id="muau" controls preload="none" style="width:100%;display:none;position:sticky;bottom:8px"></audio>`;
       wire(); };
     const get = w => { if(w[0] === "c") return [J.coeur, +w.split(".")[1]]; const [a, b] = w.slice(1).split("."); return [J.moments[+a].t, +b]; };
@@ -98,6 +98,10 @@ window.MUSIQUE = (() => {
         if(e.target.id === "mireset"){ if(!confirm("Revenir à la liste de suggestions d'origine ?")) return; IDE = JSON.parse(JSON.stringify(IDEES)); return ideSave("✓ Liste d'origine rétablie"); }
         const id = e.target.closest("[data-idee]"); if(id){ const y = scrollY; J.moments.push({ l: id.dataset.idee, t: [], perso: true }); save("moment : " + id.dataset.idee); draw(); scrollTo(0, y); return; }
         if(e.target.id === "mumadd"){ const v = document.getElementById("mumom").value.trim(); if(!v) return; J.moments.push({ l: v.slice(0, 80), t: [], perso: true }); save("moment : " + v); return draw(); }
+        if(e.target.id === "mum3u"){ const b = e.target; b.disabled = true; b.textContent = "Création…";
+          const go = () => E.call({ action: "m3u", album: E.G, pw: E.pw }).then(r => { if(!r.ok) throw new Error(r.error); E.toast("✓ " + r.chemin.split("/").pop() + " : " + r.morceaux + " morceau" + (r.morceaux > 1 ? "x" : "") + (r.aTrouver ? " · " + r.aTrouver + " à trouver" : "")); })
+            .catch(err => E.toast("M3U impossible (" + err.message + ")")).finally(() => { b.disabled = false; b.textContent = "⤓ Playlist M3U dans Dropbox"; });
+          if(JSON.stringify(J) !== last){ clearTimeout(tmr); last = JSON.stringify(J); E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: J, resume: "musique", who: f.prenoms || "" }).then(go); } else go(); return; }
         if(e.target.id === "mucopy"){ const L = J.moments.flatMap(m => m.t.map(x => [m.l, x])).concat(J.coeur.map(x => ["Coup de cœur", x]));
           navigator.clipboard.writeText(L.map(([m, x]) => `${x.artiste ? x.artiste + " - " : ""}${x.titre}   (${m}${x.d ? ", départ " + mmss(x.d) : ""}${x.src === "alexis" ? ", déjà dans ta discothèque" : ""})`).join("\n")).then(() => E.toast("✓ " + L.length + " morceaux copiés")); } };
     }
