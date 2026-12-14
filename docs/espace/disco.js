@@ -20,7 +20,7 @@ window.DISCO = (() => {
         <input id="dq" placeholder="Titre, artiste…" autocomplete="off" style="margin-top:8px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 0 2px"><select id="sep" style="min-height:40px"></select><select id="sg1" style="min-height:40px"></select><select id="snt" style="min-height:40px"></select><select id="sg2" style="min-height:40px" hidden></select></div>
         <div class="row" style="flex-wrap:nowrap;gap:6px;padding:4px 0 2px"><small style="color:var(--soft);flex:none">Trier :</small><select id="str" style="min-height:36px;flex:1"><option value="">Les mieux notés d'abord</option><option value="ti">Titre (A → Z)</option><option value="ar">Artiste (A → Z)</option><option value="an-">Année (récent → ancien)</option><option value="an">Année (ancien → récent)</option><option value="nt">Note (★★★★★ d'abord)</option><option value="du">Durée (courte → longue)</option><option value="du-">Durée (longue → courte)</option><option value="fi">Nom de fichier (A → Z)</option><option value="do">Dossier puis fichier</option></select></div>
-        <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><small id="dn" style="color:var(--soft)"></small><button class="btn sm" id="dz" hidden>Effacer</button></div></div>
+        <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><small id="dn" style="color:var(--soft)"></small><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" id="dzb" hidden>🔎 Deezer</button><button class="btn sm" id="dz" hidden>Effacer</button></span></div></div>
       <div id="dr" style="flex:1;overflow:auto;padding:0 16px calc(20px + env(safe-area-inset-bottom))"></div>`;
     document.body.appendChild(ov); document.body.style.overflow = "hidden";
     const close = () => { au.pause(); ov.remove(); document.body.style.overflow = ""; };
@@ -57,6 +57,7 @@ window.DISCO = (() => {
       sTr.style.borderColor = tri ? "var(--acc)" : "";
       lus = 0; res.innerHTML = ""; ov.querySelector("#dn").textContent = L.length + " morceau" + (L.length > 1 ? "x" : ""); ov.querySelector("#dz").hidden = !actif; plus();
       /* rien dans la discothèque pour cette recherche, sans autre filtre : on propose Deezer */
+      ov.querySelector("#dzb").hidden = !ws.length || (!L.length && !ep && g1 == null && !nt);   // autre version : Deezer toujours à portée dès qu'on a tapé quelque chose
       if(!L.length && ws.length && !ep && g1 == null && !nt) res.innerHTML = `<p class="sub" style="margin:16px 0 8px">Pas dans la discothèque.</p><button class="btn pri" data-dzq="1">🔎 Chercher « ${E.esc(q.value.trim())} » sur Deezer</button><div id="dzr" style="margin-top:10px"></div>`; };
     let DZ = [];
     const dzCherche = async () => { const box = ov.querySelector("#dzr"); box.innerHTML = '<p class="sub">Recherche…</p>';
@@ -86,6 +87,8 @@ window.DISCO = (() => {
         ov.querySelectorAll("[data-pv]").forEach(b => b.textContent = "▶"); playing = k; pv.textContent = "⏸";
         try{ au.src = await lien(B.dirs[x[0]] + "/" + x[1]); await au.play(); }catch(err){ playing = -1; pv.textContent = "▶"; E.toast(/play|interact|allowed/i.test(err.message) ? "Touchez encore ▶" : "Écoute impossible (" + err.message + ")"); } return; }
       if(e.target.closest("[data-dzq]")) return dzCherche();
+      if(e.target.id === "dzb"){ res.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin:12px 0 4px"><small style="color:var(--soft)">Sur Deezer : « ${E.esc(q.value.trim())} »</small><button class="btn sm" data-dzback="1">← Ma discothèque</button></div><div id="dzr"></div>`; res.scrollTop = 0; return dzCherche(); }
+      if(e.target.closest("[data-dzback]")) return render();
       const dp = e.target.closest("[data-dzp]"); if(dp){ const x = DZ[+dp.dataset.dzp]; if(playing === "dz" + dp.dataset.dzp){ au.pause(); playing = -1; dp.textContent = "▶"; return; }
         ov.querySelectorAll("[data-dzp],[data-pv]").forEach(b => b.textContent = "▶"); playing = "dz" + dp.dataset.dzp; dp.textContent = "⏸";
         try{ const r = await E.call({ action: "deezer", album: E.G, pw: E.pw, id: x.id }); au.src = ((r.res || [])[0] || x).preview; await au.play(); }catch(err){ playing = -1; dp.textContent = "▶"; E.toast("Écoute impossible"); } return; }
