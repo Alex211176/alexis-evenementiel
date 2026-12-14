@@ -5,7 +5,7 @@
    - exposition (moyenne, hautes lumières et ombres bouchées),
    - rafales / doublons (heure de prise de vue + empreinte perceptuelle),
    puis on garde les meilleures selon un objectif (nombre ou pourcentage).
-   Les rejets sont seulement marqués : aucun fichier ne bouge. Réservé au photographe. */
+   Les rejets sont seulement marqués : aucun fichier ne bouge. Réservé à Alexis. */
 
 const A = () => window.ALB;
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0";
@@ -446,7 +446,7 @@ export async function openTri(){
           card.firstChild.src = URL.createObjectURL(r.preview.blob); vq(".dvg").prepend(card);
           if(pending) await pending;
           const cap = card.querySelector("span");
-          pending = a.boSend({ action: "create", who: "Photographe", ops: r.ops, data: r.data, fileId: p.id, name: p.name.replace(/\.[^.]+$/, "") + ".jpg", recette: r.recette, skipExisting: true })
+          pending = a.boSend({ action: "create", who: "Alexis", ops: r.ops, data: r.data, fileId: p.id, name: p.name.replace(/\.[^.]+$/, "") + ".jpg", recette: r.recette, skipExisting: true })
             .then(j => { ok++; cap.textContent = j.skipped ? " · existait déjà" : " · ✓"; }).catch(e => { ko++; cap.textContent = " · échec de l'envoi"; console.warn(e); });
         }catch(e){ ko++; console.warn("développement", p.name, e); }
       }

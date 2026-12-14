@@ -70,7 +70,7 @@ async function loadData(s){
   if(s.loFile){ try{ const r = await fetch(A().media(s.loFile) + "&t=" + Date.now()); if(r.ok) d = await r.json(); }catch(e){ console.warn("livre d'or", e); } }
   d.items = d.items || {}; s.loData = d; return d;
 }
-const canEdit = () => !!A().BO.role;           /* photographe et clients connectés */
+const canEdit = () => !!A().BO.role;           /* Alexis et clients connectés */
 const autoHidden = (f, it) => it.hide === true || (it.hide === undefined && ((it.dur != null && it.dur < 2.5) || /\b(vide|bruit|fragment|silence|cri)\b/i.test(nice(f.name)) || /^\s*\[.*\]\s*$/.test(it.t || "")));
 
 export async function renderAudio(s, host, opts = {}){
@@ -79,7 +79,7 @@ export async function renderAudio(s, host, opts = {}){
   const showHidden = !!s.loShowHidden, admin = a.BO.role === "admin";
   const wrap = document.createElement("div"); wrap.className = "lo"; host.appendChild(wrap);
   const hidN = files.filter(f => autoHidden(f, d.items[f.id] || {})).length;
-  const visible = files.filter(f => (showHidden || !autoHidden(f, d.items[f.id] || {})) && (a.BO.role || !prive(f)));   /* messages privés : seulement pour les clients et le photographe connectés */
+  const visible = files.filter(f => (showHidden || !autoHidden(f, d.items[f.id] || {})) && (a.BO.role || !prive(f)));   /* messages privés : seulement pour les clients et Alexis connectés */
   if(!opts.embedded){
     const bar = document.createElement("div"); bar.className = "lobar";
     const chip = (t, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = t; b.onclick = fn; bar.appendChild(b); return b; };
@@ -128,7 +128,7 @@ function card(s, f, d){
 async function put(s, d, items, who){
   const a = A();
   Object.entries(items).forEach(([id, p]) => { d.items[id] = Object.assign({}, d.items[id] || {}, p); });
-  const j = await a.boSend({ action: "lo_put", items, who: who || (a.BO.role === "admin" ? "Photographe" : "Client") });
+  const j = await a.boSend({ action: "lo_put", items, who: who || (a.BO.role === "admin" ? "Alexis" : "Client") });
   if(j && j.items) d.items = j.items;
   if(!s.loFile){ s.loFile = "pending"; s.loData = d; }
 }
@@ -195,7 +195,7 @@ async function pcm16k(f){
   ab.copyToChannel(p.ch, 0); const src = off.createBufferSource(); src.buffer = ab; src.connect(off.destination); src.start();
   return { pcm: (await off.startRendering()).getChannelData(0), dur };
 }
-/* transcription automatique, sans question : lancée par l'album quand le photographe l'ouvre sur son ordinateur (comme l'analyse des visages) */
+/* transcription automatique, sans question : lancée par l'album quand Alexis l'ouvre sur son ordinateur (comme l'analyse des visages) */
 export async function autoTranscribe(s, st){
   const d = await loadData(s), todo = s.photos.filter(f => { const it = d.items[f.id] || {}; return !it.t && !it.hide && !it.tried; });
   if(!todo.length) return 0;

@@ -1,6 +1,6 @@
 /* Jeux de l'espace client : jeu des binômes et jeu des 12 mois.
    Le client coche dans des écrans simples ; tout s'enregistre en tâche de fond (action espjeu).
-   Le photographe envoie les choix dans la copie du Sheet du jeu (action jeusync) : ses menus (tirage, PDF) restent les mêmes. */
+   Alexis envoie les choix dans la copie du Sheet du jeu (action jeusync) : ses menus (tirage, PDF) restent les mêmes. */
 window.JEUX = (() => {
   let CAT = null;
   const PUBI = { Enfant: "👶", Adulte: "🔞", Tous: "" };
@@ -30,7 +30,7 @@ window.JEUX = (() => {
       const resume = resumeOf(lastObj, j.jeux[g]), sv = document.getElementById("jxsv"); sv && (sv.textContent = "enregistrement…");
       E.call({ action: "espjeu", album: E.G, pw: E.pw, g, data: j.jeux[g], resume, who: (j.fiche || {}).prenoms || "" })
         .then(r => { if(!r.ok) throw new Error(r.error === "verrou" ? "jeux clos" : r.error); last = cur; lastObj = JSON.parse(cur);
-          if(resume && j.role === "admin") (j.hist = j.hist || []).push({ le: "à l'instant", par: "Photographe", champ: "jeu." + g, avant: "", apres: resume });
+          if(resume && j.role === "admin") (j.hist = j.hist || []).push({ le: "à l'instant", par: "Alexis", champ: "jeu." + g, avant: "", apres: resume });
           const e = document.getElementById("jxsv"); if(e){ e.textContent = "✓ enregistré"; setTimeout(() => e.textContent = "", 1800); } })
         .catch(err => { E.toast("Non enregistré (" + err.message + "). Nouvel essai…"); tmr = setTimeout(flush, 5000); }); };
     addEventListener("pagehide", flush);
@@ -128,7 +128,7 @@ window.JEUX = (() => {
       document.getElementById("jxcnt").innerHTML = J.sep ? `<span>🧑 Adultes et ados : <b>${a}</b> personnages / ${adultes || "?"} joueurs${tag(a, adultes)}</span><span>👶 Enfants : <b>${e}</b> / ${enfants || "?"}${tag(e, enfants)}</span>`
         : `<span>🧑 Tous les joueurs : <b>${a}</b> personnages / ${adultes || "?"} prévus${tag(a, adultes)}</span>`;
       cats.forEach(c => { const el = app.querySelector(`[data-cc="${CSS.escape(c)}"]`); const k = C.bin.filter(x => x.cat === c && J.on.includes(x.id)).length; el && (el.textContent = k ? k + " choisi" + (k > 1 ? "s" : "") : ""); }); };
-    /* photographe : faire entrer un groupe proposé par le client dans la trame (pour tous les prochains clients) */
+    /* Alexis : faire entrer un groupe proposé par le client dans la trame (pour tous les prochains clients) */
     const drawTr = () => { const box = document.getElementById("jxtr"); if(!box) return; const D = duos();
       box.innerHTML = D.length ? `<small style="display:block;color:var(--soft);margin:4px 0">🔒 Pour toi : ajouter un de ces groupes à ta trame, pour le proposer aux prochains clients.</small>` + D.map((d, i) => { const nom = d.join(" et "), deja = C.bin.some(x => x.nom.toLowerCase() === nom.toLowerCase());
         return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:140px">${E.esc(nom)}</span>${deja ? '<small style="color:var(--ok)">✓ dans ta trame</small>' : `<select data-tc="${i}" style="width:auto;min-height:36px">${cats.concat(["Personnalisé"]).filter((c, k, a) => a.indexOf(c) === k).map(c => `<option>${E.esc(c)}</option>`).join("")}</select><select data-tp="${i}" style="width:auto;min-height:36px"><option>Tous</option><option>Enfant</option><option>Adulte</option></select><button class="btn sm" data-ta="${i}">＋ À ma trame</button>`}</div>`; }).join("") : ""; };

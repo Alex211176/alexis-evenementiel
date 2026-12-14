@@ -1,5 +1,5 @@
 /* Alexis Événementiel 81 — reconnaissance des visages (« Retrouvez les photos où vous apparaissez »)
-   - Photographe (Mac) : analyse à l'avance les photos de l'album → empreintes de visages enregistrées
+   - Alexis (Mac) : analyse à l'avance les photos de l'album → empreintes de visages enregistrées
      dans _apercus/_visages.json, jamais envoyées aux invités.
    - Invité (téléphone, après accord explicite) : l'empreinte de son selfie est calculée dans son navigateur,
      le script compare côté serveur ; les photos pas encore préparées sont analysées sur le téléphone.
@@ -78,7 +78,7 @@ export async function visages(src){
     out.push([+(r.b[0] / c.width).toFixed(3), +(r.b[1] / c.height).toFixed(3), +((r.b[2] - r.b[0]) / c.width).toFixed(3), +((r.b[3] - r.b[1]) / c.height).toFixed(3), pack(v)]); }
   return out;
 }
-/* selfie : le plus grand visage, plus une petite version JPEG (600 px) pour que le photographe puisse vérifier */
+/* selfie : le plus grand visage, plus une petite version JPEG (600 px) pour qu'Alexis puisse vérifier */
 export async function selfie(file){
   const c = await image(file), r = await detecter(c, .5);
   if(!r.length) return null;

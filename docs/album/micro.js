@@ -1,5 +1,5 @@
 /* Alexis Événementiel 81 — enregistreur vocal (livre d'or audio)
-   Utilisé par la page des invités (message vocal) et par l'album (message d'accueil, photographe ou clients).
+   Utilisé par la page des invités (message vocal) et par l'album (message d'accueil, Alexis ou clients).
    iPhone : AAC (.m4a) ; Chrome/Android : Opus (.webm). Rien ne part avant que la personne appuie sur « Envoyer ». */
 const CSS = `
 .mic{border:1px solid var(--line,#ddd);border-radius:14px;padding:14px;text-align:center}

@@ -275,7 +275,7 @@ function showValid(){
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
 let TRI = null, rawFilter = "", gSort = "chrono", gWho = "";
 const TRIV = "23";
-const LOV = "9";
+const LOV = "10";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };
@@ -733,7 +733,7 @@ async function openLb(i){
 
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
 const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.guest ? (x.video ? 1.9 : 1.8) : x.audio ? 2.2 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
-/* ★ Best of (clients et photographe) ; ♥ = cœurs des visiteurs, à part */
+/* ★ Best of (clients et Alexis) ; ♥ = cœurs des visiteurs, à part */
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
 const BO = { pw: "", role: "", favs: new Set(), bw: new Set(), bestId: "", dirty: false, lbUpd: null };
@@ -930,7 +930,7 @@ function boOpen(){
   $("boE").textContent = ""; $("boPw").value = "";
   $("boPw").hidden = logged; $("boGo").hidden = logged; $("boOut").hidden = !logged; $("boIn").hidden = logged; $("boH").textContent = logged ? "Gérer l'album" : "Espace organisateurs";
   $("boSt").hidden = !logged; $("boSt").className = "ok";
-  $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant que photographe." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
+  $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant qu'Alexis." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
   $("boOgm").hidden = !logged; $("boOgmR").innerHTML = ""; $("boDup").hidden = !logged;
   $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
   if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe client n'est encore défini pour cet album.";
@@ -1039,7 +1039,7 @@ async function rawBigForSlide(ps){
   try{ const r = await rawPreview(d.fid, true); const u = URL.createObjectURL(r.blob); const e = RAWBLOB.get(d.fid) || {}; e.l = u; e.w = e.w || r.w; e.h = e.h || r.h; RAWBLOB.set(d.fid, e);
     const ds = ps.options.dataSource, k = ds.indexOf(d); if(k < 0) return; Object.assign(d, { src: u, msrc: d.msrc || u, width: r.w, height: r.h, rawBig: true }); ps.refreshSlideContent(k); }catch(e){ console.warn(e); }
 }
-/* Photographe : génère et range dans Drive les aperçus de tous les négatifs (une fois pour toutes) */
+/* Alexis : génère et range dans Drive les aperçus de tous les négatifs (une fois pour toutes) */
 async function batchThumbs(){
   const st = $("boNbSt"), b = $("boTh"), rs = sets.find(x => x.raw);
   if(!rs){ st.textContent = "Pas d'onglet Négatifs dans cet album."; return; }
@@ -1059,7 +1059,7 @@ async function batchThumbs(){
 }
 const colourSet = () => sets.find(x => !x.best && !x.video && !x.raw && /couleur|colou?r/i.test(x.name)) || sets.find(x => !x.best && !x.video && !x.raw && !/n(oir)?\s*&?\s*b|\bia\b/i.test(x.name));
 function colourFor(raw){ const cs = colourSet(); if(!cs) return null; const b = raw.name.replace(/\.[^.]+$/, "").toLowerCase(); return cs.photos.find(p => p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase() === b) || null; }
-/* Suppression récupérable : le fichier part dans l'historique (_historique) ; le photographe peut le restaurer */
+/* Suppression récupérable : le fichier part dans l'historique (_historique) ; Alexis peut le restaurer */
 function askDelete(fid, ps){
   const p = PH.get(fid), mt = p.mimeType || "", vid = mt.startsWith("video/"), aud = mt.startsWith("audio/") || /\.(mp3|m4a|wav|aac|ogg|opus)$/i.test(p.name), raw = isRawName(p.name);
   const kind = vid ? "vidéo" : aud ? "message" : raw ? "négatif" : "photo", fem = vid || (!aud && !raw);
@@ -1067,7 +1067,7 @@ function askDelete(fid, ps){
   const d = document.createElement("div"); d.className = "bom"; d.style.zIndex = "200001";
   d.innerHTML = `<form role="dialog" aria-label="Supprimer" onsubmit="return false">
     <h3 style="margin:0 0 8px;font-weight:400">Supprimer ${fem ? "cette" : "ce"} ${kind} ?</h3>
-    <p style="margin:0 0 10px;opacity:.8;font-size:14px">${p.name}<br>${fem ? "Elle disparaît" : "Il disparaît"} de l'album pour tout le monde, mais reste ${fem ? "récupérable" : "récupérable"} par le photographe (rangé dans un dossier caché, historique des retouches).${vid && tw ? " Sa version légère est supprimée avec." : ""}</p>
+    <p style="margin:0 0 10px;opacity:.8;font-size:14px">${p.name}<br>${fem ? "Elle disparaît" : "Il disparaît"} de l'album pour tout le monde, mais reste ${fem ? "récupérable" : "récupérable"} par Alexis (rangé dans un dossier caché, historique des retouches).${vid && tw ? " Sa version légère est supprimée avec." : ""}</p>
     ${tw && !vid ? `<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="delTw" checked> Supprimer aussi la version ${KIND.get(fid) === "nb" ? "couleur" : "noir & blanc"}</label>` : ""}
     <p id="delSt" style="font-size:13px;color:#b33;min-height:1.2em;margin:8px 0 0"></p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px"><button type="button" class="btn" id="delNo">Annuler</button><button type="button" class="btn" id="delGo" style="background:#b33;color:#fff;border-color:#b33">Supprimer</button></div></form>`;
@@ -1172,7 +1172,7 @@ function renameId(from, to, name){
 }
 const setOfPhoto = id => sets.find(x => !x.best && x.photos.some(p => p.id === id));
 function insertAfter(id, np){ const s = setOfPhoto(id); if(!s) return; const k = s.photos.findIndex(p => p.id === id); s.photos.splice(k + 1, 0, np); PH.set(np.id, np); }
-/* documents masqués au public (photos, vidéos, messages) : visibles seulement du photographe et des clients connectés */
+/* documents masqués au public (photos, vidéos, messages) : visibles seulement d'Alexis et des clients connectés */
 const isPriv = p => { try{ return !!JSON.parse(p.description || "{}").prive; }catch(e){ return false; } };
 let HIDDEN_SETS = [];
 function privApply(){
@@ -1315,7 +1315,7 @@ async function showJournal(){
     const es = (j.entries || []).slice().reverse();
     st.innerHTML = es.length ? '<div style="max-height:260px;overflow:auto;border-top:1px solid #ddd;margin-top:6px">' + es.map((x, i) => `<div style="padding:6px 0;border-bottom:1px solid #eee"><b>${x.le}</b> · ${x.action} · ${x.par || ""}<br><span style="opacity:.7">${x.newName || x.name || ""}${x.ops ? " — " + x.ops : ""}</span>${x.histId ? ` <button type="button" class="btn" data-rs="${x.histId}" style="padding:2px 10px;font-size:12px">Restaurer</button>` : ""}</div>`).join("") + "</div>" : "Aucune retouche enregistrée pour cet album.";
     st.querySelectorAll("[data-rs]").forEach(b => b.onclick = async () => { if(!confirm("Restaurer cette version ? (la version actuelle, s'il y en a une, est elle-même conservée)")) return; b.disabled = true; b.textContent = "…";
-      try{ await boSend({ action: "restore", histId: b.dataset.rs, who: "Photographe" }); b.textContent = "Restaurée ✓ — rechargez la page"; }catch(e){ b.textContent = "Échec"; alert(boErr(e)); } });
+      try{ await boSend({ action: "restore", histId: b.dataset.rs, who: "Alexis" }); b.textContent = "Restaurée ✓ — rechargez la page"; }catch(e){ b.textContent = "Échec"; alert(boErr(e)); } });
   }catch(e){ st.textContent = "Historique indisponible (" + boErr(e) + ")."; }
 }
 function boInit(){
@@ -1333,7 +1333,7 @@ function boInit(){
     $("boGo").disabled = false; });
   $("boOut").addEventListener("click", () => { store.set(boKey(), ""); if(BO.role === "admin") store.set("bo_admin", ""); BO.pw = ""; BO.role = ""; BO.favs = new Set(); privApply(); rebuildBest(); boLabel(); render(); $("bom").hidden = true; });
   $("boEdit").addEventListener("change", async () => { const on = $("boEdit").checked;
-    try{ const j = await boCall({ action: "editcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.coupleEdit = on; $("boNbSt").textContent = on ? "Les clients peuvent retoucher les photos (bouton Modifier en plein écran)." : "Retouche réservée au photographe."; }
+    try{ const j = await boCall({ action: "editcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.coupleEdit = on; $("boNbSt").textContent = on ? "Les clients peuvent retoucher les photos (bouton Modifier en plein écran)." : "Retouche réservée à Alexis."; }
     catch(e){ $("boEdit").checked = !on; $("boNbSt").textContent = "Réglage impossible (" + boErr(e) + ")."; } });
   $("boNb").addEventListener("click", batchBW);
   $("boJr").addEventListener("click", showJournal);
@@ -1350,7 +1350,7 @@ function boInit(){
     for(const x of todo.filter(y => y.raw)){
       k++; st.textContent = `Import ${k}/${todo.length - miss.length} · ${x.f.name}`;
       try{ const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(x.f); });
-        await boSend({ action: "create", who: "Photographe", fileId: x.raw.id, data, name: x.raw.name.replace(/\.[^.]+$/, "") + ".jpg", ops: "retouche importée (" + x.f.name + ")" }); ok++; }
+        await boSend({ action: "create", who: "Alexis", fileId: x.raw.id, data, name: x.raw.name.replace(/\.[^.]+$/, "") + ".jpg", ops: "retouche importée (" + x.f.name + ")" }); ok++; }
       catch(e){ ko++; console.warn(x.f.name, e); }
     }
     st.textContent = `${ok} retouche(s) importée(s)` + (ko ? `, ${ko} échec(s)` : "") + (miss.length ? `, ${miss.length} sans négatif` : "") + ". Rechargez la page pour les voir dans l'onglet Couleur.";
@@ -1384,14 +1384,14 @@ function boInit(){
   $("boGsCp").addEventListener("click", async () => { try{ await navigator.clipboard.writeText(BO.gstUrl); $("boGsSt").textContent = "Lien copié."; }catch(e){ $("boGsSt").textContent = "Copie impossible : sélectionne le lien à la main."; } });
   $("boGsSh").addEventListener("click", () => { navigator.share({ title: "Partagez vos photos · " + document.title, url: BO.gstUrl }).catch(() => {}); });
   $("boGsNew").addEventListener("click", () => { if(confirm("Créer un nouveau lien ? L'ancien lien et l'ancien QR code ne fonctionneront plus.")) gstShow(true); });
-  /* reconnaissance des visages : analyse des photos (photographe) et vérification des selfies des invités */
+  /* reconnaissance des visages : analyse des photos (Alexis) et vérification des selfies des invités */
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const fcSets = () => sets.filter(x => !x.best && !x.video && !x.audio && !x.raw && !/n(oir)?\s*&?\s*b/i.test(x.name));
   const fcStat = async () => { const j = await boCall({ action: "faceget", pw: BO.pw }); if(!j.ok) throw new Error(j.error); const tot = fcSets().reduce((n, x) => n + x.photos.length, 0);
     BO.fcM = j.m; if(j.ids.length && j.m !== "sf1"){ $("boFcSt").textContent = "Nouvelle reconnaissance, plus fiable : les " + tot + " photos vont être réanalysées."; return new Set(); }
     $("boFcSt").textContent = j.ids.length + " photo" + (j.ids.length > 1 ? "s" : "") + " analysée" + (j.ids.length > 1 ? "s" : "") + " sur " + tot + " · " + j.faces + " visage" + (j.faces > 1 ? "s" : "") + " trouvé" + (j.faces > 1 ? "s" : "") + "."; return new Set(j.ids); };
   $("boFc").addEventListener("click", () => { const c = $("boFcP"); c.hidden = !c.hidden; if(!c.hidden) fcStat().catch(e => { $("boFcSt").textContent = "Indisponible (" + (e.message || e) + "). Pense à déployer la nouvelle version du script."; }); });
-  /* analyse des nouvelles photos : lancée toute seule en arrière-plan quand le photographe ouvre l'album sur ordinateur */
+  /* analyse des nouvelles photos : lancée toute seule en arrière-plan quand Alexis ouvre l'album sur ordinateur */
   const fcRun = async auto => {
     if(BO.fcBusy) return; BO.fcBusy = true;
     const b = $("boFcGo"), st = t => { $("boFcSt").textContent = t; const e = $("svs"); if(auto){ e.hidden = !t; e.textContent = t ? "🙂 " + t.split(" — ")[0] : ""; } }; b.disabled = true;
@@ -1414,7 +1414,7 @@ function boInit(){
     b.disabled = false; BO.fcBusy = false;
   };
   $("boFcGo").addEventListener("click", () => fcRun(false));
-  /* à l'ouverture de l'album par le photographe sur son ordinateur : visages, puis transcription des nouveaux messages vocaux (sans rien demander) */
+  /* à l'ouverture de l'album par Alexis sur son ordinateur : visages, puis transcription des nouveaux messages vocaux (sans rien demander) */
   const loAuto = async () => { for(const s of sets.filter(x => x.audio)){ const e = $("svs");
       try{ const m = await import("./livredor.js?v=" + LOV); const n = await m.autoTranscribe(s, t => { e.hidden = false; e.textContent = "🎙 " + String(t).split(" : ")[0].replace(/^Chargement du modèle.*$/, "préparation de la transcription…"); });
         if(n){ e.textContent = "🎙 transcriptions à jour"; setTimeout(() => { if(e.textContent === "🎙 transcriptions à jour") e.hidden = true; }, 4000); } }
@@ -1514,7 +1514,7 @@ async function zipBest(){
 async function start(){
   if(!CONFIG.apiKey || CONFIG.apiKey.startsWith("COLLER")){
     showMsg("Galerie à configurer", "Renseigne la clé API dans <code>CONFIG.apiKey</code> en haut du script."); return; }
-  if(!rootId){ showMsg("Lien incomplet", "Ce lien de galerie ne précise pas de dossier. Merci de contacter votre photographe."); return; }
+  if(!rootId){ showMsg("Lien incomplet", "Ce lien de galerie ne précise pas de dossier. Merci de contacter Alexis."); return; }
   showMsg("Chargement…", "Ouverture de votre album.");
   try{
     const root = await api("/" + encodeURIComponent(rootId), {fields:"id,name,description", supportsAllDrives:"true"});
@@ -1523,7 +1523,7 @@ async function start(){
     window.__iso = iso ? iso[1] + "-" + iso[2] + "-" + iso[3] : "";
     if(iso && !date){ title = iso[4]; date = new Date(+iso[1], +iso[2]-1, +iso[3]).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"}); }
     $("title").textContent = title; $("date").textContent = date || "";
-    /* validité : 1 an après la date de l'événement, ou la date réglée par le photographe (description du dossier « Validité : AAAA-MM-JJ ») */
+    /* validité : 1 an après la date de l'événement, ou la date réglée par Alexis (description du dossier « Validité : AAAA-MM-JJ ») */
     { const m = (root.description || "").match(/validit[ée]\s*:\s*(\d{4})-(\d{2})-(\d{2})/i);
       const MO = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"], fr = (date || "").toLowerCase().match(/(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})/), fm = fr ? MO.indexOf(fr[2]) : -1;
       VALID = m ? new Date(+m[1], m[2] - 1, +m[3]) : iso ? new Date(+iso[1] + 1, +iso[2] - 1, +iso[3]) : fm >= 0 ? new Date(+fr[3] + 1, fm, +fr[1]) : null; showValid(); }
@@ -1562,7 +1562,7 @@ async function start(){
     const apf = items.find(f => f.name === "_apercus" && f.mimeType === "application/vnd.google-apps.folder");
     if(apf && sets.some(x => x.raw)){ try{ (await list(apf.id)).forEach(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; if(im.width && Math.max(im.width, im.height || 0) < 1000) SMALLTH.add(m[1]); else RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
     linkRaws();
-    if(!sets.length){ showMsg("Bientôt vos photos", `Elles arriveront ici après la fête. En attendant, préparez votre événement dans <a href="/espace/?g=${encodeURIComponent(rootId)}">votre espace client →</a>`); try{ boInit(); }catch(e){ console.warn(e); } return; }   /* album encore vide : le photographe peut déjà se connecter (code événement, lien invités) */
+    if(!sets.length){ showMsg("Bientôt vos photos", `Elles arriveront ici après la fête. En attendant, préparez votre événement dans <a href="/espace/?g=${encodeURIComponent(rootId)}">votre espace client →</a>`); try{ boInit(); }catch(e){ console.warn(e); } return; }   /* album encore vide : Alexis peut déjà se connecter (code événement, lien invités) */
     const first = (sets.find(x => !x.video && !x.raw) || sets[0]).photos[0];
     const cid = coverId || (first && first.id);
     COVER = cid; if(cid) setImg($("coverImg"), cid, 2400);

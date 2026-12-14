@@ -13,7 +13,7 @@
  * Installation : voir apps-script/best-of/LISEZMOI.md
  *
  * Réglage obligatoire (Paramètres du projet ▸ Propriétés du script) :
- *   ADMIN_PW = ton mot de passe photographe
+ *   ADMIN_PW = ton mot de passe Alexis
  * Les mots de passe des clients sont enregistrés automatiquement (clé pw_<idAlbum>)
  * quand tu les définis depuis la page de l'album.
  */
@@ -50,7 +50,7 @@ function handle_(req) {
     if (req.action === 'likes') return likes_(al, String(req.name || ''));
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
-  /* Espace clients : tableau de bord et création d'un événement (photographe seulement, sans album précis) */
+  /* Espace clients : tableau de bord et création d'un événement (Alexis seulement, sans album précis) */
   if (req.action === 'evlist' || req.action === 'evcreate' || req.action === 'evdelete' || req.action === 'defiadd' || req.action === 'defiimport' || req.action === 'defiren') {
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
     if (req.action === 'evlist') return evList_();
@@ -59,7 +59,7 @@ function handle_(req) {
       const f = DriveApp.getFileById(String(req.id || '')); if (f.getParents().next().getId() !== defiFolder_().getId()) return { ok: false, error: 'hors défis' };
       f.setName(String(req.name || '').replace(/[\/\\:*?"<>|]/g, ' ').slice(0, 120)); CacheService.getScriptCache().remove('defis1'); return { ok: true };
     }
-    if (req.action === 'defiadd') {   // ajout d'un modèle de défi photo dans « _Défis photo » (photographe)
+    if (req.action === 'defiadd') {   // ajout d'un modèle de défi photo dans « _Défis photo » (Alexis)
       const bytes = Utilities.base64Decode(String(req.data || '')), mime = String(req.mime || 'image/jpeg');
       if (!bytes.length || bytes.length > 20e6 || !/^image\//.test(mime)) return { ok: false, error: 'image' };
       const name = String(req.name || 'défi.jpg').replace(/[\/\\:*?"<>|]/g, ' ').slice(0, 120), fo = defiFolder_();
@@ -71,13 +71,13 @@ function handle_(req) {
   }
   const album = String(req.album || '');
   if (!/^[\w-]{10,}$/.test(album)) return { ok: false, error: 'album' };
-  /* jeton d'envoi temporaire (30 min) créé par le photographe : n'autorise que l'ajout de photos (putfiles) */
+  /* jeton d'envoi temporaire (30 min) créé par Alexis : n'autorise que l'ajout de photos (putfiles) */
   if (req.action === 'putfiles' && req.token) {
     const tk = props_().getProperty('upl_' + album);
     if (!tk || tk.split('|')[0] !== String(req.token) || Date.now() > +tk.split('|')[1]) return { ok: false, error: 'jeton' };
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
-  /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par le photographe */
+  /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
   if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup') {
     const k = props_().getProperty('gst_' + album);
     /* recherche par selfie depuis la vitrine (sans clé) : permise pour tout album publié (dossier « Photos »), comme les cœurs */
@@ -100,14 +100,14 @@ function handle_(req) {
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
   if (req.action === 'espget') return espGet_(album, role);
   if (req.action === 'jeucat') return jeuCat_();
-  if (req.action === 'espsecret') {   // notes secrètes du photographe : jamais renvoyées au client
+  if (req.action === 'espsecret') {   // notes secrètes d'Alexis : jamais renvoyées au client
     if (role !== 'admin') return { ok: false, error: 'admin' };
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
     try { const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
       d.secret = (Array.isArray(req.secret) ? req.secret : []).slice(0, 100).map(x => ({ t: String(x.t || '').slice(0, 1000), fait: !!x.fait, le: String(x.le || stamp_()).slice(0, 20) })).filter(x => x.t);
       espSave_(album, d); return { ok: true }; } finally { lk.releaseLock(); }
   }
-  if (req.action === 'trameadd') {   // un groupe proposé par un client rejoint la trame des binômes (photographe)
+  if (req.action === 'trameadd') {   // un groupe proposé par un client rejoint la trame des binômes (Alexis)
     if (role !== 'admin') return { ok: false, error: 'admin' };
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return trameAdd_(String(req.cat || 'Personnalisé'), req.membres || [], String(req.pub || 'Tous')); } finally { lk.releaseLock(); }
   }
@@ -136,7 +136,7 @@ function handle_(req) {
       case 'login':
         return { ok: true, role: role, hasCouplePw: !!props_().getProperty('pw_' + album),
                  coupleEdit: props_().getProperty('edit_' + album) === '1', settings: settings_(), ...state_(album) };
-      case 'settings':  // réglages généraux du photographe (valables pour tous les albums)
+      case 'settings':  // réglages généraux d'Alexis (valables pour tous les albums)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         const cur = Object.assign(settings_(), req.settings || {});
         props_().setProperty('SETTINGS', JSON.stringify(cur).slice(0, 8000));
@@ -177,10 +177,10 @@ function handle_(req) {
       case 'faceget':   // reconnaissance des visages : photos déjà analysées
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { const d = facesData_(album); return { ok: true, m: d.m, ids: Object.keys(d.f), faces: Object.values(d.f).reduce((n, x) => n + x.length, 0) }; }
-      case 'faceput':   // empreintes calculées sur le Mac du photographe, ajoutées par lots
+      case 'faceput':   // empreintes calculées sur le Mac d'Alexis, ajoutées par lots
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return facePut_(album, req.items || {}, req.drop || [], String(req.m || ''));
-      case 'facelist':  // selfies des invités et photos proposées, pour vérification par le photographe
+      case 'facelist':  // selfies des invités et photos proposées, pour vérification par Alexis
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return faceList_(album);
       case 'selfieimg':
@@ -195,7 +195,7 @@ function handle_(req) {
       case 'evtset':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return evtSet_(album, req);
-      case 'ogmput':   // message d'accueil du livre d'or, enregistré par le photographe ou les clients
+      case 'ogmput':   // message d'accueil du livre d'or, enregistré par Alexis ou les clients
         return ogmPut_(album, req, role);
       case 'setexp':    // date de fin d'accès à l'album (gestion manuelle des prolongations)
         if (role !== 'admin') return { ok: false, error: 'admin' };
@@ -206,14 +206,14 @@ function handle_(req) {
       case 'rawmove':   // ranger les négatifs rejetés par le tri dans « Négatifs/Rejetés » (ou les remettre)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return rawMove_(album, req);
-      case 'lo_put':    // livre d'or audio : transcriptions, noms, masquage (photographe et clients)
+      case 'lo_put':    // livre d'or audio : transcriptions, noms, masquage (Alexis et clients)
         return loPut_(album, role, req);
-      case 'defiwin':   // 🏆 gagnant(e) d'un défi photo, choisi par le photographe ou les clients
+      case 'defiwin':   // 🏆 gagnant(e) d'un défi photo, choisi par Alexis ou les clients
         { const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
           const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
           let d = {}; try { d = JSON.parse(f.getDescription() || '{}'); } catch (e) { d = { note: f.getDescription() }; }
           if (req.win) d.win = true; else delete d.win; f.setDescription(JSON.stringify(d)); CacheService.getScriptCache().remove('dr_' + album); return { ok: true, win: !!req.win }; }
-      case 'setprive':  // masquer au public (visible seulement du photographe et des clients connectés) ou rendre public
+      case 'setprive':  // masquer au public (visible seulement d'Alexis et des clients connectés) ou rendre public
         { const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
           const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
           let d = {}; try { d = JSON.parse(f.getDescription() || '{}'); } catch (e) { d = { note: f.getDescription() }; }
@@ -379,7 +379,7 @@ function replaceFile_(album, file, blob, info) {
 }
 
 function save_(album, role, req) {
-  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Client')).slice(0, 60);
+  const who = String(req.who || (role === 'admin' ? 'Alexis' : 'Client')).slice(0, 60);
   const mode = req.mode === 'copy' ? 'copy' : 'replace';
   const items = [{ fileId: req.fileId, data: req.data, ops: req.ops, recette: req.recette }].concat(req.pair && req.pair.fileId ? [req.pair] : []);
   const out = [];
@@ -420,13 +420,13 @@ function addBw_(album, req) {
   const cur = nb.getFilesByName(name);
   if (cur.hasNext()) {
     if (!req.replace) return { ok: true, skipped: true };
-    const r = replaceFile_(album, cur.next(), blob, { who: 'Photographe', role: 'admin', ops: 'N&B régénérée depuis la couleur retouchée' });
-    log_(album, { le: r.at, par: 'Photographe', role: 'admin', action: 'N&B régénérée', name: name, folder: nb.getName(), histId: r.histId, newId: r.nf.getId() });
+    const r = replaceFile_(album, cur.next(), blob, { who: 'Alexis', role: 'admin', ops: 'N&B régénérée depuis la couleur retouchée' });
+    log_(album, { le: r.at, par: 'Alexis', role: 'admin', action: 'N&B régénérée', name: name, folder: nb.getName(), histId: r.histId, newId: r.nf.getId() });
     return { ok: true, id: r.nf.getId() };
   }
   const nf = nb.createFile(blob);
   nf.setDescription(JSON.stringify({ nbDe: id, le: stamp_() }));
-  log_(album, { le: stamp_(), par: 'Photographe', role: 'admin', action: 'N&B créée', name: name, folder: nb.getName(), newId: nf.getId() });
+  log_(album, { le: stamp_(), par: 'Alexis', role: 'admin', action: 'N&B créée', name: name, folder: nb.getName(), newId: nf.getId() });
   return { ok: true, id: nf.getId() };
 }
 
@@ -447,7 +447,7 @@ function create_(album, role, req) {
     if (req.skipExisting) { const ex = folder.getFilesByName(name).next(); return { ok: true, skipped: true, files: [{ from: raw.getId(), id: ex.getId(), name: name, folder: folder.getId(), folderName: folder.getName() }] }; }
     name = copyName_(folder, name);
   }
-  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Client')).slice(0, 60), at = stamp_();
+  const who = String(req.who || (role === 'admin' ? 'Alexis' : 'Client')).slice(0, 60), at = stamp_();
   const nf = folder.createFile(Utilities.newBlob(Utilities.base64Decode(req.data), 'image/jpeg', name));
   nf.setDescription(JSON.stringify(recipe_({ retouche: true, depuisNegatif: raw.getId(), par: who, role: role, le: at, ops: String(req.ops || '').slice(0, 500) }, req.recette)));
   log_(album, { le: at, par: who, role: role, action: 'création depuis le négatif', name: name, folder: folder.getName(), newId: nf.getId(), ops: String(req.ops || '').slice(0, 500) });
@@ -476,7 +476,7 @@ function loPut_(album, role, req) {
   let data = { v: 1, items: {}, log: [] };
   if (f) { try { data = JSON.parse(f.getBlob().getDataAsString() || '{}'); } catch (e) {} }
   data.items = data.items || {}; data.log = data.log || [];
-  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Client')).slice(0, 60), at = stamp_();
+  const who = String(req.who || (role === 'admin' ? 'Alexis' : 'Client')).slice(0, 60), at = stamp_();
   ids.forEach(id => {
     if (!/^[\w-]{10,}$/.test(id)) return;
     const cur = data.items[id] || {}, p = items[id] || {}, n = Object.assign({}, cur);
@@ -610,14 +610,14 @@ function faceFind_(album, req) {
   out.sort((a, b) => a.d - b.d);
   const who = String(req.who || 'Invité').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Invité';
   let sid = '';
-  if (req.jpg) {   // gardé 30 jours pour vérification par le photographe, avec l'accord de l'invité
+  if (req.jpg) {   // gardé 30 jours pour vérification par Alexis, avec l'accord de l'invité
     const folder = selfieFolder_(album); selfiePurge_(folder);
     const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(String(req.jpg)), 'image/jpeg', who + ' - ' + stamp_() + '.jpg'));
     sid = f.getId(); metaPut_(folder, sid, { invite: who, accord: stamp_(), efface: SELFIE_DAYS + ' jours', photos: out, m: m, d: refs_(req.desc).join(','), refs: [], negs: [], oui: [], non: [] });
   }
   return { ok: true, sid: sid, matches: out, done: ids };
 }
-/* résultats trouvés par le téléphone de l'invité, ajoutés au selfie pour vérification par le photographe */
+/* résultats trouvés par le téléphone de l'invité, ajoutés au selfie pour vérification par Alexis */
 /* détails d'un selfie (invité, accord, photos proposées) : fichier « <id du selfie>.json » à côté, dans le dossier privé */
 function metaGet_(folder, sid) { const it = folder.getFilesByName(sid + '.json'); try { return it.hasNext() ? JSON.parse(it.next().getBlob().getDataAsString()) : {}; } catch (e) { return {}; } }
 function metaPut_(folder, sid, m) { const t = JSON.stringify(m), it = folder.getFilesByName(sid + '.json'); if (it.hasNext()) it.next().setContent(t); else folder.createFile(sid + '.json', t, 'application/json'); }
@@ -731,7 +731,7 @@ function evCreate_(fiche) {
   const album = folder.getId(); let code = '';
   for (let i = 0; i < 6; i++) code += EVT_ABC[Math.floor(Math.random() * EVT_ABC.length)];
   props_().setProperty('pw_' + album, code);
-  const d = { fiche: f, statut: 'contact', cree: stamp_(), hist: [{ le: stamp_(), par: 'Photographe', champ: 'statut', avant: '', apres: 'contact' }] };
+  const d = { fiche: f, statut: 'contact', cree: stamp_(), hist: [{ le: stamp_(), par: 'Alexis', champ: 'statut', avant: '', apres: 'contact' }] };
   espSave_(album, d);
   return { ok: true, album: album, code: code, nom: nom };
 }
@@ -760,7 +760,7 @@ function espGet_(album, role) {
 }
 function espPut_(album, role, champs, who) {
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
-  const par = role === 'admin' ? 'Photographe' : (who.slice(0, 60) || 'Client'), le = stamp_();
+  const par = role === 'admin' ? 'Alexis' : (who.slice(0, 60) || 'Client'), le = stamp_();
   const permis = role === 'admin' ? ESP_CHAMPS : ['prenoms', 'tel', 'email', 'lieu', 'invites', 'notes', 'playlist'];   // le client ne change ni le type, ni la date, ni les prestations
   Object.keys(champs).forEach(k => { if (permis.indexOf(k) < 0) return;
     const v = espClean_(k, champs[k]), av = d.fiche[k];
@@ -770,7 +770,7 @@ function espPut_(album, role, champs, who) {
   return { ok: true, fiche: d.fiche };
 }
 /* Questionnaire : réponses libres par clé (d.rep), modifiables en plusieurs fois, chaque changement entre dans l'historique.
-   Le client peut modifier jusqu'au jour J inclus, sauf si le photographe rouvre. */
+   Le client peut modifier jusqu'au jour J inclus, sauf si Alexis rouvre. */
 const ESP_DELAI = 0;   // modifiable jusqu'au jour J inclus (choix d'Alexis)
 function espLimite_(d) { const m = String((d.fiche || {}).date || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return '';
   const t = new Date(+m[1], +m[2] - 1, +m[3] - ESP_DELAI); return Utilities.formatDate(t, 'Europe/Paris', 'yyyy-MM-dd'); }
@@ -783,7 +783,7 @@ function espRep_(album, role, rep, who, src) {
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
   if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
   d.rep = d.rep || {};
-  const par = src && role === 'admin' ? src.slice(0, 80) : role === 'admin' ? 'Photographe' : (who.slice(0, 60) || 'Client'), le = stamp_();
+  const par = src && role === 'admin' ? src.slice(0, 80) : role === 'admin' ? 'Alexis' : (who.slice(0, 60) || 'Client'), le = stamp_();
   let n = 0;
   Object.keys(rep).slice(0, 200).forEach(k => { if (!/^[a-z0-9_]{1,30}$/.test(k)) return;
     const v = espRepVal_(rep[k]), av = d.rep[k];
@@ -798,7 +798,7 @@ function espRep_(album, role, rep, who, src) {
 function espOuvre_(album, role, on) {
   if (role !== 'admin') return { ok: false, error: 'admin' };
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
-  d.rouvert = on; d.hist.push({ le: stamp_(), par: 'Photographe', champ: 'rouvert', avant: '', apres: on ? 'questionnaire rouvert' : 'questionnaire refermé' });
+  d.rouvert = on; d.hist.push({ le: stamp_(), par: 'Alexis', champ: 'rouvert', avant: '', apres: on ? 'questionnaire rouvert' : 'questionnaire refermé' });
   espSave_(album, d); return { ok: true, verrou: espVerrou_(d) };
 }
 /* ---------- Défis photo : modèles à reproduire (dossier « _Défis photo » de Photos, partagé en lecture par lien),
@@ -845,7 +845,7 @@ function defiRes_(album) {
   return r;
 }
 
-/* ---------- Jeux (binômes, 12 mois) : le client choisit dans l'espace, le photographe envoie les choix dans la copie du Sheet ---------- */
+/* ---------- Jeux (binômes, 12 mois) : le client choisit dans l'espace, Alexis envoie les choix dans la copie du Sheet ---------- */
 const TRAMES = { bin: '1bSMczmy79GEPpVx0aj2MHZ5c63c0Iydq7vds9ea8LMI', m12: '1XDNUq-WFIcvWWHmywRxHmFAN5zduffTOZmp-SpxWlIM' };
 const DOSSIER_JEUX = '1yh-anDvw14JtlQ32AM9mqaa6QmpvHQLM';   // même dossier que les copies créées par le formulaire V2
 function sheetsGet_(id, ranges) {
@@ -897,7 +897,7 @@ function espJeu_(album, role, g, data, resume, who) {
   d.jeux = d.jeux || {}; const prev = d.jeux[g] || {};
   const nv = JSON.parse(txt); nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_();
   d.jeux[g] = nv;
-  if (resume) d.hist.push({ le: stamp_(), par: role === 'admin' ? 'Photographe' : (who.slice(0, 60) || 'Client'), champ: 'jeu.' + g, avant: '', apres: resume.slice(0, 600) });
+  if (resume) d.hist.push({ le: stamp_(), par: role === 'admin' ? 'Alexis' : (who.slice(0, 60) || 'Client'), champ: 'jeu.' + g, avant: '', apres: resume.slice(0, 600) });
   d.hist = d.hist.slice(-3000); espSave_(album, d);
   return { ok: true };
 }
@@ -961,7 +961,7 @@ function espStatut_(album, role, statut, note) {
   if (role !== 'admin') return { ok: false, error: 'admin' };
   if (ESP_STATUTS.indexOf(statut) < 0) return { ok: false, error: 'statut' };
   const d = espData_(album) || { fiche: {}, statut: '', cree: stamp_(), hist: [] };
-  d.hist.push({ le: stamp_(), par: 'Photographe', champ: 'statut', avant: d.statut || '', apres: statut + (note ? ' — ' + note.slice(0, 200) : '') });
+  d.hist.push({ le: stamp_(), par: 'Alexis', champ: 'statut', avant: d.statut || '', apres: statut + (note ? ' — ' + note.slice(0, 200) : '') });
   d.statut = statut; espSave_(album, d);
   return { ok: true, statut: statut };
 }
@@ -1043,7 +1043,7 @@ function ogmPut_(album, req, role) {
     while (it.hasNext()) { const f = it.next(); if (OGM_RX.test(f.getName())) f.moveTo(hist); }   // l'ancien message d'accueil reste récupérable
     // « OGM.MP3 » (MPEG-2 Layer II, 16 kHz, mono, 80 kb/s, préparé dans le navigateur) : nom et format exacts attendus par le téléphone livre d'or
     const f = fo.createFile(Utilities.newBlob(b.bytes, b.mime, req.ogm && b.ext === 'mp3' ? 'OGM.MP3' : '000 - Message d\'accueil.' + b.ext));
-    f.setDescription(JSON.stringify({ par: role === 'admin' ? 'Photographe' : 'Client', le: stamp_() }));
+    f.setDescription(JSON.stringify({ par: role === 'admin' ? 'Alexis' : 'Client', le: stamp_() }));
     return { ok: true, id: f.getId(), name: f.getName() };
   } finally { lk.releaseLock(); }
 }
@@ -1075,7 +1075,7 @@ function setExp_(album, date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'date' };
   const root = DriveApp.getFolderById(album), d = root.getDescription() || '', line = 'Validité : ' + date;
   root.setDescription(/validit[ée]\s*:\s*\d{4}-\d{2}-\d{2}/i.test(d) ? d.replace(/validit[ée]\s*:\s*\d{4}-\d{2}-\d{2}/i, line) : (d ? d + '\n' : '') + line);
-  log_(album, { le: stamp_(), par: 'Photographe', role: 'admin', action: 'validité de l\'album', name: date });
+  log_(album, { le: stamp_(), par: 'Alexis', role: 'admin', action: 'validité de l\'album', name: date });
   return { ok: true, date: date };
 }
 function setCover_(album, fileId) {
@@ -1085,7 +1085,7 @@ function setCover_(album, fileId) {
   while (it.hasNext()) { const s = it.next(); const t = s.getTargetId(); if (!t) continue;
     try { if (/^image\//.test(DriveApp.getFileById(t).getMimeType())) s.setTrashed(true); } catch (e) {} }
   const sc = root.createShortcut(fileId); sc.setName('Couverture');
-  log_(album, { le: stamp_(), par: 'Photographe', role: 'admin', action: 'couverture choisie', name: f.getName() });
+  log_(album, { le: stamp_(), par: 'Alexis', role: 'admin', action: 'couverture choisie', name: f.getName() });
   return { ok: true, coverId: fileId };
 }
 
@@ -1104,14 +1104,14 @@ function rawMove_(album, req) {
     for (const id of req.ids.map(String).slice(0, 80)) { if (Date.now() - t0 > 25000) break;
       try { const f = DriveApp.getFileById(id), pp = f.getParents(); let ok = false; while (pp.hasNext()) if (pp.next().getId() === rej.getId()) ok = true;
         if (ok) { f.moveTo(folder); moved.push(id); } } catch (e) {} }
-    if (moved.length) log_(album, { le: at, par: 'Photographe', role: 'admin', action: 'négatifs rejetés remis', n: moved.length, folder: folder.getName() });
+    if (moved.length) log_(album, { le: at, par: 'Alexis', role: 'admin', action: 'négatifs rejetés remis', n: moved.length, folder: folder.getName() });
     return { ok: true, moved: moved, more: false };
   }
   if (req.back) {
     const fs = rej.getFiles();
     while (fs.hasNext() && Date.now() - t0 < 25000) { const f = fs.next(); f.moveTo(folder); moved.push(f.getId()); }
     const more = fs.hasNext();
-    if (moved.length) log_(album, { le: at, par: 'Photographe', role: 'admin', action: 'négatifs rejetés remis', n: moved.length, folder: folder.getName() });
+    if (moved.length) log_(album, { le: at, par: 'Alexis', role: 'admin', action: 'négatifs rejetés remis', n: moved.length, folder: folder.getName() });
     return { ok: true, moved: moved, more: more };
   }
   const ids = (req.ids || []).map(String).filter(id => /^[\w-]{10,}$/.test(id)).slice(0, 80);
@@ -1124,13 +1124,13 @@ function rawMove_(album, req) {
       f.moveTo(rej); moved.push(id);
     } catch (e) { console.warn('rawmove', id, e); }
   }
-  if (moved.length) log_(album, { le: at, par: 'Photographe', role: 'admin', action: 'négatifs rejetés rangés', n: moved.length, folder: folder.getName() + '/' + REJ_NAME });
+  if (moved.length) log_(album, { le: at, par: 'Alexis', role: 'admin', action: 'négatifs rejetés rangés', n: moved.length, folder: folder.getName() + '/' + REJ_NAME });
   return { ok: true, moved: moved, rejId: rej.getId() };
 }
 
 function delete_(album, role, req) {
   const ids = [String(req.fileId || '')].concat(req.twinId ? [String(req.twinId)] : []);  // photo (+ sa jumelle N&B/couleur), vidéo (+ sa version web), message audio, négatif…
-  const who = String(req.who || (role === 'admin' ? 'Photographe' : 'Client')).slice(0, 60), out = [];
+  const who = String(req.who || (role === 'admin' ? 'Alexis' : 'Client')).slice(0, 60), out = [];
   for (const id of ids) {
     if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
     const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
@@ -1184,11 +1184,11 @@ function restore_(album, histId, who) {
   const blob = hf.getBlob();
   let res;
   if (cur.hasNext()) {
-    const r = replaceFile_(album, cur.next(), blob, { who: who || 'Photographe', role: 'admin', ops: 'restauration de la version du ' + meta.le });
-    res = r.nf; log_(album, { le: r.at, par: who || 'Photographe', role: 'admin', action: 'restauration', name: meta.name, folder: folder.getName(), histId: r.histId, newId: r.nf.getId(), depuis: histId, ops: 'version du ' + meta.le });
+    const r = replaceFile_(album, cur.next(), blob, { who: who || 'Alexis', role: 'admin', ops: 'restauration de la version du ' + meta.le });
+    res = r.nf; log_(album, { le: r.at, par: who || 'Alexis', role: 'admin', action: 'restauration', name: meta.name, folder: folder.getName(), histId: r.histId, newId: r.nf.getId(), depuis: histId, ops: 'version du ' + meta.le });
   } else {
     res = folder.createFile(blob.setName(meta.name));
-    log_(album, { le: stamp_(), par: who || 'Photographe', role: 'admin', action: 'restauration', name: meta.name, folder: folder.getName(), newId: res.getId(), depuis: histId });
+    log_(album, { le: stamp_(), par: who || 'Alexis', role: 'admin', action: 'restauration', name: meta.name, folder: folder.getName(), newId: res.getId(), depuis: histId });
   }
   return { ok: true, id: res.getId(), ...state_(album) };
 }

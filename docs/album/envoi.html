@@ -187,9 +187,9 @@ function moi(){
     return; }
   if(r){ const ids = r.ids || [];
     box.innerHTML = `<h2>${ids.length ? "Vous apparaissez sur " + ids.length + " photo" + (ids.length > 1 ? "s" : "") : "Aucune photo trouvée pour l'instant"}</h2>
-      <p>${ids.length ? "Touchez une photo pour l'agrandir. ✓ c'est moi, ✕ ce n'est pas moi : vos réponses affinent la recherche." : "Le photographe n'a peut-être pas encore ajouté toutes les photos. Réessayez plus tard, ou avec un selfie bien éclairé, de face."}</p>
+      <p>${ids.length ? "Touchez une photo pour l'agrandir. ✓ c'est moi, ✕ ce n'est pas moi : vos réponses affinent la recherche." : "Alexis n'a peut-être pas encore ajouté toutes les photos. Réessayez plus tard, ou avec un selfie bien éclairé, de face."}</p>
       <div class="thumbs"></div><button class="btn" type="button" id="moiUp">🔄 Actualiser la recherche</button>${(r.d || "").split(",").length < 3 ? '<button class="btn alt" type="button" id="moiAdd">➕ Ajouter un selfie (autre angle, avec ou sans lunettes…)</button><input type="file" id="moiF2" accept="image/*" capture="user" hidden>' : ""}<button class="btn alt" type="button" id="moiRe">Refaire avec un autre selfie</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button>
-      <p class="note" id="moiSt">${r.sid ? "Votre selfie est conservé jusqu'au " + new Date(r.le + 30 * 864e5).toLocaleDateString("fr-FR") + ", visible seulement par le photographe, puis effacé automatiquement." : ""}</p>`;
+      <p class="note" id="moiSt">${r.sid ? "Votre selfie est conservé jusqu'au " + new Date(r.le + 30 * 864e5).toLocaleDateString("fr-FR") + ", visible seulement par Alexis, puis effacé automatiquement." : ""}</p>`;
     r.oui = r.oui || []; r.non = r.non || [];
     const st = t => { const e = $("moiSt"); if(e) e.textContent = t; };
     /* ✓ / ✕ : envoyé au script, qui apprend du visage confirmé ou rejeté et refait la recherche */
@@ -216,7 +216,7 @@ function moi(){
       d.insertAdjacentHTML("beforeend", `<span style="position:absolute;left:3px;right:3px;bottom:3px;display:flex;justify-content:space-between"><button type="button" aria-label="C'est moi" style="width:28px;height:28px;border-radius:50%;border:0;background:${yes ? "#2f6b46" : "rgba(0,0,0,.55)"};color:#fff;font-size:14px">✓</button><button type="button" aria-label="Ce n'est pas moi" style="width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:14px">✕</button></span>`);
       const [b1, b2] = d.querySelectorAll("button"); b1.onclick = e => { e.stopPropagation(); avis(id, true); }; b2.onclick = e => { e.stopPropagation(); avis(id, false); };
       g.appendChild(d); });
-    /* actualiser : photos ajoutées depuis (analysées par le photographe ou à analyser sur ce téléphone) */
+    /* actualiser : photos ajoutées depuis (analysées par Alexis ou à analyser sur ce téléphone) */
     $("moiUp").onclick = async () => { $("moiUp").disabled = true;
       try{ if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [] }); if(j.ok){ r.ids = j.matches.map(m => m.id).filter(x => !r.non.includes(x)); r.vu = Array.from(new Set((r.vu || []).concat(j.done || []))); } }
         r.fini = false; store.set(MK, JSON.stringify(r)); const V = await import("./visages.js?v=4"); await V.charger(false, st); await surTel(r, V, box);
@@ -235,7 +235,7 @@ function moi(){
     return; }
   box.innerHTML = `<h2>✨ Retrouvez les photos où vous apparaissez</h2>
     <p>Un selfie suffit : nous cherchons votre visage parmi toutes les photos de l'album.</p>
-    <div class="rg"><b>Votre vie privée.</b> Votre selfie est analysé sur votre téléphone, puis comparé aux photos de l'album pour vous seul. Il est conservé 30 jours au plus, visible uniquement par le photographe pour vérifier les résultats, puis effacé automatiquement. Vous pouvez l'effacer à tout moment. C'est facultatif : sans selfie, vous pouvez toujours envoyer vos photos et voir l'album.<br><br><b>Durée.</b> Selon l'album, le résultat est immédiat, ou bien la recherche se fait sur votre téléphone et peut durer quelques minutes : gardez alors la page ouverte.</div>
+    <div class="rg"><b>Votre vie privée.</b> Votre selfie est analysé sur votre téléphone, puis comparé aux photos de l'album pour vous seul. Il est conservé 30 jours au plus, visible uniquement par Alexis pour vérifier les résultats, puis effacé automatiquement. Vous pouvez l'effacer à tout moment. C'est facultatif : sans selfie, vous pouvez toujours envoyer vos photos et voir l'album.<br><br><b>Durée.</b> Selon l'album, le résultat est immédiat, ou bien la recherche se fait sur votre téléphone et peut durer quelques minutes : gardez alors la page ouverte.</div>
     <label class="ck"><input type="checkbox" id="moiOk"> J'accepte que mon selfie et les traits de mon visage (donnée biométrique) servent uniquement à retrouver mes photos dans cet album.</label>
     <button class="btn" type="button" id="moiGo" disabled>📸 Prendre mon selfie</button><input type="file" id="moiF" accept="image/*" capture="user" hidden><p class="note" id="moiSt"></p>`;
   $("moiOk").onchange = () => { $("moiGo").disabled = !$("moiOk").checked; };
@@ -268,7 +268,7 @@ async function lancer(R, V, box, st){
     Object.assign(R, { pend: false, jpg: "", sid: j.sid, ids: j.matches.map(m => m.id), vu: j.done || [] }); store.set(MK, JSON.stringify(R)); }
   await surTel(R, V, box);
 }
-/* le téléphone analyse les photos que le photographe n'a pas encore préparées ; résultats affichés au fur et à mesure */
+/* le téléphone analyse les photos qu'Alexis n'a pas encore préparées ; résultats affichés au fur et à mesure */
 async function surTel(R, V, box){
   const st = t => { const e = $("moiSt"); if(e) e.textContent = t; };
   st("Préparation de la recherche…");
@@ -364,7 +364,7 @@ async function form(){
     $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}">← Retour à l'album</a>`);
     $("ld").textContent = "Les photos où vous apparaissez s'ajouteront à l'onglet « Où j'apparais » de l'album, sur ce téléphone."; $("ld").insertAdjacentHTML("afterend", '<div id="pr"></div>'); moi(); return; }
   let chk; try{ chk = await call({ action: "guestcheck" }); }catch(e){ chk = { ok: false, error: "réseau" }; }
-  if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou au photographe, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
+  if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou à Alexis, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
   store.set("mon_evt", JSON.stringify({ g: album, k: key }));   // le QR du t-shirt ramènera toujours ce téléphone ici
   $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}">Voir l'album →</a>`);
   document.body.insertAdjacentHTML("beforeend", `<p style="text-align:center;font-size:13px;margin:0 0 40px"><a href="/photos/?code=1" style="color:var(--soft)">Un autre événement ? Saisir un code</a></p>`);

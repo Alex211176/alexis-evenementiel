@@ -15,8 +15,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant:wght@400;500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
 /* Espace client — même charte que les albums (encre, blanc, vert-de-gris ; Cormorant + Jost).
-   Sans paramètre : tableau de bord du photographe (« Mes événements », « ＋ Nouveau client »).
-   ?g=<idAlbum> : l'espace de l'événement (photographe ou client avec son code). */
+   Sans paramètre : tableau de bord d'Alexis (« Mes événements », « ＋ Nouveau client »).
+   ?g=<idAlbum> : l'espace de l'événement (Alexis ou client avec son code). */
 :root{color-scheme:light dark;--bg:light-dark(#f6f6f4,#111312);--card:light-dark(#fff,#1a1c1b);--ink:light-dark(#1b1d1c,#ecebe8);--soft:light-dark(#6c706d,#a3a6a3);--line:light-dark(#e3e3df,#2a2d2b);--acc:light-dark(#4a5a52,#9fb3a8);--accbg:light-dark(#e9eeeb,#1f2724);--warn:light-dark(#a8550f,#f0a35e);--warnbg:light-dark(#fdf1e6,#2b2016);--ok:light-dark(#2f6b46,#7fc79a)}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.55 Jost,system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
@@ -90,7 +90,7 @@ textarea{min-height:90px;resize:vertical}
 <div class="toast" id="toast"></div>
 
 <script src="questions.js?v=5"></script>
-<script src="jeux.js?v=11"></script>
+<script src="jeux.js?v=12"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -119,10 +119,10 @@ const titreAuto = (type, prenoms) => { const p = (prenoms || "").trim(); if(!p) 
 const fdate = (iso, opt) => { const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString("fr-FR", opt || { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : ""; };
 const val = v => Array.isArray(v) ? v.join(", ") : String(v == null || v === "" ? "—" : v);
 
-/* ================= Tableau de bord du photographe ================= */
+/* ================= Tableau de bord d'Alexis ================= */
 let ADMIN = store.get("bo_admin");
 function loginForm(title, text, onOk, kind){
-  app.innerHTML = `<h1>${esc(title)}</h1><p class="sub">${esc(text)}</p><form class="card" id="lf"><label class="f" for="pw">${kind === "client" ? "Votre code" : "Mot de passe photographe"}</label>
+  app.innerHTML = `<h1>${esc(title)}</h1><p class="sub">${esc(text)}</p><form class="card" id="lf"><label class="f" for="pw">${kind === "client" ? "Votre code" : "Mot de passe d'Alexis"}</label>
     <input id="pw" type="${kind === "client" ? "text" : "password"}" autocomplete="${kind === "client" ? "one-time-code" : "current-password"}" ${kind === "client" ? 'autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em"' : ""}>
     <p id="le" style="color:var(--warn);font-size:14px;margin:8px 0 0"></p><div class="row" style="margin-top:12px"><button class="btn pri" type="submit">Ouvrir</button></div></form>`;
   $("lf").onsubmit = async e => { e.preventDefault(); const v = $("pw").value.trim(); if(!v) return; $("le").textContent = "";
@@ -130,7 +130,7 @@ function loginForm(title, text, onOk, kind){
   setTimeout(() => $("pw").focus(), 50);
 }
 async function dashboard(){
-  if(!ADMIN) return loginForm("Mes événements", "Espace réservé au photographe.", async pw => { const j = await call({ action: "evlist", pw }); if(!j.ok) return false; ADMIN = pw; store.set("bo_admin", pw); showDash(j.events); return true; });
+  if(!ADMIN) return loginForm("Mes événements", "Espace réservé à Alexis.", async pw => { const j = await call({ action: "evlist", pw }); if(!j.ok) return false; ADMIN = pw; store.set("bo_admin", pw); showDash(j.events); return true; });
   app.innerHTML = '<p class="sub">Chargement de vos événements…</p>';
   try{ const j = await call({ action: "evlist", pw: ADMIN }); if(!j.ok){ ADMIN = ""; store.set("bo_admin", ""); return dashboard(); } showDash(j.events); }
   catch(e){ app.innerHTML = '<p class="sub">Connexion impossible pour le moment. Réessayez.</p>'; }
@@ -194,11 +194,12 @@ async function espace(){
   const key = "bo_" + G; let pw = ADMIN || store.get(key);
   const open = async p => { const j = await call({ action: "espget", album: G, pw: p }); if(!j.ok) return null; return j; };
   let j = pw ? await open(pw).catch(() => null) : null;
-  if(!j) return loginForm("Votre espace", "Entrez le code reçu de votre photographe.", async p => { const r = await open(p); if(!r) return false; store.set(r.role === "admin" ? "bo_admin" : key, p); if(r.role === "admin") ADMIN = p; showEspace(r, p); return true; }, "client");
+  if(!j) return loginForm("Votre espace", "Entrez le code reçu d'Alexis.", async p => { const r = await open(p); if(!r) return false; store.set(r.role === "admin" ? "bo_admin" : key, p); if(r.role === "admin") ADMIN = p; showEspace(r, p); return true; }, "client");
   showEspace(j, pw);
 }
 function showEspace(j, pw){
   const admin = j.role === "admin", f = j.fiche || {}; let statut = j.statut || "";
+  (j.hist || []).forEach(h => { if(h.par === "Photographe") h.par = "Alexis"; });   // anciennes entrées
   const TK = QTYPE(f.type), qtot = secsFor(TK).reduce((t, sc) => { const p = prog(sc, j.rep || {}, TK); return [t[0] + p[0], t[1] + p[1]]; }, [0, 0]);
   j.statut = statut;
   $("home").hidden = !admin; $("out").hidden = false;
@@ -246,7 +247,7 @@ function showEspace(j, pw){
   if(admin){
     $("steps").onclick = e => { const b = e.target.closest("button"); if(!b || b.dataset.s === statut) return;
       const note = b.dataset.s === "perdu" ? (prompt("Raison (prix, date déjà prise…) :") || "") : "";
-      const avant = statut; statut = b.dataset.s; drawSteps(); addHist({ le: "à l'instant", par: "Photographe", champ: "statut", avant, apres: statut + (note ? " — " + note : "") });
+      const avant = statut; statut = b.dataset.s; drawSteps(); addHist({ le: "à l'instant", par: "Alexis", champ: "statut", avant, apres: statut + (note ? " — " + note : "") });
       call({ action: "espstatut", album: G, pw, statut, note }).then(r => { if(!r.ok) throw new Error(r.error); toast("Statut : " + SL[statut]); })
         .catch(err => { statut = avant; drawSteps(); toast("Statut non enregistré (" + err.message + ")"); }); };
     $("cp").onclick = () => navigator.clipboard.writeText(msgTxt).then(() => toast("Message copié"));
@@ -260,7 +261,7 @@ function showEspace(j, pw){
     t === "multi" ? `<div class="chips" id="c_${k}">${PRESTA.concat((f[k] || []).filter(x => !PRESTA.includes(x))).map(p => `<label class="chip${(f[k] || []).includes(p) ? " on" : ""}"><input type="checkbox" value="${esc(p)}"${(f[k] || []).includes(p) ? " checked" : ""}> ${esc(p)}</label>`).join("")}</div>` :
     `<input id="c_${k}" type="${t || "text"}" value="${esc(f[k] || "")}">`)).join("");
   const save = (k, v) => { const avant = f[k]; if(JSON.stringify(avant == null ? "" : avant) === JSON.stringify(v)) return; f[k] = v; $("sv").textContent = "enregistrement…";
-    addHist({ le: "à l'instant", par: admin ? "Photographe" : "Vous", champ: k, avant, apres: v });
+    addHist({ le: "à l'instant", par: admin ? "Alexis" : "Vous", champ: k, avant, apres: v });
     call({ action: "espput", album: G, pw, champs: { [k]: v }, who: f.prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error); $("sv").textContent = "✓ enregistré"; setTimeout(() => $("sv").textContent = "", 2000); })
       .catch(err => { $("sv").textContent = ""; toast("Non enregistré (" + err.message + "). Réessayez."); f[k] = avant; }); };
   champs.forEach(([k, t]) => { const el = $("c_" + k);
@@ -318,7 +319,7 @@ function quest(j, pw, secId){
       .catch(err => { Object.assign(pend, r); toast("Non enregistré (" + err.message + "). Nouvel essai…"); clearTimeout(tmr); tmr = setTimeout(flush, 5000); }); };
   const put = (k, v) => { if(JSON.stringify(rep[k] == null ? "" : rep[k]) === JSON.stringify(v)) return;
     const avant = rep[k]; if(ANS(v)) rep[k] = v; else delete rep[k];
-    if(admin) (j.hist = j.hist || []).push({ le: "à l'instant", par: "Photographe", champ: "q." + k, avant: avant == null ? "" : avant, apres: v });
+    if(admin) (j.hist = j.hist || []).push({ le: "à l'instant", par: "Alexis", champ: "q." + k, avant: avant == null ? "" : avant, apres: v });
     pend[k] = v; clearTimeout(tmr); tmr = setTimeout(flush, 600); refresh(); };
   $("qs").addEventListener("change", e => { const t = e.target, d = t.closest(".q"); if(!d) return; const k = d.dataset.k;
     if(t.type === "radio" || t.type === "checkbox"){ const q = sc.q.find(x => x.k === k);
@@ -339,7 +340,7 @@ function quest(j, pw, secId){
     const set = on => call({ action: "espouvre", album: G, pw, on }).then(x => { if(!x.ok) throw new Error(x.error); j.rouvert = on; j.verrou = x.verrou; quest(j, pw, secId); toast(on ? "Rouvert pour le client" : "Refermé"); }).catch(err => toast("Impossible (" + err.message + ")"));
     o && (o.onclick = () => set(true)); c && (c.onclick = () => set(false)); }
 }
-/* Reprise d'un ancien formulaire (photographe) : on choisit la réponse, les cases vides de l'espace sont remplies */
+/* Reprise d'un ancien formulaire (Alexis) : on choisit la réponse, les cases vides de l'espace sont remplies */
 async function importer(j, pw){
   const box = $("qimpl"); box.innerHTML = '<p class="sub" style="margin:10px 0 0">Lecture des formulaires…</p>';
   let r; try{ r = await call({ action: "espforms", album: G, pw }); if(!r.ok) throw new Error(r.error); }catch(e){ box.innerHTML = `<p class="sub">Lecture impossible (${esc(e.message)}).</p>`; return; }

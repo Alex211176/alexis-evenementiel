@@ -697,7 +697,7 @@ export async function openEditor(photo){
     const needName = ALB.BO.role !== "admin";
     const savedName = (() => { try{ return localStorage.getItem("ed_who") || ""; }catch(e){ return ""; } })();
     dialog(`<h3>Enregistrer la retouche</h3>
-      <label><input type="radio" name="m" value="replace" checked><span>Remplacer la photo<small>La version actuelle est conservée dans l'historique : le photographe peut la récupérer à tout moment.</small></span></label>
+      <label><input type="radio" name="m" value="replace" checked><span>Remplacer la photo<small>La version actuelle est conservée dans l'historique : Alexis peut la récupérer à tout moment.</small></span></label>
       <label><input type="radio" name="m" value="copy"><span>Enregistrer une copie<small>La copie se place juste après l'originale dans l'album.</small></span></label>
       ${geoOn ? `<label><input type="checkbox" name="tw" checked><span>Appliquer aussi le recadrage / redressement à la version ${twinLabel}<small>Seuls la rotation, le redressement et le recadrage sont repris ; les réglages de couleur restent sur cette photo.</small></span></label>` : ""}
       ${needName ? `<label style="display:block">Votre prénom (pour l'historique)<input type="text" name="who" value="${savedName.replace(/"/g, "&quot;")}" maxlength="40"></label>` : ""}
@@ -708,7 +708,7 @@ export async function openEditor(photo){
         d.querySelector("[data-go]").onclick = async () => {
           const st = d.querySelector(".st"), go = d.querySelector("[data-go]"); go.disabled = true;
           const mode = d.querySelector('input[name="m"]:checked').value, withTwin = geoOn && d.querySelector('input[name="tw"]').checked;
-          let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Photographe";
+          let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Alexis";
           if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Client") + " (client)"; }
           try{
             /* aperçu immédiat (définition écran) ; la pleine définition est calculée et envoyée en arrière-plan */
@@ -752,7 +752,7 @@ export async function openEditor(photo){
         d.querySelector("[data-x]").onclick = done;
         d.querySelector("[data-go]").onclick = async () => {
           const st = d.querySelector(".st"), go = d.querySelector("[data-go]"); go.disabled = true;
-          let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Photographe";
+          let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Alexis";
           if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Client") + " (client)"; }
           try{
             const pv = cropCanvas(drawGeo(pvSrc, P, 1), P), pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
@@ -774,7 +774,7 @@ export async function openEditor(photo){
         };
       });
   }
-  /* historique des versions (photographe) */
+  /* historique des versions (Alexis) */
   async function showHist(){
     const ALB = A();
     const d = dialog(`<h3>Historique de cette photo</h3><div class="lst">Chargement…</div><div class="acts"><button class="pill" data-x>Fermer</button></div>`, (d, done) => { d.querySelector("[data-x]").onclick = done; });
@@ -792,7 +792,7 @@ export async function openEditor(photo){
         if(x.histId){ const b = el("button", { class: "pill", text: "Restaurer" }); b.onclick = async () => {
           if(!confirm("Restaurer la version d'avant cette retouche (" + x.le + ") ? La version actuelle sera elle-même conservée dans l'historique.")) return;
           b.disabled = true; b.textContent = "…";
-          try{ const r = await ALB.boSend({ action: "restore", histId: x.histId, who: "Photographe" }); ALB.afterSave(r.id, "replace"); }
+          try{ const r = await ALB.boSend({ action: "restore", histId: x.histId, who: "Alexis" }); ALB.afterSave(r.id, "replace"); }
           catch(e){ alert("Restauration impossible (" + ALB.boErr(e) + ")."); b.disabled = false; b.textContent = "Restaurer"; }
         }; row.appendChild(b); }
         lst.appendChild(row);
@@ -814,7 +814,7 @@ export async function openEditor(photo){
     if(RAW){ Object.assign(ED.P, clone(rec.P), { crop: ED.P.crop, ratio0: ED.P.ratio0 }); ED.P.crop = rec.P.crop || ED.P.crop; ED.autoOn = !!rec.auto; q('[data-a="auto"]').classList.toggle("on", ED.autoOn);
       ED.undo = []; geoKey = ""; rawKey = ""; buildTools(); redraw(); tag.hidden = false; tag.textContent = "Réglages du développement repris" + (rec.auto ? " · ✨ Auto actif" : ""); setTimeout(() => { tag.hidden = true; }, 3000); }
   }
-  /* réglage du photographe : ✨ Auto appliqué d'office (le bouton l'annule) */
+  /* réglage d'Alexis : ✨ Auto appliqué d'office (le bouton l'annule) */
   else if(((A().BO.settings) || { autoOpen: true }).autoOpen !== false){ try{ auto(); }catch(e){ console.warn("auto", e); } }
   ED.openP = JSON.stringify(ED.P);
 }
