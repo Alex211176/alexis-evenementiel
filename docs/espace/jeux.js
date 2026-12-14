@@ -59,6 +59,9 @@ window.JEUX = (() => {
   function syncBox(E, j, g){
     if(j.role !== "admin") return "";
     const J = j.jeux[g] || {};
+    if(g === "bin") return `<details class="card priv" style="padding-top:10px;padding-bottom:10px"><summary style="cursor:pointer;color:var(--soft);font-size:14px">📄 Copie dans le Google Sheet (facultatif)${J.sync ? " · dernier envoi " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : ""}</summary>
+      <small style="display:block;color:var(--soft);margin:6px 0 8px">Plus besoin pour le PDF. Utile seulement pour tes menus du Sheet (Bilan, Compléter automatiquement) ou comme sauvegarde.</small>
+      <div class="row">${J.sid ? `<a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/${E.esc(J.sid)}/edit" id="jxopen">Ouvrir</a>` : ""}<button class="btn sm" id="jxsync">⇪ Envoyer dans le Sheet</button></div></details>`;   // binômes : le PDF se fait depuis l'espace
     return `<div class="card priv"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Préparer le matériel</b><small style="display:block;color:var(--soft)" id="jxsyt">Le client fait seulement ses choix ci-dessous. Quand il a fini, appuie ici : ses choix sont recopiés dans le Google Sheet de son jeu (créé si besoin), où tes menus font le tirage et le PDF à imprimer.${J.sync ? "<br>Dernier envoi : " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : ""}</small></div>
       <div class="row">${J.sid ? `<a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/${E.esc(J.sid)}/edit" id="jxopen">Ouvrir</a>` : ""}<button class="btn sm pri" id="jxsync">⇪ Envoyer dans le Sheet</button></div></div></div>`;
   }
@@ -216,8 +219,8 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         <small style="display:block;color:var(--soft);margin:2px 0 8px">À part, ils cherchent entre eux des personnages qu'ils connaissent (👶). S'ils sont peu nombreux, mieux vaut les mêler aux adultes. Les moins de 4 ans ne jouent pas ; les 11-15 ans jouent avec les adultes.</small>
         <div class="chips" id="jxsep"><label class="chip${J.sep ? "" : " on"}"><input type="radio" name="jxsep" value="0"${J.sep ? "" : " checked"}${dis}>Avec les adultes</label><label class="chip${J.sep ? " on" : ""}"><input type="radio" name="jxsep" value="1"${J.sep ? " checked" : ""}${dis}>Un jeu à part pour eux</label></div></div>
       <div class="jx-cnt" id="jxcnt"></div>
-      ${syncBox(E, j, "bin")}
       ${pdfBox(E, j, "bin")}
+      ${syncBox(E, j, "bin")}
       <div class="card">${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
         return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span></label>`).join("")}</details>`; }).join("")}</div>
       <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Un groupe par ligne, les noms séparés par « / ». Ex. : Julie / Marc, ou vos personnages préférés.</small>
