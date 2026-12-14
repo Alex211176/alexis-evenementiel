@@ -127,14 +127,18 @@ function vocal(acc){
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="public" checked> Tous les visiteurs de l'album</label>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="prive"> Seulement les organisateurs de l'événement</label>
     <div id="vocRec" style="margin-top:16px"></div><p class="note" id="vocSt"></p>`;
-  if(acc){ const au = $("vocAcc"), src = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(acc.id)}?alt=media&key=${CONFIG.apiKey}`; au.src = src;
-    au.addEventListener("error", async () => {   // ancien répondeur (MP2) : converti en WAV pour être lisible partout
-      if(au.dataset.fb) return; au.dataset.fb = 1;
-      try{ const u8 = new Uint8Array(await (await fetch(src)).arrayBuffer()); const M = await import("https://cdn.jsdelivr.net/npm/mpg123-decoder@1.0.3/+esm"), d = new M.MPEGDecoder(); await d.ready; const r = d.decode(u8); d.free();
+  if(acc){ const au = $("vocAcc"), src = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(acc.id)}?alt=media&key=${CONFIG.apiKey}`;
+    /* message du téléphone livre d'or (OGM.MP3 = MP2, illisible par Safari/Chrome) : converti en WAV dès l'ouverture de la page, pour qu'un seul appui sur ▶ suffise */
+    const conv = async u8in => { if(au.dataset.fb) return; au.dataset.fb = 1;
+      try{ const u8 = u8in || new Uint8Array(await (await fetch(src)).arrayBuffer()); const M = await import("https://cdn.jsdelivr.net/npm/mpg123-decoder@1.0.3/+esm"), d = new M.MPEGDecoder(); await d.ready; const r = d.decode(u8); d.free();
         const ch = r.channelData[0], sr = r.sampleRate, n = ch.length, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
         w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
         for(let i = 0; i < n; i++){ const x = Math.max(-1, Math.min(1, ch[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7FFF, true); }
-        au.src = URL.createObjectURL(new Blob([b], { type: "audio/wav" })); }catch(e){ au.replaceWith(Object.assign(document.createElement("p"), { className: "note", textContent: "Le message d'accueil n'a pas pu être lu sur ce téléphone." })); } }); }
+        au.src = URL.createObjectURL(new Blob([b], { type: "audio/wav" })); }catch(e){ au.replaceWith(Object.assign(document.createElement("p"), { className: "note", textContent: "Le message d'accueil n'a pas pu être lu sur ce téléphone." })); } };
+    au.addEventListener("error", () => conv());
+    if(/mpeg|mp3/i.test(acc.mime || "") || /\.mp[23]$/i.test(acc.name || "")) fetch(src).then(r => r.arrayBuffer()).then(ab => { const u8 = new Uint8Array(ab);
+      if(u8[0] === 0xff && (u8[1] & 0xe6) === 0xe4) conv(u8); else au.src = URL.createObjectURL(new Blob([u8], { type: "audio/mpeg" })); }).catch(() => au.src = src);   // Layer II → conversion ; vrai MP3 → lu tel quel
+    else au.src = src; }
   import("./micro.js?v=1").then(M => M.recorder($("vocRec"), { label: "Enregistrer mon message", max: 180,
     send: async (blob, mime, dur) => { const w = ($("who").value || "").trim(); if(w.length < 2){ $("who").focus(); $("vocSt").textContent = "Indiquez d'abord votre prénom et votre nom, en haut de la page."; return false; }
       store.set("invite_nom", w); const prive = (box.querySelector('input[name="vocVis"]:checked') || {}).value !== "public";
