@@ -228,7 +228,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
 
   let MUSB = null;
   async function musBase(E){ if(MUSB) return MUSB; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
-    const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.course = r.course; return MUSB = B; }
+    const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.course = r.course; B.dbx = !!r.dbx; return MUSB = B; }
 
   /* Propositions « Spécial » : objets et gages autour des personnes fêtées, accordés selon F / H */
   function special(gens){
@@ -385,7 +385,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     /* 🎵 choisir un morceau de la base d'Alexis + point de départ (secondes) */
     async function musPicker(key){
       const ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
-      const close = () => { ov.remove(); document.body.style.overflow = ""; };
+      let close = () => { ov.remove(); document.body.style.overflow = ""; };
       const nom = key === "finale" ? "Finale" : key.startsWith("c#") ? "Course par défaut" : perso(key.slice(2));
       ov.innerHTML = `<div class="jx-pc"><p class="sub">Chargement de ta base musicale…</p></div>`;
       let B; try{ B = await musBase(E); }catch(err){ ov.querySelector(".jx-pc").innerHTML = `<p class="sub">Base indisponible (${E.esc(err.message)}).</p><button class="btn sm" data-x="1">Fermer</button>`; ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) close(); }; return; }
@@ -393,18 +393,38 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       ov.querySelector(".jx-pc").innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">🎵 ${E.esc(nom)}</b><button class="btn sm" data-x="1">Fermer</button></div>
         ${cur ? `<div class="card" style="margin:10px 0 0;padding:10px"><div>${E.esc(cur.titre || cur.p.split("/").pop())}${cur.artiste ? " · " + E.esc(cur.artiste) : ""}</div>
           <div class="row" style="margin-top:6px;flex-wrap:nowrap"><label style="font-size:14px;color:var(--soft)">Départ</label><input id="mud" type="number" min="0" step="0.5" value="${cur.d || 0}" style="width:90px;min-height:36px"><span style="font-size:14px;color:var(--soft)">secondes</span><button class="btn sm" data-clear="1" style="margin-left:auto">Retirer</button></div>
-          <small style="display:block;color:var(--soft);margin-top:6px">🎧 L'écoute arrive avec la connexion Dropbox (étape 2).</small></div>` : ""}
+          ${B.dbx ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-pc="1">▶ Écouter depuis le départ</button><button class="btn sm" id="muhere">⏱ Départ ici</button></div>` : ""}</div>` : ""}
+        ${B.dbx ? `<audio id="mua" controls preload="none" style="width:100%;margin-top:8px;display:none"></audio>` : `<details class="card" style="margin:10px 0 0;padding:10px"><summary style="cursor:pointer">🎧 Connecter Dropbox pour écouter</summary>
+          <p class="sub" style="margin:8px 0 4px">Une seule fois. Dans ton appli Dropbox (<a href="https://www.dropbox.com/developers/apps" target="_blank">console</a>), onglet Settings : copie l'App key et l'App secret ici.</p>
+          <input id="dbk" placeholder="App key" autocomplete="off" style="margin-bottom:6px"><input id="dbs" type="password" placeholder="App secret" autocomplete="off">
+          <div class="row" style="margin-top:8px"><button class="btn sm" id="dba">Autoriser dans Dropbox ↗</button></div>
+          <input id="dbc" placeholder="Code affiché par Dropbox" autocomplete="off" style="margin-top:8px"><div class="row" style="margin-top:8px"><button class="btn sm pri" id="dbv">Valider</button></div></details>`}
         <input class="jx-ps" placeholder="Titre, artiste…" autocomplete="off"><div class="jx-pr"></div>`;
       const inp = ov.querySelector(".jx-ps"), res = ov.querySelector(".jx-pr");
       const mm = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
       const render = q => { const nq = norm(q); if(nq.length < 2){ res.innerHTML = '<p class="sub" style="margin-top:10px">Tape au moins 2 lettres.</p>'; return; }
         const ws = nq.split(" "), out = [];
         for(const t of B.t){ const h = B.n[t.k] || (B.n[t.k] = norm(t[2] + " " + t[3] + " " + t[1])); if(ws.every(w => h.includes(w))){ out.push(t); if(out.length >= 60) break; } }
-        res.innerHTML = out.length ? out.map(t => `<button class="jx-pi" data-trk="${t.k}">${E.esc(t[2] || t[1])}${t[3] ? ` <span style="color:var(--soft)">· ${E.esc(t[3])}</span>` : ""}<small style="display:block;color:var(--soft);font-size:12px">${E.esc(B.dirs[t[0]].split("/").pop())} · ${mm(t[4])}${t[5] ? " · " + "★".repeat(Math.min(5, Math.round(t[5] / (t[5] > 5 ? 20 : 1)))) : ""}</small></button>`).join("") : '<p class="sub" style="margin-top:10px">Aucun morceau trouvé.</p>'; };
+        res.innerHTML = out.length ? out.map(t => `<div style="display:flex;gap:4px;align-items:stretch">${B.dbx ? `<button class="jx-mu" data-pv="${t.k}" title="Écouter" style="flex:none">▶</button>` : ""}<button class="jx-pi" data-trk="${t.k}" style="flex:1">${E.esc(t[2] || t[1])}${t[3] ? ` <span style="color:var(--soft)">· ${E.esc(t[3])}</span>` : ""}<small style="display:block;color:var(--soft);font-size:12px">${E.esc(B.dirs[t[0]].split("/").pop())} · ${mm(t[4])}${t[5] ? " · " + "★".repeat(Math.min(5, Math.round(t[5] / (t[5] > 5 ? 20 : 1)))) : ""}</small></button></div>`).join("") : '<p class="sub" style="margin-top:10px">Aucun morceau trouvé.</p>'; };
       inp.oninput = () => render(inp.value); render(""); setTimeout(() => inp.focus(), 50);
       const save = () => { sv.later(); const y = scrollY; draw(); scrollTo(0, y); };
+      /* 🎧 écoute : lien temporaire Dropbox demandé au serveur, lu dans la page */
+      const au = ov.querySelector("#mua");
+      const jouer = async (p, depuis) => { if(!au) return; E.toast("Chargement du morceau…");
+        try{ const r = await E.call({ action: "dbxlink", album: E.G, pw: E.pw, p }); if(!r.ok) throw new Error(r.error);
+          au.style.display = "block"; au.src = r.link; au.onloadedmetadata = () => { au.currentTime = depuis || 0; au.play().catch(() => {}); }; }
+        catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } };
+      ov.addEventListener("pagehide", () => au && au.pause());
+      const ferme0 = close; close = () => { au && au.pause(); ferme0(); };
       const d = ov.querySelector("#mud"); d && (d.onchange = () => { mset(key, Object.assign({}, mget(key), { d: Math.max(0, +d.value || 0) })); save(); });
       ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close();
+        if(e.target.closest("[data-pc]")) return jouer(mget(key).p, mget(key).d || 0);
+        const pv = e.target.closest("[data-pv]"); if(pv){ const t = B.t[+pv.dataset.pv]; return jouer(B.dirs[t[0]] + "/" + t[1], 0); }
+        if(e.target.id === "muhere"){ if(!au || !au.src) return E.toast("Lance d'abord l'écoute ▶"); const v = Math.round(au.currentTime * 2) / 2; mset(key, Object.assign({}, mget(key), { d: v })); const di = ov.querySelector("#mud"); di && (di.value = v); E.toast("⏱ Départ : " + v + " s"); sv.later(); return; }
+        if(e.target.id === "dba"){ const k = ov.querySelector("#dbk").value.trim(); if(!k) return ov.querySelector("#dbk").focus(); window.open("https://www.dropbox.com/oauth2/authorize?response_type=code&token_access_type=offline&client_id=" + encodeURIComponent(k), "_blank"); return; }
+        if(e.target.id === "dbv"){ const b = e.target, k = ov.querySelector("#dbk").value.trim(), sc = ov.querySelector("#dbs").value.trim(), c = ov.querySelector("#dbc").value.trim(); if(!k || !sc || !c) return E.toast("Clé, secret et code nécessaires");
+          b.disabled = true; E.call({ action: "dbxsetup", album: E.G, pw: E.pw, key: k, secret: sc, code: c }).then(r => { if(!r.ok) throw new Error(r.error); MUSB.dbx = true; E.toast("✓ Dropbox connecté : l'écoute est prête"); close(); musPicker(key); })
+            .catch(err => { E.toast(err.message); b.disabled = false; }); return; }
         if(e.target.closest("[data-clear]")){ mset(key, null); close(); return save(); }
         const b = e.target.closest("[data-trk]"); if(b){ const t = B.t[+b.dataset.trk]; mset(key, { p: B.dirs[t[0]] + "/" + t[1], titre: t[2] || t[1].replace(/\.[^.]+$/, ""), artiste: t[3], d: (mget(key) || {}).d || 0 }); close(); save(); } };
     }

@@ -126,7 +126,29 @@ function handle_(req) {
     if (role !== 'admin') return { ok: false, error: 'admin' };
     const it = espFolder_().getFilesByName('musiques-12mois.json'); if (!it.hasNext()) return { ok: false, error: 'base absente' };
     const cd = props_().getProperty('MUS_COURSE');   // musique de course par défaut d'Alexis (pour tous ses clients)
-    return { ok: true, base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] } };
+    return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] } };
+  }
+  /* 🎧 Écoute depuis Dropbox (Alexis) : il colle lui-même la clé et le secret de son appli Dropbox, puis le code d'autorisation */
+  if (req.action === 'dbxsetup') {
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const key = String(req.key || '').trim(), sec = String(req.secret || '').trim(), code = String(req.code || '').trim();
+    if (!key || !sec || !code) return { ok: false, error: 'clé, secret et code nécessaires' };
+    const r = UrlFetchApp.fetch('https://api.dropboxapi.com/oauth2/token', { method: 'post', muteHttpExceptions: true,
+      payload: { grant_type: 'authorization_code', code: code, client_id: key, client_secret: sec } });
+    const j = JSON.parse(r.getContentText() || '{}');
+    if (!j.refresh_token) return { ok: false, error: 'Dropbox : ' + (j.error_description || j.error || r.getResponseCode()) };
+    props_().setProperties({ DBX_KEY: key, DBX_SECRET: sec, DBX_REFRESH: j.refresh_token });
+    CacheService.getScriptCache().put('dbx_at', j.access_token, 3 * 3600);
+    return { ok: true };
+  }
+  if (req.action === 'dbxlink') {   // lien temporaire (4 h) vers le fichier, pour l'écouter dans la page
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const p = String(req.p || ''); if (!/^\//.test(p) || /\.\./.test(p)) return { ok: false, error: 'chemin' };
+    const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
+    const r = UrlFetchApp.fetch('https://api.dropboxapi.com/2/files/get_temporary_link', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + t }, payload: JSON.stringify({ path: p }) });
+    const j = JSON.parse(r.getContentText() || '{}');
+    return j.link ? { ok: true, link: j.link } : { ok: false, error: (j.error_summary || r.getResponseCode() + '').slice(0, 120) };
   }
   if (req.action === 'musdef') {   // « ⭐ Par défaut pour tous » : la liste de course proposée d'office aux prochains clients
     if (role !== 'admin') return { ok: false, error: 'admin' };
@@ -300,6 +322,14 @@ function recipe_(desc, r) {
 }
 function settings_() {
   try { return JSON.parse(props_().getProperty('SETTINGS') || '{}') || {}; } catch (e) { return {}; }
+}
+function dbxToken_() {
+  const c = CacheService.getScriptCache(), hit = c.get('dbx_at'); if (hit) return hit;
+  const p = props_(), rt = p.getProperty('DBX_REFRESH'); if (!rt) return '';
+  const r = UrlFetchApp.fetch('https://api.dropboxapi.com/oauth2/token', { method: 'post', muteHttpExceptions: true,
+    payload: { grant_type: 'refresh_token', refresh_token: rt, client_id: p.getProperty('DBX_KEY'), client_secret: p.getProperty('DBX_SECRET') } });
+  const j = JSON.parse(r.getContentText() || '{}'); if (!j.access_token) return '';
+  c.put('dbx_at', j.access_token, 3 * 3600); return j.access_token;
 }
 function props_() { return PropertiesService.getScriptProperties(); }
 
