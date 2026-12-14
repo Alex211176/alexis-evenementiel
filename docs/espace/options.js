@@ -15,7 +15,7 @@ window.OPTIONS = (() => {
   const P = j => normPresta((j.fiche || {}).prestations);
   const parFiche = j => P(j).length > 0;
   const aMusique = j => !parFiche(j) || P(j).includes("DJ");
-  const aAnimations = j => !parFiche(j) || P(j).includes("Animation") || !!((j.jeux || {}).bin || (j.jeux || {}).m12);
+  const aAnimations = j => !parFiche(j) || P(j).includes("Animation");
   const aPhotobooth = j => parFiche(j) ? P(j).includes("Photobooth") : (j.rep || {}).pb === "Oui";
   const aLivre = j => parFiche(j) ? P(j).includes("Livre d'or audio") : ["Oui", "J'aimerais en savoir plus"].includes((j.rep || {}).opt_livre);
   /* questions du questionnaire reprises par un onglet : masquées là-bas (les réponses restent, l'onglet les montre) */
