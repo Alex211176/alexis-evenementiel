@@ -48,6 +48,8 @@ window.MUSIQUE = (() => {
         <div class="card"><h2>Vos styles préférés</h2><div class="chips">${STYLES.map(s => `<label class="chip${J.styles.includes(s) ? " on" : ""}"><input type="checkbox" data-sty value="${E.esc(s)}"${J.styles.includes(s) ? " checked" : ""}${dis}>${E.esc(s)}</label>`).join("")}</div></div>
         <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Vos coups de cœur</h2>${lock ? "" : '<button class="btn sm" data-add="c">＋ Morceau</button>'}</div><p class="sub" style="margin:4px 0 6px">Les morceaux qui vous ressemblent, à passer pendant la soirée.</p>${J.coeur.map((x, k) => trk(x, `c.${k}`)).join("")}</div>
         <div class="card"><h2>À éviter</h2><textarea id="muev" placeholder="Artistes, morceaux ou styles à ne pas passer"${dis}>${E.esc(J.eviter)}</textarea></div>
+        <div class="card"><h2>Danse ou chorégraphie préparée ?</h2><div class="chips" id="mucho">${["Non", "Oui, musique prête", "Oui, besoin d'un montage audio"].map(o => `<label class="chip${(j.rep || {}).choree === o ? " on" : ""}"><input type="radio" name="mucho" value="${E.esc(o)}"${(j.rep || {}).choree === o ? " checked" : ""}${lock ? " disabled" : ""}> ${E.esc(o)}</label>`).join("")}</div>
+          ${/^Oui/.test((j.rep || {}).choree || "") ? `<label class="f" for="muchl">Lien de la musique (ou le titre)</label><input id="muchl" value="${E.esc((j.rep || {}).choree_lien || "")}"${lock ? " disabled" : ""}>` : ""}</div>
         <div class="card"><h2>Playlist partagée</h2><p class="sub" style="margin:0 0 6px">Facultatif : le lien d'une playlist collaborative Deezer, Spotify ou YouTube (YouTube Music), où vos invités peuvent ajouter leurs envies.</p><input id="mupl" placeholder="https://…" value="${E.esc(J.playlist)}"${dis}>
           <label class="f" for="muno">Un mot pour Alexis</label><textarea id="muno" placeholder="Ambiance souhaitée, moments à éviter, dédicaces…"${dis}>${E.esc(J.notes)}</textarea></div>
         ${admin ? `<div class="card priv"><b style="font-weight:400">💡 Mes suggestions de moments</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Proposées à tous tes clients selon le type de fête. Touche ✕ pour retirer, ajoute les tiennes.</small>
@@ -65,9 +67,11 @@ window.MUSIQUE = (() => {
       catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } };
     function wire(){
       document.getElementById("muback").onclick = () => { if(tmr){ clearTimeout(tmr); if(JSON.stringify(J) !== last) E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: J, resume: "musique", who: f.prenoms || "" }).catch(() => {}); } E.back(); };   // n'enregistre que s'il reste une modification
+      const repSave = (k, v) => { (j.rep = j.rep || {})[k] = v; clearTimeout(repSave[k]); repSave[k] = setTimeout(() => E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [k]: v }, who: f.prenoms || "" }).catch(() => E.toast("Non enregistré, réessayez")), 600); };   // questions du questionnaire reprises ici
       app.onchange = e => { const t = e.target;
+        if(t.name === "mucho"){ repSave("choree", t.value); const y = scrollY; draw(); scrollTo(0, y); return; }
         if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); } };
-      app.oninput = e => { const t = e.target, k = { muev: "eviter", mupl: "playlist", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
+      app.oninput = e => { if(e.target.id === "muchl") return repSave("choree_lien", e.target.value); const t = e.target, k = { muev: "eviter", mupl: "playlist", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
       app.onclick = e => {
         const a = e.target.closest("[data-add]"); if(a) return picker(a.dataset.add);
         const d = e.target.closest("[data-del]"); if(d){ const [L, k] = get(d.dataset.del); const x = L.splice(k, 1)[0]; save("− " + x.titre); return draw(); }

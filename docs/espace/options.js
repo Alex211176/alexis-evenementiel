@@ -20,7 +20,7 @@ window.OPTIONS = (() => {
   const aLivre = j => parFiche(j) ? P(j).includes("Livre d'or audio") : ["Oui", "J'aimerais en savoir plus"].includes((j.rep || {}).opt_livre);
   /* questions du questionnaire reprises par un onglet : masquées là-bas (les réponses restent, l'onglet les montre) */
   const REPRISES = {
-    musique: ["entree_mode", "entree_mus", "dessert", "bal_mus", "styles_ok", "styles_ko", "playlists"],
+    musique: ["entree_mode", "entree_mus", "dessert", "bal_mus", "choree", "choree_lien", "styles_ok", "styles_ko", "playlists"],   // toute la rubrique Musique : l'onglet Musique la remplace
     animations: ["jeux", "jeux_autres", "jeux_txt", "jeux_moment", "blind", "blindtest", "karaoke", "kara_titres", "kara_moment", "binomes", "bin_univers", "bin_texte", "bin_duos", "bin_eviter", "bin_moment",
       "m12", "m12_texte", "m12_gages", "m12_public", "m12_cadeau", "m12_objets", "bingo", "bingo_format", "bingo_moment", "bingo_titres", "bingo_lots"],
     photobooth: ["pb", "pb_tpl", "pb_texte", "pb_impr", "pb_envie"],
