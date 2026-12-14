@@ -30,12 +30,14 @@ window.QUEST = (() => {
 
   return [
     { id: "evt", ic: "🎉", t: "L'événement", q: [
-      { k: "fete1", t: "t", l: "Personne fêtée ou organisatrice — prénom", a: "Sert à personnaliser les jeux (gages, objets…) avec vos prénoms.", v2: "Prénom de la mariée / du marié 1" },
+      { k: "fete1", t: "t", l: "Personne fêtée ou organisatrice n°1 — prénom", a: "S'il y a plusieurs personnes fêtées (couple, frères et sœurs, associés…), indiquez-les une par une : jusqu'à 4. Vos prénoms servent à personnaliser les jeux.", nodef: true, v2: "Prénom de la mariée / du marié 1" },
       { k: "fete1_s", t: "r", l: "Elle ou il ?", o: ["Femme", "Homme"], nodef: true, si: ["fete1", "*"] },
-      { k: "fete2", t: "t", l: "Deuxième personne fêtée ou organisatrice — prénom", a: "Facultatif", si: ["fete1", "*"], v2: "Prénom du marié / de la mariée 2" },
+      { k: "fete2", t: "t", l: "Personne n°2 — prénom (facultatif)", nodef: true, v2: "Prénom du marié / de la mariée 2" },
       { k: "fete2_s", t: "r", l: "Elle ou il ?", o: ["Femme", "Homme"], nodef: true, si: ["fete2", "*"] },
-      { k: "fete3", t: "t", l: "Troisième personne — prénom", a: "Facultatif", si: ["fete2", "*"] },
+      { k: "fete3", t: "t", l: "Personne n°3 — prénom (facultatif)", nodef: true, si: ["fete2", "*"] },
       { k: "fete3_s", t: "r", l: "Elle ou il ?", o: ["Femme", "Homme"], nodef: true, si: ["fete3", "*"] },
+      { k: "fete4", t: "t", l: "Personne n°4 — prénom (facultatif)", nodef: true, si: ["fete3", "*"] },
+      { k: "fete4_s", t: "r", l: "Elle ou il ?", o: ["Femme", "Homme"], nodef: true, si: ["fete4", "*"] },
       { k: "theme", t: "t", l: "Thème ou couleurs", a: "Ex. : champêtre, bohème, couleur pêche", v2: "Thème ou couleurs du mariage", old: 4 },
       { k: "tel2", t: "t", l: "Second téléphone (autre organisateur)", v2: "Téléphone marié(e) 2" },
     ] },

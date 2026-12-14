@@ -89,8 +89,8 @@ textarea{min-height:90px;resize:vertical}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=4"></script>
-<script src="jeux.js?v=7"></script>
+<script src="questions.js?v=5"></script>
+<script src="jeux.js?v=8"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -294,7 +294,7 @@ function quest(j, pw, secId){
     const isDef = v === DEF, s = isDef ? "" : (v || "");
     const inp = q.t === "p" ? `<textarea id="q_${q.k}"${dis}>${esc(s)}</textarea>`
       : `<input id="q_${q.k}" ${q.t === "h" && (!s || /^\d\d:\d\d$/.test(s)) ? 'type="time"' : q.t === "n" ? 'type="text" inputmode="numeric"' : 'type="text"'} value="${esc(s)}"${dis}>`;
-    return inp + `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`; };
+    return inp + (q.nodef ? "" : `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`); };
   const qhist = q => { if(!admin || !lastBy[q.k]) return ""; const h = lastBy[q.k];
     return `<div class="qh">${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2 $4h$5"))} · ${esc(h.par)}${ANS(h.avant) ? " · avant : " + esc(val(h.avant)) : ""}</div>`; };
   app.innerHTML = `${head}<p class="sub" style="margin:14px 0 2px">Rubrique ${i + 1} / ${secs.length}</p><h1>${sc.ic} ${esc(sc.t)}</h1>${sc.a ? `<p class="sub">${esc(sc.a)}</p>` : ""}${lockTxt}

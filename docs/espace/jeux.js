@@ -161,7 +161,7 @@ window.JEUX = (() => {
     return { cat, O: O.map(([nom, dif]) => ({ nom, cat, dif, pub: "Tous", occ: "Toutes" })), G: G.map(([nom, type]) => ({ nom, cat, type, pub: "Tous", occ: "Toutes" })) };
   }
   /* personnes fêtées : d'abord celles du questionnaire (prénom + Femme/Homme), sinon les prénoms de la fiche */
-  const gensDe = (f, rep) => { rep = rep || {}; const q = [1, 2, 3].map(i => ({ n: String(rep["fete" + i] || "").trim(), s: rep["fete" + i + "_s"] === "Femme" ? "F" : rep["fete" + i + "_s"] === "Homme" ? "H" : "" })).filter(g => g.n && g.n !== "À définir ensemble");
+  const gensDe = (f, rep) => { rep = rep || {}; const q = [1, 2, 3, 4].map(i => ({ n: String(rep["fete" + i] || "").trim(), s: rep["fete" + i + "_s"] === "Femme" ? "F" : rep["fete" + i + "_s"] === "Homme" ? "H" : "" })).filter(g => g.n && g.n !== "À définir ensemble");
     return q.length ? q : gensFiche(f); };
   const gensFiche = f => String(f.prenoms || "").split(/\s*(?:,|&|\bet\b)\s*/i).map(x => x.trim()).filter(Boolean).slice(0, 4).map(n => ({ n, s: "" }));
 
