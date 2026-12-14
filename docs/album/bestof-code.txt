@@ -51,9 +51,10 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
   /* Espace clients : tableau de bord et création d'un événement (photographe seulement, sans album précis) */
-  if (req.action === 'evlist' || req.action === 'evcreate') {
+  if (req.action === 'evlist' || req.action === 'evcreate' || req.action === 'evdelete') {
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
     if (req.action === 'evlist') return evList_();
+    if (req.action === 'evdelete') { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return evDelete_(String(req.album || '')); } finally { lk.releaseLock(); } }
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return evCreate_(req.fiche || {}); } finally { lk.releaseLock(); }
   }
   const album = String(req.album || '');
@@ -692,6 +693,21 @@ function evCreate_(fiche) {
   const d = { fiche: f, statut: 'contact', cree: stamp_(), hist: [{ le: stamp_(), par: 'Photographe', champ: 'statut', avant: '', apres: 'contact' }] };
   espSave_(album, d);
   return { ok: true, album: album, code: code, nom: nom };
+}
+/* Suppression d'un événement créé par erreur : seulement si l'album ne contient aucun fichier (photos, vidéos, audios).
+   Le dossier part à la corbeille Drive (récupérable 30 jours) ; fiche, index et code sont effacés. */
+function evDelete_(album) {
+  if (!/^[\w-]{10,}$/.test(album)) return { ok: false, error: 'album' };
+  const fo = DriveApp.getFolderById(album), par = fo.getParents();
+  if (!par.hasNext() || par.next().getId() !== PHOTOS_ID) return { ok: false, error: 'pas un album' };
+  const plein = f => { if (f.getFiles().hasNext()) return true; const it = f.getFolders(); while (it.hasNext()) if (plein(it.next())) return true; return false; };
+  if (plein(fo)) return { ok: false, error: "L'album contient déjà des fichiers : suppression refusée" };
+  fo.setTrashed(true);
+  const j = espFile_(album, false); if (j) j.setTrashed(true);
+  let idx = {}; try { idx = JSON.parse(props_().getProperty('ESPACE_IDX') || '{}'); } catch (e) {}
+  delete idx[album]; props_().setProperty('ESPACE_IDX', JSON.stringify(idx));
+  props_().deleteProperty('pw_' + album);
+  return { ok: true };
 }
 function espGet_(album, role) {
   const d = espData_(album) || { fiche: {}, statut: '', hist: [] };

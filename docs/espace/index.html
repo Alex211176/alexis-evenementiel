@@ -188,7 +188,10 @@ function showEspace(j, pw){
       <div class="sec"><span class="ic">📄</span><div class="t">Devis<small>${admin ? "Création du devis depuis le catalogue" : "Votre devis à consulter et accepter"}</small></div><span class="soon">bientôt</span></div>
     </div>
     <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
-    ${admin ? `<div class="card"><h2>Historique</h2><ul class="hist" id="hist"></ul></div>` : ""}`;
+    ${admin ? `<div class="card"><h2>Historique</h2><ul class="hist" id="hist"></ul></div>
+    <p style="text-align:center;margin:28px 0 8px"><button class="lnk" id="del" style="background:none;border:0;color:var(--soft);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">Supprimer cet événement (créé par erreur)</button></p>` : ""}`;
+  if(admin) $("del").onclick = () => { if(!confirm("Supprimer cet événement ? Possible seulement si l'album est encore vide. Le dossier part à la corbeille Drive.")) return;
+    call({ action: "evdelete", album: G, pw }).then(r => { if(!r.ok) return alert(r.error); location.href = "./"; }).catch(e => alert(e.message)); };
   /* statut */
   const drawSteps = () => { if(!admin) return; const i = STATUTS.findIndex(x => x[0] === statut);
     $("steps").querySelectorAll("button").forEach((b, k) => { b.classList.toggle("cur", b.dataset.s === statut); b.classList.toggle("done", statut !== "perdu" && k < i && b.dataset.s !== "perdu"); }); };
