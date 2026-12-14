@@ -36,6 +36,9 @@ window.MUSIQUE = (() => {
         .catch(err => E.toast("Non enregistré (" + err.message + ")")); }, 800); };
     const mmss = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
     let enCours = null;   // morceau en écoute (pour « départ ici »)
+    /* plusieurs playlists partagées (J.playlists) ; J.playlist garde la première, pour la compatibilité */
+    const PL = () => { if(!Array.isArray(J.playlists)) J.playlists = J.playlist ? [J.playlist] : [""]; if(!J.playlists.length) J.playlists = [""]; return J.playlists; };
+    const plSync = () => { J.playlist = J.playlists.find(u => u.trim()) || ""; };
     const trk = (x, where) => `<div class="row" style="padding:6px 0;border-top:1px solid var(--line);flex-wrap:nowrap;gap:6px"><span style="flex:1;font-size:15px">${E.esc(x.titre)}${x.artiste ? ` <span style="color:var(--soft)">· ${E.esc(x.artiste)}</span>` : ""}<small style="display:block;color:var(--soft);font-size:12px">${x.src === "alexis" ? "🎧 Discothèque d'Alexis" : x.src === "deezer" ? "Deezer" : x.src === "lien" ? "🔗 " + E.esc(String(x.lien || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)) : "✎ écrit à la main"}${x.d ? " · ⏱ départ à " + mmss(x.d) : ""}</small></span>${x.src !== "libre" ? `<button class="jx-mu" data-play="${where}" title="Écouter">▶</button>` : ""}${!lock && x.src === "alexis" ? `<button class="jx-mu" data-dep="${where}" title="Point de départ (facultatif)"${x.d ? ' style="border-color:var(--acc)"' : ""}>⏱</button>` : ""}${lock ? "" : `<button class="jx-mu" data-del="${where}" aria-label="Retirer">✕</button>`}</div>`;
     const draw = () => {
       app.innerHTML = `<button class="btn sm" id="muback">← Votre espace</button><h1 style="margin-top:14px">🎵 Musique</h1>
@@ -51,7 +54,9 @@ window.MUSIQUE = (() => {
         <div class="card"><h2>À éviter</h2><textarea id="muev" placeholder="Artistes, morceaux ou styles à ne pas passer"${dis}>${E.esc(J.eviter)}</textarea></div>
         <div class="card"><h2>Danse ou chorégraphie préparée ?</h2><div class="chips" id="mucho">${["Non", "Oui, musique prête", "Oui, besoin d'un montage audio"].map(o => `<label class="chip${(j.rep || {}).choree === o ? " on" : ""}"><input type="radio" name="mucho" value="${E.esc(o)}"${(j.rep || {}).choree === o ? " checked" : ""}${lock ? " disabled" : ""}> ${E.esc(o)}</label>`).join("")}</div>
           ${/^Oui/.test((j.rep || {}).choree || "") ? `<label class="f" for="muchl">Lien de la musique (ou le titre)</label><input id="muchl" value="${E.esc((j.rep || {}).choree_lien || "")}"${lock ? " disabled" : ""}>` : ""}</div>
-        <div class="card"><h2>Playlist partagée</h2><p class="sub" style="margin:0 0 6px">Facultatif : le lien d'une playlist collaborative Deezer, Spotify ou YouTube (YouTube Music), où vos invités peuvent ajouter leurs envies.</p><input id="mupl" placeholder="https://…" value="${E.esc(J.playlist)}"${dis}>
+        <div class="card"><h2>Playlists partagées</h2><p class="sub" style="margin:0 0 6px">Facultatif : les liens de vos playlists collaboratives Deezer, Spotify ou YouTube (YouTube Music), où vos invités peuvent ajouter leurs envies. Une par plateforme si vous voulez.</p>
+          ${PL().map((u, i) => `<div class="row" style="flex-wrap:nowrap;margin-bottom:6px"><input data-pl="${i}" placeholder="https://…" value="${E.esc(u)}"${dis} style="flex:1">${lock || PL().length < 2 ? "" : `<button class="jx-mu" data-pldel="${i}" aria-label="Retirer">✕</button>`}${u && /^https?:/.test(u) ? `<a class="btn sm" href="${E.esc(u)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}</div>`).join("")}
+          ${lock ? "" : '<button class="btn sm" data-pladd="1">＋ Ajouter une playlist</button>'}
           <label class="f" for="muno">Un mot pour Alexis</label><textarea id="muno" placeholder="Ambiance souhaitée, moments à éviter, dédicaces…"${dis}>${E.esc(J.notes)}</textarea></div>
         ${admin ? `<div class="card priv"><b style="font-weight:400">💡 Mes suggestions de moments</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Proposées à tous tes clients selon le type de fête. Touche ✕ pour retirer, ajoute les tiennes.</small>
           ${TYPES_I.map(([k, l]) => `<p class="jx-ph">${l}</p><div class="chips">${((IDE || IDEES)[k] || []).map((x, i) => `<span class="chip on" style="gap:6px">${E.esc(x)}<button type="button" data-idel="${k}|${i}" aria-label="Retirer" style="border:0;background:none;color:var(--soft);font-size:16px;cursor:pointer;padding:0 0 0 4px">✕</button></span>`).join("")}</div>
@@ -72,8 +77,10 @@ window.MUSIQUE = (() => {
       app.onchange = e => { const t = e.target;
         if(t.name === "mucho"){ repSave("choree", t.value); const y = scrollY; draw(); scrollTo(0, y); return; }
         if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); (j.rep = j.rep || {}).mstyles = J.styles.slice(); E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { mstyles: J.styles }, who: f.prenoms || "" }).catch(() => {}); } };
-      app.oninput = e => { if(e.target.id === "muchl") return repSave("choree_lien", e.target.value); const t = e.target, k = { muev: "eviter", mupl: "playlist", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
+      app.oninput = e => { if(e.target.id === "muchl") return repSave("choree_lien", e.target.value); if(e.target.dataset.pl != null){ PL()[+e.target.dataset.pl] = e.target.value.trim(); plSync(); return save("playlists"); } const t = e.target, k = { muev: "eviter", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
       app.onclick = e => {
+        if(e.target.closest("[data-pladd]")){ PL().push(""); const y = scrollY; draw(); scrollTo(0, y); const L = app.querySelectorAll("[data-pl]"); L[L.length - 1].focus(); return; }
+        const pd = e.target.closest("[data-pldel]"); if(pd){ PL().splice(+pd.dataset.pldel, 1); plSync(); save("playlists"); const y = scrollY; draw(); scrollTo(0, y); return; }
         const a = e.target.closest("[data-add]"); if(a) return picker(a.dataset.add);
         const d = e.target.closest("[data-del]"); if(d){ const [L, k] = get(d.dataset.del); const x = L.splice(k, 1)[0]; save("− " + x.titre); return draw(); }
         const p = e.target.closest("[data-play]"); if(p){ const [L, k] = get(p.dataset.play); return jouer(L[k], p.dataset.play); }
