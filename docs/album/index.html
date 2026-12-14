@@ -1064,24 +1064,25 @@ function delNow(fid, twin, ps){
   };
 }
 /* ---- 🧹 Doublons ---- */
-const DH = (() => { try{ return JSON.parse(localStorage.getItem("dh_" + rootId) || "{}"); }catch(e){ return {}; } })();
-async function dhash(id){   // signature visuelle 64 bits (image réduite à 9×8 en gris, on compare chaque point à son voisin)
+const DH = (() => { try{ return JSON.parse(localStorage.getItem("dh2_" + rootId) || "{}"); }catch(e){ return {}; } })();
+async function dhash(id){   // signature visuelle 256 bits : centre de l'image (sans les bords, ex. cadre du photobooth), réduit à 17×16 en gris, chaque point comparé à son voisin
   if(DH[id]) return DH[id];
   const r = await fetch(`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w160`); if(!r.ok) throw new Error("vignette");
-  const b = await createImageBitmap(await r.blob()), c = document.createElement("canvas"); c.width = 9; c.height = 8;
-  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(b, 0, 0, 9, 8); b.close && b.close();
-  const d = x.getImageData(0, 0, 9, 8).data, g = i => d[4 * i] * .299 + d[4 * i + 1] * .587 + d[4 * i + 2] * .114, w = [0, 0];
-  for(let y = 0; y < 8; y++) for(let k = 0; k < 8; k++){ const n = y * 8 + k; if(g(y * 9 + k) < g(y * 9 + k + 1)) w[n >> 5] |= 1 << (n & 31); }
-  return DH[id] = [w[0] >>> 0, w[1] >>> 0];
+  const b = await createImageBitmap(await r.blob()), c = document.createElement("canvas"); c.width = 17; c.height = 16;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high";
+  x.drawImage(b, b.width * .15, b.height * .15, b.width * .7, b.height * .7, 0, 0, 17, 16); b.close && b.close();
+  const d = x.getImageData(0, 0, 17, 16).data, g = i => d[4 * i] * .299 + d[4 * i + 1] * .587 + d[4 * i + 2] * .114, w = new Array(8).fill(0);
+  for(let y = 0; y < 16; y++) for(let k = 0; k < 16; k++){ const n = y * 16 + k; if(g(y * 17 + k) < g(y * 17 + k + 1)) w[n >> 5] |= 1 << (n & 31); }
+  return DH[id] = w.map(v => v >>> 0);
 }
 const pop = v => { v -= (v >>> 1) & 0x55555555; v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; };
-const ham = (a, b) => pop(a[0] ^ b[0]) + pop(a[1] ^ b[1]);
+const ham = (a, b) => { let n = 0; for(let i = 0; i < 8; i++) n += pop(a[i] ^ b[i]); return n; };   // nombre de points différents sur 256
 async function dupPanel(){
   const d = document.createElement("div"); d.className = "bom"; d.style.zIndex = "200000";
   d.innerHTML = `<form onsubmit="return false" style="max-width:860px;width:96vw"><h3 style="margin:0 0 6px;font-weight:400">🧹 Doublons</h3><p id="dpSt" style="font-size:14px;margin:0 0 10px">Recherche…</p><div id="dpL"></div>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn" id="dpX">Fermer</button></div></form>`;
   document.body.appendChild(d); const st = t => d.querySelector("#dpSt").textContent = t, L = d.querySelector("#dpL");
-  const close = () => { d.remove(); try{ localStorage.setItem("dh_" + rootId, JSON.stringify(DH)); }catch(e){} };
+  const close = () => { d.remove(); try{ localStorage.setItem("dh2_" + rootId, JSON.stringify(DH)); }catch(e){} };
   d.querySelector("#dpX").onclick = close; d.addEventListener("click", e => { if(e.target === d) close(); });
   try{
     const j = await boCall({ action: "dupscan", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
@@ -1099,11 +1100,11 @@ async function dupPanel(){
       const vx = x.mime.startsWith("video/"), vy = y.mime.startsWith("video/"); if(vx !== vy) continue;
       if(base(x.name) === base(y.name) && x.folder !== y.folder) continue;   // même photo en couleur et en N&B, ou vidéo et sa version « web »
       const h = ham(DH[x.id], DH[y.id]);
-      if(vx ? (h <= 6 && Math.abs(x.dur - y.dur) <= 1500) : h <= 4) join(x, y, "≈"); }
+      if(vx ? (h <= 20 && Math.abs(x.dur - y.dur) <= 1500) : h <= 16) join(x, y, "≈"); }   // testé : copie recompressée ≤ 6, photos différentes (même rafale) ≥ 32
     const groups = new Map(); fs.forEach(f => { const r = find(f.id); if(!groups.has(r)) groups.set(r, []); groups.get(r).push(f); });
     const G = [...groups.entries()].filter(([, v]) => v.length > 1).map(([r, v]) => ({ k: kind.get(r) || "≈", v: v.sort((a, b) => (b.w * b.h - a.w * a.h) || (b.size - a.size)) }));
     G.sort((a, b) => (a.k === "=" ? 0 : 1) - (b.k === "=" ? 0 : 1));
-    try{ localStorage.setItem("dh_" + rootId, JSON.stringify(DH)); }catch(e){}
+    try{ localStorage.setItem("dh2_" + rootId, JSON.stringify(DH)); }catch(e){}
     if(!G.length){ st("Aucun doublon trouvé ✓"); return; }
     st(`${G.length} groupe${G.length > 1 ? "s" : ""} de doublons. La première de chaque groupe (la plus grande) est conseillée : supprimez les autres.`);
     G.forEach(g => { const row = document.createElement("div"); row.style.cssText = "border-top:1px solid var(--line,#ddd);padding:10px 0";
