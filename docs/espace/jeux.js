@@ -41,7 +41,7 @@ window.JEUX = (() => {
   function syncBox(E, j, g){
     if(j.role !== "admin") return "";
     const J = j.jeux[g] || {};
-    return `<div class="card"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Sheet du jeu</b><small style="display:block;color:var(--soft)" id="jxsyt">${J.sync ? "Dernier envoi : " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : "Les choix du client seront recopiés dans sa copie (créée si besoin)."}</small></div>
+    return `<div class="card"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">🔒 Pour toi : préparer le matériel</b><small style="display:block;color:var(--soft)" id="jxsyt">Le client ne voit pas ce cadre : il fait seulement ses choix ci-dessous. Quand il a fini, appuie ici : ses choix sont recopiés dans le Google Sheet de son jeu (créé si besoin), où tes menus font le tirage et le PDF à imprimer.${J.sync ? "<br>Dernier envoi : " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : ""}</small></div>
       <div class="row">${J.sid ? `<a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/${E.esc(J.sid)}/edit" id="jxopen">Ouvrir</a>` : ""}<button class="btn sm pri" id="jxsync">⇪ Envoyer dans le Sheet</button></div></div></div>`;
   }
   function wireSync(E, j, g, sv){
