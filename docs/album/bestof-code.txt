@@ -126,7 +126,7 @@ function handle_(req) {
     const it = espFolder_().getFilesByName('musiques-12mois.json'); if (!it.hasNext()) return { ok: false, error: 'base absente' };
     if (role !== 'admin') {
       const B = JSON.parse(it.next().getBlob().getDataAsString()), garde = {}, dirs = [];
-      B.dirs.forEach((dd, i) => { if (dd.indexOf(MUS_CLIENT) === 0) { garde[i] = dirs.length; dirs.push(dd); } });
+      B.dirs.forEach((dd, i) => { if (dd.indexOf(MUS_CLIENT) === 0 && !/\/_/.test(dd.slice(MUS_CLIENT.length))) { garde[i] = dirs.length; dirs.push(dd); } });   // sans tes dossiers de travail « _A importer »…
       const t = B.t.filter(x => garde[x[0]] != null).map(x => [garde[x[0]]].concat(x.slice(1)));
       return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: JSON.stringify({ v: B.v, dirs: dirs, t: t, map: {} }) };
     }
