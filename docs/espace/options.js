@@ -1,0 +1,91 @@
+/* 📸 Photobooth et 🎙 Livre d'or audio : écrans de l'espace client, affichés seulement si la prestation est choisie.
+   Les réponses sont celles du questionnaire (mêmes clés dans j.rep) : modifiées ici ou là-bas, c'est la même réponse.
+     photobooth : pb_tpls (["slug|nom", …]), pb_tpl (noms, texte du questionnaire), pb_texte, pb_impr, pb_envie
+     livre d'or : opt_livre (Oui / Non / J'aimerais en savoir plus), livre_lieu, livre_consignes, livre_texte
+   Le message d'accueil s'enregistre comme sur la vitrine (OGM.MP3 au format du téléphone, action ogmput). */
+window.OPTIONS = (() => {
+  const CDN = "https://lumasoft-op.b-cdn.net/booth_apps/assets/overlays";
+  const PRIX_LIVRE = 50;
+  const vignette = slug => CDN + "/" + encodeURIComponent(slug) + "/marketing-photo-layout.png?width=400&format=png";
+  const IMPR = ["Illimitée", "Sans impression (galerie en ligne)", "À définir"];
+
+  /* la section est-elle proposée pour cet événement ? */
+  const aPhotobooth = j => ((j.fiche || {}).prestations || []).includes("Photobooth") || (j.rep || {}).pb === "Oui";
+  const aLivre = j => ((j.fiche || {}).prestations || []).includes("Livre d'or audio") || ["Oui", "J'aimerais en savoir plus"].includes((j.rep || {}).opt_livre);
+  const livrePris = j => ((j.fiche || {}).prestations || []).includes("Livre d'or audio") || (j.rep || {}).opt_livre === "Oui";
+
+  function view(E, j, k){
+    const app = E.app, R = j.rep = j.rep || {}, admin = j.role === "admin", lock = !admin && j.verrou, dis = lock ? " disabled" : "";
+    const tm = {}, pend = {}; let vu = "";
+    const envoi = cle => { clearTimeout(tm[cle]); if(!(cle in pend)) return; const v = pend[cle]; delete pend[cle];
+      E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [cle]: v }, who: (j.fiche || {}).prenoms || "" })
+        .then(r => { if(!r.ok) throw new Error(r.error === "verrou" ? "modifications closes" : r.error); const s = document.getElementById("opsv"); if(s){ s.textContent = "✓ enregistré"; clearTimeout(vu); vu = setTimeout(() => s.textContent = "", 2500); } })
+        .catch(err => E.toast("Non enregistré (" + err.message + ")")); };
+    const save = (cle, v, delai) => { R[cle] = v; pend[cle] = v; clearTimeout(tm[cle]); tm[cle] = setTimeout(() => envoi(cle), delai || 0); };
+    const chips = (cle, opts) => `<div class="chips" data-ch="${cle}">${opts.map(o => `<label class="chip${R[cle] === o ? " on" : ""}"><input type="radio" name="op_${cle}" value="${E.esc(o)}"${R[cle] === o ? " checked" : ""}${dis}> ${E.esc(o)}</label>`).join("")}</div>`;
+    const back = `<button class="btn sm" id="opback">← Votre espace</button>`;
+    const fin = () => { document.getElementById("opback").onclick = () => { Object.keys(pend).forEach(envoi); E.back(); }; };   // les saisies en attente partent tout de suite
+
+    if(k === "pb"){
+      const tpls = () => (Array.isArray(R.pb_tpls) ? R.pb_tpls : []).map(x => { const [slug, ...n] = String(x).split("|"); return { slug, name: n.join("|") }; });
+      const setTpls = L => { save("pb_tpls", L.map(t => t.slug + "|" + t.name)); save("pb_tpl", L.map(t => t.name).join(" · ")); };
+      const draw = () => { const L = tpls();
+        app.innerHTML = `${back}<h1 style="margin-top:14px">📸 Photobooth</h1><p class="sub">Choisissez l'habillage de vos photos et ce qui y sera écrit. <span class="saved" id="opsv"></span></p>
+          <div class="card"><h2>Votre modèle</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Un ou plusieurs coups de cœur (je vous aiderai à trancher). Les couleurs et le texte s'adaptent.</small>
+            ${L.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px">${L.map((t, i) => `<div style="position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)">
+              <img src="${vignette(t.slug)}" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:contain;background:#fff;display:block"><small style="display:block;padding:6px 8px;font-size:12px">${E.esc(t.name)}</small>
+              ${lock ? "" : `<button class="jx-mu" data-tdel="${i}" aria-label="Retirer" style="position:absolute;top:6px;right:6px;background:var(--card)">✕</button>`}</div>`).join("")}</div>`
+              : R.pb_tpl ? `<p style="margin:0 0 8px">${E.esc(R.pb_tpl)}</p>` : `<p class="sub" style="margin:0 0 8px">Pas encore choisi.</p>`}
+            ${lock ? "" : `<button class="btn${L.length ? "" : " pri"}" id="opgal" style="margin-top:10px">🖼 ${L.length ? "Ajouter un autre modèle" : "Parcourir les modèles"}</button>`}</div>
+          <div class="card"><h2>Le texte sur les photos</h2><small style="display:block;color:var(--soft);margin:-4px 0 8px">Ex. : « Les 40 ans de Julie · 19.12.2026 ». Laissez vide si vous préférez sans texte.</small>
+            <input id="optx" value="${E.esc(R.pb_texte || "")}" placeholder="Vos prénoms, l'occasion, la date…" maxlength="120"${dis}></div>
+          <div class="card"><h2>Impression</h2>${chips("pb_impr", IMPR)}</div>
+          <div class="card"><h2>Une envie particulière ?</h2><textarea id="open" rows="3" placeholder="Accessoires, thème, fond…"${dis}>${E.esc(R.pb_envie || "")}</textarea></div>`;
+        fin();
+        const g = document.getElementById("opgal"); g && (g.onclick = galerie);
+        document.getElementById("optx").oninput = e => save("pb_texte", e.target.value, 700);
+        document.getElementById("open").oninput = e => save("pb_envie", e.target.value, 700);
+        app.onchange = e => { const c = e.target.closest("[data-ch]"); if(!c) return; save(c.dataset.ch, e.target.value); c.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.querySelector("input").checked)); };
+        app.onclick = e => { const d = e.target.closest("[data-tdel]"); if(d){ const L2 = tpls(); L2.splice(+d.dataset.tdel, 1); setTpls(L2); draw(); } }; };
+      /* la galerie du site, ouverte en plein écran : « ✓ Choisir ce modèle » renvoie le modèle ici */
+      const galerie = () => { const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);display:flex;flex-direction:column";
+        ov.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)"><small style="color:var(--soft)">Touchez un modèle, puis « ✓ Choisir ce modèle »</small><button class="btn sm" data-x="1">Fermer</button></div>
+          <iframe src="/templates-photobooth.html?choix=1" style="flex:1;border:0;width:100%"></iframe>`;
+        document.body.appendChild(ov); document.body.style.overflow = "hidden";
+        const close = () => { removeEventListener("message", recu); ov.remove(); document.body.style.overflow = ""; draw(); };
+        const recu = e => { if(e.origin !== location.origin || !e.data || !e.data.pbTpl) return; const t = e.data.pbTpl, L = tpls();
+          if(!L.some(x => x.slug === t.slug)){ L.push({ slug: String(t.slug).slice(0, 120), name: String(t.name).slice(0, 80) }); setTpls(L.slice(-6)); }
+          E.toast("✓ « " + t.name + " » ajouté"); close(); };
+        addEventListener("message", recu); ov.querySelector("[data-x]").onclick = close; };
+      draw(); return;
+    }
+
+    if(k === "livre"){
+      const draw = () => { const pris = livrePris(j);
+        app.innerHTML = `${back}<h1 style="margin-top:14px">🎙 Livre d'or audio</h1><p class="sub">Un vrai téléphone : vos invités décrochent et vous laissent un message vocal. Vous les écoutez après la fête, dans votre vitrine. <span class="saved" id="opsv"></span></p>
+          ${((j.fiche || {}).prestations || []).includes("Livre d'or audio") ? "" : `<div class="card"><h2>L'option · ${PRIX_LIVRE} €</h2><small style="display:block;color:var(--soft);margin:-4px 0 8px">Ajoutée à votre devis si vous la prenez.</small>${chips("opt_livre", ["Oui", "Non", "J'aimerais en savoir plus"])}</div>`}
+          ${pris ? `<div class="card"><h2>Le message d'accueil</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Ce que vos invités entendent en décrochant, avant de parler (30 secondes environ). Enregistrez-le vous-même, ou je le fais pour vous avec le texte ci-dessous.</small>
+              <textarea id="oplt" rows="3" placeholder="Ex. : Bonjour ! Merci d'être là pour mes 40 ans. Laissez-moi un petit message après le bip !"${dis}>${E.esc(R.livre_texte || "")}</textarea>
+              <div id="oprec" style="margin-top:10px"></div></div>
+            <div class="card"><h2>Où l'installer ?</h2><input id="oplieu" value="${E.esc(R.livre_lieu || "")}" placeholder="Ex. : près de l'entrée, à côté du photobooth…"${dis}>
+              <label class="f" for="opcons">Consignes ou décoration</label><textarea id="opcons" rows="3" placeholder="Une table, un cadre, un petit panneau…"${dis}>${E.esc(R.livre_consignes || "")}</textarea></div>` : ""}`;
+        fin();
+        app.onchange = e => { const c = e.target.closest("[data-ch]"); if(!c) return; save(c.dataset.ch, e.target.value); draw(); };
+        app.onclick = null;
+        if(!pris) return;
+        document.getElementById("oplt").oninput = e => save("livre_texte", e.target.value, 700);
+        document.getElementById("oplieu").oninput = e => save("livre_lieu", e.target.value, 700);
+        document.getElementById("opcons").oninput = e => save("livre_consignes", e.target.value, 700);
+        if(lock) return;
+        const r = document.getElementById("oprec");
+        import("/album/micro.js?v=1").then(M => {
+          const envoyer = async blob => { const P = await import("/album/mp2.js?v=1"), og = await P.versOGM(blob);
+            const x = await E.call({ action: "ogmput", album: E.G, pw: E.pw, ogm: true, mime: "audio/mpeg", data: await M.toB64(og) }); return !!x.ok; };
+          M.recorder(r, { label: "Enregistrer le message d'accueil", max: 120, send: envoyer,
+            done: () => { r.innerHTML = '<p style="color:var(--ok);margin:6px 0 0">✓ Message d\'accueil enregistré : il sera sur le téléphone le jour J.</p><button class="btn sm" id="oprecag" style="margin-top:8px">🎙 Le refaire</button>'; document.getElementById("oprecag").onclick = draw; } });
+        }).catch(() => { r.innerHTML = '<small style="color:var(--soft)">Enregistrement indisponible sur ce navigateur.</small>'; }); };
+      draw(); return;
+    }
+  }
+  return { view, aPhotobooth, aLivre, PRIX_LIVRE };
+})();

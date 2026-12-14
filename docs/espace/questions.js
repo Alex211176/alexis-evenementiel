@@ -162,7 +162,7 @@ window.QUEST = (() => {
       opt("eclairage", "Éclairage d'ambiance (8 projecteurs sur batterie)", "Éclairage d'ambiance (8 projecteurs sur batterie)", 55),
       opt("boule", "Boule à facettes + projecteur (ambiance disco)", "Boule à facettes + projecteur (ambiance disco années 70)", 56),
       opt("360", "Captation 360° des moments clés", "Captation 360° des moments clés de la soirée", 59),
-      opt("livre", "Livre d'or audio", "Livre d'or audio"),
+      opt("livre", "Livre d'or audio (option 50 €) : vos invités vous laissent un message vocal sur un vrai téléphone", "Livre d'or audio"),
       { k: "projet", t: "p", l: "Un projet particulier ou une info à me transmettre ?", v2: "Un projet particulier ou une info à me transmettre ?", old: 60 },
       { k: "connu", t: "r", l: "Comment m'avez-vous connu ?", o: ["Bouche-à-oreille", "Lieu de réception", "Facebook / Instagram", "Site internet", "Salon"], v2: "Comment m'avez-vous connu ?" },
     ] },
