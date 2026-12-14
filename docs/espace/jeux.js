@@ -33,6 +33,7 @@ window.JEUX = (() => {
     .jx-ps{margin-top:10px}.jx-pr{overflow:auto;margin-top:6px;flex:1}.jx-ph{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:12px 0 4px}
     .jx-pi{display:block;width:100%;text-align:left;font:inherit;font-size:15px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);padding:10px 2px;cursor:pointer}
     .jx-sr{display:flex;gap:4px;align-items:stretch}.jx-sr .jx-slot{flex:1}
+    .jx-slot{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.jx-slot.drag{opacity:.45;border-style:solid;border-color:var(--acc)}.jx-slot.over{border-style:solid;border-color:var(--acc);background:rgba(0,0,0,.04)}
     .jx-mu{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--card);color:var(--soft);border-radius:10px;padding:2px 8px;cursor:pointer;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .jx-mu.on{color:var(--acc);border-color:var(--acc)}
     @media (max-width:520px){.jx-mn{width:74px;font-size:13px}}`; document.head.appendChild(s); }
@@ -287,6 +288,13 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
        s'y prête (il ne reste que 2 joueurs, le premier qui le rapporte gagne). Repéré par la colonne « Unique » de la trame,
        sinon par l'article défini (Le / La / L'). */
     const DER = 11, uniq = nom => { const x = pool().o.find(y => y.nom === nom); return x && x.u != null ? !!x.u : /^(le|la|l['’])\s*/i.test(String(nom).trim()); };
+    const getV = (i, kind, n) => kind === "o" ? J.cal[i].o : (J.cal[i].g || [])[n] || "";
+    const setV = (i, kind, n, v) => { if(kind === "o") J.cal[i].o = v; else { const g = (J.cal[i].g || []).slice(); while(g.length <= n) g.push(""); g[n] = v; while(g.length && !g[g.length - 1]) g.pop(); J.cal[i].g = g; } };
+    const permuter = (a, b) => { if(a.kind !== b.kind || (a.i === b.i && a.n === b.n)) return false;
+      const va = getV(a.i, a.kind, a.n), vb = getV(b.i, b.kind, b.n);
+      if(a.kind === "o"){ const bad = [[b.i, va], [a.i, vb]].find(([m, v]) => v && m !== DER && uniq(v)); if(bad){ E.toast("« " + perso(bad[1]) + " » n'existe qu'en un exemplaire : il reste en décembre"); return false; } }
+      setV(a.i, a.kind, a.n, vb); setV(b.i, b.kind, b.n, va); syncLists(); sv.later(); const y = scrollY; draw(); scrollTo(0, y);
+      E.toast(vb ? "⇄ Permutés : " + MOIS[a.i].toLowerCase() + " ↔ " + MOIS[b.i].toLowerCase() : "→ Déplacé en " + MOIS[b.i].toLowerCase()); return true; };
     const dejaOu = (nom, kind) => J.cal.findIndex(c => kind === "o" ? c.o === nom : (c.g || []).includes(nom));
     const list = (key, items, extra) => { const cats = [...new Set(items.map(x => x.cat || "Autres"))];
       return cats.map(c => `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-lc="${key}|${E.esc(c)}"></small></summary>${items.filter(x => (x.cat || "Autres") === c).map(x => `<label class="jx-g"><input type="checkbox" data-l="${key}" value="${E.esc(x.nom)}"${J[key].includes(x.nom) ? " checked" : ""}${dis}><span class="t">${E.esc(perso(x.nom))}${extra(x)}</span></label>`).join("")}</details>`).join(""); };
@@ -350,7 +358,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
           + (!hits.length && !nq ? '<p class="sub">Aucune idée.</p>' : ""); };
       const cur = kind === "o" ? J.cal[i].o : (J.cal[i].g || [])[n];
       ov.innerHTML = `<div class="jx-pc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${MOIS_E[i]} ${MOIS[i]} · ${kind === "o" ? "objet à rapporter" : (n ? "2e gage" : "gage")}</b><button class="btn sm" data-x="1">Fermer</button></div>
-        <input class="jx-ps" placeholder="Chercher ou écrire le vôtre…" autocomplete="off">${kind === "o" ? `<div class="chips jx-dif" style="margin-top:8px">${[["", "Toutes"], ["Facile"], ["Moyen"], ["Difficile"]].map(([k, l]) => `<label class="chip${k === "" ? " on" : ""}"><input type="radio" name="jxdif" value="${k}"${k === "" ? " checked" : ""}>${l || k}</label>`).join("")}</div>` : ""}${cur ? `<button class="btn sm" data-clear="1" style="margin-top:8px">Retirer « ${E.esc(perso(cur))} »</button>` : ""}<div class="jx-pr"></div></div>`;
+        <input class="jx-ps" placeholder="Chercher ou écrire le vôtre…" autocomplete="off">${kind === "o" ? `<div class="chips jx-dif" style="margin-top:8px">${[["", "Toutes"], ["Facile"], ["Moyen"], ["Difficile"]].map(([k, l]) => `<label class="chip${k === "" ? " on" : ""}"><input type="radio" name="jxdif" value="${k}"${k === "" ? " checked" : ""}>${l || k}</label>`).join("")}</div>` : ""}${cur ? `<button class="btn sm" data-clear="1" style="margin-top:8px">Retirer « ${E.esc(perso(cur))} »</button>` : ""}<div class="jx-pr"></div>${cur ? `<p class="jx-ph">⇄ Permuter avec un autre mois</p>${J.cal.map((c, m) => (kind === "o" ? [0] : [0, 1].slice(0, nbG())).map(k => m === i && k === n ? "" : `<button class="jx-pi" data-swap="${m}|${k}">${MOIS_E[m]} ${MOIS[m]}${kind === "g" && nbG() > 1 ? (k ? " · 2e gage" : " · gage") : ""} : <span style="color:var(--soft)">${getV(m, kind, k) ? E.esc(perso(getV(m, kind, k))) : "vide (déplacer ici)"}</span></button>`).join("")).join("")}` : ""}</div>`;
       const inp = ov.querySelector(".jx-ps"); render(""); inp.oninput = () => render(inp.value); setTimeout(() => inp.focus(), 50);
       const dz = ov.querySelector(".jx-dif"); dz && (dz.onchange = e => { dif = e.target.value; dz.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); render(inp.value); });
       const nonUniq = v => { if(kind === "o" && i !== DER && uniq(v)){ E.toast("« " + perso(v) + " » n'existe qu'en un exemplaire : seulement en décembre, quand il ne reste que 2 joueurs"); return true; } return false; };
@@ -358,6 +366,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(v && MUSB && j.role === "admin"){ const M = MUSB.map || {}, src = kind === "o" ? M.objets : M.gages; if(src && src[v] && !J.mus[kind + "|" + v]) J.mus[kind + "|" + v] = src[v]; }
         syncLists(); sv.later(); close(); const y = scrollY; draw(); scrollTo(0, y); };
       ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close(); if(e.target.closest("[data-clear]")) return set("");
+        const sw = e.target.closest("[data-swap]"); if(sw){ const [m, k] = sw.dataset.swap.split("|").map(Number); close(); permuter({ i, kind, n }, { i: m, kind, n: k }); return; }
         const p = e.target.closest("[data-pick]"); if(p && nonUniq(p.dataset.pick)) return; if(p){ const d = dejaOu(p.dataset.pick, kind); if(d >= 0 && d !== i){ if(kind === "o") J.cal[d].o = ""; else J.cal[d].g = (J.cal[d].g || []).filter(x => x !== p.dataset.pick); } return set(p.dataset.pick); }
         if(e.target.closest("[data-new]") && !nonUniq(inp.value.trim())) set(inp.value.trim().slice(0, 200)); };
     }
@@ -389,6 +398,22 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     }
     /* glisser-déposer d'un mois (poignée ⠿), au doigt comme à la souris */
     function dnd(){ const box = document.getElementById("jxcal"); if(!box || lock) return; let from = -1, over = -1;
+      /* appui long (0,35 s) sur un objet ou un gage, puis glisser sur une autre case du même type : ils s'échangent */
+      let st = null; const slotOf = el => { const [i, kind, n] = el.dataset.slot.split("|"); return { i: +i, kind, n: +n }; };
+      if(!window.__jxTm){ window.__jxTm = 1; document.addEventListener("touchmove", ev => { if(window.__jxDrag) ev.preventDefault(); }, { passive: false }); }   // pas de défilement pendant qu'on glisse une case
+      const fin = () => { window.__jxDrag = 0; if(!st) return; clearTimeout(st.t); box.querySelectorAll(".jx-slot.drag,.jx-slot.over").forEach(x => x.classList.remove("drag", "over")); st = null; };
+      box.addEventListener("pointerdown", e => { const el = e.target.closest("[data-slot]"); if(!el || e.button > 0) return;
+        st = { el, x: e.clientX, y: e.clientY, on: false, id: e.pointerId, t: setTimeout(() => { if(!st) return; st.on = true; window.__jxDrag = 1; el.classList.add("drag"); navigator.vibrate && navigator.vibrate(15); }, 350) }; });
+      box.addEventListener("pointermove", e => { if(!st) return;
+        if(!st.on){ if(Math.hypot(e.clientX - st.x, e.clientY - st.y) > 8) fin(); return; }
+        e.preventDefault(); const t = document.elementFromPoint(e.clientX, e.clientY), o = t && t.closest("[data-slot]");
+        box.querySelectorAll(".jx-slot.over").forEach(x => x.classList.remove("over"));
+        if(o && o !== st.el && slotOf(o).kind === slotOf(st.el).kind) o.classList.add("over");
+        if(e.clientY < 60) scrollBy(0, -12); else if(e.clientY > innerHeight - 60) scrollBy(0, 12); });
+      box.addEventListener("pointerup", e => { if(!st) return; const was = st.on, a = slotOf(st.el), t = document.elementFromPoint(e.clientX, e.clientY), o = t && t.closest("[data-slot]");
+        fin(); if(!was) return; e.preventDefault(); box.dataset.noclick = "1"; setTimeout(() => delete box.dataset.noclick, 400);
+        if(o){ const b = slotOf(o); if(b.kind === a.kind) permuter(a, b); else E.toast(a.kind === "o" ? "Un objet s'échange avec un autre objet" : "Un gage s'échange avec un autre gage"); } });
+      box.addEventListener("pointercancel", fin); box.addEventListener("contextmenu", e => { if(e.target.closest("[data-slot]")) e.preventDefault(); });
       box.onpointerdown = e => { const h = e.target.closest("[data-h]"); if(!h) return; e.preventDefault(); from = +h.dataset.h; over = from; h.setPointerCapture(e.pointerId); box.querySelector(`[data-m="${from}"]`).classList.add("drag"); };
       box.onpointermove = e => { if(from < 0) return; const el = document.elementFromPoint(e.clientX, e.clientY), m = el && el.closest("[data-m]"); box.querySelectorAll(".jx-mois").forEach(r => r.classList.remove("over")); if(m){ over = +m.dataset.m; m.classList.add("over"); }
         if(e.clientY < 60) scrollBy(0, -12); else if(e.clientY > innerHeight - 60) scrollBy(0, 12); };
@@ -408,7 +433,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         const mu = e.target.closest("[data-mu]"); if(mu) return musPicker(mu.dataset.mu);
         if(e.target.id === "jxsecret"){ J.secret = !J.secret; sv.later(); const y = scrollY; draw(); scrollTo(0, y); return E.toast(J.secret ? "🤫 De nouveau secret" : "👁 Visible par les clients"); }
         if(e.target.closest("[data-cp]") || e.target.id === "cpadd") return CB.click(e);
-        if(sl && !lock){ const [i, kind, n] = sl.dataset.slot.split("|"); return picker(+i, kind, +n); }
+        if(sl && !lock){ const cb = document.getElementById("jxcal"); if(cb && cb.dataset.noclick) return; const [i, kind, n] = sl.dataset.slot.split("|"); return picker(+i, kind, +n); }
         if(e.target.id === "jxauto"){ const P = pool(), rank = x => ({ Facile: 0, Moyen: 1, Difficile: 2 })[x.dif] ?? 1;
           const libres = (L, kind) => L.filter(x => (x.def || String(x.cat).startsWith("✨")) && dejaOu(x.nom, kind) < 0);
           const O = libres(P.o, "o").sort((a, b) => rank(a) - rank(b)), G = libres(P.g, "g");
