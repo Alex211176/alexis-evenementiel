@@ -155,6 +155,12 @@ function handle_(req) {
     const j = JSON.parse(r.getContentText() || '{}');
     return j.link ? { ok: true, link: j.link } : { ok: false, error: (j.error_summary || r.getResponseCode() + '').slice(0, 120) };
   }
+  if (req.action === 'deezer') {   // recherche Deezer (API publique) pour l'écran Musique : titres + extrait 30 s
+    const u = req.id ? 'https://api.deezer.com/track/' + encodeURIComponent(String(req.id).replace(/\D/g, '')) : 'https://api.deezer.com/search?limit=25&q=' + encodeURIComponent(String(req.q || '').slice(0, 100));
+    const j = JSON.parse(UrlFetchApp.fetch(u, { muteHttpExceptions: true }).getContentText() || '{}');
+    const L = req.id ? (j.id ? [j] : []) : (j.data || []);
+    return { ok: true, res: L.map(x => ({ id: String(x.id), titre: x.title || '', artiste: (x.artist || {}).name || '', album: (x.album || {}).title || '', dur: x.duration || 0, preview: x.preview || '', lien: x.link || '' })) };
+  }
   if (req.action === 'musdef') {   // « ⭐ Par défaut pour tous » : la liste de course proposée d'office aux prochains clients
     if (role !== 'admin') return { ok: false, error: 'admin' };
     const c = req.course || {}, l = (Array.isArray(c.l) ? c.l : []).filter(m => m && m.p).slice(0, 20).map(m => ({ p: String(m.p).slice(0, 400), titre: String(m.titre || '').slice(0, 120), artiste: String(m.artiste || '').slice(0, 120), d: Math.max(0, +m.d || 0) }));
@@ -924,9 +930,11 @@ function defisAll_() {
   return out;
 }
 function defisAlbum_(album) {   // tous les défis, sauf si les clients n'en ont coché que certains
-  const all = defisAll_(), d = espData_(album), on = d && d.jeux && d.jeux.defis && d.jeux.defis.on;
+  const all = defisAll_(), d = espData_(album), D = (d && d.jeux && d.jeux.defis) || {}, on = D.on || [], off = D.off || [];
   if (d && d.jeux && d.jeux.choix && d.jeux.choix.defis === 'non') return [];   // les clients n'en veulent pas : rien sur le lien invités
-  return on && on.length ? all.filter(x => on.indexOf(x.id) >= 0) : all;
+  const mode = D.mode || (on.length ? 'garder' : 'tous');   // « exclure » : tous sauf ceux écartés
+  if (mode === 'exclure') return all.filter(x => off.indexOf(x.id) < 0);
+  return mode === 'garder' && on.length ? all.filter(x => on.indexOf(x.id) >= 0) : all;
 }
 function defiRes_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('dr_' + album); if (hit) return JSON.parse(hit);
@@ -984,7 +992,7 @@ function trameAdd_(cat, membres, pub) {
   return { ok: true, id: String(maxId + 1), ligne: last + 1 };
 }
 function espJeu_(album, role, g, data, resume, who) {
-  if (!TRAMES[g] && ['defis', 'inv', 'choix'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
+  if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
   if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
   const txt = JSON.stringify(data); if (txt.length > 90000) return { ok: false, error: 'trop long' };

@@ -1,0 +1,91 @@
+/* 🎵 Musique de l'espace client : un morceau (ou plusieurs) par moment clé, styles aimés, à éviter, playlist collaborative.
+   Trois façons de choisir un morceau : la discothèque d'Alexis (écoute complète), Deezer (extrait de 30 s), ou l'écrire.
+   Tout s'enregistre en tâche de fond (action espjeu, g = "musique"). */
+window.MUSIQUE = (() => {
+  const STYLES = ["Années 70-80", "Années 90", "Années 2000", "Hits actuels", "Variété française", "Disco / Funk", "Rock", "Électro / Dance", "Rap / RnB", "Latino / Salsa", "Zouk / Kompa", "Années 60 / Rock'n'roll", "Slows"];
+  const MOMENTS = {
+    mariage: ["Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Arrivée du gâteau", "Dernière chanson de la soirée"],
+    anniv: ["Entrée de la personne fêtée", "Arrivée du gâteau", "Ouverture de la soirée dansante", "Dernière chanson de la soirée"],
+    autre: ["Ouverture de la soirée dansante", "Arrivée du gâteau / du dessert", "Dernière chanson de la soirée"] };
+  const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  let BASE = null;
+  const base = async E => { if(BASE) return BASE; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
+    const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.dbx = !!r.dbx; return BASE = B; };
+
+  function view(E, j){
+    JEUX.css(); const app = E.app, f = j.fiche || {}, admin = j.role === "admin", lock = !admin && j.verrou, dis = lock ? " disabled" : "";
+    j.jeux = j.jeux || {};
+    const typ = QTYPE(f.type);
+    const J = j.jeux.musique = j.jeux.musique || { moments: (MOMENTS[typ] || MOMENTS.autre).map(l => ({ l, t: [] })), styles: [], eviter: "", playlist: "", coeur: [], notes: "" };
+    let last = JSON.stringify(J), tmr = 0;
+    const save = (resume) => { clearTimeout(tmr); tmr = setTimeout(() => { const cur = JSON.stringify(J); if(cur === last) return; const sv = document.getElementById("musv"); sv && (sv.textContent = "enregistrement…");
+      E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: J, resume: resume || "musique", who: f.prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error === "verrou" ? "fiche close" : r.error); last = cur; const e = document.getElementById("musv"); if(e){ e.textContent = "✓ enregistré"; setTimeout(() => e.textContent = "", 1800); } })
+        .catch(err => E.toast("Non enregistré (" + err.message + ")")); }, 800); };
+    const trk = (x, where) => `<div class="row" style="padding:6px 0;border-top:1px solid var(--line);flex-wrap:nowrap;gap:6px"><span style="flex:1;font-size:15px">${E.esc(x.titre)}${x.artiste ? ` <span style="color:var(--soft)">· ${E.esc(x.artiste)}</span>` : ""}<small style="display:block;color:var(--soft);font-size:12px">${x.src === "alexis" ? "🎧 Discothèque d'Alexis" : x.src === "deezer" ? "Deezer" : "✎ écrit à la main"}${x.d ? " · départ " + x.d + " s" : ""}</small></span>${x.src !== "libre" ? `<button class="jx-mu" data-play="${where}" title="Écouter">▶</button>` : ""}${lock ? "" : `<button class="jx-mu" data-del="${where}" aria-label="Retirer">✕</button>`}</div>`;
+    const draw = () => {
+      app.innerHTML = `<button class="btn sm" id="muback">← Votre espace</button><h1 style="margin-top:14px">🎵 Musique</h1>
+        <p class="sub">Choisissez les morceaux des moments importants, et dites-moi ce que vous aimez (ou pas). Je compose le reste de la soirée à partir de là. <span class="saved" id="musv"></span></p>
+        <div class="card"><h2>Les moments clés</h2><p class="sub" style="margin:0 0 6px">Un ou plusieurs morceaux par moment, à écouter avant de choisir.</p>
+          ${J.moments.map((m, i) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${E.esc(m.l)}</b>${lock ? "" : `<span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-add="m${i}">＋ Morceau</button>${m.perso ? `<button class="jx-mu" data-delm="${i}" aria-label="Retirer ce moment">✕</button>` : ""}</span>`}</div>
+            ${m.t.map((x, k) => trk(x, `m${i}.${k}`)).join("") || '<small style="color:var(--soft)">Pas encore choisi : Alexis peut vous proposer.</small>'}</div>`).join("")}
+          ${lock ? "" : `<div class="jx-add"><input id="mumom" placeholder="Autre moment (ex. : lancer de bouquet, surprise des amis…)"><button class="btn sm" id="mumadd">Ajouter</button></div>`}</div>
+        <div class="card"><h2>Vos styles préférés</h2><div class="chips">${STYLES.map(s => `<label class="chip${J.styles.includes(s) ? " on" : ""}"><input type="checkbox" data-sty value="${E.esc(s)}"${J.styles.includes(s) ? " checked" : ""}${dis}>${E.esc(s)}</label>`).join("")}</div></div>
+        <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Vos coups de cœur</h2>${lock ? "" : '<button class="btn sm" data-add="c">＋ Morceau</button>'}</div><p class="sub" style="margin:4px 0 6px">Les morceaux qui vous ressemblent, à passer pendant la soirée.</p>${J.coeur.map((x, k) => trk(x, `c.${k}`)).join("")}</div>
+        <div class="card"><h2>À éviter</h2><textarea id="muev" placeholder="Artistes, morceaux ou styles à ne pas passer"${dis}>${E.esc(J.eviter)}</textarea></div>
+        <div class="card"><h2>Playlist partagée</h2><p class="sub" style="margin:0 0 6px">Facultatif : le lien d'une playlist Deezer ou Spotify collaborative, où vos invités peuvent ajouter leurs envies.</p><input id="mupl" placeholder="https://…" value="${E.esc(J.playlist)}"${dis}>
+          <label class="f" for="muno">Un mot pour Alexis</label><textarea id="muno" placeholder="Ambiance souhaitée, moments à éviter, dédicaces…"${dis}>${E.esc(J.notes)}</textarea></div>
+        ${admin ? `<div class="card priv"><b style="font-weight:400">📋 Liste à préparer</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Tous les morceaux choisis (moments et coups de cœur), à copier pour ton téléchargeur Deezer.</small><button class="btn sm" id="mucopy">Copier la liste</button></div>` : ""}
+        <audio id="muau" controls preload="none" style="width:100%;display:none;position:sticky;bottom:8px"></audio>`;
+      wire(); };
+    const get = w => { if(w[0] === "c") return [J.coeur, +w.split(".")[1]]; const [a, b] = w.slice(1).split("."); return [J.moments[+a].t, +b]; };
+    const jouer = async x => { const au = document.getElementById("muau"); try{
+        let src = ""; if(x.src === "alexis"){ const r = await E.call({ action: "dbxlink", album: E.G, pw: E.pw, p: x.p }); if(!r.ok) throw new Error(r.error); src = r.link; }
+        if(x.src === "deezer"){ const r = await E.call({ action: "deezer", album: E.G, pw: E.pw, id: x.id }); if(!r.ok) throw new Error(r.error); src = (r.res[0] || {}).preview; }   // les extraits Deezer expirent : lien frais à chaque écoute
+        if(!src) throw new Error("pas d'extrait"); au.style.display = "block"; au.src = src; au.onloadedmetadata = () => { au.currentTime = x.d || 0; au.play().catch(() => {}); }; }
+      catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } };
+    function wire(){
+      document.getElementById("muback").onclick = () => { clearTimeout(tmr); last = ""; save("musique"); E.back(); };
+      app.onchange = e => { const t = e.target;
+        if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); } };
+      app.oninput = e => { const t = e.target, k = { muev: "eviter", mupl: "playlist", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
+      app.onclick = e => {
+        const a = e.target.closest("[data-add]"); if(a) return picker(a.dataset.add);
+        const d = e.target.closest("[data-del]"); if(d){ const [L, k] = get(d.dataset.del); const x = L.splice(k, 1)[0]; save("− " + x.titre); return draw(); }
+        const p = e.target.closest("[data-play]"); if(p){ const [L, k] = get(p.dataset.play); return jouer(L[k]); }
+        const dm = e.target.closest("[data-delm]"); if(dm){ J.moments.splice(+dm.dataset.delm, 1); save("moment retiré"); return draw(); }
+        if(e.target.id === "mumadd"){ const v = document.getElementById("mumom").value.trim(); if(!v) return; J.moments.push({ l: v.slice(0, 80), t: [], perso: true }); save("moment : " + v); return draw(); }
+        if(e.target.id === "mucopy"){ const L = J.moments.flatMap(m => m.t.map(x => [m.l, x])).concat(J.coeur.map(x => ["Coup de cœur", x]));
+          navigator.clipboard.writeText(L.map(([m, x]) => `${x.artiste ? x.artiste + " - " : ""}${x.titre}   (${m}${x.src === "alexis" ? ", déjà dans ta discothèque" : ""})`).join("\n")).then(() => E.toast("✓ " + L.length + " morceaux copiés")); } };
+    }
+    /* choix d'un morceau : discothèque d'Alexis, Deezer, ou écrit à la main */
+    function picker(where){
+      const ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
+      let onglet = "alexis"; const au = new Audio();
+      const close = () => { au.pause(); ov.remove(); document.body.style.overflow = ""; };
+      const cible = where === "c" ? J.coeur : J.moments[+where.slice(1)].t, titre = where === "c" ? "Coup de cœur" : J.moments[+where.slice(1)].l;
+      const add = x => { cible.push(x); save("＋ " + x.titre + " (" + titre + ")"); close(); draw(); };
+      ov.innerHTML = `<div class="jx-pc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">🎵 ${E.esc(titre)}</b><button class="btn sm" data-x="1">Fermer</button></div>
+        <div class="chips" style="margin-top:8px" id="muong">${[["alexis", "🎧 Discothèque d'Alexis"], ["deezer", "🔎 Deezer"], ["libre", "✎ L'écrire"]].map(([k, l]) => `<label class="chip${k === onglet ? " on" : ""}"><input type="radio" name="muo" value="${k}"${k === onglet ? " checked" : ""}>${l}</label>`).join("")}</div>
+        <input class="jx-ps" placeholder="Titre, artiste…" autocomplete="off"><div class="jx-pr"></div></div>`;
+      const inp = ov.querySelector(".jx-ps"), res = ov.querySelector(".jx-pr"), mm = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
+      let D = [], tq = 0;
+      const render = async () => { const q = inp.value.trim(), nq = norm(q);
+        if(onglet === "libre"){ res.innerHTML = q ? `<button class="btn pri" data-libre="1" style="margin-top:10px">＋ Ajouter « ${E.esc(q)} »</button><small style="display:block;color:var(--soft);margin-top:6px">Écrivez « Titre - Artiste », Alexis le trouvera.</small>` : '<p class="sub" style="margin-top:10px">Écrivez le titre et l\'artiste.</p>'; return; }
+        if(nq.length < 2){ res.innerHTML = '<p class="sub" style="margin-top:10px">Tapez au moins 2 lettres.</p>'; return; }
+        if(onglet === "alexis"){ let B; try{ res.innerHTML = BASE ? "" : '<p class="sub" style="margin-top:10px">Chargement de la discothèque…</p>'; B = await base(E); }catch(err){ res.innerHTML = `<p class="sub">Discothèque indisponible (${E.esc(err.message)}).</p>`; return; }
+          const ws = nq.split(" "), out = []; for(const t of B.t){ const h = B.n[t.k] || (B.n[t.k] = norm(t[2] + " " + t[3] + " " + t[1])); if(ws.every(w => h.includes(w))){ out.push(t); if(out.length >= 50) break; } }
+          D = out.map(t => ({ src: "alexis", p: B.dirs[t[0]] + "/" + t[1], titre: t[2] || t[1].replace(/\.[^.]+$/, ""), artiste: t[3] || "", dur: t[4] }));
+        } else { clearTimeout(tq); await new Promise(r => tq = setTimeout(r, 350)); if(inp.value.trim() !== q) return;
+          try{ const r = await E.call({ action: "deezer", album: E.G, pw: E.pw, q }); if(!r.ok) throw new Error(r.error); D = r.res.map(x => Object.assign({ src: "deezer" }, x)); }catch(err){ res.innerHTML = `<p class="sub">Recherche impossible (${E.esc(err.message)}).</p>`; return; } }
+        res.innerHTML = D.length ? D.map((x, k) => `<div style="display:flex;gap:4px;align-items:stretch"><button class="jx-mu" data-pv="${k}" style="flex:none" title="Écouter">▶</button><button class="jx-pi" data-pick="${k}" style="flex:1">${E.esc(x.titre)}${x.artiste ? ` <span style="color:var(--soft)">· ${E.esc(x.artiste)}</span>` : ""}<small style="display:block;color:var(--soft);font-size:12px">${x.dur ? mm(x.dur) : ""}${x.album ? " · " + E.esc(x.album) : ""}${x.src === "deezer" ? " · extrait 30 s" : ""}</small></button></div>`).join("") : '<p class="sub" style="margin-top:10px">Aucun morceau trouvé.</p>'; };
+      inp.oninput = render; render(); setTimeout(() => inp.focus(), 50);
+      ov.onchange = e => { if(e.target.name === "muo"){ onglet = e.target.value; ov.querySelectorAll("#muong .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); render(); } };
+      ov.onclick = async e => { if(e.target === ov || e.target.closest("[data-x]")) return close();
+        const pv = e.target.closest("[data-pv]"); if(pv){ const x = D[+pv.dataset.pv]; try{ let src = x.preview; if(x.src === "alexis"){ const r = await E.call({ action: "dbxlink", album: E.G, pw: E.pw, p: x.p }); if(!r.ok) throw new Error(r.error); src = r.link; } au.src = src; au.play(); E.toast("▶ " + x.titre); }catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } return; }
+        const pk = e.target.closest("[data-pick]"); if(pk){ const x = D[+pk.dataset.pick]; return add({ src: x.src, titre: x.titre, artiste: x.artiste, p: x.p, id: x.id, lien: x.lien }); }
+        if(e.target.closest("[data-libre]")){ const [ti, ar] = inp.value.split(/\s+-\s+/); return add({ src: "libre", titre: (ti || "").trim().slice(0, 120), artiste: (ar || "").trim().slice(0, 120) }); } };
+    }
+    draw(); scrollTo(0, 0);
+  }
+  return { view };
+})();

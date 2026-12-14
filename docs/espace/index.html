@@ -96,7 +96,8 @@ input::-webkit-date-and-time-value{text-align:left}
 
 <script src="questions.js?v=8"></script>
 <script src="secrets.js?v=1"></script>
-<script src="jeux.js?v=36"></script>
+<script src="jeux.js?v=37"></script>
+<script src="musique.js?v=1"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -230,7 +231,7 @@ function showEspace(j, pw){
     <div class="card"><h2>Votre événement</h2>
       <div class="sec"><span class="ic">🖼</span><div class="t">Votre vitrine<small>${admin ? "Vide pour l'instant : « Bientôt vos photos »" : "Vos photos et vidéos y seront après la fête"}</small></div><a class="btn sm" href="${vitrine}">Ouvrir</a></div>
       <div class="sec"><span class="ic">📝</span><div class="t">Questionnaire<small>${qtot[0]} / ${qtot[1]} réponses · ${!admin && AVANT.includes(statut) ? "quelques infos pour votre devis" : "déroulé, lieux, horaires, contacts"}</small><div class="pbar${qtot[0] >= qtot[1] ? " full" : ""}" style="max-width:220px"><i style="width:${Math.round(100 * qtot[0] / Math.max(1, qtot[1]))}%"></i></div></div><div class="row" style="flex:none;gap:6px">${admin && AVANT.includes(statut) ? '<button class="btn sm" id="qcli" title="Voir la page du client">👁 Vue client</button>' : ""}<button class="btn sm${admin ? "" : " pri"}" id="qopen">${qtot[0] ? "Ouvrir" : "Commencer"}</button></div></div>
-${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">🎵</span><div class="t">Musique<small>Vos titres par moment clé, votre playlist Deezer</small></div><span class="soon">bientôt</span></div>`}
+${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">🎵</span><div class="t">Musique<small>Vos morceaux par moment clé, vos styles, votre playlist${((j.jeux || {}).musique || {}).moments ? " · choix en cours" : ""}</small></div><button class="btn sm" id="mopen">Choisir</button></div>`}
       <div class="sec"><span class="ic">🎲</span><div class="t">Jeux<small>Binômes, 12 mois — en option${(j.jeux || {}).bin || (j.jeux || {}).m12 ? " · choix en cours" : ""}</small></div><button class="btn sm" id="jopen">Choisir</button></div>
       <div class="sec"><span class="ic">📄</span><div class="t">Devis<small>${admin ? "Création du devis depuis le catalogue" : "Votre devis à consulter et accepter"}</small></div><span class="soon">bientôt</span></div>
     </div>
@@ -247,6 +248,7 @@ ${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">�
     $("sx").onclick = e => { const b = e.target.closest("[data-sxd]"); if(!b) return; e.preventDefault(); SX.splice(+b.dataset.sxd, 1); saveSx(); }; }
   $("qopen").onclick = () => { j.statut = statut; quest(j, pw); };
   $("qcli") && ($("qcli").onclick = () => { j.statut = statut; j._vueClient = true; quest(j, pw); });
+  $("mopen") && ($("mopen").onclick = () => { MUSIQUE.view({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } }, j); });
   $("jopen").onclick = () => { j.statut = statut; JEUX.view({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = null; showEspace(j, pw); scrollTo(0, 0); } }, j); };
   if(admin) $("del").onclick = () => { if(!confirm("Supprimer cet événement ? Possible seulement si l'album est encore vide. Le dossier part à la corbeille Drive.")) return;
     call({ action: "evdelete", album: G, pw }).then(r => { if(!r.ok) return alert(r.error); location.href = "./"; }).catch(e => alert(e.message)); };
