@@ -219,14 +219,15 @@ function showEspace(j, pw){
   document.title = (f.titre || "Espace client") + " · Alexis Événementiel 81";
   const vitrine = SITE + "/album/?g=" + encodeURIComponent(G), lien = SITE + "/espace/?g=" + encodeURIComponent(G);
   const nouveau = store.get("esp_new_" + G); if(nouveau) store.set("esp_new_" + G, "");
-  const msgTxt = `Bonjour${f.prenoms ? " " + f.prenoms : ""} ! Voici votre espace pour préparer ${f.titre || "votre événement"} avec Alexis Événementiel 81 : ${lien}\nVotre code : ${j.code || ""}\nVos photos y seront aussi après la fête.`;
+  let msgTxt = `Bonjour${f.prenoms ? " " + f.prenoms : ""} ! Voici votre espace pour préparer ${f.titre || "votre événement"} avec Alexis Événementiel 81 : ${lien}\nVotre code : ${j.code || ""}\nVos photos y seront aussi après la fête.`;
   app.innerHTML = `
     <p class="sub" style="margin:0 0 2px">${esc(f.type || "")}${f.date ? " · " + esc(fdate(f.date)) : ""}</p>
     <h1>${esc(f.titre || "Votre événement")}</h1>
     ${admin ? `<div class="steps priv-in" id="steps" title="Visible par toi seul">${STATUTS.map(([k, l]) => `<button type="button" data-s="${k}" class="${k}">${l}</button>`).join("")}</div>` : `<p class="sub">Bienvenue ! Ici, vous me transmettez tout pour préparer votre événement, à votre rythme : tout s'enregistre au fur et à mesure.</p>`}
     ${admin ? `<div class="card priv">${nouveau ? '<p style="margin:0 0 8px;color:var(--ok)">✓ Espace créé. Montrez-le au client, puis envoyez-lui son lien et son code.</p>' : ""}
       <div class="row" style="justify-content:space-between"><div><small style="color:var(--soft)">Code client</small><div class="code">${esc(j.code || "—")}</div></div>
-      <div class="row"><a class="btn sm" id="sms" href="sms:${esc((f.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msgTxt)}">💬 SMS</a><a class="btn sm" href="mailto:${esc(f.email || "")}?subject=${encodeURIComponent("Votre espace · " + (f.titre || ""))}&body=${encodeURIComponent(msgTxt)}">✉️ E-mail</a><button class="btn sm" id="cp">Copier</button></div></div></div>` : ""}
+      <div class="row"><a class="btn sm" id="sms" href="sms:${esc((f.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msgTxt)}">💬 SMS</a><a class="btn sm" href="mailto:${esc(f.email || "")}?subject=${encodeURIComponent("Votre espace · " + (f.titre || ""))}&body=${encodeURIComponent(msgTxt)}">✉️ E-mail</a><button class="btn sm" id="cp">Copier</button></div></div></div>
+      <details class="card priv" id="adm"><summary style="cursor:pointer"><b style="font-weight:400">⚙️ Codes et accès</b> <small style="color:var(--soft)">· code client, code animation, lien invités, accès aux photos</small></summary><div id="admb" style="margin-top:8px"><small style="color:var(--soft)">Chargement…</small></div></details>` : ""}
     ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">Notes secrètes</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Surprises des proches, animations cachées, choses à ne pas oublier.</small><div id="sx"></div>
       <div class="jx-add" style="display:flex;gap:8px;margin-top:8px"><input id="sxin" placeholder="Ex. : surprise des témoins au dessert, vidéo à projeter…" style="flex:1"><button class="btn sm" id="sxadd">Ajouter</button></div></div>` : ""}
     <div class="card"><h2>Votre événement</h2>
@@ -264,6 +265,38 @@ ${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">�
       call({ action: "espstatut", album: G, pw, statut, note }).then(r => { if(!r.ok) throw new Error(r.error); toast("Statut : " + SL[statut]); })
         .catch(err => { statut = avant; drawSteps(); toast("Statut non enregistré (" + err.message + ")"); }); };
     $("cp").onclick = () => navigator.clipboard.writeText(msgTxt).then(() => toast("Message copié"));
+    /* ⚙️ tout ce qui se réglait sur la page de l'album, réuni ici */
+    const adm = $("adm"); let admOk = false;
+    const dl = iso => { if(!iso) return ""; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+    const admDraw = a => { const ev = a.evt || {}, d0 = f.date || new Date().toISOString().slice(0, 10), lend = new Date(d0 + "T08:00"); lend.setDate(lend.getDate() + 1);
+      const gst = a.k ? SITE + "/album/envoi.html?g=" + encodeURIComponent(G) + "&k=" + encodeURIComponent(a.k) : "";
+      $("admb").innerHTML = `
+        <label class="f" for="adpw">Code client <small style="color:var(--soft)">(espace + vitrine)</small></label><div class="row" style="flex-wrap:nowrap"><input id="adpw" value="${esc(a.code)}" autocomplete="off" style="flex:1"><button class="btn sm" id="adpwok">Enregistrer</button></div>
+        <label class="f">Code animation <small style="color:var(--soft)">(QR du t-shirt : valable seulement pendant le créneau)</small></label>
+        <div class="row" style="flex-wrap:nowrap"><input id="adev" value="${esc(ev.code || "")}" placeholder="Ex. JULI" maxlength="8" autocomplete="off" style="flex:1;text-transform:uppercase"><button class="btn sm" id="adevnew" title="Tirer un nouveau code">🎲</button></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"><label><small style="color:var(--soft)">Du</small><input type="datetime-local" id="adevf" value="${dl(ev.from) || d0 + "T12:00"}"></label><label><small style="color:var(--soft)">Au</small><input type="datetime-local" id="adevt" value="${dl(ev.to) || dl(lend.toISOString())}"></label></div>
+        <button class="btn sm" id="adevok" style="margin-top:6px">${ev.code ? "Enregistrer le code animation" : "Créer le code animation"}</button>
+        <label class="f">Lien invités <small style="color:var(--soft)">(envoi de photos, défis)</small></label>
+        ${gst ? `<div class="row" style="flex-wrap:nowrap"><input value="${esc(gst)}" readonly style="flex:1;font-size:13px"><button class="btn sm" id="adgcp">Copier</button></div>` : ""}
+        <div class="row" style="margin-top:6px"><button class="btn sm" id="adgnew">${gst ? "🔄 Nouveau lien (l'ancien ne marchera plus)" : "Créer le lien invités"}</button></div>
+        <label class="f" for="adexp">Accès aux photos jusqu'au</label><div class="row" style="flex-wrap:nowrap"><input type="date" id="adexp" value="${esc(a.exp || "")}" style="flex:1"><button class="btn sm" id="adexpok">Enregistrer</button></div>
+        <label class="chip${a.edit ? " on" : ""}" style="margin-top:12px"><input type="checkbox" id="aded"${a.edit ? " checked" : ""}> Le client peut retoucher ses photos</label>
+        <p style="margin:12px 0 0"><a class="btn sm" href="${vitrine}">🖼 Vitrine (réglages photos : couverture, tri, visages…)</a></p>`; };
+    const admLoad = () => call({ action: "adminget", album: G, pw }).then(a => { if(!a.ok) throw new Error(a.error); admOk = true; admDraw(a); }).catch(err => $("admb").innerHTML = `<small style="color:var(--warn)">Indisponible (${esc(err.message)})</small>`);
+    adm.ontoggle = () => { if(adm.open && !admOk) admLoad(); };
+    const go = async (btn, body, msg) => { btn.disabled = true; try{ const r = await call(Object.assign({ album: G, pw }, body)); if(!r.ok) throw new Error(r.error === "court" ? "4 caractères minimum" : r.error); toast(msg); return r; }
+      catch(err){ toast("Non enregistré (" + err.message + ")"); } finally { btn.disabled = false; } };
+    adm.onclick = async e => { const id = e.target.id;
+      if(id === "adpwok"){ const v = $("adpw").value.trim(); if(v === j.code) return; if(!confirm("Changer le code client en « " + v + " » ? L'ancien ne marchera plus : pensez à prévenir le client.")) return;
+        if(await go(e.target, { action: "setpw", newPw: v }, "✓ Code client : " + v)){ msgTxt = msgTxt.replace("Votre code : " + (j.code || ""), "Votre code : " + v); j.code = v; app.querySelector(".code").textContent = v;
+          const sm = $("sms"); sm.href = sm.href.replace(/body=.*$/, "body=" + encodeURIComponent(msgTxt)); } }
+      if(id === "adevok" || id === "adevnew"){ const r = await go(e.target, { action: "evtset", code: $("adev").value.trim(), newCode: id === "adevnew", from: new Date($("adevf").value).toISOString(), to: new Date($("adevt").value).toISOString() }, "✓ Code animation enregistré");
+        if(r) $("adev").value = r.evt.code; }
+      if(id === "adgnew"){ if(e.target.textContent.includes("Nouveau") && !confirm("Créer un nouveau lien invités ? L'ancien (et son QR code) ne marchera plus.")) return;
+        const r = await go(e.target, { action: "guestlink", reset: true }, "✓ Nouveau lien invités"); if(r) admLoad(); }
+      if(id === "adgcp"){ navigator.clipboard.writeText(e.target.previousElementSibling.value).then(() => toast("Lien copié")); }
+      if(id === "adexpok"){ const v = $("adexp").value; if(v) go(e.target, { action: "setexp", date: v }, "✓ Accès jusqu'au " + fdate(v)); } };
+    adm.onchange = e => { if(e.target.id === "aded"){ e.target.closest(".chip").classList.toggle("on", e.target.checked); go(e.target, { action: "editcfg", on: e.target.checked }, e.target.checked ? "✓ Retouches autorisées" : "Retouches désactivées"); } };
   }
   /* fiche : chaque champ s'enregistre en quittant la case ; historique des modifications */
   const champs = admin ? [["type", "select"], ["date", "date"], ["titre"], ["prenoms"], ["tel", "tel"], ["email", "email"], ["lieu"], ["invites", "number"], ["prestations", "multi"], ["notes", "area"]]

@@ -321,6 +321,11 @@ function handle_(req) {
       case 'swap':   // remplace un favori par une autre version (couleur <-> N&B)
         toggle_(album, String(req.from || ''), false, false);
         return toggle_(album, String(req.to || ''), true, !!req.bw);
+      case 'adminget':  // espace client : tous les codes et accès de l'événement, réunis sur sa page (Alexis)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { let exp = ''; try { const m = (DriveApp.getFolderById(album).getDescription() || '').match(/validit[ée]\s*:\s*(\d{4}-\d{2}-\d{2})/i); if (m) exp = m[1]; } catch (e) {}
+          return { ok: true, code: props_().getProperty('pw_' + album) || '', evt: evtGet_(album), k: props_().getProperty('gst_' + album) || '',
+                   edit: props_().getProperty('edit_' + album) === '1', exp: exp }; }
       case 'setpw':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         const np = String(req.newPw || '').trim();
