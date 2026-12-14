@@ -105,7 +105,7 @@ function handle_(req) {
       const lk = LockService.getScriptLock(); lk.waitLock(25000);
       try { const txt = JSON.stringify(req.contenu || {}); if (txt.length > 90000) return { ok: false, error: 'trop long' };
         const dd = espData_(album); dd.jeux = dd.jeux || {}; const prev = dd.jeux.m12 || {}, nv = JSON.parse(txt);
-        nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.secret = true; nv.maj = stamp_(); nv.par = cp.nom; dd.jeux.m12 = nv;
+        nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.secret = true; if (prev.pdfs) nv.pdfs = prev.pdfs; nv.maj = stamp_(); nv.par = cp.nom; dd.jeux.m12 = nv;
         if (req.resume) dd.hist.push({ le: stamp_(), par: cp.nom + ' (complice)', champ: 'jeu.m12', avant: '', apres: String(req.resume).slice(0, 600) });
         dd.hist = dd.hist.slice(-3000); espSave_(album, dd); return { ok: true }; } finally { lk.releaseLock(); }
     }
@@ -182,6 +182,7 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
     try { return req.action === 'espjeu' ? espJeu_(album, role, String(req.g || ''), req.data || {}, String(req.resume || ''), String(req.who || '')) : jeuSync_(album, role, String(req.g || '')); } finally { lk.releaseLock(); }
   }
+  if (req.action === 'jeupdf') return jeuPdf_(album, role, String(req.g || ''), role === 'admin' ? 'Alexis' : (String(req.who || '').slice(0, 60) || 'Client'));
   if (req.action === 'espforms') return role === 'admin' ? espForms_() : { ok: false, error: 'admin' };
   if (req.action === 'esprep' || req.action === 'espouvre') {
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
@@ -983,7 +984,7 @@ function espJeu_(album, role, g, data, resume, who) {
   const txt = JSON.stringify(data); if (txt.length > 90000) return { ok: false, error: 'trop long' };
   d.jeux = d.jeux || {}; const prev = d.jeux[g] || {};
   if (g === 'm12' && prev.secret && role !== 'admin') return { ok: false, error: 'secret' };
-  const nv = JSON.parse(txt); nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_();
+  const nv = JSON.parse(txt); nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_(); if (prev.pdfs) nv.pdfs = prev.pdfs;   // versions PDF : écrites par le serveur seulement
   if (g === 'm12' && !('secret' in nv) && prev.secret) nv.secret = true;   // seul Alexis lève le secret (secret: false)
   d.jeux[g] = nv;
   if (resume) d.hist.push({ le: stamp_(), par: role === 'admin' ? 'Alexis' : (who.slice(0, 60) || 'Client'), champ: 'jeu.' + g, avant: '', apres: resume.slice(0, 600) });
@@ -1298,3 +1299,116 @@ function autoriserEnvoiVideos() {
   UrlFetchApp.fetch('https://www.googleapis.com/discovery/v1/apis', { muteHttpExceptions: true });
   Logger.log('Autorisation OK');
 }
+
+
+/* ======================= 🖨️ PDF des étiquettes / cartes (repris du script des trames) =======================
+   Même dessin que le menu « 🖨️ Générer le PDF des étiquettes » de la trame binômes : copie du modèle Slides 6x4,
+   une diapositive par étiquette, export PDF. Rangé à côté du Sheet du client (ou dans « Copies des clients »),
+   chaque génération est gardée (v1, v2…) et listée dans l'espace. Nécessite le service avancé « Google Slides API ». */
+const BIN_MODELE = '1_n53oVXu2fvMNQvbujY9OA97gl5uYAKrjUz2Vyoz0rQ';   // « Modèle étiquettes binômes 6x4 »
+const BIN_PAGE = { w: 432, h: 288 };   // 6 x 4 pouces (DNP DS620 en 4x6, tirage photo 10x15)
+const BIN_COULEURS = {
+  'Bande dessinée': [0.95, 0.55, 0.10], 'Cinéma': [0.80, 0.15, 0.20], 'Dessin animé': [0.15, 0.60, 0.85],
+  'Histoire': [0.45, 0.35, 0.25], 'Humoristes': [0.93, 0.70, 0.05], 'Jeux vidéo': [0.45, 0.20, 0.75],
+  'Littérature': [0.20, 0.50, 0.35], 'Musique': [0.90, 0.30, 0.60], 'Mythologie': [0.30, 0.30, 0.60],
+  'Politique': [0.40, 0.40, 0.40], 'Série TV': [0.10, 0.45, 0.55] };
+
+function jeuPdf_(album, role, g, par) {
+  if (g !== 'bin') return { ok: false, error: 'PDF pas encore disponible pour ce jeu' };
+  if (typeof Slides === 'undefined') return { ok: false, error: 'service Google Slides à activer dans le script' };
+  const d = espData_(album), J = d && d.jeux && d.jeux.bin; if (!J) return { ok: false, error: 'Aucun choix enregistré pour ce jeu' };
+  const C = jeuCat_(), byId = {}; (C.bin || []).forEach(x => byId[x.id] = x);
+  const sel = (J.on || []).map(id => byId[id]).filter(Boolean)
+    .map(x => ({ categorie: x.cat, titre: x.nom, public: J.sep === false ? 'Tous' : x.pub, id: x.id, persos: x.m }));
+  (J.duos || []).map(x => String(x).split('/').map(t => t.trim()).filter(String)).filter(m => m.length > 1)
+    .forEach((m, i) => sel.push({ categorie: 'Personnalisé', titre: m.join(' et '), public: 'Tous', id: 900 + i, persos: m.slice(0, 8) }));
+  if (!sel.length) return { ok: false, error: 'Aucun groupe choisi' };
+  sel.sort((a, b) => (a.public === 'Enfant' ? 0 : 1) - (b.public === 'Enfant' ? 0 : 1));   // enfants d'abord, puis adultes
+  const etiq = []; sel.forEach(gr => gr.persos.forEach(p => etiq.push({ g: gr, p: p })));
+
+  const f = d.fiche || {}, titreEvt = String(J.titre || '').trim();   // vide = pas de titre imprimé (étiquettes réutilisables)
+  let dossier = null;
+  if (J.sid) { try { const it = DriveApp.getFileById(J.sid).getParents(); if (it.hasNext()) dossier = it.next(); } catch (e) {} }
+  if (!dossier) dossier = DriveApp.getFolderById(DOSSIER_JEUX);
+  const v = (J.pdfs || []).reduce((m, x) => Math.max(m, x.v || 0), 0) + 1;
+  const nom = 'Étiquettes binômes - ' + [f.date, f.titre].filter(String).join(' ') + ' - v' + v + ' - ' + Utilities.formatDate(new Date(), 'Europe/Paris', "yyyy-MM-dd HH'h'mm");
+
+  const slides = DriveApp.getFileById(BIN_MODELE).makeCopy(nom, dossier), presId = slides.getId();
+  const pres = Slides.Presentations.get(presId), anciennes = (pres.slides || []).map(x => x.objectId);
+  const layout = (pres.layouts || []).find(l => l.layoutProperties && l.layoutProperties.name === 'BLANK') || (pres.layouts || [])[0];
+  const refLayout = layout ? { layoutId: layout.objectId } : { predefinedLayout: 'BLANK' };
+  for (let i = 0; i < etiq.length; i += 12) {   // une diapositive par étiquette, par paquets de 12
+    const reqs = [];
+    etiq.slice(i, i + 12).forEach((e, k) => binEtiquette_(reqs, i + k, e.g, e.p, titreEvt, refLayout));
+    if (i === 0) anciennes.forEach(id => reqs.push({ deleteObject: { objectId: id } }));
+    Slides.Presentations.batchUpdate({ requests: reqs }, presId);
+  }
+  const pdf = dossier.createFile(DriveApp.getFileById(presId).getAs(MimeType.PDF)).setName(nom + '.pdf');
+  try { pdf.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) {}   // le client et ses proches l'ouvrent depuis l'espace
+
+  const lk = LockService.getScriptLock(); lk.waitLock(25000);
+  try {
+    const dd = espData_(album), JJ = dd.jeux.bin, ver = { v: v, pdf: pdf.getId(), slides: presId, nom: nom, nb: etiq.length, groupes: sel.length, le: stamp_(), par: par };
+    JJ.pdfs = (JJ.pdfs || []).concat([ver]);
+    dd.hist.push({ le: stamp_(), par: par, champ: 'jeu.bin.pdf', avant: '', apres: 'PDF v' + v + ' : ' + etiq.length + ' étiquettes' });
+    espSave_(album, dd);
+    return { ok: true, pdf: ver };
+  } finally { lk.releaseLock(); }
+}
+
+/** Une étiquette (même mise en page que la trame : lisible imprimée en 4 par feuille 10x15). */
+function binEtiquette_(reqs, i, g, perso, titreEvt, refLayout) {
+  const page = 'page_' + i, id = suf => 'el_' + i + '_' + suf;
+  const coul = BIN_COULEURS[g.categorie] || [0.35, 0.35, 0.35];
+  const BLANC = [1, 1, 1], NOIR = [0.1, 0.1, 0.1], GRIS = [0.35, 0.35, 0.35], GRIS_CLAIR = [0.55, 0.55, 0.55];
+  const M = 17, W = BIN_PAGE.w;   // marge de sécurité (≈ 6 mm) : l'impression sans bord rogne un peu
+  reqs.push({ createSlide: { objectId: page, slideLayoutReference: refLayout } });
+  binForme_(reqs, page, id('band'), 'RECTANGLE', 0, 0, W, 66);
+  reqs.push({ updateShapeProperties: { objectId: id('band'), fields: 'shapeBackgroundFill.solidFill.color,outline.propertyState',
+    shapeProperties: { shapeBackgroundFill: { solidFill: { color: binRgb_(coul) } }, outline: { propertyState: 'NOT_RENDERED' } } } });
+  binTexte_(reqs, page, id('cat'), String(g.categorie).toUpperCase(), M - 4, 12, 290, 44, { taille: 22, gras: true, couleur: BLANC, align: 'START' });
+  if (g.public === 'Enfant') {
+    binForme_(reqs, page, id('badge'), 'ROUND_RECTANGLE', W - M - 104, 15, 104, 36);
+    reqs.push({ updateShapeProperties: { objectId: id('badge'),
+      fields: 'shapeBackgroundFill.solidFill.color,outline.propertyState,contentAlignment',
+      shapeProperties: { shapeBackgroundFill: { solidFill: { color: binRgb_(BLANC) } }, contentAlignment: 'MIDDLE',
+        outline: { propertyState: 'NOT_RENDERED' } } } });
+    binStyle_(reqs, id('badge'), 'ENFANT', { taille: 15, gras: true, couleur: coul, align: 'CENTER' });
+  }
+  binTexte_(reqs, page, id('tues'), 'Tu es', M, 70, W - 2 * M, 24, { taille: 15, couleur: GRIS });
+  binTexte_(reqs, page, id('nom'), perso, M - 6, 90, W - 2 * M + 12, 62, { taille: binTaille_(perso, 54, W - 2 * M - 10, 0.62), gras: true, couleur: NOIR });
+  binTexte_(reqs, page, id('oeuvre'), String(g.titre), M - 6, 150, W - 2 * M + 12, 32, { taille: binTaille_(g.titre, 21, W - 2 * M - 10, 0.52), italique: true, gras: true, couleur: coul });
+  const autres = g.persos.filter(x => x !== perso);
+  reqs.push({ createLine: { objectId: id('trait'), lineCategory: 'STRAIGHT', elementProperties: { pageObjectId: page,
+    size: { width: { magnitude: W - 2 * M - 40, unit: 'PT' }, height: { magnitude: 0, unit: 'PT' } },
+    transform: { scaleX: 1, scaleY: 1, translateX: M + 20, translateY: 188, unit: 'PT' } } } });
+  reqs.push({ updateLineProperties: { objectId: id('trait'), fields: 'lineFill.solidFill.color,weight',
+    lineProperties: { lineFill: { solidFill: { color: binRgb_([0.75, 0.75, 0.75]) } }, weight: { magnitude: 1, unit: 'PT' } } } });
+  const libelle = autres.length === 1 ? 'Retrouve ton binôme :' : 'Retrouve tes ' + autres.length + ' partenaires :';
+  binTexte_(reqs, page, id('retr'), libelle, M, 191, W - 2 * M, 24, { taille: 14, couleur: GRIS });
+  const liste = autres.join(' • ') || '—';
+  const tl = liste.length <= 32 ? 21 : liste.length <= 48 ? 17 : liste.length <= 75 ? 14 : 12;
+  binTexte_(reqs, page, id('part'), liste, M - 6, 213, W - 2 * M + 12, 50, { taille: tl, gras: true, couleur: NOIR, vAlign: 'TOP' });
+  if (titreEvt) binTexte_(reqs, page, id('pied'), titreEvt, M - 8, BIN_PAGE.h - 26, 300, 20, { taille: 11, couleur: GRIS_CLAIR, align: 'START' });
+  binTexte_(reqs, page, id('num'), '# ' + g.id, W - M - 132, BIN_PAGE.h - 28, 140, 24, { taille: 14, gras: true, couleur: GRIS, align: 'END' });
+}
+function binForme_(reqs, page, objectId, type, x, y, w, h) {
+  reqs.push({ createShape: { objectId: objectId, shapeType: type, elementProperties: { pageObjectId: page,
+    size: { width: { magnitude: w, unit: 'PT' }, height: { magnitude: h, unit: 'PT' } },
+    transform: { scaleX: 1, scaleY: 1, translateX: x, translateY: y, unit: 'PT' } } } });
+}
+function binTexte_(reqs, page, objectId, txt, x, y, w, h, st) {
+  binForme_(reqs, page, objectId, 'TEXT_BOX', x, y, w, h);
+  reqs.push({ updateShapeProperties: { objectId: objectId, fields: 'contentAlignment', shapeProperties: { contentAlignment: st.vAlign || 'MIDDLE' } } });
+  binStyle_(reqs, objectId, txt, st);
+}
+function binStyle_(reqs, objectId, txt, st) {
+  reqs.push({ insertText: { objectId: objectId, text: String(txt) } });
+  reqs.push({ updateTextStyle: { objectId: objectId, textRange: { type: 'ALL' }, fields: 'fontFamily,fontSize,bold,italic,foregroundColor',
+    style: { fontFamily: 'Poppins', fontSize: { magnitude: st.taille, unit: 'PT' }, bold: !!st.gras, italic: !!st.italique,
+      foregroundColor: { opaqueColor: binRgb_(st.couleur || [0, 0, 0]) } } } });
+  reqs.push({ updateParagraphStyle: { objectId: objectId, textRange: { type: 'ALL' }, fields: 'alignment', style: { alignment: st.align || 'CENTER' } } });
+}
+/** Réduit la police pour qu'un texte tienne sur une ligne (estimation de la largeur moyenne des caractères). */
+function binTaille_(txt, max, largeur, ratio) { const t = Math.floor(largeur / (String(txt).length * ratio)); return Math.max(12, Math.min(max, t)); }
+function binRgb_(c) { return { rgbColor: { red: c[0], green: c[1], blue: c[2] } }; }

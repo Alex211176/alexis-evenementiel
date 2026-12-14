@@ -62,6 +62,21 @@ window.JEUX = (() => {
     return `<div class="card priv"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Préparer le matériel</b><small style="display:block;color:var(--soft)" id="jxsyt">Le client fait seulement ses choix ci-dessous. Quand il a fini, appuie ici : ses choix sont recopiés dans le Google Sheet de son jeu (créé si besoin), où tes menus font le tirage et le PDF à imprimer.${J.sync ? "<br>Dernier envoi : " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : ""}</small></div>
       <div class="row">${J.sid ? `<a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/${E.esc(J.sid)}/edit" id="jxopen">Ouvrir</a>` : ""}<button class="btn sm pri" id="jxsync">⇪ Envoyer dans le Sheet</button></div></div></div>`;
   }
+  /* 🖨️ PDF à imprimer : généré par le serveur (dessin repris de la trame), chaque version est gardée */
+  function pdfBox(E, j, g){
+    const P = (j.jeux[g] || {}).pdfs || [], lien = id => "https://drive.google.com/file/d/" + encodeURIComponent(id) + "/view";
+    return `<div class="card" id="jxpdf"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">🖨️ ${g === "bin" ? "Étiquettes" : "Cartes"} à imprimer</b><small style="display:block;color:var(--soft)">Un PDF prêt à imprimer, fait à partir de vos choix enregistrés. Chaque version est gardée.</small></div>
+      <button class="btn sm pri" id="jxpdfgo">Générer le PDF</button></div>
+      ${P.length ? `<div style="margin-top:8px">${P.slice().reverse().map((x, k) => `<div class="row" style="padding:6px 0;border-top:1px solid var(--line);flex-wrap:nowrap"><span style="flex:1;font-size:14px">${k === 0 ? "⭐ " : ""}v${x.v} · ${E.esc(String(x.le || "").slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 "))} · ${x.nb} ${g === "bin" ? "étiquettes" : "cartes"}<small style="display:block;color:var(--soft)">par ${E.esc(x.par || "")}</small></span><a class="btn sm" target="_blank" href="${lien(x.pdf)}">Ouvrir</a>${j.role === "admin" && x.slides ? `<a class="btn sm" target="_blank" href="https://docs.google.com/presentation/d/${E.esc(x.slides)}/edit" title="Version modifiable">✎</a>` : ""}</div>`).join("")}</div>` : ""}</div>`;
+  }
+  function wirePdf(E, j, g, sv, redraw){
+    const b = document.getElementById("jxpdfgo"); if(!b) return;
+    b.onclick = async () => { await sv.flush(); b.disabled = true; b.textContent = "Création… (≈ 1 min)";
+      try{ const r = await E.call({ action: "jeupdf", album: E.G, pw: E.pw, g, who: (j.fiche || {}).prenoms || "" }); if(!r.ok) throw new Error(r.error);
+        const J = j.jeux[g]; J.pdfs = (J.pdfs || []).concat([r.pdf]); E.toast("✓ PDF v" + r.pdf.v + " prêt : " + r.pdf.nb + " " + (g === "bin" ? "étiquettes" : "cartes"));
+        window.open("https://drive.google.com/file/d/" + r.pdf.pdf + "/view", "_blank"); redraw(); }
+      catch(err){ E.toast("PDF impossible (" + err.message + ")"); b.disabled = false; b.textContent = "Générer le PDF"; } };
+  }
   function wireSync(E, j, g, sv){
     const b = document.getElementById("jxsync"); if(!b) return;
     b.onclick = async () => { sv.flush(); b.disabled = true; b.textContent = "Envoi…";
@@ -191,6 +206,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         <div class="chips" id="jxsep"><label class="chip${J.sep ? "" : " on"}"><input type="radio" name="jxsep" value="0"${J.sep ? "" : " checked"}${dis}>Avec les adultes</label><label class="chip${J.sep ? " on" : ""}"><input type="radio" name="jxsep" value="1"${J.sep ? " checked" : ""}${dis}>Un jeu à part pour eux</label></div></div>
       <div class="jx-cnt" id="jxcnt"></div>
       ${syncBox(E, j, "bin")}
+      ${pdfBox(E, j, "bin")}
       <div class="card">${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
         return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span></label>`).join("")}</details>`; }).join("")}</div>
       <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Un groupe par ligne, les noms séparés par « / ». Ex. : Julie / Marc, ou vos personnages préférés.</small>
@@ -224,7 +240,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       else return; count(); sv.later(); };
     document.getElementById("jxduos").addEventListener("input", e => { J.duos = e.target.value.split("\n").map(s => s.trim()).filter(String); count(); });
     document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
-    wireSync(E, j, "bin", sv); wireChoix(E, j, "bin");
+    wireSync(E, j, "bin", sv); wireChoix(E, j, "bin"); wirePdf(E, j, "bin", sv, () => { const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y); });
     const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Repartir de la présélection d'Alexis ? Vos groupes cochés et vos groupes à vous seront effacés.")) return;
       j.jeux.bin = { on: C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: "", sid: J.sid, sync: J.sync }; sv.later(); binomes(E, j, C, lock); });
   }
