@@ -136,7 +136,7 @@ window.QUEST = (() => {
       { k: "enf_moment", t: "r", l: "Moment préféré pour les enfants", o: ["Vin d'honneur", "Entre les plats", "Début de soirée"], si: ["enfants", ["Oui"]], v2: "Moment préféré pour les enfants" },
       { k: "enf_anim", t: "t", l: "Espace ou animateur enfants prévu par ailleurs ?", si: ["enfants", ["Oui"]], v2: "Espace ou animateur enfants prévu par ailleurs ?" },
       { k: "pb", t: "r", l: "Photobooth ?", o: ["Oui", "Non", "J'aimerais en savoir plus"], v2: "Photobooth ?", old: 58 },
-      { k: "pb_tpl", t: "t", l: "Template(s) choisi(s)", si: ["pb", ["Oui"]], v2: "Template(s) choisi(s)" },
+      { k: "pb_tpl", t: "t", l: "Template(s) choisi(s)", a: "Ouvrez la galerie, puis notez ici le nom du ou des templates qui vous plaisent.", url: ["/templates-photobooth.html", "🖼 Voir les templates photobooth"], si: ["pb", ["Oui"]], v2: "Template(s) choisi(s)" },
       { k: "pb_texte", t: "t", l: "Texte à afficher sur les photos", si: ["pb", ["Oui"]], v2: "Texte à afficher sur les photos" },
       { k: "pb_impr", t: "r", l: "Impression", o: ["Illimitée", "Sans impression (galerie en ligne)", "À définir"], si: ["pb", ["Oui"]], v2: "Impression" },
       { k: "pb_envie", t: "p", l: "Une envie particulière pour le photobooth ?", si: ["pb", ["Oui"]], v2: "Photobooth — Une envie particulière ?" },

@@ -84,7 +84,7 @@ textarea{min-height:90px;resize:vertical}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=2"></script>
+<script src="questions.js?v=3"></script>
 <script src="jeux.js?v=2"></script>
 <script>
 {
@@ -293,7 +293,7 @@ function quest(j, pw, secId){
   const qhist = q => { if(!admin || !lastBy[q.k]) return ""; const h = lastBy[q.k];
     return `<div class="qh">${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2 $4h$5"))} · ${esc(h.par)}${ANS(h.avant) ? " · avant : " + esc(val(h.avant)) : ""}</div>`; };
   app.innerHTML = `${head}<p class="sub" style="margin:14px 0 2px">Rubrique ${i + 1} / ${secs.length}</p><h1>${sc.ic} ${esc(sc.t)}</h1>${sc.a ? `<p class="sub">${esc(sc.a)}</p>` : ""}${lockTxt}
-    <div class="card"><div style="text-align:right;margin:-4px 0 -6px"><span class="saved" id="qsv"></span></div><div id="qs">${sc.q.filter(q => !q.pour || q.pour.includes(TK)).map(q => `<div class="q" data-k="${q.k}"><b>${esc(q.l)}</b>${q.a ? `<small>${esc(q.a)}</small>` : ""}${field(q)}${qhist(q)}</div>`).join("")}</div></div>
+    <div class="card"><div style="text-align:right;margin:-4px 0 -6px"><span class="saved" id="qsv"></span></div><div id="qs">${sc.q.filter(q => !q.pour || q.pour.includes(TK)).map(q => `<div class="q" data-k="${q.k}"><b>${esc(q.l)}</b>${q.a ? `<small>${esc(q.a)}</small>` : ""}${q.url ? `<a class="btn sm" href="${esc(q.url[0])}" target="_blank" rel="noopener" style="margin:0 0 8px">${esc(q.url[1])}</a>` : ""}${field(q)}${qhist(q)}</div>`).join("")}</div></div>
     <div class="qnav">${i > 0 ? `<button class="btn" id="qprev">← ${esc(secs[i - 1].t)}</button>` : "<span></span>"}${i < secs.length - 1 ? `<button class="btn pri" id="qnext">${esc(secs[i + 1].t)} →</button>` : `<button class="btn pri" id="qend">Terminer</button>`}</div>`;
   const refresh = () => app.querySelectorAll(".q").forEach(d => { const q = sc.q.find(x => x.k === d.dataset.k); d.hidden = !qVis(q, rep, TK); });
   refresh();
