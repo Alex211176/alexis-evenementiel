@@ -11,6 +11,9 @@ window.LIENS_MUS = (() => {
     { id: "eglise_s", h: "eglise_h", o: 45, re: /^[ée]glise.*sorti/i, l: () => "Église : sortie" },
     { id: "laique_e", h: "laique_h", o: 0, re: /^c[ée]r[ée]monie( la[ïi]que)?\s*:?\s*entr/i, l: () => "Cérémonie laïque : entrée" },
     { id: "laique_s", h: "laique_h", o: 40, re: /^c[ée]r[ée]monie( la[ïi]que)?\s*:?\s*sorti/i, l: () => "Cérémonie laïque : sortie" },
+    { id: "install", h: "install_h", o: 0, re: /^installation/i, l: () => "Installation du matériel" },
+    { id: "couple", h: "couple_h", o: 0, re: /^photos de vous/i, l: () => "Photos de vous" },
+    { id: "groupe", h: "groupe_h", o: 0, re: /^photos de groupe/i, l: () => "Photos de groupe" },
     { id: "apero", h: "vh_deb", o: 0, re: /arriv[ée]e des invit|ap[ée]ritif|vin d.honneur/i, l: () => "Arrivée des invités / apéritif" },
     { id: "entree", h: "entree_h", o: 0, re: /entr[ée]e (des mari[ée]s|de la personne|dans la salle)/i, l: t => t === "mariage" ? "Entrée des mariés dans la salle" : t === "anniv" ? "Entrée de la personne fêtée" : "Entrée dans la salle" },
     { id: "table", h: "table_h", o: 5, re: /entr[ée]e des plats|ouverture du buffet|passage [àa] table/i, l: () => "Entrée des plats" },
@@ -63,9 +66,15 @@ window.LIENS_MUS = (() => {
     return avant !== J.moments.map(m => m.l).join("|"); };
   /* rattache les moments existants, ajoute / retire les traditions et jeux selon les réponses, puis range */
   const lier = j => { const J = (j.jeux || {}).musique; if(!J || !Array.isArray(J.moments)) return false; const rep = j.rep || {}; let ch = false;
+    J.moments.forEach(m => { if(!m.id){ m.id = Math.random().toString(36).slice(2, 10); ch = true; } });   /* identifiant stable (étoiles, liens) */
     J.moments.forEach(m => { if(m.libre) return; if(m.lien && !T.some(t => t.id === m.lien) && !P.some(p => p.id === m.lien)){ delete m.lien; ch = true; }   /* lien retiré (ex. bougies) : le moment devient libre */ if(m.lien && T.some(t => t.id === m.lien)){ const y = T.find(t => t.re.test(m.l)); if(y && y.id !== m.lien){ m.lien = y.id; ch = true; } return; } if(m.lien) return; const x = T.find(t => t.re.test(m.l)) || P.find(p => p.re.test(m.l)); if(x){ m.lien = x.id; ch = true; } });
+    /* toute heure remplie dans le questionnaire = un moment du déroulé (sauf s'il a été retiré : J.sans) */
+    const sans = J.sans = J.sans || [], typ = typeof QTYPE === "function" ? QTYPE((j.fiche || {}).type) : "";
+    T.forEach(t => { const v = rep[t.h]; if(min(v) == null || J.moments.some(m => m.lien === t.id) || sans.includes(t.id)) return;
+      if(t.id.endsWith("_s") && !J.moments.some(m => m.lien === t.id.replace(/_s$/, "_e"))) return;   // la sortie de cérémonie suit son entrée
+      J.moments.push({ l: t.l(typ), t: [], lien: t.id, auto: true }); ch = true; });
     P.forEach(p => { const has = J.moments.find(m => m.lien === p.id), oui = p.si(rep, j);
-      if(oui && !has){ J.moments.push({ l: p.l, t: [], lien: p.id, auto: true }); ch = true; }
+      if(oui && !has && !sans.includes(p.id)){ J.moments.push({ l: p.l, t: [], lien: p.id, auto: true }); ch = true; }
       if(!oui && has && has.auto && !has.t.length && [rep["trad_" + p.id], rep[p.id]].includes("Non")){ J.moments.splice(J.moments.indexOf(has), 1); ch = true; } });
     return trier(J, rep) || ch; };
   /* depuis le questionnaire : « 🎵 Musique associée » crée le ou les moments de cette heure */

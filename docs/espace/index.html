@@ -104,12 +104,12 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <script src="questions.js?v=22"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=53"></script>
-<script src="liens.js?v=6"></script>
-<script src="deroule.js?v=8"></script>
-<script src="musique.js?v=29"></script>
+<script src="liens.js?v=7"></script>
+<script src="deroule.js?v=10"></script>
+<script src="musique.js?v=30"></script>
 <script src="disco.js?v=7"></script>
 <script src="options.js?v=11"></script>
-<script src="urgences.js?v=16"></script>
+<script src="urgences.js?v=17"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -264,7 +264,7 @@ function showEspace(j, pw){
       <div class="sec"><span class="ic">🖼</span><div class="t">Votre vitrine<small>${admin ? "Vide pour l'instant : « Bientôt vos photos »" : "Vos photos et vidéos y seront après la fête"}</small></div><a class="btn sm" href="${vitrine}">Ouvrir</a></div>
       <div class="sec"><span class="ic">📝</span><div class="t">Questionnaire<small>${qtot[0]} / ${qtot[1]} réponses · ${!admin && AVANT.includes(statut) ? "quelques infos pour votre devis" : "déroulé, lieux, horaires, contacts"}</small><div class="pbar${qtot[0] >= qtot[1] ? " full" : ""}" style="max-width:220px"><i style="width:${Math.round(100 * qtot[0] / Math.max(1, qtot[1]))}%"></i></div></div><div class="row" style="flex:none;gap:6px">${admin && AVANT.includes(statut) ? '<button class="btn sm" id="qcli" title="Voir la page du client">👁 Vue client</button>' : ""}<button class="btn sm${admin ? "" : " pri"}" id="qopen">${qtot[0] ? "Ouvrir" : "Commencer"}</button></div></div>
 ${(!admin && AVANT.includes(statut)) || !OPTIONS.aMusique(j) ? "" : `<div class="sec"><span class="ic">🎵</span><div class="t">Musique ${URG.badge(j, "musique")}<small>Vos morceaux par moment clé, vos styles, votre playlist${((j.jeux || {}).musique || {}).moments ? " · choix en cours" : ""}</small></div><button class="btn sm" id="mopen">Choisir</button></div>`}
-${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">🗓</span><div class="t">Votre déroulé<small>Toute la fête heure par heure, avec les musiques : à imprimer ou garder sur le téléphone</small></div><button class="btn sm" id="dropen">Voir</button></div>`}
+${!admin && AVANT.includes(statut) ? "" : `<div class="sec"><span class="ic">🗓</span><div class="t">Votre déroulé<small>Tous les moments de la fête, avec leur heure et leurs musiques (version à imprimer)</small></div><button class="btn sm" id="dropen">Voir</button></div>`}
 ${OPTIONS.aPhotobooth(j) ? `<div class="sec"><span class="ic">📸</span><div class="t">Photobooth ${URG.badge(j, "pb")}<small>Votre modèle, le texte sur les photos, l'impression${(j.rep || {}).pb_tpl ? " · " + esc(String(j.rep.pb_tpl).slice(0, 40)) : ""}</small></div><button class="btn sm" id="pbopen">Choisir</button></div>` : ""}
 ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="t">Livre d'or audio ${URG.badge(j, "livre")}<small>${(j.fiche && (j.fiche.prestations || []).includes("Livre d'or audio")) || (j.rep || {}).opt_livre === "Oui" ? "Votre message d'accueil, l'emplacement" : "En option"}</small></div><button class="btn sm" id="lvopen">${(j.rep || {}).opt_livre === "Non" ? "Voir" : "Choisir"}</button></div>` : ""}
       ${OPTIONS.aAnimations(j) ? `<div class="sec"><span class="ic">🎲</span><div class="t">Animations ${URG.badge(j, "anim")}<small>Jeux, blind test, karaoké, Bingo Disco${(j.jeux || {}).bin || (j.jeux || {}).m12 ? " · choix en cours" : ""}</small></div><button class="btn sm" id="jopen">Choisir</button></div>` : ""}
@@ -292,7 +292,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
       if(!b) return; e.preventDefault(); SX.splice(+b.dataset.sxd, 1); saveSx(); }; }
   $("qopen").onclick = () => { j.statut = statut; quest(j, pw); };
   $("qcli") && ($("qcli").onclick = () => { j.statut = statut; j._vueClient = true; quest(j, pw); });
-  $("dropen") && ($("dropen").onclick = () => DEROULE.view(optE(), j));
+  $("dropen") && ($("dropen").onclick = () => MUSIQUE.view(optE(), j, "deroule"));
   $("mopen") && ($("mopen").onclick = () => { MUSIQUE.view({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } }, j); });
   const optE = () => ({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } });
   $("pbopen") && ($("pbopen").onclick = () => OPTIONS.view(optE(), j, "pb"));
@@ -423,8 +423,7 @@ function quest(j, pw, secId){
     const inp = q.t === "p" ? `<textarea id="q_${q.k}"${dis}>${esc(s)}</textarea>`
       : q.t === "h" && (!s || LIENS_MUS.min(s) != null) ? LIENS_MUS.dtHtml(`id="q_${q.k}"`, q.dk ? LIENS_MUS.avecDate(s, rep[q.dk]) : s, dis)
       : `<input id="q_${q.k}" ${ q.t === "d" && (!s || /^\d{4}-\d\d-\d\d$/.test(s)) ? 'type="date"' : q.t === "n" ? 'type="text" inputmode="numeric"' : 'type="text"'} value="${esc(s)}"${dis}>`;
-    const ml = q.t === "h" && !pre && OPTIONS.aMusique(j) && LIENS_MUS.horaires.includes(q.k), mon = ml && LIENS_MUS.present(j, q.k);   /* 🔗 moment musical lié à cette heure */
-    return inp + (q.nodef ? "" : `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`) + (ml ? `<button type="button" class="mlien${mon ? " on" : ""}" data-mlien="${q.k}"${dis || (mon ? " disabled" : "")}>${mon ? "🎵 Dans la musique ✓" : "🎵 Musique associée"}</button>` : ""); };
+    return inp + (q.nodef ? "" : `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`); };
   const qhist = q => { if(!admin || !lastBy[q.k]) return ""; const h = lastBy[q.k];
     return `<div class="qh priv-in">${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2 $4h$5"))} · ${esc(h.par)}${ANS(h.avant) ? " · avant : " + esc(val(h.avant)) : ""}</div>`; };
   app.innerHTML = `${head}<p class="sub" style="margin:14px 0 2px">${pre ? "" : `Rubrique ${i + 1} / ${secs.length}`}</p><h1>${sc.ic} ${esc(sc.t)}</h1>${sc.a ? `<p class="sub">${esc(sc.a)}</p>` : ""}${lockTxt}
@@ -455,8 +454,6 @@ function quest(j, pw, secId){
       d.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked));
       const sel = [...d.querySelectorAll("input:checked")].map(x => x.value); put(k, q.t === "r" ? (sel[0] || "") : sel); }
     else { const g = t.closest(".dtg"); put(k, g ? LIENS_MUS.dtVal(g) : t.value.trim()); const b = d.querySelector(".def"); b && b.classList.remove("on"); } });
-  $("qs").addEventListener("click", e => { const m = e.target.closest("[data-mlien]"); if(!m) return; const h = m.dataset.mlien;
-    LIENS_MUS.ajoute(j, h, TK); musSync("moment ajouté depuis le questionnaire : " + h); m.classList.add("on"); m.disabled = true; m.textContent = "🎵 Dans la musique ✓"; toast("✓ Ajouté aux moments clés de la musique"); });
   $("qs").addEventListener("click", e => { const b = e.target.closest(".def"); if(!b) return; const k = b.dataset.def, el = $("q_" + k);
     if(b.classList.toggle("on")){ if(el) el.value = ""; put(k, DEF); } else put(k, ""); });
   $("qs").addEventListener("click", e => { const l = e.target.closest(".chip"); if(!l) return; const inp = l.querySelector("input");

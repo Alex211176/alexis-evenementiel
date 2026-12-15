@@ -7,7 +7,7 @@ window.URG = (() => {
   const init = h => { H = h; };
   const DEFAUT = { "q:_devis": 3, coord: 3, "q:evt": 3, "q:lie": 3, "q:der": 2, "q:inv": 2, "q:cer": 2, musique: 2, anim: 2, "q:con": 1, "q:pho": 1, "q:mus": 1, "q:ani": 1, "q:opt": 1, pb: 1, livre: 1 };
   const ONGLETS = [{ id: "coord", ic: "📇", t: "Vos coordonnées" }, { id: "musique", ic: "🎵", t: "Musique (onglet)" }, { id: "anim", ic: "🎲", t: "Animations (onglet)" }, { id: "pb", ic: "📸", t: "Photobooth (onglet)" }, { id: "livre", ic: "🎙", t: "Livre d'or audio (onglet)" }];
-  const defaut = id => DEFAUT[id] != null ? DEFAUT[id] : 1;
+  const defaut = id => DEFAUT[id] != null ? DEFAUT[id] : /^mo:/.test(id) ? 0 : 1;   /* moment du déroulé : 0 étoile tant qu'Alexis ne le note pas */
   const general = (g, id) => g && g[id] != null ? +g[id] : defaut(id);
   const niveau = (j, id) => (j.urgE || {})[id] != null ? +j.urgE[id] : general(j.urgG, id);
   /* 0 étoile ou rien à faire : 3 étoiles en transparence (toujours visibles) */
@@ -51,6 +51,8 @@ window.URG = (() => {
     if(!pre){
       if(OPTIONS.aMusique(j)){ const M = (j.jeux || {}).musique, n = M ? (M.moments || []).length : 0, k = M ? (M.moments || []).filter(m => (m.t || []).length).length : 0;
         L.push({ id: "musique", ic: "🎵", t: "Vos musiques", info: M ? k + " / " + n + " moments avec musique" : "pas encore commencé", fait: n > 0 && k * 2 >= n, go: "mopen" }); }
+      ((((j.jeux || {}).musique || {}).moments) || []).forEach(m => { const id = "mo:" + m.id; if(!m.id || !(niveau(j, id) > 0 || force(j, id))) return;   /* moment noté par Alexis */
+        L.push({ id, ic: "🗓", t: m.l, info: (m.t || []).length ? "musique choisie" : "musique à choisir", fait: (m.t || []).length > 0, go: "dropen" }); });
       if(OPTIONS.aAnimations(j)){   /* fait = le client a dit oui ou non à chaque animation proposée (« à voir » ne compte pas) */
         const ch = (j.jeux || {}).choix || {}, jx = ["bin", "defis", "m12"].concat(Object.keys(window.SECRETS || {})), rk = ["blind", "karaoke", "bingo"];
         const n = jx.length + rk.length, k = jx.filter(g => ch[g] === "oui" || ch[g] === "non").length + rk.filter(x => rep[x] === "Oui" || rep[x] === "Non").length;
