@@ -112,7 +112,7 @@ window.QUEST = (() => {
     { id: "der", ic: "🕰", t: "Déroulé", q: [
       { k: "table_h", t: "h", l: "Heure du passage à table", v2: "Heure du passage à table" },
       { k: "entree_h", t: "h", l: "Heure de votre entrée dans la salle", v2: "Heure de l'entrée des mariés dans la salle" },
-      { k: "discours", t: "p", l: "Discours : qui prend la parole ?", a: "Une musique de fond est possible : touchez « 🎵 Musique associée » à côté de l'heure du discours.", v2: "Discours : qui, et à quel moment ?" },
+      { k: "discours", t: "p", l: "Qui prend la parole ? (facultatif)", opt: 1, v2: "Discours : qui, et à quel moment ?" },
       { k: "discours_h", t: "h", l: "Heure du discours", a: "Avec une musique de fond si vous voulez (bouton 🎵)." },
       { k: "gateau_h", t: "h", l: "Heure du dessert (gâteau, pièce montée, bougies)", v2: "Heure du gâteau ou de la pièce montée" },
       { k: "bal_h", t: "h", l: "Heure de l'ouverture de bal (début de la soirée dansante)", v2: "Heure de l'ouverture de bal" },
