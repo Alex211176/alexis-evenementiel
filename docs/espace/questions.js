@@ -4,6 +4,10 @@
    Types : t texte court, p texte long, n nombre, h heure, r choix unique, c choix multiples.
    Types d'événement : mariage, bapteme, anniv, entreprise, privee, autre. */
 /* styles de musique : même liste pour la page avant devis et l'onglet Musique */
+/* playlists Bingo Disco (dossiers « Bingodisco.fr - … » de l'application), proposées pour le blind test */
+window.PLAYLISTS_BD = ["Années 70", "Années 80", "Années 80 Français", "Années 90", "Années 2000", "Années 2000 Français", "Hit 2000 Rap RnB", "Rap & R&B", "Hits Pop", "Hits Soleil",
+  "Variété Française", "Variété Espagnole", "Boys & Girls Bands", "Les divas", "Céline Dion", "Spéciale JJ.Goldman", "La Kitch", "Funk", "Guitar hits", "Comédie Musicale",
+  "Disney", "Pixar", "Dessins animés", "Séries TV", "Sports", "Ambiance"];
 window.STYLES_MUS = ["Années 60 / Rock'n'roll", "Années 70-80", "Années 90", "Années 2000", "Hits actuels", "Variété française", "Disco / Funk", "Rock", "Électro / Dance", "Rap / RnB", "Latino / Salsa", "Zouk / Kompa", "Slows"];
 window.QUEST = (() => {
   const ON = ["Oui", "Non"], ONS = ["Oui", "Non", "Je veux en savoir plus"], POUR = ["Surprises", "Jeux", "Discours", "Logistique / horaires", "Musique"];
@@ -137,7 +141,8 @@ window.QUEST = (() => {
       { k: "jeux_autres", t: "c", l: "Jeux qui vous tentent", o: ["Blind test personnalisé", "Jeu des différences", "Quiz sur vous"], si: ["jeux", ["Oui", "Quelques-uns, sans excès"]], v2: "Autres jeux qui vous tentent" },
       { k: "jeux_txt", t: "p", l: "Autres envies de jeux", si: ["jeux", ["Oui", "Quelques-uns, sans excès"]], old: [7, 8] },
       { k: "blind", t: "r", l: "Blind test ?", o: ["Oui", "Non", "Présentez-le-moi au rendez-vous"], si: ["jeux", ["Oui", "Quelques-uns, sans excès"]] },
-      { k: "blindtest", t: "p", l: "Pour le blind test : années ou souvenirs marquants", si: ["jeux", ["Oui", "Quelques-uns, sans excès"]], v2: "Pour le blind test : années ou souvenirs marquants" },
+      { k: "blind_pl", t: "c", l: "Les playlists qui vous tentent", a: "Plusieurs choix possibles : je compose le blind test à partir de mes playlists Bingo Disco.", o: window.PLAYLISTS_BD, si: ["blind", ["Oui"]] },
+      { k: "blindtest", t: "p", l: "Années ou souvenirs marquants à glisser (facultatif)", si: ["jeux", ["Oui", "Quelques-uns, sans excès"]], v2: "Pour le blind test : années ou souvenirs marquants" },
       { k: "karaoke", t: "r", l: "Karaoké ?", o: ["Oui", "Non", "Présentez-le-moi au rendez-vous"], si: ["jeux", ["Oui", "Quelques-uns, sans excès"]] },
       { k: "kara_titres", t: "p", l: "Chansons que vous aimeriez chanter", si: ["karaoke", ["Oui"]] },
       { k: "kara_moment", t: "r", l: "Moment du karaoké", o: ["Après le repas", "En fin de soirée", "À définir"], si: ["karaoke", ["Oui"]] },
