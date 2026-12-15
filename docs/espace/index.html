@@ -106,7 +106,7 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=58"></script>
 <script src="liens.js?v=15"></script>
-<script src="deroule.js?v=15"></script>
+<script src="deroule.js?v=16"></script>
 <script src="musique.js?v=42"></script>
 <script src="disco.js?v=7"></script>
 <script src="options.js?v=11"></script>
@@ -293,7 +293,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
       if(!b) return; e.preventDefault(); SX.splice(+b.dataset.sxd, 1); saveSx(); }; }
   $("qopen").onclick = () => { j.statut = statut; quest(j, pw); };
   $("qcli") && ($("qcli").onclick = () => { j.statut = statut; j._vueClient = true; quest(j, pw); });
-  $("dropen") && ($("dropen").onclick = () => MUSIQUE.view(optE(), j, "deroule"));
+  $("dropen") && ($("dropen").onclick = () => statut === "jourj" ? DEROULE.view(optE(), j) : MUSIQUE.view(optE(), j, "deroule"));   /* jour J : directement la check-list */
   $("mopen") && ($("mopen").onclick = () => { MUSIQUE.view({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } }, j); });
   const optE = () => ({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } });
   $("pbopen") && ($("pbopen").onclick = () => OPTIONS.view(optE(), j, "pb"));
