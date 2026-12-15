@@ -57,7 +57,7 @@ window.MUSIQUE = (() => {
     const rowM = r => { const m = r.m, key = r.key, i = +key.slice(1), lien = !r.sec && LM.T.find(x => x.id === m.lien), daté = r.sec || LM.cle(m, R) != null, open = ouv != null && ouv === okey(r);
       const hv = lien ? R[lien.h] || "" : m.h || "", ht = LM.dtTxt(hv);
       const dt = lien ? LM.dtHtml(`data-mh="${lien.h}" title="Date et heure (les mêmes que dans le questionnaire)"`, R[lien.h] || "", dis) : LM.dtHtml(`data-mk="${key}" title="Date et heure (facultatives)"`, m.h || "", dis);
-      const st = !r.sec && window.URG && m.id ? URG.etoiles(j, "mo:" + m.id, m.t.length > 0) : "";   /* notation du moment (comme partout) */
+      const st = !r.sec && window.URG && m.id ? (k => URG.etoiles(j, k, k.startsWith("a:") ? !((j.urgE || {})[k] > 0) : m.t.length > 0))(URG.cleMoment(m)) : "";   /* notation du moment (comme partout) */
       const ic = (m.t.length ? `<span title="${m.t.length} musique(s)">🎵${m.t.length > 1 ? m.t.length : ""}</span>` : "") + (m.c ? '<span title="Commentaire">💬</span>' : "");
       return `<div class="mo-l${open ? " on" : ""}" id="mo-${E.esc(okey(r) || key)}" style="border-top:1px solid var(--line)${r.sec ? ";background:rgba(160,82,45,.07);border-radius:8px;padding-left:6px;padding-right:6px" : ""}">
         <div class="row" data-open="${E.esc(okey(r) || "")}" style="flex-wrap:nowrap;gap:8px;padding:11px 0;cursor:pointer"><span style="flex:none;width:68px;color:var(--soft);font-size:14px">${ht || "—"}</span><span style="flex:1">${r.sec ? "🔒 " : ""}${E.esc(m.l)} <small style="color:var(--soft)">${ic}</small></span>${st}<span style="color:var(--soft);flex:none">${open ? "▾" : "›"}</span></div>

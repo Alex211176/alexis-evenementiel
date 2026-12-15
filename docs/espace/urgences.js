@@ -25,6 +25,10 @@ window.URG = (() => {
     if(edit(j)) return ed(id, n);
     return f ? st(0) + OK : st(n); };
   /* même présentation pour toute chose (ex. une animation « a:bin ») dont l'appelant sait si elle est réglée */
+  /* un jeu a une seule note : celle de l'animation (« a:<jeu> »), reprise par son moment du déroulé */
+  const JEU = { binomes: "bin", m12: "m12", defis: "defis", blind: "blind", karaoke: "karaoke", bingo: "bingo", enf: "enf" };
+  const NOMJEU = { bin: "Jeu des binômes", m12: "Jeu des 12 mois", defis: "Défis photo", blind: "Blind test", karaoke: "Karaoké", bingo: "Bingo Disco", enf: "Animations enfants" };
+  const cleMoment = m => { const l = String(m.lien || ""); return JEU[l] ? "a:" + JEU[l] : /^s_/.test(l) ? "a:" + l.slice(2) : "mo:" + m.id; };
   const etoiles = (j, id, f) => { f = (f || niveau(j, id) === 0) && !force(j, id);   /* 0 étoile = Alexis juge que ce n'est pas gênant : ✓ */ return f ? (edit(j) ? ed(id, 0, 1) : st(0)) + OK : edit(j) ? ed(id, niveau(j, id)) : st(niveau(j, id)); };
   let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
   const bind = (j, ctx) => { CUR = { j, ctx }; };
@@ -54,7 +58,10 @@ window.URG = (() => {
         L.push({ id: "musique", ic: "🎵", t: "Vos musiques", info: M ? k + " / " + n + " moments avec musique" : "pas encore commencé", fait: n > 0 && k * 2 >= n, go: "mopen" }); }
       { const MO = (((j.jeux || {}).musique || {}).moments) || [], LM = window.LIENS_MUS, k = MO.filter(m => LM && LM.cle(m, rep) != null).length;   /* déroulé : chaque moment a son heure */
         L.push({ id: "deroule", ic: "🗓", t: "Votre déroulé", info: MO.length ? k + " / " + MO.length + " moments avec une heure" : "pas encore commencé", fait: MO.length > 0 && k >= MO.length, go: "dropen" }); }
-      ((((j.jeux || {}).musique || {}).moments) || []).forEach(m => { const id = "mo:" + m.id; if(!m.id || !(niveau(j, id) > 0 || force(j, id))) return;   /* moment noté par Alexis */
+      /* chaque animation notée par Alexis (étoiles posées à la main) : sa propre ligne */
+      if(OPTIONS.aAnimations(j)) Object.keys(NOMJEU).concat(Object.keys(window.SECRETS || {})).forEach(g => { const id = "a:" + g, v = (j.urgE || {})[id];
+        if(!(v > 0 || force(j, id))) return; L.push({ id, ic: "🎲", t: NOMJEU[g] || (window.SECRETS[g] || {}).t || g, info: "animation à finaliser", fait: false, go: "jopen" }); });
+      ((((j.jeux || {}).musique || {}).moments) || []).forEach(m => { const id = cleMoment(m); if(!m.id || id.startsWith("a:") || !(niveau(j, id) > 0 || force(j, id))) return;   /* moment noté par Alexis */
         L.push({ id, ic: "🗓", t: m.l, info: (m.t || []).length ? "musique choisie" : "musique à choisir", fait: (m.t || []).length > 0, go: "dropen" }); });
       if(OPTIONS.aAnimations(j)){   /* fait = le client a dit oui ou non à chaque animation proposée (« à voir » ne compte pas) */
         const ch = (j.jeux || {}).choix || {}, jx = ["bin", "defis", "m12"].concat(Object.keys(window.SECRETS || {})), rk = ["blind", "karaoke", "bingo"];
@@ -116,5 +123,5 @@ window.URG = (() => {
       else if(d.raz){ delete M[d.raz]; save(); redraw(d.raz); } };
     draw(); scrollTo(0, 0);
   };
-  return { init, bind, etoiles, force, items, carte, wire, badge, niveau, reglage };
+  return { cleMoment, init, bind, etoiles, force, items, carte, wire, badge, niveau, reglage };
 })();
