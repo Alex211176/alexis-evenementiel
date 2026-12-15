@@ -53,6 +53,11 @@ function handle_(req) {
     if (req.action === 'likes') return likes_(al, String(req.name || ''));
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
+  if ((req.action === 'urgget' || req.action === 'urgset') && !req.evt) {   // ⭐ urgences, réglage général (sans album)
+    if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
+    if (req.action === 'urgget') return { ok: true, urg: urgGlobal_() };
+    const net = urgNet_(req.urg); props_().setProperty('URG', JSON.stringify(net)); return { ok: true, urg: net };
+  }
   /* Espace clients : tableau de bord et création d'un événement (Alexis seulement, sans album précis) */
   if (req.action === 'evlist' || req.action === 'evcreate' || req.action === 'evdelete' || req.action === 'defiadd' || req.action === 'defiimport' || req.action === 'defiren') {
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
@@ -181,9 +186,8 @@ function handle_(req) {
   }
   if (req.action === 'urgget' || req.action === 'urgset') {   // ⭐ urgences : niveau 0-3 par chose à remplir ; réglage général (URG) + réglage propre à un événement (d.urg)
     if (role !== 'admin') return { ok: false, error: 'admin' };
-    if (req.action === 'urgget') return { ok: true, urg: urgGlobal_() };
-    const net = {}; Object.keys(req.urg || {}).forEach(k => { const n = parseInt(req.urg[k], 10); if (/^[a-z0-9:_]{1,24}$/i.test(k) && n >= 0 && n <= 3) net[k] = n; });
-    if (!req.evt) { props_().setProperty('URG', JSON.stringify(net)); return { ok: true, urg: net }; }
+    if (req.action === 'urgget') return { ok: true, urg: urgGlobal_(), evt: (espData_(album) || {}).urg || {} };
+    const net = urgNet_(req.urg);
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
     try { const d = espData_(album); if (!d) return { ok: false, error: 'événement' }; d.urg = net; espSave_(album, d); return { ok: true, urg: net }; } finally { lk.releaseLock(); }
   }
@@ -887,6 +891,7 @@ function evDelete_(album) {
   props_().deleteProperty('pw_' + album);
   return { ok: true };
 }
+function urgNet_(u) { const net = {}; Object.keys(u || {}).forEach(k => { const n = parseInt(u[k], 10); if (/^[a-z0-9:_]{1,24}$/i.test(k) && n >= 0 && n <= 3) net[k] = n; }); return net; }
 function urgGlobal_() { try { return JSON.parse(props_().getProperty('URG') || '{}'); } catch (e) { return {}; } }
 function espGet_(album, role) {
   const d = espData_(album) || { fiche: {}, statut: '', hist: [] };
