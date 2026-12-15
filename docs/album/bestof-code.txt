@@ -260,6 +260,10 @@ function handle_(req) {
         return o; }).filter(x => x.t);
       espSave_(album, d); return { ok: true }; } finally { lk.releaseLock(); }
   }
+  if (req.action === 'trameedit') {   // Alexis modifie un groupe de la trame des binômes (nom, catégorie, public, personnages)
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return trameEdit_(String(req.id || ''), String(req.nom || ''), String(req.cat || 'Personnalisé'), String(req.pub || 'Tous'), req.membres || []); } finally { lk.releaseLock(); }
+  }
   if (req.action === 'trameadd') {   // un groupe proposé par un client rejoint la trame des binômes (Alexis)
     if (role !== 'admin') return { ok: false, error: 'admin' };
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return trameAdd_(String(req.cat || 'Personnalisé'), req.membres || [], String(req.pub || 'Tous'), String(req.nom || '')); } finally { lk.releaseLock(); }
@@ -1065,6 +1069,15 @@ function jeuCat_() {
   try { c.put(k, JSON.stringify(out), 21600); } catch (e) {}
   out.defis = defisAll_();
   return out;
+}
+function trameEdit_(id, nom, cat, pub, membres) {
+  const m = (Array.isArray(membres) ? membres : []).map(x => String(x).trim().slice(0, 60)).filter(String).slice(0, 8);
+  if (!id || m.length < 2) return { ok: false, error: 'au moins 2 personnages' };
+  const rows = sheetsGet_(TRAMES.bin, ['Binômes!A2:N400'])[0], i = rows.findIndex(r => String(r[5] || '') === id); if (i < 0) return { ok: false, error: 'groupe introuvable dans la trame' };
+  const r = rows[i], pb = ['Enfant', 'Adulte', 'Tous'].indexOf(pub) >= 0 ? pub : 'Tous', mm = m.concat(new Array(8 - m.length).fill(''));
+  sheetsPut_(TRAMES.bin, [{ range: 'Binômes!A' + (i + 2) + ':N' + (i + 2), values: [[cat.slice(0, 40), (nom.trim() || m.join(' et ')).slice(0, 80), r[2] || 'FALSE', pb, m.length, id].concat(mm)] }]);
+  CacheService.getScriptCache().remove('jeucat2');
+  return { ok: true };
 }
 function trameAdd_(cat, membres, pub, nomDonne) {
   const m = (Array.isArray(membres) ? membres : []).map(x => String(x).trim().slice(0, 60)).filter(String).slice(0, 8);

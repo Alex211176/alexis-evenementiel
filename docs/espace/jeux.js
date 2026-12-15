@@ -270,7 +270,7 @@ window.JEUX = (() => {
       ${pdfBox(E, j, "bin")}
       ${syncBox(E, j, "bin")}
       <div class="card">${lock ? "" : `<div class="row" style="justify-content:flex-end;gap:6px;margin-bottom:8px"><button class="btn sm" id="jxreset">↺ Présélection d'Alexis</button><button class="btn sm" id="jxvide">🗑 Tout vider et recommencer</button></div>`}${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
-        return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span></label>`).join("")}</details>`; }).join("")}</div>
+        return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span>${j.role === "admin" && x.id ? `<button type="button" class="jx-mu priv-in" data-tredit="${E.esc(x.id)}" title="Modifier ce groupe (ta trame)" style="flex:none">✎</button>` : ""}</label>`).join("")}</details>`; }).join("")}</div>
       <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Cherchez d'abord : s'il existe, cochez-le. Sinon, « ✨ Proposer des personnages » vous propose un duo, un trio et un quatuor à ajouter d'un toucher. Ou écrivez un groupe par ligne, les noms séparés par « / ».</small>
         ${lock ? "" : `<div class="jx-add" style="gap:6px;flex-wrap:wrap"><input id="jxq" placeholder="🔎 Un film, une série, un personnage (ex. : Buffy)" autocomplete="off" style="flex:1;min-width:180px"><button class="btn sm" id="jxia">✨ Proposer des personnages</button></div><div id="jxqr" style="margin:6px 0 10px"></div>`}
         <textarea id="jxduos"${dis}>${E.esc((J.duos || []).join("\n"))}</textarea>${j.role === "admin" ? `<div id="jxtr" class="priv-in" style="margin-top:10px"></div>` : ""}
@@ -296,7 +296,33 @@ window.JEUX = (() => {
         + (P.length ? `<small style="color:var(--ok);display:block;margin-top:4px">✓ Déjà dans vos groupes : ${P.map(x => E.esc((x.u ? x.u + " — " : "") + x.m.join(" / "))).join(" ; ")}</small>` : "")
         + (!T.length && !P.length ? '<small style="color:var(--soft);display:block">Pas encore dans la liste : « ✨ Proposer des personnages » les trouve pour vous.</small>' : ""); };
     qIn && (qIn.oninput = chercher);
+    /* 🔒 Alexis : modifier un groupe de sa trame (nom, catégorie, public, personnages) dans une fenêtre simple */
+    const editTrame = id => { const x = byId[id] || C.bin.find(y => y.id === id); if(!x) return;
+      const ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov);
+      ov.innerHTML = `<div class="jx-pc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">✎ Groupe de ta trame</b><button class="btn sm" data-x="1">Fermer</button></div>
+        <label class="f">Nom affiché</label><input id="tenom" value="${E.esc(x.nom)}" placeholder="Ex. : Buffy contre les vampires - Duo">
+        <label class="f">Catégorie</label><input id="tecat" value="${E.esc(x.cat || "")}" list="tecats" placeholder="Ex. : Séries TV"><datalist id="tecats">${cats.map(c => `<option value="${E.esc(c)}">`).join("")}</datalist>
+        <label class="f">Public</label><div class="chips" id="tepub">${["Tous", "Enfant", "Adulte"].map(p => `<label class="chip${(x.pub || "Tous") === p ? " on" : ""}"><input type="radio" name="tepub" value="${p}"${(x.pub || "Tous") === p ? " checked" : ""}>${p}</label>`).join("")}</div>
+        <label class="f">Personnages (un par ligne)</label><textarea id="tem" style="min-height:110px">${E.esc((x.m || []).join("\n"))}</textarea>
+        <div class="row" style="gap:6px;margin-top:10px"><button class="btn pri sm" id="teok">Enregistrer</button><button class="btn sm" id="teia">✨ Compléter avec l'IA</button></div><div id="teiar"></div></div>`;
+      const close = () => ov.remove();
+      ov.onchange = e => { if(e.target.name === "tepub") ov.querySelectorAll("#tepub .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); };
+      ov.onclick = async e => { if(e.target.dataset.x || e.target === ov) return close();
+        const pk = e.target.closest("[data-tep]"); if(pk){ const c = JSON.parse(pk.dataset.tep); ov.querySelector("#tenom").value = c.nom; ov.querySelector("#tecat").value = c.cat; ov.querySelector("#tem").value = c.m.join("\n");
+          ov.querySelectorAll('[name="tepub"]').forEach(i => { i.checked = i.value === c.pub; }); ov.onchange({ target: { name: "tepub" } }); return; }
+        if(e.target.id === "teia"){ const b = e.target, q = ov.querySelector("#tenom").value.replace(/\s+-\s+(duo|trio|quatuor).*$/i, "").trim(); b.disabled = true; b.textContent = "✨ Recherche…";
+          try{ const r = await E.call({ action: "binia", album: E.G, pw: E.pw, q, cats }); if(!r.ok) throw new Error(r.error); const n = (x.m || []).length;
+            ov.querySelector("#teiar").innerHTML = '<small style="color:var(--soft);display:block;margin-top:8px">Touchez une proposition pour remplir la fiche :</small><div class="chips">' + (r.choix || []).flatMap(c => (c.groupes || []).map(g => ({ nom: c.univers + " - " + TAILLE(g.m.length), cat: c.cat, pub: c.pub, m: g.m })))
+              .sort((a, b) => (a.m.length === n ? 0 : 1) - (b.m.length === n ? 0 : 1)).map(c => `<button type="button" class="chip" data-tep="${E.esc(JSON.stringify(c))}">${E.esc(c.nom)} : ${E.esc(c.m.join(" / "))}</button>`).join("") + "</div>";
+          }catch(err){ E.toast("Proposition impossible (" + err.message + ")"); } b.disabled = false; b.textContent = "✨ Compléter avec l'IA"; return; }
+        if(e.target.id === "teok"){ const nom = ov.querySelector("#tenom").value.trim(), cat = ov.querySelector("#tecat").value.trim() || "Personnalisé", pub = (ov.querySelector('[name="tepub"]:checked') || {}).value || "Tous",
+            m = ov.querySelector("#tem").value.split(/\n|\s\/\s/).map(t => t.trim()).filter(String);
+          if(m.length < 2) return E.toast("Au moins 2 personnages"); e.target.disabled = true;
+          try{ const r = await E.call({ action: "trameedit", album: E.G, pw: E.pw, id, nom, cat, pub, membres: m }); if(!r.ok) throw new Error(r.error);
+            Object.assign(x, { nom: nom || m.join(" et "), cat, pub, m: m.slice(0, 8), n: Math.min(8, m.length) }); E.toast("✓ Groupe modifié dans ta trame"); close(); const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y);
+          }catch(err){ E.toast("Non enregistré (" + err.message + ")"); e.target.disabled = false; } } }; };
     const clicQ = async e => {
+      const te = e.target.closest("[data-tredit]"); if(te){ e.preventDefault(); editTrame(te.dataset.tredit); return; }
       const qo = e.target.closest("[data-qon]"); if(qo){ const id = qo.dataset.qon; J.on = J.on.includes(id) ? J.on.filter(x => x !== id) : J.on.concat(id);
         app.querySelectorAll(".jx-g input").forEach(i => { if(i.value === id) i.checked = J.on.includes(id); }); count(); sv.later(); chercher(); return; }
       const ad = e.target.closest("[data-qadd]"); if(ad){ const v = ad.dataset.qadd; if(!(J.duos || []).includes(v)){ J.duos = (J.duos || []).concat(v); document.getElementById("jxduos").value = J.duos.join("\n"); count(); drawTr(); sv.later(); }
