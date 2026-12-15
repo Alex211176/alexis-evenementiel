@@ -257,7 +257,7 @@ window.MUSIQUE = (() => {
       ov.onchange = e => { if(e.target.name === "muo"){ onglet = e.target.value; ov.querySelectorAll("#muong .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); render(); } };
       ov.onclick = async e => { if(e.target === ov || e.target.closest("[data-x]")) return close();
         if(e.target.closest("[data-disco]")){ let B; try{ B = await base(E); }catch(err){ return E.toast("Discothèque indisponible (" + err.message + ")"); } au.pause(); ov.style.display = "none";
-          DISCO.open(E, { titre: titre, base: B, admin, onPick: x => add(x.src === "deezer" ? { src: "deezer", titre: x.titre, artiste: x.artiste, id: x.id } : { src: "alexis", titre: x.titre, artiste: x.artiste, p: x.p }) }); setTimeout(() => { if(!document.body.contains(ov)) return; const watch = setInterval(() => { if(document.body.style.overflow === ""){ clearInterval(watch); if(document.body.contains(ov)){ ov.style.display = ""; document.body.style.overflow = "hidden"; } } }, 300); }, 500); return; }
+          DISCO.open(E, { titre: titre, base: B, admin, onPick: x => add(x.src === "deezer" ? { src: "deezer", titre: x.titre, artiste: x.artiste, id: x.id } : x.src === "lien" ? { src: "lien", titre: x.titre, artiste: x.artiste, yt: x.yt, lien: x.lien } : { src: "alexis", titre: x.titre, artiste: x.artiste, p: x.p }) }); setTimeout(() => { if(!document.body.contains(ov)) return; const watch = setInterval(() => { if(document.body.style.overflow === ""){ clearInterval(watch); if(document.body.contains(ov)){ ov.style.display = ""; document.body.style.overflow = "hidden"; } } }, 300); }, 500); return; }
         const pv = e.target.closest("[data-pv]"); if(pv && D[+pv.dataset.pv].yt){ const x = D[+pv.dataset.pv]; au.pause(); let pl = ov.querySelector("#muyt");
           if(!pl){ pl = document.createElement("div"); pl.id = "muyt"; pl.style.cssText = "position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0"; res.before(pl); }
           pl.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(x.yt)}?autoplay=1&playsinline=1" allow="autoplay; encrypted-media" allowfullscreen style="width:100%;aspect-ratio:16/9;border:0;border-radius:10px"></iframe>`; return; }
@@ -272,6 +272,6 @@ window.MUSIQUE = (() => {
   }
   /* choisir un morceau dans la discothèque d'Alexis (ex. moment secret des notes) */
   const choisir = async (E, titre, onPick) => { let B; try{ B = await base(E); }catch(err){ return E.toast("Discothèque indisponible (" + err.message + ")"); }
-    DISCO.open(E, { titre, base: B, admin: true, onPick: x => onPick(x.src === "deezer" ? { src: "deezer", titre: x.titre, artiste: x.artiste, id: x.id } : { src: "alexis", titre: x.titre, artiste: x.artiste, p: x.p }) }); };
+    DISCO.open(E, { titre, base: B, admin: true, onPick: x => onPick(x.src === "deezer" ? { src: "deezer", titre: x.titre, artiste: x.artiste, id: x.id } : x.src === "lien" ? { src: "lien", titre: x.titre, artiste: x.artiste, yt: x.yt, lien: x.lien } : { src: "alexis", titre: x.titre, artiste: x.artiste, p: x.p }) }); };
   return { view, neuf, choisir };
 })();
