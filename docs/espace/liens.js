@@ -53,7 +53,8 @@ window.LIENS_MUS = (() => {
   /* ancienne saisie en deux champs (date + heure) : réunies pour l'affichage */
   const avecDate = (v, d) => { const x = DJ(v); if(!x.h || x.j != null || !/^\d{4}-\d\d-\d\d$/.test(d || "")) return v; const k = Math.round((new Date(d + "T12:00:00Z") - new Date(base0() + "T12:00:00Z")) / 864e5); return k === 0 ? v : "J" + (k < 0 ? "" : "+") + k + " " + x.h; };
   const dtHtml = (attrs, v, dis) => `<input type="datetime-local" class="dtg" ${attrs || ""} value="${versLocal(v)}"${dis || ""} aria-label="Date et heure">`;
-  const dtVal = el => { const v = el.value; if(!v) return ""; const [d, h] = v.split("T"), j = Math.round((new Date(d + "T12:00:00Z") - new Date(base0() + "T12:00:00Z")) / 864e5), hh = h.slice(0, 5);
+  const dtVal = el => { const v = el.value; if(!v) return ""; const [d, h] = v.split("T"), hh = h.slice(0, 5); let j = Math.round((new Date(d + "T12:00:00Z") - new Date(base0() + "T12:00:00Z")) / 864e5);
+    if(Math.abs(j) > 2) return +hh.slice(0, 2) >= 8 ? hh : "J+1 " + hh;   /* l'iPhone propose la date du jour : une date loin de la fête = une heure du jour J */
     return j === 0 && +hh.slice(0, 2) >= 8 ? hh : "J" + (j < 0 ? "" : "+") + j + " " + hh; };
   const dtTxt = v => { const d = DJ(v), n = min(v); if(n == null) return ""; const j = d.j != null ? d.j : n >= 1440 ? 1 : 0; return (j < 0 ? "veille " : j > 0 ? "lendemain " : "") + d.h.replace(":", "h"); };
   const lien = id => T.find(x => x.id === id) || P.find(x => x.id === id);

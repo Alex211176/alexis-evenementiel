@@ -105,9 +105,9 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <script src="questions.js?v=24"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=53"></script>
-<script src="liens.js?v=13"></script>
+<script src="liens.js?v=14"></script>
 <script src="deroule.js?v=13"></script>
-<script src="musique.js?v=37"></script>
+<script src="musique.js?v=38"></script>
 <script src="disco.js?v=7"></script>
 <script src="options.js?v=11"></script>
 <script src="urgences.js?v=22"></script>
@@ -258,8 +258,6 @@ function showEspace(j, pw){
       <small style="display:block;color:var(--soft);margin:10px 0 6px">Envoyer au client son lien et son code :</small>
       <div class="row"><a class="btn sm" id="sms" href="sms:${esc((f.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msgTxt)}">💬 SMS</a><a class="btn sm" href="mailto:${esc(f.email || "")}?subject=${encodeURIComponent("Votre espace · " + (f.titre || ""))}&body=${encodeURIComponent(msgTxt)}">✉️ E-mail</a><button class="btn sm" id="cp">Copier</button></div>
       <div id="admb" style="margin-top:8px"><small style="color:var(--soft)">Chargement…</small></div></details>` : ""}
-    ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">Notes secrètes</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Surprises des proches, animations cachées, choses à ne pas oublier.</small><div id="sx"></div>
-      <div class="jx-add" style="display:flex;gap:8px;margin-top:8px"><input id="sxin" placeholder="Ex. : surprise des témoins au dessert, vidéo à projeter…" style="flex:1"><button class="btn sm" id="sxadd">Ajouter</button></div></div>` : ""}
     ${URG.carte(j, admin)}
     <div class="card"><h2>Votre événement</h2>
       <div class="sec"><span class="ic">🖼</span><div class="t">Votre vitrine<small>${admin ? "Vide pour l'instant : « Bientôt vos photos »" : "Vos photos et vidéos y seront après la fête"}</small></div><a class="btn sm" href="${vitrine}">Ouvrir</a></div>
@@ -272,6 +270,8 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
       <div class="sec"><span class="ic">📄</span><div class="t">Devis<small>${admin ? "Création du devis depuis le catalogue" : "Votre devis à consulter et accepter"}</small></div><span class="soon">bientôt</span></div>
     </div>
     <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
+    ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">🔒 Notes et moments secrets</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Surprises des proches, animations cachées, choses à ne pas oublier.</small><div id="sx"></div>
+      <div class="jx-add" style="display:flex;gap:8px;margin-top:8px"><input id="sxin" placeholder="Ex. : surprise des témoins au dessert, vidéo à projeter…" style="flex:1"><button class="btn sm" id="sxadd">Ajouter</button></div></div>` : ""}
     ${admin ? `<div class="card priv"><h2>Historique</h2><div id="histf"></div><ul class="hist" id="hist"></ul></div>
     <p style="text-align:center;margin:28px 0 8px"><button class="lnk" id="del" style="background:none;border:0;color:var(--soft);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">Supprimer cet événement (créé par erreur)</button></p>` : ""}`;
   if(admin){ const SX = j.secret = j.secret || [];
