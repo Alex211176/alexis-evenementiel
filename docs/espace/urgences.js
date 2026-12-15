@@ -10,7 +10,8 @@ window.URG = (() => {
   const defaut = id => DEFAUT[id] != null ? DEFAUT[id] : 1;
   const general = (g, id) => g && g[id] != null ? +g[id] : defaut(id);
   const niveau = (j, id) => (j.urgE || {})[id] != null ? +j.urgE[id] : general(j.urgG, id);
-  const st = n => n > 0 ? `<span class="urg" title="Urgence ${n} / 3">${"★".repeat(n)}</span>` : "";
+  /* 0 étoile ou rien à faire : 3 étoiles en transparence (toujours visibles) */
+  const st = n => n > 0 ? `<span class="urg" title="Urgence ${n} / 3">${"★".repeat(n)}</span>` : `<span class="urg urgfait" title="Pas d'urgence">★★★</span>`;
   /* Alexis connecté (hors vue client) : 3 étoiles qu'il touche pour régler cet événement ; les éteintes restent visibles, en transparence */
   const edit = j => j && j.role === "admin" && !j._orig;
   const ed = (id, n) => `<span class="urg urged" data-urgid="${id}" title="Urgence ${n} / 3 : touchez pour changer (cet événement)">${[1, 2, 3].map(k => `<i data-k="${k}" class="${k <= n ? "on" : ""}">★</i>`).join("")}</span>`;
@@ -19,7 +20,7 @@ window.URG = (() => {
   /* rien à faire : étoiles en transparence + ✓ vert à droite */
   const badge = (j, id) => { const n = niveau(j, id), f = fait(j, id);
     if(edit(j)) return ed(id, n) + (f ? OK : "");
-    return f ? `<span class="urg urgfait">${"★".repeat(Math.max(1, n))}</span>${OK}` : st(n); };
+    return f ? st(0) + OK : st(n); };
   let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
   const bind = (j, ctx) => { CUR = { j, ctx }; };
   document.addEventListener("click", e => { const i = e.target.closest(".urged [data-k]"); if(!i || !CUR || !edit(CUR.j)) return;
@@ -54,11 +55,10 @@ window.URG = (() => {
 
   /* carte « ⚡ À faire en priorité » en haut de l'espace */
   const carte = (j, admin) => {
-    const T = items(j).filter(x => !x.fait && x.n > 0).sort((a, b) => b.n - a.n || a.i - b.i);
+    const A = items(j), T = A.filter(x => !x.fait).sort((a, b) => b.n - a.n || a.i - b.i), F = A.filter(x => x.fait);   /* à faire (du plus urgent au moins urgent), puis ce qui est fait (✓) */
     const regl = admin ? `<button class="btn sm priv-in" id="urgreg" style="margin-top:10px">⭐ Régler les urgences de ce client</button>` : "";
-    if(!T.length) return `<div class="card" id="urgc"><h2 style="margin-bottom:4px">⚡ À faire en priorité</h2><p class="sub" style="margin:0">${admin ? "Rien d'urgent : le client a tout rempli." : "✓ Rien d'urgent : tout est à jour. Merci !"}</p>${regl}</div>`;
-    return `<div class="card" id="urgc" style="border-color:var(--acc)"><h2 style="margin-bottom:2px">⚡ À faire en priorité</h2><small style="display:block;color:var(--soft);margin-bottom:4px">${admin ? "Ce que le client voit en arrivant." : "Touchez une ligne pour y aller directement."}</small>
-      ${T.map(x => `<a class="qsec" data-urg="${x.id}"><span class="ic">${x.ic}</span><div class="t">${E0(x.t)} ${edit(j) ? ed(x.id, x.n) : st(x.n)}<small>${E0(x.info)}</small></div><span style="color:var(--soft)">›</span></a>`).join("")}${regl}</div>`;
+    return `<div class="card" id="urgc"${T.length ? ' style="border-color:var(--acc)"' : ""}><h2 style="margin-bottom:2px">⚡ À faire en priorité</h2><small style="display:block;color:var(--soft);margin-bottom:4px">${!T.length ? (admin ? "Le client a tout rempli." : "✓ Tout est à jour. Merci !") : admin ? "Ce que le client voit en arrivant." : "Touchez une ligne pour y aller directement."}</small>
+      ${T.concat(F).map(x => `<a class="qsec" data-urg="${x.id}"><span class="ic">${x.ic}</span><div class="t">${E0(x.t)} ${edit(j) ? ed(x.id, x.n) + (x.fait ? OK : "") : x.fait ? st(0) + OK : st(x.n)}<small>${E0(x.info)}</small></div><span style="color:var(--soft)">›</span></a>`).join("")}${regl}</div>`;
   };
   const E0 = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   /* toucher une ligne : aller au bon endroit (go(x) fourni par l'espace) */
