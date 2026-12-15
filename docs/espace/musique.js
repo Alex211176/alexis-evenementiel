@@ -143,7 +143,7 @@ window.MUSIQUE = (() => {
           if(mm.lien){ J.sans = J.sans || []; if(!J.sans.includes(mm.lien)) J.sans.push(mm.lien); }
           J.moments.splice(n, 1); saveSx(); save("moment masqué : " + mm.l); ouv = "s" + (SX.length - 1); E.toast("🔒 « " + mm.l + " » est masqué au client"); const y = scrollY; draw(); scrollTo(0, y); return; }
         const sw = e.target.closest("[data-show]"); if(sw){ const n = +sw.dataset.show.slice(1), x = SX[n];
-          const nm = Object.assign({ l: String(x.t).slice(0, 80), t: x.mus || [], perso: true }, x.h ? { h: x.h } : {}); J.moments.push(nm); SX.splice(n, 1); saveSx(); LM.lier(j); ouv = nm.id; save("moment rendu visible : " + nm.l);
+          const [l0, ...c0] = String(x.t).split(" — "), nm = Object.assign({ l: l0.slice(0, 80), t: x.mus || [], perso: true }, x.h ? { h: x.h } : {}, c0.length ? { c: c0.join(" — ") } : {}); J.moments.push(nm); SX.splice(n, 1); saveSx(); LM.lier(j); ouv = nm.id; save("moment rendu visible : " + nm.l);
           E.toast("👁 « " + nm.l + " » est visible du client"); const y = scrollY; draw(); scrollTo(0, y); return; }
         const op = e.target.closest("[data-open]"); if(op && !e.target.closest(".urged")){ ouv = ouv === op.dataset.open ? null : op.dataset.open; const y = scrollY; draw(); scrollTo(0, y); return; }
         const gt = e.target.closest("[data-goto]"); if(gt){ ouv = gt.dataset.goto; draw(); const el = document.getElementById("mo-" + ouv); el && el.scrollIntoView({ block: "center" }); return; }
