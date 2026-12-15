@@ -15,11 +15,8 @@ window.LIENS_MUS = (() => {
     { id: "entree", h: "entree_h", o: 0, re: /entr[ée]e (des mari[ée]s|de la personne|dans la salle)/i, l: t => t === "mariage" ? "Entrée des mariés dans la salle" : t === "anniv" ? "Entrée de la personne fêtée" : "Entrée dans la salle" },
     { id: "table", h: "table_h", o: 5, re: /entr[ée]e des plats|ouverture du buffet|passage [àa] table/i, l: () => "Entrée des plats" },
     { id: "discours", h: "discours_h", o: 0, re: /discours/i, l: () => "Discours" },
-    /* dessert : un seul horaire, plusieurs moments dans cet ordre */
-    { id: "bougies", h: "gateau_h", o: 2, re: /bougies/i, l: () => "Dessert : souffler les bougies" },
-    { id: "coupe", h: "gateau_h", o: 3, re: /coupe du g[âa]teau/i, l: () => "Dessert : coupe du gâteau" },
-    { id: "dbouteille", h: "gateau_h", o: 4, re: /ouverture de la bouteille|champagne/i, l: () => "Dessert : ouverture de la bouteille" },
-    { id: "gateau", h: "gateau_h", o: 0, re: /dessert|g[âa]teau|pi[èe]ce mont[ée]e/i, l: () => "Dessert : arrivée du dessert" },
+    /* seule l'arrivée du dessert suit l'heure du questionnaire ; bougies, coupe, bouteille… sont des moments libres (heure propre) */
+    { id: "gateau", h: "gateau_h", o: 0, re: /arriv[ée]e du (dessert|g[âa]teau)|pi[èe]ce mont[ée]e/i, l: () => "Dessert : arrivée du dessert" },
     { id: "bal", h: "bal_h", o: 0, re: /ouverture de (bal|la soir)|premi[èe]re danse/i, l: t => t === "mariage" ? "Ouverture de bal (première danse)" : "Ouverture de la soirée dansante" },
     { id: "fin", h: "fin", o: 0, re: /derni[èe]re chanson/i, l: () => "Dernière chanson de la soirée" } ];
   const ch = j => ((j.jeux || {}).choix || {});
@@ -52,7 +49,7 @@ window.LIENS_MUS = (() => {
     return avant !== J.moments.map(m => m.l).join("|"); };
   /* rattache les moments existants, ajoute / retire les traditions et jeux selon les réponses, puis range */
   const lier = j => { const J = (j.jeux || {}).musique; if(!J || !Array.isArray(J.moments)) return false; const rep = j.rep || {}; let ch = false;
-    J.moments.forEach(m => { if(m.libre) return; if(m.lien && T.some(t => t.id === m.lien)){ const y = T.find(t => t.re.test(m.l)); if(y && y.id !== m.lien){ m.lien = y.id; ch = true; } return; } if(m.lien) return; const x = T.find(t => t.re.test(m.l)) || P.find(p => p.re.test(m.l)); if(x){ m.lien = x.id; ch = true; } });
+    J.moments.forEach(m => { if(m.libre) return; if(m.lien && !T.some(t => t.id === m.lien) && !P.some(p => p.id === m.lien)){ delete m.lien; ch = true; }   /* lien retiré (ex. bougies) : le moment devient libre */ if(m.lien && T.some(t => t.id === m.lien)){ const y = T.find(t => t.re.test(m.l)); if(y && y.id !== m.lien){ m.lien = y.id; ch = true; } return; } if(m.lien) return; const x = T.find(t => t.re.test(m.l)) || P.find(p => p.re.test(m.l)); if(x){ m.lien = x.id; ch = true; } });
     P.forEach(p => { const has = J.moments.find(m => m.lien === p.id), oui = p.si(rep, j);
       if(oui && !has){ J.moments.push({ l: p.l, t: [], lien: p.id, auto: true }); ch = true; }
       if(!oui && has && has.auto && !has.t.length && [rep["trad_" + p.id], rep[p.id]].includes("Non")){ J.moments.splice(J.moments.indexOf(has), 1); ch = true; } });
