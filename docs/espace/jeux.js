@@ -345,8 +345,14 @@ window.JEUX = (() => {
     const syncPerso = () => { R.perso = R.gens.filter(g => g.n).map(g => g.n).join(" et "); };
     const dis = lock ? " disabled" : "";
     const sv = saver(E, j, "m12", (a, b) => { const ra = a.reglages || {}, rb = b.reglages || {};
-      return [Object.keys(rb).filter(k => ra[k] !== rb[k]).map(k => k + " : " + rb[k]).join(", "),
-        JSON.stringify(a.cal) !== JSON.stringify(b.cal) ? "calendrier : " + (b.cal || []).map((c, i) => c.o ? MOIS[i].slice(0, 3) + " " + c.o + (c.g && c.g.length ? " / " + c.g.join(" ou ") : "") : "").filter(Boolean).join(" ; ") : "",
+      /* résumé lisible : seulement ce qui a changé, mois par mois (« Avril : objet « A » → « B » ») */
+      const vx = v => v && typeof v === "object" ? (Array.isArray(v) ? v.map(x => x && x.n || x).filter(Boolean).join(", ") : JSON.stringify(v)) : String(v);
+      const ca = a.cal || [], cb = b.cal || [], mois = cb.map((c, i) => { const o = ca[i] || {}, n = c || {}, L = [];
+        if((o.o || "") !== (n.o || "")) L.push(o.o ? "objet « " + o.o + " » → « " + (n.o || "—") + " »" : "objet « " + n.o + " »");
+        const ga = (o.g || []).join(" | "), gb = (n.g || []).join(" | "); if(ga !== gb) L.push("gages : " + ((n.g || []).filter(Boolean).join(" ou ") || "—"));
+        return L.length ? MOIS[i] + " : " + L.join(", ") : ""; }).filter(Boolean);
+      return [Object.keys(rb).filter(k => !["gens", "gensManuel", "perso"].includes(k) && JSON.stringify(ra[k]) !== JSON.stringify(rb[k])).map(k => k + " : " + vx(rb[k])).join(", "),
+        mois.length > 4 ? mois.length + " mois modifiés (" + mois.map(x => x.split(" : ")[0]).join(", ") + ")" : mois.join(" · "),
         diff(a.cadeaux, b.cadeaux, x => x) && "cadeaux " + diff(a.cadeaux, b.cadeaux, x => x),
         ["objets", "gages", "cadeaux"].map(k => diff((a.plus || {})[k], (b.plus || {})[k], x => x) && k + " perso " + diff((a.plus || {})[k], (b.plus || {})[k], x => x)).filter(Boolean).join(" · ")].filter(Boolean).join(" · "); });
     const okOcc = x => x.occ === "Toutes" || x.occ === occ || !x.occ;
