@@ -4,19 +4,19 @@
 window.MUSIQUE = (() => {
   const STYLES = window.STYLES_MUS;   // liste partagée avec la page avant devis (questions.js)
   const MOMENTS = {
-    mariage: ["Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Arrivée du gâteau", "Dernière chanson de la soirée"],
+    mariage: ["Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Dessert : arrivée du dessert", "Dernière chanson de la soirée"],
     bapteme: ["Église : entrée", "Église : sortie", "Cérémonie : entrée", "Cérémonie : sortie"],
     autre: ["Cérémonie : entrée", "Cérémonie : sortie"],
-    anniv: ["Entrée de la personne fêtée", "Arrivée du gâteau", "Ouverture de la soirée dansante", "Dernière chanson de la soirée"],
-    autre: ["Ouverture de la soirée dansante", "Arrivée du gâteau / du dessert", "Dernière chanson de la soirée"] };
+    anniv: ["Entrée de la personne fêtée", "Dessert : arrivée du dessert", "Ouverture de la soirée dansante", "Dernière chanson de la soirée"],
+    autre: ["Ouverture de la soirée dansante", "Dessert : arrivée du dessert", "Dernière chanson de la soirée"] };
   /* classiques qu'on oublie souvent : proposés en un toucher (selon le type de fête) */
   const IDEES = {
     tous: ["Arrivée des invités / apéritif", "Ouverture du buffet", "Entrée des plats", "Dessert : arrivée du dessert", "Dessert : coupe du gâteau", "Dessert : ouverture de la bouteille",
       "Discours", "Vidéo ou diaporama surprise", "Lancer du saucisson", "Course à la bouteille de vin", "Jeu des binômes", "Jeu des 12 mois", "Chanson pour les enfants", "Le slow de la soirée", "Chanson de groupe (danse en ligne)"],
-    mariage: ["Mairie : entrée", "Mairie : sortie", "Église : entrée", "Église : sortie", "Cérémonie laïque : entrée", "Cérémonie laïque : sortie", "Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Danse avec les parents", "Lancer du bouquet", "Lancer de la jarretière", "Arrivée de la pièce montée"],
+    mariage: ["Mairie : entrée", "Mairie : sortie", "Église : entrée", "Église : sortie", "Cérémonie laïque : entrée", "Cérémonie laïque : sortie", "Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Danse avec les parents", "Lancer du bouquet", "Lancer de la jarretière"],
     bapteme: ["Église : entrée", "Église : sortie", "Cérémonie : entrée", "Cérémonie : sortie"],
     autre: ["Cérémonie : entrée", "Cérémonie : sortie"],
-    anniv: ["Entrée de la personne fêtée", "Souffler les bougies", "Ouverture des cadeaux"] };
+    anniv: ["Entrée de la personne fêtée", "Dessert : souffler les bougies", "Ouverture des cadeaux"] };
   const TYPES_I = [["mariage", "Mariage"], ["bapteme", "Baptême"], ["anniv", "Anniversaire"], ["autre", "Autres fêtes"], ["tous", "Toutes les fêtes"]];
   let IDE = null, IDE_LU = false;   // la liste d'Alexis (serveur), sinon celle ci-dessus
   const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -55,7 +55,7 @@ window.MUSIQUE = (() => {
           ${lock ? "" : '<button class="btn sm" data-pladd="1">＋ Ajouter une playlist</button>'}
           <label class="f" for="muno">Un mot pour Alexis</label><textarea id="muno" placeholder="Ambiance souhaitée, moments à éviter, dédicaces…"${dis}>${E.esc(J.notes)}</textarea></div>
         <div class="card"><h2>Les moments clés</h2><p class="sub" style="margin:0 0 6px">Un ou plusieurs morceaux par moment, à écouter avant de choisir. Ceux qui ont une heure se rangent tout seuls (la même heure que dans le questionnaire) ; placez les autres avec ↑ ↓.</p>
-          ${J.moments.map((m, i) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${E.esc(m.l)}${(() => { const t = LM.T.find(x => x.id === m.lien); return t ? ` <input type="time" data-mh="${t.h}" value="${E.esc(/^\d\d:\d\d$/.test(R[t.h] || "") ? R[t.h] : "")}"${dis} title="Heure (la même que dans le questionnaire)" style="width:auto;display:inline-block;padding:2px 6px;font-size:14px;margin-left:4px">` : LM.cle(m, R) != null ? ' <small style="color:var(--soft)">🔗 placé selon le questionnaire</small>' : ""; })()}</b>${lock ? "" : `<span class="row" style="gap:4px;flex-wrap:nowrap">${J.moments.length > 1 && LM.cle(m, R) == null ? `<button class="jx-mu" data-mv="${i}" data-d="-1" aria-label="Monter ce moment"${i ? "" : " disabled style=\"opacity:.3\""}>↑</button><button class="jx-mu" data-mv="${i}" data-d="1" aria-label="Descendre ce moment"${i < J.moments.length - 1 ? "" : " disabled style=\"opacity:.3\""}>↓</button>` : ""}<button class="btn sm" data-add="m${i}">＋ Morceau</button>${true ? `<button class="jx-mu" data-delm="${i}" aria-label="Retirer ce moment">✕</button>` : ""}</span>`}</div>
+          ${J.moments.map((m, i) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${E.esc(m.l)}${(() => { const t = LM.T.find(x => x.id === m.lien); return t ? ` <input type="time" data-mh="${t.h}" value="${E.esc(/^\d\d:\d\d$/.test(R[t.h] || "") ? R[t.h] : "")}"${dis} title="Heure (la même que dans le questionnaire)" style="width:auto;min-width:92px;min-height:30px;display:inline-block;padding:2px 6px;font-size:14px;margin-left:4px;vertical-align:middle">` : LM.cle(m, R) != null ? ' <small style="color:var(--soft)">🔗 placé selon le questionnaire</small>' : ""; })()}</b>${lock ? "" : `<span class="row" style="gap:4px;flex-wrap:nowrap">${J.moments.length > 1 && LM.cle(m, R) == null ? `<button class="jx-mu" data-mv="${i}" data-d="-1" aria-label="Monter ce moment"${i ? "" : " disabled style=\"opacity:.3\""}>↑</button><button class="jx-mu" data-mv="${i}" data-d="1" aria-label="Descendre ce moment"${i < J.moments.length - 1 ? "" : " disabled style=\"opacity:.3\""}>↓</button>` : ""}<button class="btn sm" data-add="m${i}">＋ Morceau</button>${true ? `<button class="jx-mu" data-delm="${i}" aria-label="Retirer ce moment">✕</button>` : ""}</span>`}</div>
             ${m.t.map((x, k) => trk(x, `m${i}.${k}`)).join("") || '<small style="color:var(--soft)">Pas encore choisi : Alexis peut vous proposer.</small>'}</div>`).join("")}
           ${lock ? "" : (() => { const S = IDE || IDEES, deja = new Set(J.moments.map(m => norm(m.l))), I = (S[typ] || []).concat(S.tous || []).filter(x => !deja.has(norm(x)));
             return (I.length ? `<p class="jx-ph" style="margin-top:14px">💡 Moments souvent oubliés : touchez pour ajouter</p><div class="chips">${I.map(x => `<button type="button" class="chip" data-idee="${E.esc(x)}">＋ ${E.esc(x)}</button>`).join("")}</div>` : "")

@@ -110,7 +110,7 @@ window.QUEST = (() => {
       { k: "entree_h", t: "h", l: "Heure de votre entrée dans la salle", v2: "Heure de l'entrée des mariés dans la salle" },
       { k: "discours", t: "p", l: "Discours : qui, et à quel moment ?", v2: "Discours : qui, et à quel moment ?" },
       { k: "discours_h", t: "h", l: "Heure du discours" },
-      { k: "gateau_h", t: "h", l: "Heure du gâteau ou de la pièce montée", v2: "Heure du gâteau ou de la pièce montée" },
+      { k: "gateau_h", t: "h", l: "Heure du dessert (gâteau, pièce montée, bougies)", v2: "Heure du gâteau ou de la pièce montée" },
       { k: "bal_h", t: "h", l: "Heure de l'ouverture de bal (début de la soirée dansante)", v2: "Heure de l'ouverture de bal" },
       { k: "traiteur", t: "t", l: "Traiteur (nom et téléphone)", v2: "Traiteur (nom et téléphone)", old: 46 },
       { k: "repas", t: "r", l: "Type de repas", o: ["Assis", "Buffet", "Cocktail dînatoire", "Autre"], v2: "Type de repas", old: 47 },
