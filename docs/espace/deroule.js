@@ -82,7 +82,7 @@ window.DEROULE = (() => {
       .dr-sec{background:rgba(160,82,45,.07);border-radius:8px;padding-left:6px;padding-right:6px}.dr-sec .det{color:#a0522d!important}
       @media print{header,.bar,.dr-tools,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}.dr-l{padding:6px 0}}
     </style>
-    <div class="dr-tools"><button class="btn sm" id="drback">${E.retour || "← Votre espace"}</button>
+    <div class="dr-tools"><button class="btn sm" id="drback">${E.retour || "← Votre espace"}</button>${E.retour || j.role !== "admin" && j.verrou ? "" : ' <button class="btn sm" id="drmod">✎ Modifier le déroulé</button>'}
       <div class="chips" style="margin-top:10px" id="drvue">${VP.map(v => `<label class="chip${v === vue ? " on" : ""}"><input type="radio" name="drvue" value="${v}"${v === vue ? " checked" : ""}>${VUES[v]}</label>`).join("")}</div>
       <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="drprint">🖨 Imprimer / PDF</button><button class="btn sm" id="drcopy">📋 Copier le texte</button><button class="btn sm" id="drlink">🔗 Lien à partager</button><label class="chip${CK.on ? " on" : ""}" style="margin:0"><input type="checkbox" id="drck"${CK.on ? " checked" : ""}>☑ Check-list</label></div>
       <div id="drlk"></div>
@@ -95,7 +95,8 @@ window.DEROULE = (() => {
       ${x.mus.map(t => `<span class="dr-m">🎵 ${E.esc(t.titre || "")}${t.artiste ? ` <span style="color:var(--soft)">· ${E.esc(t.artiste)}</span>` : ""}${t.d ? ` <small style="color:var(--soft)">(départ ${Math.floor(t.d / 60)}:${String(Math.round(t.d % 60)).padStart(2, "0")})</small>` : ""}</span>`).join("")}</div></div>`; }).join("")
       : '<p class="sub" style="margin:0">Le déroulé se remplit avec les moments de la fête.</p>'}</div>
     ${vue !== "invites" && [["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).length ? `<div class="card"><h2 style="font-size:21px">À savoir</h2>${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).map(([l, v]) => `<p style="margin:6px 0"><b style="font-weight:500">${l} :</b> ${E.esc(v)}</p>`).join("")}</div>` : ""}`;
-    document.getElementById("drback").onclick = E.back; document.getElementById("drprint").onclick = () => print();
+    document.getElementById("drback").onclick = E.back;
+    const md = document.getElementById("drmod"); md && (md.onclick = () => { app.onchange = app.onclick = app.oninput = null; window.MUSIQUE.view(E, j, "deroule"); }); document.getElementById("drprint").onclick = () => print();
     document.getElementById("drck").onchange = e => { CK.on = e.target.checked; const y = scrollY; view(E, j, vue); scrollTo(0, y); };
     app.querySelectorAll("[data-ck]").forEach(c => c.onchange = () => { const F = ckGet(E.G); if(c.checked) F[c.dataset.ck] = 1; else delete F[c.dataset.ck]; ckSet(E.G, F); c.closest(".dr-l").classList.toggle("fait", c.checked); });
     document.getElementById("drvue").onchange = e => { const y = scrollY; view(E, j, e.target.value); scrollTo(0, y); };
