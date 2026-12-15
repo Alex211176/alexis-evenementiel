@@ -4,7 +4,7 @@ window.DEROULE = (() => {
   const PH = {   // étape : nom, couleur
     prep: ["Installation", "#7a7f87"], cer: ["Cérémonie", "#7b5ea7"], apero: ["Apéritif", "#3f8f5f"], repas: ["Repas", "#c7792b"],
     anim: ["Animations", "#c2477a"], soiree: ["Soirée dansante", "#3b6fb6"], fin: ["Fin", "#4a4f57"], secret: ["Surprise (privé)", "#a0522d"], mus: ["Moment musical", "#b8902f"] };
-  const PHASE = { mairie_e: "cer", mairie_s: "cer", eglise_e: "cer", eglise_s: "cer", laique_e: "cer", laique_s: "cer", apero: "apero", entree: "repas", table: "repas", discours: "repas",
+  const PHASE = { mairie_e: "cer", mairie_s: "cer", eglise_e: "cer", eglise_s: "cer", laique_e: "cer", laique_s: "cer", install: "prep", couple: "apero", groupe: "apero", apero: "apero", entree: "repas", table: "repas", discours: "repas",
     gateau: "repas", bougies: "repas", coupe: "repas", dbouteille: "repas", saucisson: "repas", bouteille: "repas", ruban: "repas", chaussure: "repas", binomes: "anim", m12: "anim", blind: "anim", bingo: "anim", karaoke: "anim",
     bal: "soiree", bouquet: "soiree", jarretiere: "soiree", fin: "fin" };
   const hm = n => { n = ((Math.round(n) % 1440) + 1440) % 1440; return String(Math.floor(n / 60)).padStart(2, "0") + "h" + String(n % 60).padStart(2, "0"); };
@@ -13,22 +13,24 @@ window.DEROULE = (() => {
   /* lignes du déroulé, dans l'ordre */
   const lignes = j => {
     const R = j.rep || {}, LM = window.LIENS_MUS, J = (j.jeux || {}).musique || { moments: [] }, L = [];
+    /* un moment existe déjà (ou a été retiré exprès) : pas de ligne d'info en double */
+    const a = id => J.moments.some(m => m.lien === id) || (J.sans || []).includes(id);
     const info = (k, ph, t, det, hk) => { const n = LM.min(R[hk || k]); if(n == null && !det) return; L.push({ n, ph, t, det: det || "", mus: [] }); };
-    if(ok(R.install_h) || ok(R.install_j)){ const v = LM.avecDate(R.install_h || "", R.install_j);
+    if(!a("install") && (ok(R.install_h) || ok(R.install_j))){ const v = LM.avecDate(R.install_h || "", R.install_j);
       L.push({ n: LM.min(v), ph: "prep", t: "Installation du matériel", det: [LM.dtTxt(v) ? "prévue " + LM.dtTxt(v) : "", ok(R.gerant) ? "contact salle : " + R.gerant : ""].filter(Boolean).join(" · "), mus: [] }); }
     [["mairie", "Mairie"], ["eglise", "Église"], ["laique", "Cérémonie laïque"]].forEach(([k, l]) => { if(R[k] === "Oui" && !J.moments.some(m => m.lien === k + "_e")) info(k, "cer", l, [R[k + "_l"], R[k + "_off"] ? "officiant : " + R[k + "_off"] : ""].filter(ok).join(" · "), k + "_h"); });
-    if(ok(R.couple_h)) info("couple_h", "apero", "Photos de vous", R.prep_hl && ok(R.prep_hl) ? "préparatifs : " + R.prep_hl : "");
-    if(ok(R.groupe_h)) info("groupe_h", "apero", "Photos de groupe");
-    if(!J.moments.some(m => m.lien === "apero") && ok(R.vh_deb)) info("vh_deb", "apero", "Vin d'honneur / apéritif", [ok(R.vh_lieu) ? R.vh_lieu : "", ok(R.vh_fin) ? "jusqu'à " + hm(LM.min(R.vh_fin)) : ""].filter(Boolean).join(" · "));
-    if(!J.moments.some(m => m.lien === "table") && ok(R.table_h)) info("table_h", "repas", "Passage à table", [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · "));
-    if(!J.moments.some(m => m.lien === "discours") && (ok(R.discours_h) || ok(R.discours))) info("discours_h", "repas", "Discours", ok(R.discours) ? R.discours : "");
+    if(!a("couple") && ok(R.couple_h)) info("couple_h", "apero", "Photos de vous", R.prep_hl && ok(R.prep_hl) ? "préparatifs : " + R.prep_hl : "");
+    if(!a("groupe") && ok(R.groupe_h)) info("groupe_h", "apero", "Photos de groupe");
+    if(!a("apero") && ok(R.vh_deb)) info("vh_deb", "apero", "Vin d'honneur / apéritif", [ok(R.vh_lieu) ? R.vh_lieu : "", ok(R.vh_fin) ? "jusqu'à " + hm(LM.min(R.vh_fin)) : ""].filter(Boolean).join(" · "));
+    if(!a("table") && ok(R.table_h)) info("table_h", "repas", "Passage à table", [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · "));
+    if(!a("discours") && (ok(R.discours_h) || ok(R.discours))) info("discours_h", "repas", "Discours", ok(R.discours) ? R.discours : "");
     [["entree", "entree_h", "repas", "Entrée dans la salle"], ["gateau", "gateau_h", "repas", "Dessert"], ["bal", "bal_h", "soiree", "Ouverture de la soirée dansante"]].forEach(([id, h, ph, t]) => {
-      if(ok(R[h]) && !J.moments.some(m => m.lien === id || LM.T.some(x => x.id === m.lien && x.h === h))) info(h, ph, t); });
-    if(!J.moments.some(m => m.lien === "fin") && ok(R.fin)) info("fin", "fin", "Fin de la soirée", ok(R.limiteur) && R.limiteur !== "Non" ? "limiteur / contraintes : " + R.limiteur : "");
+      if(ok(R[h]) && !a(id) && !J.moments.some(m => LM.T.some(x => x.id === m.lien && x.h === h))) info(h, ph, t); });
+    if(!a("fin") && ok(R.fin)) info("fin", "fin", "Fin de la soirée", ok(R.limiteur) && R.limiteur !== "Non" ? "limiteur / contraintes : " + R.limiteur : "");
     /* moments musicaux (déjà rangés) : ceux sans heure gardent leur place, juste après le moment qui les précède */
     let prev = null;
     J.moments.forEach(m => { const c = LM.cle(m, R), p = PHASE[m.lien] || "mus";
-      const det0 = m.lien === "discours" && !m.c && ok(R.discours) ? R.discours : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
+      const det0 = m.lien === "discours" && !m.c && ok(R.discours) ? R.discours : m.lien === "install" && ok(R.gerant) ? "contact salle : " + R.gerant : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
         : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "", det = [det0, m.c || ""].filter(Boolean).join(" · ");   /* + commentaire du moment */
       L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !!m.lien && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
     /* 🔒 notes secrètes d'Alexis qui ont une heure (jamais envoyées au client) */
@@ -52,7 +54,7 @@ window.DEROULE = (() => {
       body.imp-client .dr-sec,body.imp-client .dr-leg .lg-secret{display:none!important}
       @media print{header,.bar,#drback,#drprint,#drprintc,#dradd,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}.dr-l{padding:6px 0}}
     </style>
-    <button class="btn sm" id="drback">← Votre espace</button> ${L.some(x => x.sec) ? '<button class="btn sm" id="drprint">🖨 Version complète (avec 🔒)</button> <button class="btn sm" id="drprintc">🖨 Version client (sans les surprises)</button>' : '<button class="btn sm" id="drprint">🖨 Imprimer / PDF</button>'}
+    <button class="btn sm" id="drback">${E.retour || "← Votre espace"}</button> ${L.some(x => x.sec) ? '<button class="btn sm" id="drprint">🖨 Version complète (avec 🔒)</button> <button class="btn sm" id="drprintc">🖨 Version client (sans les surprises)</button>' : '<button class="btn sm" id="drprint">🖨 Imprimer / PDF</button>'}
     <h1 style="margin-top:14px">🗓 Déroulé${f.titre ? " · " + E.esc(f.titre) : ""}</h1>
     <p class="sub" style="margin-bottom:4px">${E.esc([date, lieu].filter(Boolean).join(" · "))}</p>
     <div class="dr-leg">${phs.map(p => `<span class="lg-${p}"><i style="background:${PH[p][1]}"></i>${PH[p][0]}</span>`).join("")}</div>

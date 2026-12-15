@@ -75,7 +75,7 @@ window.MUSIQUE = (() => {
           <p style="margin:12px 0 0"><button class="btn sm" id="mireset">↺ Revenir à la liste d'origine</button></p></div>`;
     const draw = () => {
       if(mode === "deroule"){ const O = ordre();
-        app.innerHTML = `<button class="btn sm" id="muback">← Votre espace</button> <button class="btn sm" id="mudprint">📄 Version à imprimer</button><h1 style="margin-top:14px">🗓 Déroulé</h1>
+        app.innerHTML = `<button class="btn sm" id="muback">← Votre espace</button> <button class="btn sm" id="mudprint">👁 Récapitulatif / imprimer</button><h1 style="margin-top:14px">🗓 Déroulé</h1>
           <p class="sub">Tous les moments de la fête, rangés par heure. Touchez un moment pour régler son heure, ajouter des musiques ou un commentaire. <span class="saved" id="musv"></span></p>
           <div class="card">${O.map(rowM).join("") || '<p class="sub" style="margin:0">Aucun moment pour l\'instant.</p>'}${ajoutHTML()}</div>
           ${admin ? suggestionsHTML() : ""}
@@ -140,7 +140,7 @@ window.MUSIQUE = (() => {
         const op = e.target.closest("[data-open]"); if(op && !e.target.closest(".urged")){ ouv = ouv === op.dataset.open ? null : op.dataset.open; const y = scrollY; draw(); scrollTo(0, y); return; }
         const gt = e.target.closest("[data-goto]"); if(gt){ ouv = gt.dataset.goto; draw(); const el = document.getElementById("mo-" + ouv); el && el.scrollIntoView({ block: "center" }); return; }
         if(e.target.id === "mudr"){ view(Object.assign({}, E, { back: () => { app.onchange = app.onclick = app.oninput = null; view(E, j); } }), j, "deroule"); return; }
-        if(e.target.id === "mudprint"){ DEROULE.view(Object.assign({}, E, { back: () => { app.onchange = app.onclick = app.oninput = null; view(E, j, "deroule"); } }), j); return; }
+        if(e.target.id === "mudprint"){ DEROULE.view(Object.assign({}, E, { retour: "✎ Modifier", back: () => { app.onchange = app.onclick = app.oninput = null; view(E, j, "deroule"); } }), j); return; }
         const rn = e.target.closest("[data-ren]"); if(rn && !lock){ const key = rn.dataset.ren, sx = key[0] === "s", o = sx ? SX[+key.slice(1)] : J.moments[+key.slice(1)];
           const v = (prompt("Nom du moment :", sx ? o.t : o.l) || "").trim(); if(!v) return; if(sx){ o.t = v.slice(0, 1000); saveSx(); } else { o.l = v.slice(0, 80); save("moment renommé : " + v); } const y = scrollY; draw(); scrollTo(0, y); return; }
         const p = e.target.closest("[data-play]"); if(p){ const [L, k] = get(p.dataset.play); return jouer(L[k], p.dataset.play); }
