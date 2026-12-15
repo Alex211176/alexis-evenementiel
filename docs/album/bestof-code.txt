@@ -155,7 +155,7 @@ function handle_(req) {
     return { ok: true };
   }
   if (req.action === 'dbxlink') {   // lien temporaire (4 h) vers le fichier, pour l'écouter dans la page
-    const p = String(req.p || ''); if (!/^\//.test(p) || /\.\./.test(p)) return { ok: false, error: 'chemin' };
+    const p = String(req.p || ''); if (!/^\//.test(p) || /(^|\/)\.\.(\/|$)/.test(p)) return { ok: false, error: 'chemin' };   /* refuse « /../ », pas « Ah... » dans un titre */
     if (role !== 'admin' && p.indexOf(MUS_CLIENT + '/') !== 0) return { ok: false, error: 'admin' };   // le client n'écoute que les Playlists 320 kbps
     const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
     const r = UrlFetchApp.fetch('https://api.dropboxapi.com/2/files/get_temporary_link', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
