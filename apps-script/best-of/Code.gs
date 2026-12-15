@@ -1885,7 +1885,7 @@ function m3u_(album) {
   const ajoute = (moment, x) => { const nom = [moment, x.artiste, x.titre].map(net).filter(String).join(' - ');
     if (x.src === 'alexis' && x.p) { L.push('#EXTINF:' + (Math.round(+x.dur) || -1) + ',' + nom); L.push(rel(x.p)); n++; }
     else { L.push('# À trouver : ' + nom + (x.src === 'deezer' ? ' (Deezer)' : x.lien ? ' (' + net(x.lien) + ')' : '')); aTrouver++; } };
-  (M.moments || []).forEach(m => (m.t || []).forEach(x => ajoute(m.l, x)));
+  (M.moments || []).forEach(m => { if (m.c && (m.t || []).length) L.push('# ' + net(m.l) + ' : ' + net(m.c).slice(0, 200)); (m.t || []).forEach(x => ajoute(m.l, x)); });   // 💬 commentaire du moment
   /* 🔒 moments secrets (notes d'Alexis avec musique), dans l'ordre de leur heure */
   const hm = v => { const m = String(v || '').match(/^(?:J([+-]\d) )?(\d\d):(\d\d)/); if (!m) return 1e9; let n = +m[2] * 60 + +m[3]; if (m[1] != null) return n + (+m[1]) * 1440; if (n < 480) n += 1440; return n; };
   (d.secret || []).filter(x => (x.mus || []).length).sort((a, b) => hm(a.h) - hm(b.h)).forEach(x => x.mus.forEach(m => ajoute('Surprise' + (x.h ? ' ' + x.h.replace(/^J-1 /, 'veille ').replace(/^J\+\d /, '').replace(':', 'h') : '') + ' - ' + String(x.t).slice(0, 60), m.p ? Object.assign({ src: 'alexis' }, m) : m)));

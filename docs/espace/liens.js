@@ -79,7 +79,8 @@ window.LIENS_MUS = (() => {
     P.forEach(p => { const has = J.moments.find(m => m.lien === p.id), oui = p.si(rep, j);
       if(oui && !has && !sans.includes(p.id)){ J.moments.push({ l: p.l, t: [], lien: p.id, auto: true }); ch = true; }
       if(!oui && has && has.auto && !has.t.length && [rep["trad_" + p.id], rep[p.id]].includes("Non")){ J.moments.splice(J.moments.indexOf(has), 1); ch = true; } });
-    J.moments.forEach(m => { if(m.h != null && T.some(t => t.id === m.lien)){ delete m.h; ch = true; } });   /* moment lié au questionnaire : son heure est celle du questionnaire, jamais une copie */
+    J.moments.forEach(m => { if(m.h != null && T.some(t => t.id === m.lien)){ delete m.h; ch = true; } });
+    { const d = J.moments.find(m => m.lien === "discours"), t = String(rep.discours || "").trim(); if(d && t && !d.c && !J.discoursRepris){ d.c = t; J.discoursRepris = true; ch = true; } }   /* « Qui prend la parole ? » devient le commentaire du moment Discours */   /* moment lié au questionnaire : son heure est celle du questionnaire, jamais une copie */
     J.moments.forEach(m => { if(!m.id){ m.id = Math.random().toString(36).slice(2, 10); ch = true; } });   /* identifiant stable (étoiles) */
     return trier(J, rep) || ch; };
   /* depuis le questionnaire : « 🎵 Musique associée » crée le ou les moments de cette heure */

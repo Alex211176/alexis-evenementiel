@@ -28,8 +28,8 @@ window.DEROULE = (() => {
     /* moments musicaux (déjà rangés) : ceux sans heure gardent leur place, juste après le moment qui les précède */
     let prev = null;
     J.moments.forEach(m => { const c = LM.cle(m, R), p = PHASE[m.lien] || "mus";
-      const det = m.lien === "discours" && ok(R.discours) ? R.discours : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
-        : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "";
+      const det0 = m.lien === "discours" && !m.c && ok(R.discours) ? R.discours : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
+        : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "", det = [det0, m.c || ""].filter(Boolean).join(" · ");   /* + commentaire du moment */
       L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !!m.lien && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
     /* 🔒 notes secrètes d'Alexis qui ont une heure (jamais envoyées au client) */
     if(j.role === "admin" && !j._orig) (j.secret || []).filter(x => x.h && !x.fait).forEach(x => L.push({ n: LM.min(x.h), ph: "secret", sec: 1, t: "🔒 " + x.t, det: "Masqué au client", mus: x.mus || [] }));
