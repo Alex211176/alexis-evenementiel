@@ -598,9 +598,17 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     const J = j.jeux.inv = j.jeux.inv || { usages: [], liste: [] };
     const sv = saver(E, j, "inv", (a, b) => { const na = (a.liste || []).length, nb = (b.liste || []).length; return nb !== na ? `liste : ${na} → ${nb} invités` : JSON.stringify(a.usages) !== JSON.stringify(b.usages) ? "usages : " + (b.usages || []).join(", ") : "liste modifiée"; });
     const need = k => J.usages.some(u => (USAGES.find(x => x[0] === u) || [, , , []])[3].includes(k));
-    let cur = { g: "", a: "A" };
+    let cur = { g: "", a: "A" }, act = "", cache = true;   /* 🏷 classement : groupe actif, masquer les invités déjà classés */
+    const grp = x => [x.g].concat(x.gx || []).filter(Boolean);   /* x.g = groupe principal, x.gx = groupes en plus */
+    const classe = () => { const L = J.liste, gs = [...new Set(LIENS.slice(0, 4).concat(L.flatMap(grp)))], M = L.map((x, i) => [x, i]).filter(([x]) => !(cache && grp(x).length));
+      return `<div class="card"><b style="font-weight:400">🏷 Classer par groupe</b><small style="display:block;color:var(--soft);margin:2px 0 8px">Touchez un groupe, puis les invités qui en font partie. Les couples suivent ensemble.</small>
+        <div class="chips">${gs.map(g => `<button type="button" class="chip${act === g ? " on" : ""}" data-cg="${E.esc(g)}">${E.esc(g)} <small>${L.filter(x => grp(x).includes(g)).length}</small></button>`).join("")}<button type="button" class="chip" data-cgnew>＋ Autre</button></div>
+        <label class="jx-g" style="margin:8px 0"><input type="checkbox" id="jicache"${cache ? " checked" : ""}><span class="t">Masquer les invités déjà classés<small>Décochez à la fin pour ajouter un 2e groupe à quelqu'un (toucher à nouveau retire le groupe)</small></span></label>
+        ${act ? `<div class="chips">${M.length ? M.map(([x, i]) => { const G = grp(x), on = G.includes(act);
+          return `<button type="button" class="chip${on ? " on" : ""}" data-ci="${i}">${E.esc(x.n)}${G.length ? ` <small style="opacity:.7">${E.esc(G.join(" · "))}</small>` : ""}</button>`; }).join("") : '<small style="color:var(--ok)">✓ Tout le monde est classé.</small>'}</div>
+          <small style="display:block;color:var(--soft);margin-top:6px">${L.filter(x => !grp(x).length).length} invité(s) sans groupe</small>` : '<small style="color:var(--soft)">Choisissez d\'abord un groupe.</small>'}</div>`; };
     const draw = () => {
-      const L = J.liste, nA = k => L.filter(x => (x.a || "A") === k).length, groupes = [...new Set(L.map(x => x.g).filter(Boolean))];
+      const L = J.liste, nA = k => L.filter(x => (x.a || "A") === k).length, groupes = [...new Set(L.flatMap(grp))];
       const rep = j.rep || {}, idees = [];
       if(nA("E") >= 4 && rep.ballons !== "Oui" && rep.ballons !== "Non") idees.push(["ballons", "Oui", `🎈 ${nA("E")} enfants de 4 à 10 ans : la sculpture sur ballons les occupe pendant le repas des grands.`]);
       if(groupes.length >= 3 && !["Oui", "Non"].includes(rep.binomes)) idees.push(["binomes", "Oui", `🎭 ${groupes.length} groupes d'invités : le jeu des binômes les fait se rencontrer dès l'apéritif.`]);
@@ -619,7 +627,8 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
           ${need("age") ? `<label class="f">Âge</label><div class="chips" id="jia">${AGES.map(([k, l]) => `<label class="chip${cur.a === k ? " on" : ""}"><input type="radio" name="jia" value="${k}"${cur.a === k ? " checked" : ""}>${l}</label>`).join("")}</div>` : ""}
           <label class="f" for="jin">Prénoms (et noms si vous voulez)</label><textarea id="jin" style="min-height:70px" placeholder="Un invité par ligne, ou séparés par des virgules"></textarea>
           <div class="row" style="margin-top:8px"><button class="btn pri sm" id="jiadd">Ajouter</button><small style="color:var(--soft)">${need("lien") || need("age") ? "Le groupe et l'âge choisis s'appliquent à tous les noms ajoutés." : ""}</small></div></div>`}
-        <div class="card">${L.length ? (need("lien") ? groupes.concat(L.some(x => !x.g) ? [""] : []) : [null]).map(g => { const M = L.map((x, i) => [x, i]).filter(([x]) => g === null || (x.g || "") === g);
+        ${L.length && !lock ? classe() : ""}
+        <div class="card">${L.length ? (need("lien") ? groupes.concat(L.some(x => !grp(x).length) ? [""] : []) : [null]).map(g => { const M = L.map((x, i) => [x, i]).filter(([x]) => g === null || (g === "" ? !grp(x).length : grp(x).includes(g)));
           return `${g !== null ? `<b style="font-weight:400;display:block;margin:10px 0 2px">${E.esc(g || "Sans groupe")} <small style="color:var(--soft)">(${M.length})</small></b>` : ""}${M.map(([x, i]) => `<div class="jx-perso"><span>${E.esc(x.n)}</span>${need("age") ? `<select data-ia="${i}" style="width:auto;min-height:32px;font-size:13px;padding:2px 6px"${dis}>${AGES.map(([k, l]) => `<option value="${k}"${(x.a || "A") === k ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}${lock ? "" : `<button data-idel="${i}" aria-label="Retirer">×</button>`}</div>`).join("")}`; }).join("")
           : '<p class="sub" style="margin:0">Aucun invité pour l\'instant.</p>'}</div>` : `<p class="sub">Rien n'est obligatoire : si vous ne cochez rien, le nombre d'invités du questionnaire me suffit.</p>`}`;
       document.getElementById("jxback").onclick = () => { sv.flush(); E.back(); };
@@ -674,6 +683,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       prevDraw(); });
     app.onchange = e => { const t = e.target;
       if(t.id === "jifile") return;
+      if(t.id === "jicache"){ cache = t.checked; const y = scrollY; draw(); scrollTo(0, y); return; }
       if(t.dataset.u){ J.usages = [...app.querySelectorAll("[data-u]:checked")].map(i => i.dataset.u); sv.later(); draw(); return; }
       if(t.name === "jia"){ cur.a = t.value; app.querySelectorAll("#jia .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); return; }
       if(t.id === "jig"){ cur.g = t.value.trim(); return; }
@@ -682,6 +692,13 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       if(e.target.closest("#jiok") && prev && prev.liste){ const rp = document.getElementById("jirep");
         if(rp && rp.checked) J.liste = []; prev.liste.forEach(x => J.liste.push(Object.assign({ n: x.n, g: x.g || "", a: x.a || "A" }, x.c ? { c: x.c } : {})));
         const k = prev.liste.length; prev = null; sv.later(); draw(); E.toast("✓ " + k + " invités ajoutés"); } });
+    app.addEventListener("click", e => { if(app._jiTok !== tok) return; const b = e.target.closest("[data-cg],[data-cgnew],[data-ci]"); if(!b) return; const y = scrollY;
+      if(b.dataset.cgnew != null){ const g = (prompt("Nom du groupe (ex. : Rugby, Voisins, Collègues de Marie…)") || "").trim().slice(0, 60); if(!g) return; act = g; }
+      else if(b.dataset.cg != null) act = act === b.dataset.cg ? "" : b.dataset.cg;
+      else { const x = J.liste[+b.dataset.ci], on = grp(x).includes(act);
+        J.liste.filter(z => z === x || (x.c && z.c === x.c)).forEach(z => { let G = grp(z); G = on ? G.filter(g => g !== act) : G.concat(act); z.g = G[0] || ""; if(G.length > 1) z.gx = G.slice(1); else delete z.gx; });
+        sv.later(); }
+      draw(); scrollTo(0, y); });
     app.onclick = e => { const a = e.target.closest("#jiadd"), d = e.target.closest("[data-idel]"), id = e.target.closest("[data-idee]");
       if(a){ const g = document.getElementById("jig"); if(g) cur.g = g.value.trim(); const noms = document.getElementById("jin").value.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean).slice(0, 300);
         if(!noms.length) return; noms.forEach(n => J.liste.push({ n: n.slice(0, 80), g: need("lien") ? cur.g : "", a: need("age") ? cur.a : "" })); sv.later(); draw(); const k = document.getElementById("jin"); k && k.focus(); }
