@@ -88,7 +88,7 @@ window.LIENS_MUS = (() => {
       const tb = J.moments.findIndex(m => m.lien === "table"), der = String(rep.repas_der || "").trim();
       if(tb >= 0){ if(der && !J.moments[tb].c) J.moments[tb].c = der;
         const voulus = ["Repas - Entrée", "Repas - Plat"].concat(/fromage/i.test(der) ? ["Repas - Fromage"] : []);
-        let at = tb + 1; voulus.forEach(l => { if(J.moments.some(m => n(m.l) === n(l))) return; J.moments.splice(at++, 0, { l, t: [], perso: true }); }); } }
+        let at = tb + 1; voulus.forEach(l => { if(J.moments.some(m => n(m.l) === n(l))){ at = J.moments.findIndex(m => n(m.l) === n(l)) + 1; return; } J.moments.splice(at++, 0, { l, t: [], perso: true }); }); } }   /* chaque plat juste après le précédent */
     { const d = J.moments.find(m => m.lien === "discours"), t = String(rep.discours || "").trim(); if(d && t && !d.c && !J.discoursRepris){ d.c = t; J.discoursRepris = true; ch = true; } }   /* « Qui prend la parole ? » devient le commentaire du moment Discours */   /* moment lié au questionnaire : son heure est celle du questionnaire, jamais une copie */
     J.moments.forEach(m => { if(!m.id){ m.id = Math.random().toString(36).slice(2, 10); ch = true; } });   /* identifiant stable (étoiles) */
     return trier(J, rep) || ch; };
