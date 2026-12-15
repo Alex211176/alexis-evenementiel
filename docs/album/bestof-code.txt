@@ -214,7 +214,11 @@ function handle_(req) {
   if (req.action === 'gemkey') {   // Alexis colle sa clé Gemini (IA qui lit les listes d'invités jointes : photo, PDF, Word) ; jamais renvoyée au navigateur
     if (role !== 'admin') return { ok: false, error: 'admin' };
     if (req.get) return { ok: true, has: !!props_().getProperty('GEMINI_KEY') };
-    const k = String(req.key || '').trim(); if (!/^AIza[0-9A-Za-z_\-]{30,}$/.test(k)) return { ok: false, error: 'clé invalide (elle commence par AIza)' };
+    const k = String(req.key || '').replace(/[\s\u200b-\u200d\ufeff"'«»]/g, '');   // espaces, retours à la ligne, guillemets collés avec la clé
+    if (!/^[0-9A-Za-z_.\-]{20,200}$/.test(k)) return { ok: false, error: 'ce n\'est pas une clé (' + k.length + ' caractères, début « ' + k.slice(0, 4) + ' »)' };
+    /* on vérifie auprès de Google avant d'enregistrer */
+    const t = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': k }, muteHttpExceptions: true });
+    if (t.getResponseCode() !== 200) { let m = ''; try { m = JSON.parse(t.getContentText()).error.message; } catch (e) {} return { ok: false, error: 'Google refuse cette clé : ' + (m || t.getResponseCode()).toString().slice(0, 140) }; }
     props_().setProperty('GEMINI_KEY', k); return { ok: true, has: true };
   }
   if (req.action === 'binia') {   // 🎭 binômes : « Buffy » → univers, catégorie, public et duo / trio / quatuor de personnages (Gemini)
