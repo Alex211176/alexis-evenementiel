@@ -238,6 +238,7 @@ window.JEUX = (() => {
     draw();
   }
 
+  const IAU = {};   /* univers proposés par l'IA : catégorie et public (pour « À ma trame ») */
   /* ---------------- binômes ---------------- */
   function binomes(E, j, C, lock){
     const app = E.app, f = j.fiche || {}, rep = j.rep || {};
@@ -250,7 +251,12 @@ window.JEUX = (() => {
     const calc = () => { J.adultes = J.sep ? grands : grands + petits; J.enfants = J.sep ? petits : 0; };
     calc();
     const byId = Object.fromEntries(C.bin.map(x => [x.id, x])), cats = [...new Set(C.bin.map(x => x.cat))];
-    const duos = () => (J.duos || []).map(x => x.split("/").map(s => s.trim()).filter(String)).filter(x => x.length > 1);
+    /* ligne d'un groupe perso : « Univers — Perso 1 / Perso 2 » (l'univers est facultatif) */
+    const ligne = x => { const k = x.indexOf(" — "); return k > 0 ? { u: x.slice(0, k).trim(), m: x.slice(k + 3).split("/").map(s => s.trim()).filter(String) } : { u: "", m: x.split("/").map(s => s.trim()).filter(String) }; };
+    const duos = () => (J.duos || []).map(x => ligne(x).m).filter(x => x.length > 1);
+    const duosU = () => (J.duos || []).map(ligne).filter(x => x.m.length > 1);
+    const TAILLE = n => ["", "", "Duo", "Trio", "Quatuor", "Quintette", "Sextuor"][n] || n + " personnages";
+    const nrm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
     const sv = saver(E, j, "bin", (a, b) => [diff(a.on, b.on, id => (byId[id] || {}).nom || id), JSON.stringify(a.duos) !== JSON.stringify(b.duos) ? "duos perso : " + (b.duos || []).join(" ; ") : "",
       a.titre !== b.titre ? "titre : " + b.titre : "", a.eviter !== b.eviter ? "à éviter : " + b.eviter : ""].filter(Boolean).join(" · "));
     const dis = lock ? " disabled" : "";
@@ -265,7 +271,8 @@ window.JEUX = (() => {
       ${syncBox(E, j, "bin")}
       <div class="card">${lock ? "" : `<div class="row" style="justify-content:flex-end;gap:6px;margin-bottom:8px"><button class="btn sm" id="jxreset">↺ Présélection d'Alexis</button><button class="btn sm" id="jxvide">🗑 Tout vider et recommencer</button></div>`}${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
         return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span></label>`).join("")}</details>`; }).join("")}</div>
-      <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Un groupe par ligne, les noms séparés par « / ». Ex. : Julie / Marc, ou vos personnages préférés.</small>
+      <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Cherchez d'abord : s'il existe, cochez-le. Sinon, « ✨ Proposer des personnages » vous propose un duo, un trio et un quatuor à ajouter d'un toucher. Ou écrivez un groupe par ligne, les noms séparés par « / ».</small>
+        ${lock ? "" : `<div class="jx-add" style="gap:6px;flex-wrap:wrap"><input id="jxq" placeholder="🔎 Un film, une série, un personnage (ex. : Buffy)" autocomplete="off" style="flex:1;min-width:180px"><button class="btn sm" id="jxia">✨ Proposer des personnages</button></div><div id="jxqr" style="margin:6px 0 10px"></div>`}
         <textarea id="jxduos"${dis}>${E.esc((J.duos || []).join("\n"))}</textarea>${j.role === "admin" ? `<div id="jxtr" class="priv-in" style="margin-top:10px"></div>` : ""}
         <label class="f" for="jxtit">Texte sur les étiquettes</label><input id="jxtit" value="${E.esc(J.titre || titreDef)}"${dis}>
         <label class="f" for="jxev">Personnages ou univers à éviter</label><textarea id="jxev" style="min-height:60px"${dis}>${E.esc(J.eviter || "")}</textarea></div>
@@ -279,12 +286,29 @@ window.JEUX = (() => {
       cats.forEach(c => { const el = app.querySelector(`[data-cc="${CSS.escape(c)}"]`); const k = C.bin.filter(x => x.cat === c && J.on.includes(x.id)).length; el && (el.textContent = k ? k + " choisi" + (k > 1 ? "s" : "") : ""); }); };
     /* Alexis : faire entrer un groupe proposé par le client dans la trame (pour tous les prochains clients) */
     const drawTr = () => { const box = document.getElementById("jxtr"); if(!box) return; const D = duos();
-      box.innerHTML = D.length ? `<small style="display:block;color:var(--soft);margin:4px 0">Visible par toi seul : ajouter un de ces groupes à ta trame, pour le proposer aux prochains clients.</small>` + D.map((d, i) => { const nom = d.join(" et "), deja = C.bin.some(x => x.nom.toLowerCase() === nom.toLowerCase());
-        return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:140px">${E.esc(nom)}</span>${deja ? '<small style="color:var(--ok)">✓ dans ta trame</small>' : `<select data-tc="${i}" style="width:auto;min-height:36px">${cats.concat(["Personnalisé"]).filter((c, k, a) => a.indexOf(c) === k).map(c => `<option>${E.esc(c)}</option>`).join("")}</select><select data-tp="${i}" style="width:auto;min-height:36px"><option>Tous</option><option>Enfant</option><option>Adulte</option></select><button class="btn sm" data-ta="${i}">＋ À ma trame</button>`}</div>`; }).join("") : ""; };
+      const DU = duosU(); box.innerHTML = D.length ? `<small style="display:block;color:var(--soft);margin:4px 0">Visible par toi seul : ajouter un de ces groupes à ta trame, pour le proposer aux prochains clients.</small>` + D.map((d, i) => { const u = DU[i].u, ia = IAU[u] || {}, nom = u ? u + " - " + TAILLE(d.length) : d.join(" et "), deja = C.bin.some(x => x.nom.toLowerCase() === nom.toLowerCase());
+        return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:140px">${E.esc(nom)}</span>${deja ? '<small style="color:var(--ok)">✓ dans ta trame</small>' : `<select data-tc="${i}" style="width:auto;min-height:36px">${(ia.cat ? [ia.cat] : []).concat(cats, ["Personnalisé"]).filter((c, k, a) => a.indexOf(c) === k).map(c => `<option>${E.esc(c)}</option>`).join("")}</select><select data-tp="${i}" style="width:auto;min-height:36px">${["Tous", "Enfant", "Adulte"].map(p => `<option${p === ia.pub ? " selected" : ""}>${p}</option>`).join("")}</select><button class="btn sm" data-ta="${i}">＋ À ma trame</button>`}</div>`; }).join("") : ""; };
     drawTr();
-    app.onclick = async e => { const b = e.target.closest("[data-ta]"); if(!b) return; const i = +b.dataset.ta, d = duos()[i]; b.disabled = true; b.textContent = "Ajout…";
-      try{ const r = await E.call({ action: "trameadd", album: E.G, pw: E.pw, cat: app.querySelector(`[data-tc="${i}"]`).value, pub: app.querySelector(`[data-tp="${i}"]`).value, membres: d }); if(!r.ok) throw new Error(r.error);
-        C.bin.push({ id: r.id || "", cat: "", nom: d.join(" et "), pub: "Tous", n: d.length, def: false, m: d }); E.toast(r.deja ? "Déjà dans ta trame" : "✓ Ajouté à ta trame"); drawTr(); }
+    const qIn = document.getElementById("jxq"), qR = document.getElementById("jxqr");
+    const chercher = () => { if(!qIn) return; const q = nrm(qIn.value); if(q.length < 2){ qR.innerHTML = ""; return; }
+      const T = C.bin.filter(x => nrm([x.nom, x.cat].concat(x.m || []).join(" ")).includes(q)).slice(0, 12), P = duosU().filter(x => nrm(x.u + " " + x.m.join(" ")).includes(q));
+      qR.innerHTML = (T.length ? `<small style="color:var(--soft);display:block">Déjà proposés : touchez pour cocher</small><div class="chips">${T.map(x => `<button type="button" class="chip${J.on.includes(x.id) ? " on" : ""}" data-qon="${E.esc(x.id)}">${J.on.includes(x.id) ? "✓ " : "＋ "}${E.esc(x.nom)} · ${x.n}</button>`).join("")}</div>` : "")
+        + (P.length ? `<small style="color:var(--ok);display:block;margin-top:4px">✓ Déjà dans vos groupes : ${P.map(x => E.esc((x.u ? x.u + " — " : "") + x.m.join(" / "))).join(" ; ")}</small>` : "")
+        + (!T.length && !P.length ? '<small style="color:var(--soft);display:block">Pas encore dans la liste : « ✨ Proposer des personnages » les trouve pour vous.</small>' : ""); };
+    qIn && (qIn.oninput = chercher);
+    const clicQ = async e => {
+      const qo = e.target.closest("[data-qon]"); if(qo){ const id = qo.dataset.qon; J.on = J.on.includes(id) ? J.on.filter(x => x !== id) : J.on.concat(id);
+        app.querySelectorAll(".jx-g input").forEach(i => { if(i.value === id) i.checked = J.on.includes(id); }); count(); sv.later(); chercher(); return; }
+      const ad = e.target.closest("[data-qadd]"); if(ad){ const v = ad.dataset.qadd; if(!(J.duos || []).includes(v)){ J.duos = (J.duos || []).concat(v); document.getElementById("jxduos").value = J.duos.join("\n"); count(); drawTr(); sv.later(); }
+        ad.disabled = true; ad.textContent = "✓ Ajouté"; return; }
+      if(e.target.id === "jxia"){ const q = qIn.value.trim(); if(q.length < 2) return E.toast("Tapez d'abord un nom (ex. : Buffy)"); const b = e.target; b.disabled = true; b.textContent = "✨ Recherche…";
+        try{ const r = await E.call({ action: "binia", album: E.G, pw: E.pw, q, cats }); if(!r.ok) throw new Error(r.error);
+          qR.innerHTML = (r.choix || []).map(c => { IAU[c.univers] = { cat: c.cat, pub: c.pub }; return `<div style="margin-top:8px"><b style="font-weight:400">${E.esc(c.univers)}</b> <small style="color:var(--soft)">${E.esc([c.cat, c.pub].filter(Boolean).join(" · "))}</small>
+            <div class="chips">${(c.groupes || []).map(g => { const v = c.univers + " — " + g.m.join(" / "); return `<button type="button" class="chip" data-qadd="${E.esc(v)}">＋ ${TAILLE(g.m.length)} : ${E.esc(g.m.join(" / "))}</button>`; }).join("")}</div></div>`; }).join("") || '<small style="color:var(--soft)">Rien trouvé : écrivez le groupe à la main ci-dessous.</small>';
+        }catch(err){ E.toast("Proposition impossible (" + err.message + ")"); } b.disabled = false; b.textContent = "✨ Proposer des personnages"; } };
+    app.onclick = async e => { clicQ(e); const b = e.target.closest("[data-ta]"); if(!b) return; const i = +b.dataset.ta, d = duos()[i]; b.disabled = true; b.textContent = "Ajout…";
+      try{ const du = duosU()[i], r = await E.call({ action: "trameadd", album: E.G, pw: E.pw, nom: du.u ? du.u + " - " + TAILLE(d.length) : "", cat: app.querySelector(`[data-tc="${i}"]`).value, pub: app.querySelector(`[data-tp="${i}"]`).value, membres: d }); if(!r.ok) throw new Error(r.error);
+        C.bin.push({ id: r.id || "", cat: "", nom: du.u ? du.u + " - " + TAILLE(d.length) : d.join(" et "), pub: "Tous", n: d.length, def: false, m: d }); E.toast(r.deja ? "Déjà dans ta trame" : "✓ Ajouté à ta trame"); drawTr(); }
       catch(err){ E.toast("Ajout impossible (" + err.message + ")"); b.disabled = false; b.textContent = "＋ À ma trame"; } };
     count();
     app.onchange = e => { const t = e.target;

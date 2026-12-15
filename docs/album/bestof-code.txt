@@ -217,6 +217,10 @@ function handle_(req) {
     const k = String(req.key || '').trim(); if (!/^AIza[0-9A-Za-z_\-]{30,}$/.test(k)) return { ok: false, error: 'clé invalide (elle commence par AIza)' };
     props_().setProperty('GEMINI_KEY', k); return { ok: true, has: true };
   }
+  if (req.action === 'binia') {   // 🎭 binômes : « Buffy » → univers, catégorie, public et duo / trio / quatuor de personnages (Gemini)
+    if (role !== 'admin' && role !== 'client') return { ok: false, error: 'accès' };
+    return binIA_(String(req.q || '').slice(0, 80), (Array.isArray(req.cats) ? req.cats : []).map(String).slice(0, 40));
+  }
   if (req.action === 'invia') {   // 📎 liste d'invités jointe (photo, PDF, texte de Word) → Gemini → [{n, a, g, c}]
     if (role !== 'admin' && role !== 'client') return { ok: false, error: 'accès' };
     return invIA_(req);
@@ -254,7 +258,7 @@ function handle_(req) {
   }
   if (req.action === 'trameadd') {   // un groupe proposé par un client rejoint la trame des binômes (Alexis)
     if (role !== 'admin') return { ok: false, error: 'admin' };
-    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return trameAdd_(String(req.cat || 'Personnalisé'), req.membres || [], String(req.pub || 'Tous')); } finally { lk.releaseLock(); }
+    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return trameAdd_(String(req.cat || 'Personnalisé'), req.membres || [], String(req.pub || 'Tous'), String(req.nom || '')); } finally { lk.releaseLock(); }
   }
   if (req.action === 'espjeu' || req.action === 'jeusync') {
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
@@ -1058,10 +1062,10 @@ function jeuCat_() {
   out.defis = defisAll_();
   return out;
 }
-function trameAdd_(cat, membres, pub) {
+function trameAdd_(cat, membres, pub, nomDonne) {
   const m = (Array.isArray(membres) ? membres : []).map(x => String(x).trim().slice(0, 60)).filter(String).slice(0, 8);
   if (m.length < 2) return { ok: false, error: 'au moins 2 personnages' };
-  const rows = sheetsGet_(TRAMES.bin, ['Binômes!A2:N400'])[0], nom = m.join(' et ');
+  const rows = sheetsGet_(TRAMES.bin, ['Binômes!A2:N400'])[0], nom = (String(nomDonne || '').trim().slice(0, 80) || m.join(' et '));   // ex. « Buffy contre les vampires - Duo »
   if (rows.some(r => String(r[1] || '').toLowerCase() === nom.toLowerCase())) return { ok: true, deja: true };
   let last = 1, maxId = 0; rows.forEach((r, i) => { if (r.some(String)) last = i + 2; maxId = Math.max(maxId, +r[5] || 0); });
   const pb = ['Enfant', 'Adulte', 'Tous'].indexOf(pub) >= 0 ? pub : 'Tous';
@@ -1946,6 +1950,34 @@ function m3u_(album) {
 
 
 /* ---------- 📎 lecture d'une liste d'invités par l'IA (Gemini) ---------- */
+/* appel Gemini qui renvoie du JSON (modèle réglé, puis le plus récent en secours) */
+function gemJSON_(consigne) {
+  const key = props_().getProperty('GEMINI_KEY'); if (!key) return { ok: false, error: 'IA pas encore activée' };
+  const body = { contents: [{ role: 'user', parts: [{ text: consigne }] }], generationConfig: { responseMimeType: 'application/json' } };
+  const modeles = [props_().getProperty('GEMINI_MODEL') || 'gemini-3.6-flash', 'gemini-flash-latest']; let err = '';
+  for (let i = 0; i < modeles.length; i++) {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modeles[i] + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
+    const code = r.getResponseCode(); let j = null; try { j = JSON.parse(r.getContentText()); } catch (e) {}
+    if (code === 404) { err = 'modèle ' + modeles[i] + ' introuvable'; continue; }
+    if (code !== 200) return { ok: false, error: 'IA : ' + ((j && j.error && j.error.message) || ('erreur ' + code)).slice(0, 160) };
+    const t = (((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join(''));
+    try { return { ok: true, o: JSON.parse(t.replace(/^```(json)?|```$/g, '').trim()) }; } catch (e) { return { ok: false, error: "réponse de l'IA illisible" }; }
+  }
+  return { ok: false, error: err || 'IA indisponible' };
+}
+function binIA_(q, cats) {
+  if (q.length < 2) return { ok: false, error: 'nom trop court' };
+  const g = gemJSON_("Jeu des binômes pour une fête en France : chaque invité reçoit l'étiquette d'un personnage et cherche les autres personnages de son groupe (même univers). " +
+    "L'organisateur a tapé : « " + q + " ». Trouve l'œuvre (film, série, dessin animé, BD, jeu vidéo, chanteurs…) la plus probable, et au plus 2 autres si c'est ambigu. " +
+    "Pour chacune : univers = titre officiel français ; cat = une de ces catégories si l'une convient : " + JSON.stringify(cats) + ", sinon une nouvelle catégorie courte ; " +
+    "pub = Enfant (connu des 4-10 ans), Adulte, ou Tous ; groupes = un duo (2), un trio (3) et un quatuor (4) des personnages les plus célèbres, noms usuels en France (prénom et nom si c'est l'usage). " +
+    "Réponds uniquement en JSON : {\"choix\":[{\"univers\":\"\",\"cat\":\"\",\"pub\":\"Tous\",\"groupes\":[{\"m\":[\"\",\"\"]}]}]}. N'invente pas de personnage.");
+  if (!g.ok) return g;
+  const C = (Array.isArray(g.o) ? g.o : g.o.choix || []).slice(0, 3).map(c => ({ univers: String(c.univers || '').trim().slice(0, 60), cat: String(c.cat || '').trim().slice(0, 40),
+    pub: ['Enfant', 'Adulte', 'Tous'].indexOf(c.pub) >= 0 ? c.pub : 'Tous',
+    groupes: (c.groupes || []).map(x => ({ m: (x.m || []).map(n => String(n).replace(/[\/—]/g, ' ').trim().slice(0, 60)).filter(String).slice(0, 6) })).filter(x => x.m.length > 1).slice(0, 4) })).filter(c => c.univers && c.groupes.length);
+  return { ok: true, choix: C };
+}
 function invIA_(req) {
   const key = props_().getProperty('GEMINI_KEY'); if (!key) return { ok: false, error: 'lecture automatique pas encore activée' };
   const mime = String(req.mime || ''), b64 = String(req.b64 || ''), texte = String(req.texte || '').slice(0, 200000);
