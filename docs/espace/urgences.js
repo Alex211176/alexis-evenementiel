@@ -63,6 +63,9 @@ window.URG = (() => {
         if(!(v > 0 || force(j, id))) return; L.push({ id, ic: "🎲", t: NOMJEU[g] || (window.SECRETS[g] || {}).t || g, info: "animation à finaliser", fait: false, go: "jopen" }); });
       ((((j.jeux || {}).musique || {}).moments) || []).forEach(m => { const id = cleMoment(m); if(!m.id || id.startsWith("a:") || !(niveau(j, id) > 0 || force(j, id))) return;   /* moment noté par Alexis */
         L.push({ id, ic: "🗓", t: m.l, info: (m.t || []).length ? "musique choisie" : "musique à choisir", fait: (m.t || []).length > 0, go: "dropen" }); });
+      /* photos de groupe demandées : les groupes de la liste des invités doivent être faits (sinon on en oublie) */
+      if(rep.photos === "Oui" && [].concat(rep.photos_quoi || []).some(x => String(x).startsWith("Photos de groupe")) && window.LIENS_MUS){ const G = LIENS_MUS.groupesPhoto(j);
+        L.push({ id: "photogrp", ic: "📷", t: "Groupes pour les photos", info: G.length ? G.length + " groupes : " + G.map(g => g[0]).slice(0, 4).join(", ") + (G.length > 4 ? "…" : "") : "classez vos invités par groupe (famille, amis…)", fait: G.length > 0, go: "q", sec: "inv" }); }
       if(OPTIONS.aAnimations(j)){   /* fait = le client a dit oui ou non à chaque animation proposée (« à voir » ne compte pas) */
         const ch = (j.jeux || {}).choix || {}, jx = ["bin", "defis", "m12"].concat(Object.keys(window.SECRETS || {})), rk = ["blind", "karaoke", "bingo"];
         const n = jx.length + rk.length, k = jx.filter(g => ch[g] === "oui" || ch[g] === "non").length + rk.filter(x => rep[x] === "Oui" || rep[x] === "Non").length;

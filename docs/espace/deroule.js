@@ -4,7 +4,7 @@ window.DEROULE = (() => {
   const PH = {   // étape : nom, couleur
     prep: ["Installation", "#7a7f87"], cer: ["Cérémonie", "#7b5ea7"], apero: ["Apéritif", "#3f8f5f"], repas: ["Repas", "#c7792b"],
     anim: ["Animations", "#c2477a"], soiree: ["Soirée dansante", "#3b6fb6"], fin: ["Fin", "#4a4f57"], secret: ["Surprise (privé)", "#a0522d"], mus: ["Moment musical", "#b8902f"] };
-  const PHASE = { mairie_e: "cer", mairie_s: "cer", eglise_e: "cer", eglise_s: "cer", laique_e: "cer", laique_s: "cer", install: "prep", couple: "apero", groupe: "apero", apero: "apero", entree: "repas", table: "repas", discours: "repas",
+  const PHASE = { mairie_e: "cer", mairie_s: "cer", eglise_e: "cer", eglise_s: "cer", laique_e: "cer", laique_s: "cer", install: "prep", prepa: "apero", couple: "apero", groupe: "apero", apero: "apero", entree: "repas", table: "repas", discours: "repas",
     gateau: "repas", bougies: "repas", coupe: "repas", dbouteille: "repas", saucisson: "repas", bouteille: "repas", ruban: "repas", chaussure: "repas", binomes: "anim", m12: "anim", blind: "anim", bingo: "anim", karaoke: "anim",
     bal: "soiree", bouquet: "soiree", jarretiere: "soiree", fin: "fin" };
   const hm = n => { n = ((Math.round(n) % 1440) + 1440) % 1440; return String(Math.floor(n / 60)).padStart(2, "0") + "h" + String(n % 60).padStart(2, "0"); };
@@ -35,7 +35,7 @@ window.DEROULE = (() => {
     /* moments musicaux (déjà rangés) : ceux sans heure gardent leur place, juste après le moment qui les précède */
     let prev = null;
     J.moments.forEach(m => { const c = LM.cle(m, R), p = PHASE[m.lien] || phaseDe(m.l) || (m.t || []).length && "mus" || (L.length ? L[L.length - 1].ph : "mus");   /* étiquette : lien, sinon le nom, sinon « moment musical » s'il y a de la musique, sinon celle du moment d'avant */
-      const det0 = m.lien === "discours" && !m.c && ok(R.discours) ? R.discours : m.lien === "install" && ok(R.gerant) ? "contact salle : " + R.gerant : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
+      const det0 = m.lien === "discours" && !m.c && ok(R.discours) ? R.discours : m.lien === "prepa" && ok(R.prep_hl) ? R.prep_hl : m.lien === "groupe" && LM.groupesPhoto(j).length ? "📋 groupes : " + LM.groupesPhoto(j).map(([g, n]) => g + " (" + n + ")").join(" · ") : m.lien === "install" && ok(R.gerant) ? "contact salle : " + R.gerant : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
         : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "", det = [det0, m.c || ""].filter(Boolean).join(" · ");   /* + commentaire du moment */
       L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !!m.lien && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
     /* 🔒 notes secrètes d'Alexis qui ont une heure (jamais envoyées au client) */
