@@ -14,7 +14,12 @@ window.URG = (() => {
   /* Alexis connecté (hors vue client) : 3 étoiles qu'il touche pour régler cet événement ; les éteintes restent visibles, en transparence */
   const edit = j => j && j.role === "admin" && !j._orig;
   const ed = (id, n) => `<span class="urg urged" data-urgid="${id}" title="Urgence ${n} / 3 : touchez pour changer (cet événement)">${[1, 2, 3].map(k => `<i data-k="${k}" class="${k <= n ? "on" : ""}">★</i>`).join("")}</span>`;
-  const badge = (j, id) => edit(j) ? ed(id, niveau(j, id)) : st(niveau(j, id));
+  const OK = '<span class="urgok" title="Rien à faire : c\'est complet">✓</span>';
+  const fait = (j, id) => { try{ const x = items(j).find(y => y.id === id); return !!(x && x.fait); }catch(e){ return false; } };
+  /* rien à faire : étoiles en transparence + ✓ vert à droite */
+  const badge = (j, id) => { const n = niveau(j, id), f = fait(j, id);
+    if(edit(j)) return ed(id, n) + (f ? OK : "");
+    return f ? `<span class="urg urgfait">${"★".repeat(Math.max(1, n))}</span>${OK}` : st(n); };
   let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
   const bind = (j, ctx) => { CUR = { j, ctx }; };
   document.addEventListener("click", e => { const i = e.target.closest(".urged [data-k]"); if(!i || !CUR || !edit(CUR.j)) return;
