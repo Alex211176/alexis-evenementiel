@@ -66,7 +66,6 @@ window.LIENS_MUS = (() => {
     return avant !== J.moments.map(m => m.l).join("|"); };
   /* rattache les moments existants, ajoute / retire les traditions et jeux selon les réponses, puis range */
   const lier = j => { const J = (j.jeux || {}).musique; if(!J || !Array.isArray(J.moments)) return false; const rep = j.rep || {}; let ch = false;
-    J.moments.forEach(m => { if(!m.id){ m.id = Math.random().toString(36).slice(2, 10); ch = true; } });   /* identifiant stable (étoiles, liens) */
     J.moments.forEach(m => { if(m.libre) return; if(m.lien && !T.some(t => t.id === m.lien) && !P.some(p => p.id === m.lien)){ delete m.lien; ch = true; }   /* lien retiré (ex. bougies) : le moment devient libre */ if(m.lien && T.some(t => t.id === m.lien)){ const y = T.find(t => t.re.test(m.l)); if(y && y.id !== m.lien){ m.lien = y.id; ch = true; } return; } if(m.lien) return; const x = T.find(t => t.re.test(m.l)) || P.find(p => p.re.test(m.l)); if(x){ m.lien = x.id; ch = true; } });
     /* toute heure remplie dans le questionnaire = un moment du déroulé (sauf s'il a été retiré : J.sans) */
     const sans = J.sans = J.sans || [], typ = typeof QTYPE === "function" ? QTYPE((j.fiche || {}).type) : "";
@@ -76,6 +75,7 @@ window.LIENS_MUS = (() => {
     P.forEach(p => { const has = J.moments.find(m => m.lien === p.id), oui = p.si(rep, j);
       if(oui && !has && !sans.includes(p.id)){ J.moments.push({ l: p.l, t: [], lien: p.id, auto: true }); ch = true; }
       if(!oui && has && has.auto && !has.t.length && [rep["trad_" + p.id], rep[p.id]].includes("Non")){ J.moments.splice(J.moments.indexOf(has), 1); ch = true; } });
+    J.moments.forEach(m => { if(!m.id){ m.id = Math.random().toString(36).slice(2, 10); ch = true; } });   /* identifiant stable (étoiles) */
     return trier(J, rep) || ch; };
   /* depuis le questionnaire : « 🎵 Musique associée » crée le ou les moments de cette heure */
   const present = (j, h) => { const J = (j.jeux || {}).musique; return !!J && parH(h).every(t => J.moments.some(m => m.lien === t.id)); };
