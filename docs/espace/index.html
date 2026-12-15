@@ -100,7 +100,7 @@ input::-webkit-date-and-time-value{text-align:left}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=19"></script>
+<script src="questions.js?v=20"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=53"></script>
 <script src="liens.js?v=2"></script>
@@ -137,7 +137,10 @@ const OPTS = { photos: "📷 Photographie", pb: "📸 Photobooth", opt_video: "�
 const secsVue = (j, tk) => { const pre = j.role !== "admin" && AVANT.includes(j.statut || ""), cache = OPTIONS.masquees(j);   // questions reprises par un onglet (Musique, Animations, Photobooth…)
   return secsFor(tk).map(sc => Object.assign({}, sc, { q: sc.q.filter(q => q.k === "mstyles" ? pre && OPTIONS.aMusique(j) && (j.fiche || {}).prestations && OPTIONS.normPresta(j.fiche.prestations).includes("DJ")   // styles : avant devis seulement (ensuite, onglet Musique)
     : !cache.has(q.k) && (!pre || q.devis)) })).filter(sc => sc.q.some(q => !q.pour || q.pour.includes(tk))); };
-const prog = (sc, rep, tk) => { const qs = sc.q.filter(q => qVis(q, rep, tk)); return [qs.filter(q => ANS(rep[q.k])).length, qs.length]; };
+/* avancement d'une rubrique : les questions facultatives ne comptent que si elles sont remplies ; une valeur proposée d'office (q.def) ou un « fait » (q.fait) vaut réponse */
+const facult = q => q.opt || /\(facultatif\)/i.test(q.l || "");
+const repondu = (q, rep) => ANS(rep[q.k]) || !!q.def || !!(q.fait && q.fait(rep));
+const prog = (sc, rep, tk) => { const qs = sc.q.filter(q => qVis(q, rep, tk) && (!facult(q) || ANS(rep[q.k]))); return [qs.filter(q => repondu(q, rep)).length, qs.length]; };
 const DEF = "À définir ensemble";
 URG.init({ AVANT, secsVue, prog, QTYPE, ANS, QUEST });
 const titreAuto = (type, prenoms) => { const p = (prenoms || "").trim(); if(!p) return "";

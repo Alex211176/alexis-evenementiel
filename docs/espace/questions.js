@@ -47,7 +47,7 @@ window.QUEST = (() => {
       { devis: 1, k: "ages", t: "t", l: "Quel âge fêtez-vous ?", a: "Plusieurs personnes fêtées ? Indiquez chaque âge (ex. : 40 et 45).", pour: ["anniv"], def: j => window.OPTIONS ? OPTIONS.agesTitre(j) : "" },
       { devis: 1, k: "mstyles", t: "c", l: "Vos styles préférés", a: "Cochez ce que vous aimeriez entendre : je compose la soirée à partir de là. Déjà cochés : ce qui plaît en général à cet âge, à ajuster.", o: window.STYLES_MUS, nodef: true, def: j => window.OPTIONS ? OPTIONS.stylesDefaut(j) : [] },
       { k: "theme", t: "t", l: "Thème ou couleurs", a: "Ex. : champêtre, bohème, couleur pêche", v2: "Thème ou couleurs du mariage", old: 4 },
-      { k: "tel2", t: "t", l: "Second téléphone (autre organisateur)", v2: "Téléphone marié(e) 2" },
+      { k: "tel2", t: "t", l: "Second téléphone (autre organisateur)", opt: 1, v2: "Téléphone marié(e) 2" },
     ] },
     { id: "inv", ic: "👥", t: "Les invités", q: [
       { k: "ad_vh", t: "n", l: "Adultes au vin d'honneur / à l'apéritif", a: "Approximatif", v2: "Nombre d'adultes au vin d'honneur" },
@@ -55,8 +55,8 @@ window.QUEST = (() => {
       { k: "tables", t: "n", l: "Nombre de tables", a: "Utile pour le Bingo Disco et le blind test par table", v2: "Nombre de tables" },
       { k: "connaissent", t: "r", l: "Vos invités se connaissent-ils bien ?", o: ["Oui", "La plupart", "Peu", "Pas du tout"], v2: "Les deux familles se connaissent-elles bien ?", old: 6 },
       { devis: 1, k: "enfants", t: "r", l: "Y aura-t-il des enfants ?", o: ON, v2: "Y aura-t-il des enfants ?" },
-      { devis: 1, k: "enf4", t: "n", l: "Enfants de moins de 4 ans", si: ["enfants", ["Oui"]], v2: "Nombre d'enfants de moins de 4 ans" },
-      { devis: 1, k: "enf10", t: "n", l: "Enfants de 4 à 10 ans", si: ["enfants", ["Oui"]], v2: "Nombre d'enfants de 4 à 10 ans", old: 10 },
+      { devis: 1, k: "enf4", t: "n", l: "Enfants de moins de 4 ans", fait: rep => rep.enf10 != null && String(rep.enf10).trim() !== "", si: ["enfants", ["Oui"]], v2: "Nombre d'enfants de moins de 4 ans" },
+      { devis: 1, k: "enf10", t: "n", l: "Enfants de 4 à 10 ans", fait: rep => rep.enf4 != null && String(rep.enf4).trim() !== "", si: ["enfants", ["Oui"]], v2: "Nombre d'enfants de 4 à 10 ans", old: 10 },
       { k: "enf15", t: "n", l: "Ados de 11 à 15 ans", si: ["enfants", ["Oui"]], v2: "Nombre d'ados de 11 à 15 ans" },
     ] },
     { id: "con", ic: "📇", t: "Vos proches à contacter", a: "Les personnes que je pourrai appeler pour préparer les surprises, les jeux ou la logistique.", q: [
@@ -122,8 +122,8 @@ window.QUEST = (() => {
       trad("bouquet", "Lancer du bouquet"), trad("jarretiere", "Jarretière"), trad("saucisson", "Lancer du saucisson"),
       trad("bouteille", "Course à la bouteille"), trad("ruban", "Jeu du ruban"), trad("chaussure", "Jeu de la chaussure"),
       { k: "trad_txt", t: "p", l: "Musiques et précisions pour les traditions", pour: ["mariage"], v2: "Musiques et précisions pour les traditions" },
-      { k: "surprises", t: "p", l: "Surprises préparées par vos proches", v2: "Surprises préparées par vos proches" },
-      { k: "presta", t: "p", l: "Autres prestataires ou animations (musiciens, magicien…)", v2: "Prestataires externes", old: 43 },
+      { k: "surprises", t: "p", l: "Surprises préparées par vos proches", opt: 1, v2: "Surprises préparées par vos proches" },
+      { k: "presta", t: "p", l: "Autres prestataires ou animations (musiciens, magicien…)", opt: 1, v2: "Prestataires externes", old: 43 },
     ] },
     { id: "mus", ic: "🎵", t: "Musique", a: "La recherche de titres avec extrait arrive bientôt ; en attendant, écrivez « titre – artiste » ou collez un lien.", q: [
       { k: "entree_mode", t: "r", l: "Votre entrée dans la salle", o: ["Musique choisie (précisez ci-dessous)", "Surprise préparée par des proches", "À définir ensemble"], v2: "Entrée des mariés" },
@@ -179,7 +179,7 @@ window.QUEST = (() => {
       opt("eclairage", "Éclairage (piste de danse, mise en valeur de la salle)", "Éclairage d'ambiance (8 projecteurs sur batterie)", 55),
       opt("360", "Captation 360° des moments clés", "Captation 360° des moments clés de la soirée", 59),
       opt("livre", "Livre d'or audio : vos invités vous laissent un message vocal sur un vrai téléphone", "Livre d'or audio"),
-      { k: "projet", t: "p", l: "Un projet particulier ou une info à me transmettre ?", v2: "Un projet particulier ou une info à me transmettre ?", old: 60 },
+      { k: "projet", t: "p", l: "Un projet particulier ou une info à me transmettre ?", opt: 1, v2: "Un projet particulier ou une info à me transmettre ?", old: 60 },
       { k: "connu", t: "r", l: "Comment m'avez-vous connu ?", o: ["Bouche-à-oreille", "Lieu de réception", "Facebook / Instagram", "Site internet", "Salon"], v2: "Comment m'avez-vous connu ?" },
     ] },
   ];
