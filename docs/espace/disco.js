@@ -20,7 +20,7 @@ window.DISCO = (() => {
         <input id="dq" placeholder="Titre, artiste…" autocomplete="off" style="margin-top:8px">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px 0 2px"><select id="sep" style="min-height:40px"></select><select id="sg1" style="min-height:40px"></select><select id="snt" style="min-height:40px"></select><select id="sg2" style="min-height:40px" hidden></select></div>
         <div class="row" style="flex-wrap:nowrap;gap:6px;padding:4px 0 2px"><small style="color:var(--soft);flex:none">Trier :</small><select id="str" style="min-height:36px;flex:1"><option value="">Les mieux notés d'abord</option><option value="ti">Titre (A → Z)</option><option value="ar">Artiste (A → Z)</option><option value="an-">Année (récent → ancien)</option><option value="an">Année (ancien → récent)</option><option value="nt">Note (★★★★★ d'abord)</option><option value="du">Durée (courte → longue)</option><option value="du-">Durée (longue → courte)</option><option value="fi">Nom de fichier (A → Z)</option><option value="do">Dossier puis fichier</option></select></div>
-        <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><small id="dn" style="color:var(--soft)"></small><span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" id="dzb" hidden>🔎 Deezer</button><button class="btn sm" id="ytb" hidden>▶ YouTube</button><button class="btn sm" id="dz" hidden>Effacer</button></span></div></div>
+        <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><small id="dn" style="color:var(--soft)"></small><span class="row" style="gap:6px;flex-wrap:nowrap">${o.liste ? '<button class="btn sm" id="dliste" hidden title="Un morceau tiré au hasard dans cette sélection, sans doublon sur la soirée">🎲 Liste au hasard</button>' : ""}<button class="btn sm" id="dzb" hidden>🔎 Deezer</button><button class="btn sm" id="ytb" hidden>▶ YouTube</button><button class="btn sm" id="dz" hidden>Effacer</button></span></div></div>
       <div id="dr" style="flex:1;overflow:auto;padding:0 16px calc(20px + env(safe-area-inset-bottom))"></div>`;
     document.body.appendChild(ov); document.body.style.overflow = "hidden";
     const close = () => { au.pause(); ov.remove(); document.body.style.overflow = ""; };
@@ -57,7 +57,8 @@ window.DISCO = (() => {
       sTr.style.borderColor = tri ? "var(--acc)" : "";
       lus = 0; res.innerHTML = ""; ov.querySelector("#dn").textContent = L.length + " morceau" + (L.length > 1 ? "x" : ""); ov.querySelector("#dz").hidden = !actif; plus();
       /* rien dans la discothèque pour cette recherche, sans autre filtre : on propose Deezer */
-      ov.querySelector("#dzb").hidden = ov.querySelector("#ytb").hidden = !ws.length;   // Deezer et YouTube toujours au même endroit dès qu'on a tapé quelque chose   // autre version : Deezer toujours à portée dès qu'on a tapé quelque chose
+      ov.querySelector("#dzb").hidden = ov.querySelector("#ytb").hidden = !ws.length;
+      const dl = ov.querySelector("#dliste"); if(dl){ dl.hidden = !(L.length > 1 && (g1 != null || ep || ws.length)); dl.textContent = "🎲 Liste au hasard (" + L.length + ")"; }   // Deezer et YouTube toujours au même endroit dès qu'on a tapé quelque chose   // autre version : Deezer toujours à portée dès qu'on a tapé quelque chose
       if(!L.length && ws.length && !ep && g1 == null && !nt) res.innerHTML = `<p class="sub" style="margin:16px 0 8px">Pas dans la discothèque : cherchez sur 🔎 Deezer ou ▶ YouTube (boutons ci-dessus).</p><div id="dzr" style="margin-top:10px"></div>`; };
     let DZ = [], YT = [];
     /* ▶ YouTube (clé YouTube d'Alexis) : le morceau choisi est un lien, à télécharger par Alexis */
@@ -93,6 +94,10 @@ window.DISCO = (() => {
         if(playing === k){ au.pause(); playing = -1; pv.textContent = "▶"; return; }
         ov.querySelectorAll("[data-pv]").forEach(b => b.textContent = "▶"); playing = k; pv.textContent = "⏸";
         try{ au.src = await lien(B.dirs[x[0]] + "/" + x[1]); await au.play(); }catch(err){ playing = -1; pv.textContent = "▶"; E.toast(/play|interact|allowed/i.test(err.message) ? "Touchez encore ▶" : "Écoute impossible (" + err.message + ")"); } return; }
+      if(e.target.id === "dliste"){   /* 🎲 la sélection devient une liste : tags (genres) + texte + époque ; un morceau au hasard à chaque fois */
+        const G = [g1, g2].filter(x => x != null).map(i => B.tags[i]), lib = [G.join(" + "), ep ? "Années " + (ep >= 2000 ? ep : String(ep).slice(2)) : "", q.value.trim() ? "« " + q.value.trim() + " »" : "", nt ? nt + "★ et +" : ""].filter(Boolean).join(" · ");
+        const l = L.slice(0, 40).map(x => ({ p: B.dirs[x[0]] + "/" + x[1], titre: titre(x), artiste: x[3] || "" }));
+        close(); return o.onPick({ src: "liste", titre: "🎲 " + lib, artiste: L.length + " morceaux au hasard", liste: { genres: G, texte: q.value.trim(), annee_min: ep || null, annee_max: ep ? ep + 9 : null, note: nt || 0, n: L.length }, l }); }
       if(e.target.closest("[data-dzq]")) return dzCherche();
       if(e.target.id === "ytb" || e.target.closest("[data-ytq]")){ res.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin:12px 0 4px"><small style="color:var(--soft)">Sur YouTube : « ${E.esc(q.value.trim())} »</small><button class="btn sm" data-dzback="1">← Ma discothèque</button></div><div id="dzr"></div>`; res.scrollTop = 0; return ytCherche(); }
       const yp = e.target.closest("[data-ytp]"); if(yp){ au.pause(); const k = yp.dataset.ytp, v = ov.querySelector(`[data-ytv="${k}"]`), x = YT[+k];
