@@ -104,8 +104,8 @@ input::-webkit-date-and-time-value{text-align:left}
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=53"></script>
 <script src="liens.js?v=3"></script>
-<script src="deroule.js?v=4"></script>
-<script src="musique.js?v=27"></script>
+<script src="deroule.js?v=5"></script>
+<script src="musique.js?v=28"></script>
 <script src="disco.js?v=7"></script>
 <script src="options.js?v=11"></script>
 <script src="urgences.js?v=16"></script>
@@ -273,13 +273,22 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     ${admin ? `<div class="card priv"><h2>Historique</h2><ul class="hist" id="hist"></ul></div>
     <p style="text-align:center;margin:28px 0 8px"><button class="lnk" id="del" style="background:none;border:0;color:var(--soft);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">Supprimer cet événement (créé par erreur)</button></p>` : ""}`;
   if(admin){ const SX = j.secret = j.secret || [];
-    const drawSx = () => { $("sx").innerHTML = SX.map((x, i) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:${i ? "1px solid var(--line)" : "0"}"><input type="checkbox" data-sx="${i}" ${x.fait ? "checked" : ""} style="width:20px;height:20px;min-height:0;margin:2px 0 0;flex:none"><span style="flex:1;${x.fait ? "text-decoration:line-through;color:var(--soft)" : ""}">${esc(x.t)}</span><button data-sxd="${i}" style="border:0;background:none;color:var(--soft);font-size:18px;cursor:pointer" aria-label="Supprimer">×</button></label>`).join("") || '<p class="sub" style="margin:0;font-size:14px">Rien pour l\'instant.</p>'; };
+    const drawSx = () => { $("sx").innerHTML = SX.map((x, i) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:${i ? "1px solid var(--line)" : "0"}"><input type="checkbox" data-sx="${i}" ${x.fait ? "checked" : ""} style="width:20px;height:20px;min-height:0;margin:2px 0 0;flex:none"><span style="flex:1"><span style="${x.fait ? "text-decoration:line-through;color:var(--soft)" : ""}">${esc(x.t)}</span>
+      <span class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><input type="time" data-sxh="${i}" value="${esc(x.h || "")}" title="Heure (facultative) : place ce moment dans le déroulé" style="width:auto;min-width:100px;padding:3px 8px;font-size:14px">
+        ${(x.mus || []).map((m, k) => `<span class="chip on" style="font-size:13px">🎵 ${esc(m.titre)}${m.artiste ? " · " + esc(m.artiste) : ""} <button data-sxmd="${i}.${k}" style="border:0;background:none;cursor:pointer;color:var(--soft)" aria-label="Retirer">✕</button></span>`).join("")}
+        <button class="btn sm" data-sxm="${i}" style="font-size:13px;padding:4px 10px">🎵 ${(x.mus || []).length ? "Autre" : "Musique"}</button></span></span><button data-sxd="${i}" style="border:0;background:none;color:var(--soft);font-size:18px;cursor:pointer" aria-label="Supprimer">×</button></label>`).join("") || '<p class="sub" style="margin:0;font-size:14px">Rien pour l\'instant.</p>'; };
     const saveSx = () => { drawSx(); call({ action: "espsecret", album: G, pw, secret: SX }).then(r => { if(!r.ok) throw new Error(r.error); }).catch(e => toast("Note non enregistrée (" + e.message + ")")); };
     drawSx();
     $("sxadd").onclick = () => { const v = $("sxin").value.trim(); if(!v) return; SX.push({ t: v, fait: false }); $("sxin").value = ""; saveSx(); };
     $("sxin").onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); $("sxadd").click(); } };
-    $("sx").onchange = e => { const i = e.target.dataset.sx; if(i == null) return; SX[+i].fait = e.target.checked; saveSx(); };
-    $("sx").onclick = e => { const b = e.target.closest("[data-sxd]"); if(!b) return; e.preventDefault(); SX.splice(+b.dataset.sxd, 1); saveSx(); }; }
+    $("sx").onchange = e => { const t = e.target;
+      if(t.dataset.sxh != null){ const x = SX[+t.dataset.sxh]; if(t.value) x.h = t.value; else delete x.h; saveSx(); return; }   /* 🔒 heure du moment secret (déroulé d'Alexis) */
+      const i = t.dataset.sx; if(i == null) return; SX[+i].fait = t.checked; saveSx(); };
+    $("sx").onclick = e => { const m = e.target.closest("[data-sxm]"), md = e.target.closest("[data-sxmd]"), b = e.target.closest("[data-sxd]");
+      if(m || md) e.preventDefault();
+      if(m){ const x = SX[+m.dataset.sxm]; MUSIQUE.choisir({ app, G, pw, call, esc, toast, fdate }, "🔒 " + x.t, t => { (x.mus = x.mus || []).push(t); saveSx(); }); return; }
+      if(md){ const [i, k] = md.dataset.sxmd.split(".").map(Number); SX[i].mus.splice(k, 1); saveSx(); return; }
+      if(!b) return; e.preventDefault(); SX.splice(+b.dataset.sxd, 1); saveSx(); }; }
   $("qopen").onclick = () => { j.statut = statut; quest(j, pw); };
   $("qcli") && ($("qcli").onclick = () => { j.statut = statut; j._vueClient = true; quest(j, pw); });
   $("dropen") && ($("dropen").onclick = () => DEROULE.view(optE(), j));

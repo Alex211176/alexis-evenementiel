@@ -187,5 +187,8 @@ window.MUSIQUE = (() => {
     draw(); scrollTo(0, 0); if(lie0){ last = ""; save("moments rangés selon le questionnaire"); }
     if(!IDE_LU) E.call({ action: "musidees", album: E.G, pw: E.pw }).then(r => { IDE_LU = true; if(r.ok && r.idees){ IDE = r.idees; const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
   }
-  return { view, neuf };
+  /* choisir un morceau dans la discothèque d'Alexis (ex. moment secret des notes) */
+  const choisir = async (E, titre, onPick) => { let B; try{ B = await base(E); }catch(err){ return E.toast("Discothèque indisponible (" + err.message + ")"); }
+    DISCO.open(E, { titre, base: B, admin: true, onPick: x => onPick(x.src === "deezer" ? { src: "deezer", titre: x.titre, artiste: x.artiste, id: x.id } : { src: "alexis", titre: x.titre, artiste: x.artiste, p: x.p }) }); };
+  return { view, neuf, choisir };
 })();

@@ -3,7 +3,7 @@
 window.DEROULE = (() => {
   const PH = {   // étape : nom, couleur
     prep: ["Installation", "#7a7f87"], cer: ["Cérémonie", "#7b5ea7"], apero: ["Apéritif", "#3f8f5f"], repas: ["Repas", "#c7792b"],
-    anim: ["Animations", "#c2477a"], soiree: ["Soirée dansante", "#3b6fb6"], fin: ["Fin", "#4a4f57"], mus: ["Moment musical", "#b8902f"] };
+    anim: ["Animations", "#c2477a"], soiree: ["Soirée dansante", "#3b6fb6"], fin: ["Fin", "#4a4f57"], secret: ["Surprise (privé)", "#a0522d"], mus: ["Moment musical", "#b8902f"] };
   const PHASE = { mairie_e: "cer", mairie_s: "cer", eglise_e: "cer", eglise_s: "cer", laique_e: "cer", laique_s: "cer", apero: "apero", entree: "repas", table: "repas", discours: "repas",
     gateau: "repas", bougies: "repas", coupe: "repas", dbouteille: "repas", saucisson: "repas", bouteille: "repas", ruban: "repas", chaussure: "repas", binomes: "anim", m12: "anim", blind: "anim", bingo: "anim", karaoke: "anim",
     bal: "soiree", bouquet: "soiree", jarretiere: "soiree", fin: "fin" };
@@ -28,6 +28,8 @@ window.DEROULE = (() => {
       const det = m.lien === "discours" && ok(R.discours) ? R.discours : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
         : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "";
       L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !!m.lien && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
+    /* 🔒 notes secrètes d'Alexis qui ont une heure (jamais envoyées au client) */
+    if(j.role === "admin" && !j._orig) (j.secret || []).filter(x => x.h && !x.fait).forEach(x => L.push({ n: LM.min(x.h), ph: "secret", t: "🔒 " + x.t, det: "Visible par toi seul", mus: x.mus || [] }));
     /* tri : par heure ; une ligne sans heure suit le moment qui la précédait */
     let k = -1e9; L.forEach((x, i) => { x.i = i; x.k = x.ph === "prep" ? -1e8 : x.n != null ? x.n : x.apres != null ? x.apres + 0.5 : (i ? k + 0.001 : -1e9); k = x.k; });
     return L.sort((a, b) => a.k - b.k || a.i - b.i);
