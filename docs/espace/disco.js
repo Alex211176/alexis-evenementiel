@@ -57,8 +57,8 @@ window.DISCO = (() => {
       sTr.style.borderColor = tri ? "var(--acc)" : "";
       lus = 0; res.innerHTML = ""; ov.querySelector("#dn").textContent = L.length + " morceau" + (L.length > 1 ? "x" : ""); ov.querySelector("#dz").hidden = !actif; plus();
       /* rien dans la discothèque pour cette recherche, sans autre filtre : on propose Deezer */
-      ov.querySelector("#dzb").hidden = ov.querySelector("#ytb").hidden = !ws.length || (!L.length && !ep && g1 == null && !nt);   // autre version : Deezer toujours à portée dès qu'on a tapé quelque chose
-      if(!L.length && ws.length && !ep && g1 == null && !nt) res.innerHTML = `<p class="sub" style="margin:16px 0 8px">Pas dans la discothèque.</p><button class="btn pri" data-dzq="1">🔎 Chercher « ${E.esc(q.value.trim())} » sur Deezer</button> <button class="btn" data-ytq="1">▶ Sur YouTube</button><div id="dzr" style="margin-top:10px"></div>`; };
+      ov.querySelector("#dzb").hidden = ov.querySelector("#ytb").hidden = !ws.length;   // Deezer et YouTube toujours au même endroit dès qu'on a tapé quelque chose   // autre version : Deezer toujours à portée dès qu'on a tapé quelque chose
+      if(!L.length && ws.length && !ep && g1 == null && !nt) res.innerHTML = `<p class="sub" style="margin:16px 0 8px">Pas dans la discothèque : cherchez sur 🔎 Deezer ou ▶ YouTube (boutons ci-dessus).</p><div id="dzr" style="margin-top:10px"></div>`; };
     let DZ = [], YT = [];
     /* ▶ YouTube (clé YouTube d'Alexis) : le morceau choisi est un lien, à télécharger par Alexis */
     const ytCherche = async () => { const box = ov.querySelector("#dzr"); box.innerHTML = '<p class="sub">Recherche…</p>';
