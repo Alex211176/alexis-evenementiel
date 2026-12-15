@@ -179,6 +179,14 @@ function handle_(req) {
     const dec = t => String(t || '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
     return { ok: true, res: (j.items || []).map(x => ({ id: (x.id || {}).videoId, titre: dec((x.snippet || {}).title), chaine: dec((x.snippet || {}).channelTitle), img: (((x.snippet || {}).thumbnails || {}).medium || {}).url || '' })).filter(x => x.id) };
   }
+  if (req.action === 'urgget' || req.action === 'urgset') {   // ⭐ urgences : niveau 0-3 par chose à remplir ; réglage général (URG) + réglage propre à un événement (d.urg)
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    if (req.action === 'urgget') return { ok: true, urg: urgGlobal_() };
+    const net = {}; Object.keys(req.urg || {}).forEach(k => { const n = parseInt(req.urg[k], 10); if (/^[a-z0-9:_]{1,24}$/i.test(k) && n >= 0 && n <= 3) net[k] = n; });
+    if (!req.evt) { props_().setProperty('URG', JSON.stringify(net)); return { ok: true, urg: net }; }
+    const lk = LockService.getScriptLock(); lk.waitLock(25000);
+    try { const d = espData_(album); if (!d) return { ok: false, error: 'événement' }; d.urg = net; espSave_(album, d); return { ok: true, urg: net }; } finally { lk.releaseLock(); }
+  }
   if (req.action === 'ytkey') {   // Alexis colle sa clé YouTube Data API (jamais renvoyée au navigateur)
     if (role !== 'admin') return { ok: false, error: 'admin' };
     if (req.get) return { ok: true, has: !!props_().getProperty('YT_KEY') };
@@ -879,6 +887,7 @@ function evDelete_(album) {
   props_().deleteProperty('pw_' + album);
   return { ok: true };
 }
+function urgGlobal_() { try { return JSON.parse(props_().getProperty('URG') || '{}'); } catch (e) { return {}; } }
 function espGet_(album, role) {
   const d = espData_(album) || { fiche: {}, statut: '', hist: [] };
   const out = { ok: true, role: role, fiche: d.fiche || {}, statut: d.statut || '', cree: d.cree || '' };
@@ -886,6 +895,7 @@ function espGet_(album, role) {
   if (role !== 'admin' && out.jeux.m12 && out.jeux.m12.secret) out.jeux = Object.assign({}, out.jeux, { m12: { secret: true } });   // 12 mois confié à un complice : surprise
   out.complices = (d.complices || []).map(x => ({ code: x.code, nom: x.nom, tel: x.tel, jeu: x.jeu, le: x.le, pret: x.jeu === 'm12' ? !!(((d.jeux || {}).m12 || {}).par) : !!((d.secretJeux || {})[x.jeu] || {}).maj }));   // sans le contenu : c'est une surprise
   if (role === 'admin') out.secretJeux = d.secretJeux || {};
+  out.urgG = urgGlobal_(); out.urgE = d.urg || {};   // ⭐ urgences (général, puis propre à cet événement)
   out.rep = d.rep || {}; out.rouvert = !!d.rouvert; out.limite = espLimite_(d); out.verrou = espVerrou_(d);
   if (role === 'admin') { out.secret = d.secret || []; out.hist = (d.hist || []).slice(-600); out.code = props_().getProperty('pw_' + album) || ''; }
   return out;
