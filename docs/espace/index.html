@@ -77,6 +77,7 @@ input::-webkit-date-and-time-value{text-align:left}
 .qsec:first-child{border-top:0}.qsec .ic{font-size:22px;width:32px;text-align:center}.qsec .t{flex:1}
 .qsec .t small{display:block;color:var(--soft);font-size:13px}
 .urg{color:var(--gold);font-size:13px;letter-spacing:1px;margin-left:4px;white-space:nowrap}
+input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inline-block;vertical-align:middle}.q input.dtg{width:100%;font-size:16px;padding:10px 12px}
 .urged i{font-style:normal;cursor:pointer;padding:0 3px;font-size:17px;opacity:.22;color:var(--gold)}.urged i.on{opacity:1}
 .urgpg i{font-size:22px;padding:0 2px}
 .urgfait{opacity:.25}.urgok{color:var(--ok);font-weight:600;margin-left:6px;font-size:15px}
@@ -100,12 +101,12 @@ input::-webkit-date-and-time-value{text-align:left}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=21"></script>
+<script src="questions.js?v=22"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=53"></script>
-<script src="liens.js?v=4"></script>
-<script src="deroule.js?v=7"></script>
-<script src="musique.js?v=28"></script>
+<script src="liens.js?v=6"></script>
+<script src="deroule.js?v=8"></script>
+<script src="musique.js?v=29"></script>
 <script src="disco.js?v=7"></script>
 <script src="options.js?v=11"></script>
 <script src="urgences.js?v=16"></script>
@@ -237,7 +238,7 @@ function showEspace(j, pw){
   const TK = QTYPE(f.type), qtot = secsVue(j, TK).reduce((t, sc) => { const p = prog(sc, j.rep || {}, TK); return [t[0] + p[0], t[1] + p[1]]; }, [0, 0]);
   j.statut = statut;
   $("home").hidden = !admin; $("out").hidden = false;
-  URG.bind(j, { call, G, pw, toast });   /* ⭐ toucher les étoiles règle l'urgence de cet événement (Alexis) */
+  URG.bind(j, { call, G, pw, toast }); LIENS_MUS.jour((j.fiche || {}).date);   /* ⭐ toucher les étoiles règle l'urgence de cet événement (Alexis) */
   /* 👁 Vue client : toujours en haut ; l'espace tel que le client le voit (les réponses restent partagées) */
   const vc = $("vcli"), orig = j._orig; vc.hidden = !(admin || orig);
   vc.textContent = orig ? "✕ Quitter la vue client" : "👁 Vue client"; vc.classList.toggle("pri", !!orig);
@@ -274,7 +275,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     <p style="text-align:center;margin:28px 0 8px"><button class="lnk" id="del" style="background:none;border:0;color:var(--soft);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">Supprimer cet événement (créé par erreur)</button></p>` : ""}`;
   if(admin){ const SX = j.secret = j.secret || [];
     const drawSx = () => { $("sx").innerHTML = SX.map((x, i) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:${i ? "1px solid var(--line)" : "0"}"><input type="checkbox" data-sx="${i}" ${x.fait ? "checked" : ""} style="width:20px;height:20px;min-height:0;margin:2px 0 0;flex:none"><span style="flex:1"><span style="${x.fait ? "text-decoration:line-through;color:var(--soft)" : ""}">${esc(x.t)}</span>
-      <span class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><input type="time" data-sxh="${i}" value="${esc(x.h || "")}" title="Heure (facultative) : place ce moment dans le déroulé" style="width:auto;min-width:100px;padding:3px 8px;font-size:14px">
+      <span class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${LIENS_MUS.dtHtml(`data-sxh="${i}" title="Date et heure (facultatives) : place ce moment dans le déroulé"`, x.h || "", "")}
         ${(x.mus || []).map((m, k) => `<span class="chip on" style="font-size:13px">🎵 ${esc(m.titre)}${m.artiste ? " · " + esc(m.artiste) : ""} <button data-sxmd="${i}.${k}" style="border:0;background:none;cursor:pointer;color:var(--soft)" aria-label="Retirer">✕</button></span>`).join("")}
         <button class="btn sm" data-sxm="${i}" style="font-size:13px;padding:4px 10px">🎵 ${(x.mus || []).length ? "Autre" : "Musique"}</button></span></span><button data-sxd="${i}" style="border:0;background:none;color:var(--soft);font-size:18px;cursor:pointer" aria-label="Supprimer">×</button></label>`).join("") || '<p class="sub" style="margin:0;font-size:14px">Rien pour l\'instant.</p>'; };
     const saveSx = () => { drawSx(); call({ action: "espsecret", album: G, pw, secret: SX }).then(r => { if(!r.ok) throw new Error(r.error); }).catch(e => toast("Note non enregistrée (" + e.message + ")")); };
@@ -282,7 +283,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     $("sxadd").onclick = () => { const v = $("sxin").value.trim(); if(!v) return; SX.push({ t: v, fait: false }); $("sxin").value = ""; saveSx(); };
     $("sxin").onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); $("sxadd").click(); } };
     $("sx").onchange = e => { const t = e.target;
-      if(t.dataset.sxh != null){ const x = SX[+t.dataset.sxh]; if(t.value) x.h = t.value; else delete x.h; saveSx(); return; }   /* 🔒 heure du moment secret (déroulé d'Alexis) */
+      if(t.dataset.sxh != null){ const x = SX[+t.dataset.sxh], v = LIENS_MUS.dtVal(t); if(v) x.h = v; else delete x.h; saveSx(); return; }   /* 🔒 heure du moment secret (déroulé d'Alexis) */
       const i = t.dataset.sx; if(i == null) return; SX[+i].fait = t.checked; saveSx(); };
     $("sx").onclick = e => { const m = e.target.closest("[data-sxm]"), md = e.target.closest("[data-sxmd]"), b = e.target.closest("[data-sxd]");
       if(m || md) e.preventDefault();
@@ -383,7 +384,7 @@ function chrono(sc){
   return blocs.flatMap(b => b.q).concat(reste);
 }
 function quest(j, pw, secId){
-  window.__repChrono = j.rep || {};
+  window.__repChrono = j.rep || {}; LIENS_MUS.jour((j.fiche || {}).date);
   const admin = j.role === "admin", f = j.fiche || {}, rep = j.rep = j.rep || {}, TK = QTYPE(f.type), asCli = admin && j._vueClient, pre = (!admin || asCli) && AVANT.includes(j.statut || "");
   let secs = secsVue(asCli ? Object.assign({}, j, { role: "client" }) : j, TK);
   /* avant le devis : une seule page, courte, sans sommaire */
@@ -420,7 +421,8 @@ function quest(j, pw, secId){
       return `<div class="chips">${all.map(x => `<label class="chip${cur.includes(x) ? " on" : ""}"><input type="${q.t === "r" ? "radio" : "checkbox"}" name="q_${q.k}" value="${esc(x)}"${cur.includes(x) ? " checked" : ""}${dis}>${esc(x)}</label>`).join("")}</div>`; }
     const isDef = v === DEF, s = isDef ? "" : (v || "");
     const inp = q.t === "p" ? `<textarea id="q_${q.k}"${dis}>${esc(s)}</textarea>`
-      : `<input id="q_${q.k}" ${q.t === "h" && (!s || /^\d\d:\d\d$/.test(s)) ? 'type="time"' : q.t === "d" && (!s || /^\d{4}-\d\d-\d\d$/.test(s)) ? 'type="date"' : q.t === "n" ? 'type="text" inputmode="numeric"' : 'type="text"'} value="${esc(s)}"${dis}>`;
+      : q.t === "h" && (!s || LIENS_MUS.min(s) != null) ? LIENS_MUS.dtHtml(`id="q_${q.k}"`, q.dk ? LIENS_MUS.avecDate(s, rep[q.dk]) : s, dis)
+      : `<input id="q_${q.k}" ${ q.t === "d" && (!s || /^\d{4}-\d\d-\d\d$/.test(s)) ? 'type="date"' : q.t === "n" ? 'type="text" inputmode="numeric"' : 'type="text"'} value="${esc(s)}"${dis}>`;
     const ml = q.t === "h" && !pre && OPTIONS.aMusique(j) && LIENS_MUS.horaires.includes(q.k), mon = ml && LIENS_MUS.present(j, q.k);   /* 🔗 moment musical lié à cette heure */
     return inp + (q.nodef ? "" : `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`) + (ml ? `<button type="button" class="mlien${mon ? " on" : ""}" data-mlien="${q.k}"${dis || (mon ? " disabled" : "")}>${mon ? "🎵 Dans la musique ✓" : "🎵 Musique associée"}</button>` : ""); };
   const qhist = q => { if(!admin || !lastBy[q.k]) return ""; const h = lastBy[q.k];
@@ -452,7 +454,7 @@ function quest(j, pw, secId){
       if(t.type === "radio" && rep[k] === t.value){ t.checked = false; }   // re-toucher le choix l'annule
       d.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked));
       const sel = [...d.querySelectorAll("input:checked")].map(x => x.value); put(k, q.t === "r" ? (sel[0] || "") : sel); }
-    else { put(k, t.value.trim()); const b = d.querySelector(".def"); b && b.classList.remove("on"); } });
+    else { const g = t.closest(".dtg"); put(k, g ? LIENS_MUS.dtVal(g) : t.value.trim()); const b = d.querySelector(".def"); b && b.classList.remove("on"); } });
   $("qs").addEventListener("click", e => { const m = e.target.closest("[data-mlien]"); if(!m) return; const h = m.dataset.mlien;
     LIENS_MUS.ajoute(j, h, TK); musSync("moment ajouté depuis le questionnaire : " + h); m.classList.add("on"); m.disabled = true; m.textContent = "🎵 Dans la musique ✓"; toast("✓ Ajouté aux moments clés de la musique"); });
   $("qs").addEventListener("click", e => { const b = e.target.closest(".def"); if(!b) return; const k = b.dataset.def, el = $("q_" + k);

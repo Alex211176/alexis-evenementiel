@@ -247,7 +247,7 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
     try { const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
       d.secret = (Array.isArray(req.secret) ? req.secret : []).slice(0, 100).map(x => { const o = { t: String(x.t || '').slice(0, 1000), fait: !!x.fait, le: String(x.le || stamp_()).slice(0, 20) };
-        if (/^\d\d:\d\d$/.test(x.h || '')) o.h = x.h;   // heure du moment secret
+        if (/^(J[+-]\d \d\d:\d\d|\d\d:\d\d)$/.test(x.h || '')) o.h = x.h;   // heure du moment secret
         if (Array.isArray(x.mus)) o.mus = x.mus.slice(0, 5).map(m => ({ src: String(m.src || '').slice(0, 10), titre: String(m.titre || '').slice(0, 200), artiste: String(m.artiste || '').slice(0, 200), p: String(m.p || '').slice(0, 500), id: m.id || '', d: +m.d || 0 })).filter(m => m.titre);
         return o; }).filter(x => x.t);
       espSave_(album, d); return { ok: true }; } finally { lk.releaseLock(); }
@@ -1887,8 +1887,8 @@ function m3u_(album) {
     else { L.push('# À trouver : ' + nom + (x.src === 'deezer' ? ' (Deezer)' : x.lien ? ' (' + net(x.lien) + ')' : '')); aTrouver++; } };
   (M.moments || []).forEach(m => (m.t || []).forEach(x => ajoute(m.l, x)));
   /* 🔒 moments secrets (notes d'Alexis avec musique), dans l'ordre de leur heure */
-  const hm = v => { const m = String(v || '').match(/^(\d\d):(\d\d)/); if (!m) return 1e9; let n = +m[1] * 60 + +m[2]; if (n < 480) n += 1440; return n; };
-  (d.secret || []).filter(x => (x.mus || []).length).sort((a, b) => hm(a.h) - hm(b.h)).forEach(x => x.mus.forEach(m => ajoute('Surprise' + (x.h ? ' ' + x.h.replace(':', 'h') : '') + ' - ' + String(x.t).slice(0, 60), m.p ? Object.assign({ src: 'alexis' }, m) : m)));
+  const hm = v => { const m = String(v || '').match(/^(?:J([+-]\d) )?(\d\d):(\d\d)/); if (!m) return 1e9; let n = +m[2] * 60 + +m[3]; if (m[1] != null) return n + (+m[1]) * 1440; if (n < 480) n += 1440; return n; };
+  (d.secret || []).filter(x => (x.mus || []).length).sort((a, b) => hm(a.h) - hm(b.h)).forEach(x => x.mus.forEach(m => ajoute('Surprise' + (x.h ? ' ' + x.h.replace(/^J-1 /, 'veille ').replace(/^J\+\d /, '').replace(':', 'h') : '') + ' - ' + String(x.t).slice(0, 60), m.p ? Object.assign({ src: 'alexis' }, m) : m)));
   (M.coeur || []).forEach(x => ajoute('Coup de cœur', x));
   /* jeu des 12 mois : « 12 mois - Mois - Objet : … / Gage 1 : … / Gage 2 : … - Artiste - Titre », dans l'ordre du calendrier, puis la finale */
   const J12 = (d.jeux || {}).m12, MOIS12 = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];

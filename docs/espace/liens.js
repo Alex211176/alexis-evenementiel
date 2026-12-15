@@ -34,11 +34,25 @@ window.LIENS_MUS = (() => {
     { id: "karaoke", si: (r) => r.karaoke === "Oui", l: "Karaoké", re: /karaok/i, m: "kara_moment" } ];
   /* « à quel moment » → près de quel moment horaire */
   const QUAND = [[/vin d.honneur|ap[ée]ritif/i, "apero", 30], [/d[ée]but du repas/i, "table", 10], [/entre les plats/i, "table", 60], [/dessert/i, "gateau", -5], [/apr[èe]s le repas|d[ée]but de soir|en soir[ée]e/i, "bal", 45], [/fin de soir/i, "fin", -30]];
-  const min = v => { const m = String(v || "").match(/^(\d{1,2})[:h](\d{2})/); if(!m) return null; let n = +m[1] * 60 + +m[2]; if(n < 8 * 60) n += 24 * 60; return n; };   // après minuit : suite de la soirée
+  /* heure avec jour : « 21:00 » (jour J ; avant 8 h = la nuit suivante), « J-1 21:00 » (veille), « J+1 01:30 » (lendemain), « J+0 06:00 » (matin du jour J) */
+  const DJ = v => { const m = String(v || "").match(/^(?:J([+-]\d)\s+)?(\d{1,2})[:h](\d{2})/); return m ? { j: m[1] != null ? +m[1] : null, h: m[2].padStart(2, "0") + ":" + m[3] } : { j: null, h: "" }; };
+  const min = v => { const d = DJ(v); if(!d.h) return null; let n = +d.h.slice(0, 2) * 60 + +d.h.slice(3); if(d.j != null) return n + d.j * 1440; if(n < 8 * 60) n += 24 * 60; return n; };
+  /* un seul champ date + heure (datetime-local), stocké relativement au jour J : « 21:00 », « J-1 21:00 », « J+1 01:30 » */
+  let BASE = "";   /* date de l'événement (AAAA-MM-JJ) ; LIENS_MUS.jour(date) */
+  const jour = d => { BASE = /^\d{4}-\d\d-\d\d$/.test(d || "") ? d : ""; };
+  const base0 = () => BASE || new Date().toISOString().slice(0, 10);
+  const ajoutJ = (d, k) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
+  const versLocal = v => { const d = DJ(v), n = min(v); if(n == null) return ""; const j = d.j != null ? d.j : n >= 1440 ? 1 : 0; return ajoutJ(base0(), j) + "T" + d.h; };
+  /* ancienne saisie en deux champs (date + heure) : réunies pour l'affichage */
+  const avecDate = (v, d) => { const x = DJ(v); if(!x.h || x.j != null || !/^\d{4}-\d\d-\d\d$/.test(d || "")) return v; const k = Math.round((new Date(d + "T12:00:00Z") - new Date(base0() + "T12:00:00Z")) / 864e5); return k === 0 ? v : "J" + (k < 0 ? "" : "+") + k + " " + x.h; };
+  const dtHtml = (attrs, v, dis) => `<input type="datetime-local" class="dtg" ${attrs || ""} value="${versLocal(v)}"${dis || ""} aria-label="Date et heure">`;
+  const dtVal = el => { const v = el.value; if(!v) return ""; const [d, h] = v.split("T"), j = Math.round((new Date(d + "T12:00:00Z") - new Date(base0() + "T12:00:00Z")) / 864e5), hh = h.slice(0, 5);
+    return j === 0 && +hh.slice(0, 2) >= 8 ? hh : "J" + (j < 0 ? "" : "+") + j + " " + hh; };
+  const dtTxt = v => { const d = DJ(v), n = min(v); if(n == null) return ""; const j = d.j != null ? d.j : n >= 1440 ? 1 : 0; return (j < 0 ? "veille " : j > 0 ? "lendemain " : "") + d.h.replace(":", "h"); };
   const lien = id => T.find(x => x.id === id) || P.find(x => x.id === id);
   const parH = h => T.filter(x => x.h === h);
   const heureDe = (rep, id) => { const t = T.find(x => x.id === id); return t ? min(rep[t.h]) : null; };
-  const cle = (m, rep) => { if(!m.lien && m.h){ const n = min(m.h); if(n != null) return n; }   /* moment libre avec sa propre heure */
+  const cle = (m, rep) => { if((!m.lien || P.some(p => p.id === m.lien)) && m.h){ const n = min(m.h); if(n != null) return n; }   /* moment libre avec sa propre heure */
     const t = T.find(x => x.id === m.lien); if(t){ const n = min(rep[t.h]); return n == null ? null : n + t.o / 100; }
     const p = P.find(x => x.id === m.lien); if(!p) return null;
     const q = p.m ? [].concat(rep[p.m] || [])[0] : "", w = q && QUAND.find(([re]) => re.test(q)), ap = w ? w[1] : p.ap, d = w ? w[2] : p.d;
@@ -63,5 +77,5 @@ window.LIENS_MUS = (() => {
   const enreg = (E, j, resume) => E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: j.jeux.musique, resume: resume || "musique : ordre selon les horaires", who: (j.fiche || {}).prenoms || "" });
   const horaires = T.map(t => t.h).filter((h, i, a) => a.indexOf(h) === i);
   const reponses = P.flatMap(p => [p.m, "trad_" + p.id, p.id]).concat(["binomes", "m12", "blind", "bingo", "karaoke"]).filter(Boolean);
-  return { T, P, min, lien, parH, cle, trier, lier, present, ajoute, enreg, horaires, reponses };
+  return { T, P, min, DJ, jour, avecDate, dtHtml, dtVal, dtTxt, lien, parH, cle, trier, lier, present, ajoute, enreg, horaires, reponses };
 })();

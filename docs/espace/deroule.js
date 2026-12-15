@@ -7,14 +7,15 @@ window.DEROULE = (() => {
   const PHASE = { mairie_e: "cer", mairie_s: "cer", eglise_e: "cer", eglise_s: "cer", laique_e: "cer", laique_s: "cer", apero: "apero", entree: "repas", table: "repas", discours: "repas",
     gateau: "repas", bougies: "repas", coupe: "repas", dbouteille: "repas", saucisson: "repas", bouteille: "repas", ruban: "repas", chaussure: "repas", binomes: "anim", m12: "anim", blind: "anim", bingo: "anim", karaoke: "anim",
     bal: "soiree", bouquet: "soiree", jarretiere: "soiree", fin: "fin" };
-  const hm = n => { n = Math.round(n) % (24 * 60); return String(Math.floor(n / 60)).padStart(2, "0") + "h" + String(n % 60).padStart(2, "0"); };
+  const hm = n => { n = ((Math.round(n) % 1440) + 1440) % 1440; return String(Math.floor(n / 60)).padStart(2, "0") + "h" + String(n % 60).padStart(2, "0"); };
   const ok = v => v != null && String(v).trim() !== "" && v !== "À définir ensemble";
 
   /* lignes du déroulé, dans l'ordre */
   const lignes = j => {
     const R = j.rep || {}, LM = window.LIENS_MUS, J = (j.jeux || {}).musique || { moments: [] }, L = [];
     const info = (k, ph, t, det, hk) => { const n = LM.min(R[hk || k]); if(n == null && !det) return; L.push({ n, ph, t, det: det || "", mus: [] }); };
-    if(ok(R.install_h) || ok(R.install_j)) L.push({ n: LM.min(R.install_h), ph: "prep", t: "Installation du matériel", det: [ok(R.install_j) ? "le " + new Date(R.install_j + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "", ok(R.gerant) ? "contact salle : " + R.gerant : ""].filter(Boolean).join(" · "), mus: [] });
+    if(ok(R.install_h) || ok(R.install_j)){ const v = LM.avecDate(R.install_h || "", R.install_j);
+      L.push({ n: LM.min(v), ph: "prep", t: "Installation du matériel", det: [LM.dtTxt(v) ? "prévue " + LM.dtTxt(v) : "", ok(R.gerant) ? "contact salle : " + R.gerant : ""].filter(Boolean).join(" · "), mus: [] }); }
     [["mairie", "Mairie"], ["eglise", "Église"], ["laique", "Cérémonie laïque"]].forEach(([k, l]) => { if(R[k] === "Oui" && !J.moments.some(m => m.lien === k + "_e")) info(k, "cer", l, [R[k + "_l"], R[k + "_off"] ? "officiant : " + R[k + "_off"] : ""].filter(ok).join(" · "), k + "_h"); });
     if(ok(R.couple_h)) info("couple_h", "apero", "Photos de vous", R.prep_hl && ok(R.prep_hl) ? "préparatifs : " + R.prep_hl : "");
     if(ok(R.groupe_h)) info("groupe_h", "apero", "Photos de groupe");
@@ -38,7 +39,8 @@ window.DEROULE = (() => {
   };
 
   function view(E, j){
-    const app = E.app, f = j.fiche || {}, R = j.rep || {}, L = lignes(j), phs = [...new Set(L.map(x => x.ph))];
+    window.LIENS_MUS.jour((j.fiche || {}).date);
+    const LM = window.LIENS_MUS, app = E.app, f = j.fiche || {}, R = j.rep || {}, L = lignes(j), phs = [...new Set(L.map(x => x.ph))];
     const date = f.date ? new Date(f.date + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
     const lieu = [R.salle, R.salle_adr].filter(ok).join(" · ");
     app.innerHTML = `<style>
@@ -54,17 +56,17 @@ window.DEROULE = (() => {
     <h1 style="margin-top:14px">🗓 Déroulé${f.titre ? " · " + E.esc(f.titre) : ""}</h1>
     <p class="sub" style="margin-bottom:4px">${E.esc([date, lieu].filter(Boolean).join(" · "))}</p>
     <div class="dr-leg">${phs.map(p => `<span class="lg-${p}"><i style="background:${PH[p][1]}"></i>${PH[p][0]}</span>`).join("")}</div>
-    <div class="card" style="margin-top:12px">${L.length ? L.map(x => `<div class="dr-l${x.sec ? " dr-sec" : ""}"><div class="dr-h">${x.n != null ? hm(x.n) : "·"}${x.estime ? "<small>environ</small>" : ""}</div><div class="dr-b" style="background:${PH[x.ph][1]}"></div>
+    <div class="card" style="margin-top:12px">${L.length ? L.map(x => `<div class="dr-l${x.sec ? " dr-sec" : ""}"><div class="dr-h">${x.n != null ? hm(x.n) : "·"}${x.n != null && x.n < 0 ? "<small>la veille</small>" : x.n != null && x.n >= 2880 ? "<small>J+2</small>" : ""}${x.estime ? "<small>environ</small>" : ""}</div><div class="dr-b" style="background:${PH[x.ph][1]}"></div>
       <div class="dr-t"><b>${E.esc(x.t)}</b><span class="ph" style="color:${PH[x.ph][1]}">${PH[x.ph][0]}</span>${x.det ? `<span class="det">${E.esc(x.det)}</span>` : ""}
       ${x.mus.map(t => `<span class="dr-m">🎵 ${E.esc(t.titre || "")}${t.artiste ? ` <span style="color:var(--soft)">· ${E.esc(t.artiste)}</span>` : ""}${t.d ? ` <small style="color:var(--soft)">(départ ${Math.floor(t.d / 60)}:${String(Math.round(t.d % 60)).padStart(2, "0")})</small>` : ""}</span>`).join("")}</div></div>`).join("")
       : '<p class="sub" style="margin:0">Le déroulé se remplit avec les heures du questionnaire et les moments de la musique.</p>'}</div>
     ${j.role !== "admin" && j.verrou ? "" : `<div class="card" id="dradd"><h2 style="font-size:21px">＋ Ajouter un moment</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Un moment de la fête, avec ou sans musique (elle se choisit ensuite dans l'onglet Musique). Il se range tout seul à son heure.</small>
-      <div class="row" style="flex-wrap:nowrap;gap:8px"><input id="draddn" placeholder="Ex. : Remise des cadeaux" style="flex:1"><input id="draddh" type="time" style="width:auto;min-width:100px"><button class="btn pri sm" id="draddok">Ajouter</button></div></div>`}
+      <div class="row" style="flex-wrap:nowrap;gap:8px"><input id="draddn" placeholder="Ex. : Remise des cadeaux" style="flex:1">${LM.dtHtml('id="draddh"', "", "")}<button class="btn pri sm" id="draddok">Ajouter</button></div></div>`}
     ${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).length ? `<div class="card"><h2 style="font-size:21px">À savoir</h2>${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).map(([l, v]) => `<p style="margin:6px 0;font-size:15px"><span style="color:var(--soft)">${l} :</span> ${E.esc(v)}</p>`).join("")}</div>` : ""}`;
     document.getElementById("drback").onclick = E.back; document.getElementById("drprint").onclick = () => print();
     const pc = document.getElementById("drprintc"); if(pc) pc.onclick = () => { document.body.classList.add("imp-client"); const fin = () => { document.body.classList.remove("imp-client"); removeEventListener("afterprint", fin); }; addEventListener("afterprint", fin); print(); setTimeout(fin, 60000); };
     /* ＋ Ajouter un moment : nom + heure, musique facultative (elle se choisit ensuite dans l'onglet Musique) */
-    const bAdd = document.getElementById("draddok"); if(bAdd) bAdd.onclick = () => { const n = document.getElementById("draddn").value.trim(), h = document.getElementById("draddh").value; if(!n) return E.toast("Donnez un nom au moment");
+    const bAdd = document.getElementById("draddok"); if(bAdd) bAdd.onclick = () => { const n = document.getElementById("draddn").value.trim(), h = window.LIENS_MUS.dtVal(document.getElementById("draddh")); if(!n) return E.toast("Donnez un nom au moment");
       j.jeux = j.jeux || {}; const J = j.jeux.musique = j.jeux.musique || window.MUSIQUE.neuf(j); J.moments.push(Object.assign({ l: n.slice(0, 80), t: [], perso: true }, h ? { h } : {}));
       window.LIENS_MUS.lier(j); window.LIENS_MUS.trier(J, j.rep || {});
       window.LIENS_MUS.enreg(E, j, "moment ajouté depuis le déroulé : " + n).then(x => { if(!x.ok) throw new Error(x.error); E.toast("✓ Moment ajouté"); }).catch(err => E.toast("Non enregistré (" + err.message + ")"));
