@@ -43,7 +43,7 @@ window.URG = (() => {
     if(!pre){
       if(OPTIONS.aMusique(j)){ const M = (j.jeux || {}).musique, n = M ? (M.moments || []).length : 0, k = M ? (M.moments || []).filter(m => (m.t || []).length).length : 0;
         L.push({ id: "musique", ic: "🎵", t: "Vos musiques", info: M ? k + " / " + n + " moments avec musique" : "pas encore commencé", fait: n > 0 && k * 2 >= n, go: "mopen" }); }
-      if(OPTIONS.aAnimations(j)){ const J = j.jeux || {}, deja = J.bin || J.m12 || ["blindtest", "karaoke", "kara_titres", "bingo"].some(k => H.ANS(rep[k]));
+      if(OPTIONS.aAnimations(j)){ const J = j.jeux || {}, deja = J.bin || J.m12 || ["blindtest", "karaoke", "kara_titres", "bingo", "jeux", "enf_jeux"].some(k => H.ANS(rep[k]));
         L.push({ id: "anim", ic: "🎲", t: "Vos animations", info: deja ? "en cours" : "pas encore commencé", fait: !!deja, go: "jopen" }); }
       if(OPTIONS.aPhotobooth(j)){ const ok = (rep.pb_tpls || []).length > 0 || H.ANS(rep.pb_tpl), tx = H.ANS(rep.pb_texte);
         L.push({ id: "pb", ic: "📸", t: "Votre photobooth", info: ok && tx ? "modèle et texte choisis" : ok ? "manque : le texte" : "manque : le modèle", fait: ok && tx, go: "pbopen" }); }

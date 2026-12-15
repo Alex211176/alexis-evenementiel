@@ -105,6 +105,7 @@ window.JEUX = (() => {
   const ANIMS = [
     { g: "blind", k: "blind", ic: "🎧", t: "Blind test", d: "Des extraits à reconnaître, par équipes, avec vos années et vos souvenirs", q: ["blindtest"] },
     { g: "kara", k: "karaoke", ic: "🎤", t: "Karaoké", d: "Paroles sur grand écran, micro sans fil", q: ["kara_titres", "kara_moment"] },
+    { g: "enf", k: "enfants", ic: "🧒", t: "Animations enfants", d: "Jeux, sculpture sur ballons, le bon moment pour les enfants", q: ["ballons", "enf_jeux", "enf_moment", "enf_anim"], si: R => R.enfants === "Oui" },
     { g: "bingo", k: "bingo", ic: "🪩", t: "Bingo Disco", d: "Le bingo musical : des grilles de titres, la salle chante et coche", q: ["bingo_format", "bingo_moment", "bingo_titres", "bingo_lots"] } ];
   const repBadge = (j, k) => { const v = (j.rep || {})[k]; return v === "Oui" ? ' <span class="jx-tag" style="color:var(--ok)">👍 oui</span>' : v === "Non" ? ' <span class="jx-tag" style="color:var(--warn)">👎 non</span>' : v ? ' <span class="jx-tag">🤔 à voir</span>' : ""; };
   function animV(E, j, an){
@@ -119,7 +120,7 @@ window.JEUX = (() => {
     const draw = () => { const oui = R[an.k] === "Oui";
       app.innerHTML = `<button class="btn sm" id="jxback">← Animations</button><h1 style="margin-top:14px">${an.ic} ${an.t}</h1><p class="sub">${an.d}.</p>
         <div class="card"><h2>Ça vous tente ?</h2>${champ(Q[an.k])}</div>
-        ${oui ? `<div class="card">${an.q.filter(k => Q[k]).map(k => `<label class="f">${E.esc(Q[k].l)}</label>${champ(Q[k])}`).join("")}</div>` : ""}`;
+        ${oui ? `<div class="card">${an.q.filter(k => Q[k] && (!Q[k].vis || Q[k].vis(R))).map(k => `<label class="f">${E.esc(Q[k].l)}</label>${champ(Q[k])}`).join("")}</div>` : ""}`;
       document.getElementById("jxback").onclick = () => { Object.keys(tm).forEach(k => { clearTimeout(tm[k]); save(k, R[k]); }); view(E, j); }; };
     app.onchange = e => { const c = e.target.closest(".chips[data-q]"); if(!c) return; const k = c.dataset.q;
       save(k, c.dataset.t === "c" ? [...c.querySelectorAll("input:checked")].map(i => i.value) : e.target.value);
@@ -141,7 +142,7 @@ window.JEUX = (() => {
           <a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes${badge(j, "bin")}<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
           <a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo${badge(j, "defis")}<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>
 ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices || []).filter(x => x.jeu === k); return `<a class="qsec" data-g="${k}"><span class="ic">${S.ic}</span><div class="t">${S.t}${badge(j, k)}<small>Une surprise préparée en secret par un ami${cp.length ? " · confié à " + E.esc(cp.map(x => x.nom).join(", ")) : ""}</small></div><span style="color:var(--soft)">›</span></a>`; }).join("")}
-          ${ANIMS.map(a => `<a class="qsec" data-g="${a.g}"><span class="ic">${a.ic}</span><div class="t">${a.t}${repBadge(j, a.k)}<small>${a.d}</small></div><span style="color:var(--soft)">›</span></a>`).join("")}
+          ${ANIMS.filter(a => !a.si || a.si(j.rep || {})).map(a => `<a class="qsec" data-g="${a.g}"><span class="ic">${a.ic}</span><div class="t">${a.t}${repBadge(j, a.k)}<small>${a.d}</small></div><span style="color:var(--soft)">›</span></a>`).join("")}
           <a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois${badge(j, "m12")}<small>13 joueurs, un objet à rapporter par mois, des gages${m12.secret ? " · 🤫 préparé en secret" + ((j.complices || []).some(x => x.jeu === "m12") ? " par " + E.esc((j.complices || []).filter(x => x.jeu === "m12").map(x => x.nom).join(", ")) : "") : m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>
         </div>`;
       if(j.role === "admin") app.insertAdjacentHTML("beforeend", `<div class="card priv"><h2 style="font-size:23px">Tes trames</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Ce que tu coches dans les trames devient la présélection proposée à tous les clients.</small>
