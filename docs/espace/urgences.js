@@ -12,8 +12,8 @@ window.URG = (() => {
   const niveau = (j, id) => (j.urgE || {})[id] != null ? +j.urgE[id] : general(j.urgG, id);
   /* 0 étoile ou rien à faire : 3 étoiles en transparence (toujours visibles) */
   const st = n => n > 0 ? `<span class="urg" title="Urgence ${n} / 3">${"★".repeat(n)}</span>` : `<span class="urg urgfait" title="Pas d'urgence">★★★</span>`;
-  /* Alexis connecté (hors vue client) : 3 étoiles qu'il touche pour régler cet événement ; les éteintes restent visibles, en transparence */
-  const edit = j => j && j.role === "admin" && !j._orig;
+  /* Alexis connecté (même en vue client) : 3 étoiles qu'il touche pour régler cet événement ; les éteintes restent visibles, en transparence */
+  const edit = j => !!(j && (j.role === "admin" || j._orig || j._vueClient));   // Alexis, y compris en vue client
   const ed = (id, n) => `<span class="urg urged" data-urgid="${id}" title="Urgence ${n} / 3 : touchez pour changer (cet événement)">${[1, 2, 3].map(k => `<i data-k="${k}" class="${k <= n ? "on" : ""}">★</i>`).join("")}</span>`;
   const OK = '<span class="urgok" title="Rien à faire : c\'est complet">✓</span>';
   const fait = (j, id) => { try{ const x = items(j).find(y => y.id === id); return !!(x && x.fait); }catch(e){ return false; } };
@@ -27,6 +27,7 @@ window.URG = (() => {
     e.preventDefault(); e.stopPropagation();
     const j = CUR.j, c = CUR.ctx, id = i.parentNode.dataset.urgid, k = +i.dataset.k, n = niveau(j, id) === k ? k - 1 : k;   // toucher la dernière étoile allumée l'éteint (jusqu'à 0)
     j.urgE = Object.assign({}, j.urgE || {}, { [id]: n });
+    if(j._orig) j._orig.urgE = j.urgE;
     document.querySelectorAll(`.urged[data-urgid="${id}"]`).forEach(sp => { sp.title = "Urgence " + n + " / 3 : touchez pour changer (cet événement)"; sp.querySelectorAll("i").forEach(x => x.classList.toggle("on", +x.dataset.k <= n)); });
     clearTimeout(tmrE); tmrE = setTimeout(() => c.call({ action: "urgset", album: c.G, pw: c.pw, evt: true, urg: j.urgE })
       .then(r => { if(!r.ok) throw new Error(r.error); c.toast("✓ Urgence enregistrée pour cet événement"); }).catch(err => c.toast("Non enregistré (" + err.message + ")")), 600); }, true);
