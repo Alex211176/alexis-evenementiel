@@ -172,6 +172,19 @@ function handle_(req) {
     const L = req.id ? (j.id ? [j] : []) : (j.data || []);
     return { ok: true, res: L.map(x => ({ id: String(x.id), titre: x.title || '', artiste: (x.artist || {}).name || '', album: (x.album || {}).title || '', dur: x.duration || 0, preview: x.preview || '', lien: x.link || '' })) };
   }
+  if (req.action === 'youtube') {   // recherche YouTube (Data API v3, clé YT_KEY) pour l'écran Musique ; écoute par le lecteur YouTube intégré
+    const key = props_().getProperty('YT_KEY'); if (!key) return { ok: false, error: 'clé YouTube à ajouter (réglage Alexis)' };
+    const r = UrlFetchApp.fetch('https://www.googleapis.com/youtube/v3/search?' + ['part=snippet', 'type=video', 'maxResults=20', 'videoEmbeddable=true', 'regionCode=FR', 'q=' + encodeURIComponent(String(req.q || '').slice(0, 100)), 'key=' + encodeURIComponent(key)].join('&'), { muteHttpExceptions: true });
+    const j = JSON.parse(r.getContentText() || '{}'); if (r.getResponseCode() !== 200) return { ok: false, error: ((j.error || {}).message || r.getResponseCode() + '').slice(0, 160) };
+    const dec = t => String(t || '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    return { ok: true, res: (j.items || []).map(x => ({ id: (x.id || {}).videoId, titre: dec((x.snippet || {}).title), chaine: dec((x.snippet || {}).channelTitle), img: (((x.snippet || {}).thumbnails || {}).medium || {}).url || '' })).filter(x => x.id) };
+  }
+  if (req.action === 'ytkey') {   // Alexis colle sa clé YouTube Data API (jamais renvoyée au navigateur)
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    if (req.get) return { ok: true, has: !!props_().getProperty('YT_KEY') };
+    const k = String(req.key || '').trim(); if (!/^AIza[0-9A-Za-z_\-]{30,}$/.test(k)) return { ok: false, error: 'clé invalide (elle commence par AIza)' };
+    props_().setProperty('YT_KEY', k); return { ok: true, has: true };
+  }
   if (req.action === 'm3u') {   // playlist M3U des moments clés dans le Dropbox d'Alexis : « Moment - Artiste - Titre »
     if (role !== 'admin') return { ok: false, error: 'admin' };
     return m3u_(album);
