@@ -914,7 +914,8 @@ function espGet_(album, role) {
   if (role !== 'admin' && out.jeux.m12 && out.jeux.m12.secret) out.jeux = Object.assign({}, out.jeux, { m12: { secret: true } });   // 12 mois confié à un complice : surprise
   out.complices = (d.complices || []).map(x => ({ code: x.code, nom: x.nom, tel: x.tel, jeu: x.jeu, le: x.le, pret: x.jeu === 'm12' ? !!(((d.jeux || {}).m12 || {}).par) : !!((d.secretJeux || {})[x.jeu] || {}).maj }));   // sans le contenu : c'est une surprise
   if (role === 'admin') out.secretJeux = d.secretJeux || {};
-  out.urgG = urgGlobal_(); out.urgE = d.urg || {};   // ⭐ urgences (général, puis propre à cet événement)
+  out.urgG = urgGlobal_(); out.urgE = d.urg || {};
+  try { out.ogm = !!ogmFile_(album); } catch (e) { out.ogm = false; }   // 🎙 message d'accueil du livre d'or déjà enregistré   // ⭐ urgences (général, puis propre à cet événement)
   out.rep = d.rep || {}; out.rouvert = !!d.rouvert; out.limite = espLimite_(d); out.verrou = espVerrou_(d);
   if (role === 'admin') { out.secret = d.secret || []; out.hist = (d.hist || []).slice(-600); out.code = props_().getProperty('pw_' + album) || ''; }
   return out;

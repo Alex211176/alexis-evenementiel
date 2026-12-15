@@ -118,7 +118,7 @@ window.OPTIONS = (() => {
           const envoyer = async blob => { const P = await import("/album/mp2.js?v=1"), og = await P.versOGM(blob);
             const x = await E.call({ action: "ogmput", album: E.G, pw: E.pw, ogm: true, mime: "audio/mpeg", data: await M.toB64(og) }); return !!x.ok; };
           M.recorder(r, { label: "Enregistrer le message d'accueil", max: 120, send: envoyer,
-            done: () => { r.innerHTML = '<p style="color:var(--ok);margin:6px 0 0">✓ Message d\'accueil enregistré : il sera sur le téléphone le jour J.</p><button class="btn sm" id="oprecag" style="margin-top:8px">🎙 Le refaire</button>'; document.getElementById("oprecag").onclick = draw; ogmVoir(); } });
+            done: () => { r.innerHTML = '<p style="color:var(--ok);margin:6px 0 0">✓ Message d\'accueil enregistré : il sera sur le téléphone le jour J.</p><button class="btn sm" id="oprecag" style="margin-top:8px">🎙 Le refaire</button>'; document.getElementById("oprecag").onclick = draw; j.ogm = true; ogmVoir(); } });
         }).catch(() => { r.innerHTML = '<small style="color:var(--soft)">Enregistrement indisponible sur ce navigateur.</small>'; }); };
       draw(); return;
     }
