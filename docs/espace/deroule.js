@@ -57,7 +57,7 @@ window.DEROULE = (() => {
     ${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).length ? `<div class="card"><h2 style="font-size:21px">À savoir</h2>${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).map(([l, v]) => `<p style="margin:6px 0;font-size:15px"><span style="color:var(--soft)">${l} :</span> ${E.esc(v)}</p>`).join("")}</div>` : ""}`;
     document.getElementById("drback").onclick = E.back; document.getElementById("drprint").onclick = () => print();
     /* ＋ Ajouter un moment : nom + heure, musique facultative (elle se choisit ensuite dans l'onglet Musique) */
-    const ok = document.getElementById("draddok"); if(ok) ok.onclick = () => { const n = document.getElementById("draddn").value.trim(), h = document.getElementById("draddh").value; if(!n) return E.toast("Donnez un nom au moment");
+    const bAdd = document.getElementById("draddok"); if(bAdd) bAdd.onclick = () => { const n = document.getElementById("draddn").value.trim(), h = document.getElementById("draddh").value; if(!n) return E.toast("Donnez un nom au moment");
       j.jeux = j.jeux || {}; const J = j.jeux.musique = j.jeux.musique || window.MUSIQUE.neuf(j); J.moments.push(Object.assign({ l: n.slice(0, 80), t: [], perso: true }, h ? { h } : {}));
       window.LIENS_MUS.lier(j); window.LIENS_MUS.trier(J, j.rep || {});
       window.LIENS_MUS.enreg(E, j, "moment ajouté depuis le déroulé : " + n).then(x => { if(!x.ok) throw new Error(x.error); E.toast("✓ Moment ajouté"); }).catch(err => E.toast("Non enregistré (" + err.message + ")"));
