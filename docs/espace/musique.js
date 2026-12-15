@@ -76,7 +76,7 @@ window.MUSIQUE = (() => {
     const draw = () => {
       if(mode === "deroule"){ const O = ordre();
         app.innerHTML = `<button class="btn sm" id="muback">← Votre espace</button> <button class="btn sm" id="mudprint">📄 Version à imprimer</button><h1 style="margin-top:14px">🗓 Déroulé</h1>
-          <p class="sub">Chaque moment : un nom, une date et une heure, et si vous voulez une ou plusieurs musiques. Tout se range seul par heure ; sans heure, placez-le avec ↑ ↓. Les heures du questionnaire sont les mêmes ici. <span class="saved" id="musv"></span></p>
+          <p class="sub">Tous les moments de la fête, rangés par heure. Touchez un moment pour régler son heure, ajouter des musiques ou un commentaire. <span class="saved" id="musv"></span></p>
           <div class="card">${O.map(rowM).join("") || '<p class="sub" style="margin:0">Aucun moment pour l\'instant.</p>'}${ajoutHTML()}</div>
           ${admin ? suggestionsHTML() : ""}
           <audio id="muau" controls preload="none" style="width:100%;display:none;position:sticky;bottom:8px"></audio>`;
