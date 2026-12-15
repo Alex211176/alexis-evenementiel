@@ -22,6 +22,8 @@ window.URG = (() => {
     if(f) return st(0) + OK;   /* fait : plus d'urgence, pour tout le monde (étoiles transparentes + ✓) */
     if(edit(j)) return ed(id, n);
     return f ? st(0) + OK : st(n); };
+  /* même présentation pour toute chose (ex. une animation « a:bin ») dont l'appelant sait si elle est réglée */
+  const etoiles = (j, id, f) => f ? st(0) + OK : edit(j) ? ed(id, niveau(j, id)) : st(niveau(j, id));
   let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
   const bind = (j, ctx) => { CUR = { j, ctx }; };
   document.addEventListener("click", e => { const i = e.target.closest(".urged:not(.urgpg) [data-k]"); if(!i || !CUR || !edit(CUR.j)) return;
@@ -104,5 +106,5 @@ window.URG = (() => {
       else if(d.raz){ delete M[d.raz]; save(); redraw(d.raz); } };
     draw(); scrollTo(0, 0);
   };
-  return { init, bind, items, carte, wire, badge, niveau, reglage };
+  return { init, bind, etoiles, items, carte, wire, badge, niveau, reglage };
 })();
