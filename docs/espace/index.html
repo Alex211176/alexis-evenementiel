@@ -100,7 +100,7 @@ input::-webkit-date-and-time-value{text-align:left}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=18"></script>
+<script src="questions.js?v=19"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=53"></script>
 <script src="liens.js?v=2"></script>
@@ -361,7 +361,17 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
 }
 
 /* ================= Questionnaire ================= */
+/* 🕰 Déroulé : les heures dans l'ordre chronologique (la question « qui » du discours suit son heure) ; sans heure : à la fin, dans l'ordre prévu */
+function chrono(sc){
+  if(sc.id !== "der") return sc.q;
+  const rep = (window.__repChrono || {}), lie = { discours_h: ["discours"] }, deja = new Set(Object.values(lie).flat());
+  const blocs = [], reste = [];
+  sc.q.forEach((q, i) => { if(deja.has(q.k)) return; if(q.t === "h") blocs.push({ i, n: LIENS_MUS.min(rep[q.k]), q: [q].concat((lie[q.k] || []).map(k => sc.q.find(x => x.k === k)).filter(Boolean)) }); else reste.push(q); });
+  blocs.sort((a, b) => (a.n == null) - (b.n == null) || (a.n || 0) - (b.n || 0) || a.i - b.i);
+  return blocs.flatMap(b => b.q).concat(reste);
+}
 function quest(j, pw, secId){
+  window.__repChrono = j.rep || {};
   const admin = j.role === "admin", f = j.fiche || {}, rep = j.rep = j.rep || {}, TK = QTYPE(f.type), asCli = admin && j._vueClient, pre = (!admin || asCli) && AVANT.includes(j.statut || "");
   let secs = secsVue(asCli ? Object.assign({}, j, { role: "client" }) : j, TK);
   /* avant le devis : une seule page, courte, sans sommaire */
@@ -404,7 +414,7 @@ function quest(j, pw, secId){
   const qhist = q => { if(!admin || !lastBy[q.k]) return ""; const h = lastBy[q.k];
     return `<div class="qh priv-in">${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2 $4h$5"))} · ${esc(h.par)}${ANS(h.avant) ? " · avant : " + esc(val(h.avant)) : ""}</div>`; };
   app.innerHTML = `${head}<p class="sub" style="margin:14px 0 2px">${pre ? "" : `Rubrique ${i + 1} / ${secs.length}`}</p><h1>${sc.ic} ${esc(sc.t)}</h1>${sc.a ? `<p class="sub">${esc(sc.a)}</p>` : ""}${lockTxt}
-    <div class="card"><div style="text-align:right;margin:-4px 0 -6px"><span class="saved" id="qsv"></span></div><div id="qs">${sc.q.filter(q => !q.pour || q.pour.includes(TK)).map(q => `<div class="q" data-k="${q.k}"><b>${esc(q.l)}</b>${q.a ? `<small>${esc(q.a)}</small>` : ""}${q.url ? `<a class="btn sm" href="${esc(q.url[0])}" target="_blank" rel="noopener" style="margin:0 0 8px">${esc(q.url[1])}</a>` : ""}${field(q)}${qhist(q)}</div>`).join("")}</div></div>
+    <div class="card"><div style="text-align:right;margin:-4px 0 -6px"><span class="saved" id="qsv"></span></div><div id="qs">${chrono(sc).filter(q => !q.pour || q.pour.includes(TK)).map(q => `<div class="q" data-k="${q.k}"><b>${esc(q.l)}</b>${q.a ? `<small>${esc(q.a)}</small>` : ""}${q.url ? `<a class="btn sm" href="${esc(q.url[0])}" target="_blank" rel="noopener" style="margin:0 0 8px">${esc(q.url[1])}</a>` : ""}${field(q)}${qhist(q)}</div>`).join("")}</div></div>
     ${pre ? `<div class="card" style="border-color:var(--acc)"><h2 style="font-size:23px">Et ensuite ?</h2><p style="margin:0;font-size:15px">Une fois votre date réservée, nous préparerons ensemble chaque détail : le déroulé de votre soirée, vos musiques moment par moment, des jeux à votre image, les surprises de vos proches… Chaque fête que j'anime est unique : rien n'est copié-collé d'une soirée à l'autre, et c'est ce qui la rendra vraiment la vôtre.</p></div>` : ""}
     ${sc.id === "inv" && !pre ? `<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div><b style="font-weight:400">👥 Liste détaillée de vos invités</b><small style="display:block;color:var(--soft)">Facultatif · ${(((j.jeux || {}).inv || {}).liste || []).length ? j.jeux.inv.liste.length + " invités saisis" : "groupes, âges des enfants… pour adapter photos de groupe et animations"}</small></div><button class="btn sm" id="iopen">${(((j.jeux || {}).inv || {}).liste || []).length ? "Ouvrir" : "Essayer"}</button></div></div>` : ""}
     <div class="qnav">${i > 0 ? `<button class="btn" id="qprev">← ${esc(secs[i - 1].t)}</button>` : "<span></span>"}${i < secs.length - 1 ? `<button class="btn pri" id="qnext">${esc(secs[i + 1].t)} →</button>` : `<button class="btn pri" id="qend">Terminer</button>`}</div>`;
