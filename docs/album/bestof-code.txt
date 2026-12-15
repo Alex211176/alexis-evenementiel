@@ -45,6 +45,9 @@ function handle_(req) {
   if (req.action === 'evtcode') return evtCode_(String(req.code || ''));
   /* liens courts pour les QR codes : alexisevenementiel.fr/L/AB12CD → une page du site (QR plus petit, lisible de plus loin) */
   if (req.action === 'short') return short_(String(req.url || ''));
+  /* 🔗 programme partagé (page publique, sans mot de passe) : version client, invités ou complète selon le lien */
+  if (req.action === 'progget') { const v = props_().getProperty('PG_' + String(req.t || '').replace(/[^\w-]/g, '')); if (!v) return { ok: false, error: 'lien' };
+    const [al, vue] = v.split('|'), d = espData_(al) || {}, p = ((d.prog || {})[vue]) || {}; return p.data ? { ok: true, vue: vue, data: p.data, le: p.le || '' } : { ok: false, error: 'lien' }; }
   if (req.action === 'unshort') { const u = props_().getProperty('L_' + String(req.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return u ? { ok: true, url: u } : { ok: false, error: 'lien' }; }
   /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
   if (req.action === 'likes' || req.action === 'like') {
@@ -353,6 +356,15 @@ function handle_(req) {
       case 'evtset':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return evtSet_(album, req);
+      case 'progpub': {   // publie (ou met à jour) la page du programme pour une version : client, invites, tout (Alexis seulement)
+        const vue = String(req.vue || ''); if (['client', 'invites', 'tout'].indexOf(vue) < 0) return { ok: false, error: 'vue' };
+        if (vue === 'tout' && role !== 'admin') return { ok: false, error: 'admin' };
+        const txt = JSON.stringify(req.data || {}); if (txt.length > 60000) return { ok: false, error: 'trop long' };
+        const lk = LockService.getScriptLock(); lk.waitLock(25000);
+        try { const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] }; d.prog = d.prog || {}; const p = d.prog[vue] || {};
+          if (!p.tok) { p.tok = Utilities.getUuid().replace(/-/g, '').slice(0, 20); props_().setProperty('PG_' + p.tok, album + '|' + vue); }
+          if (JSON.stringify(p.data || {}) !== txt) { p.data = JSON.parse(txt); p.le = stamp_(); d.prog[vue] = p; espSave_(album, d); }
+          return { ok: true, tok: p.tok }; } finally { lk.releaseLock(); } }
       case 'musup':    // 📎 musique jointe par le client ou Alexis : envoyée en morceaux dans le Dropbox (dossier de l'événement, à côté des playlists M3U)
         return musUp_(album, req);
       case 'ogmput':   // message d'accueil du livre d'or, enregistré par Alexis ou les clients
@@ -943,6 +955,7 @@ function espGet_(album, role) {
   if (role === 'admin') out.secretJeux = d.secretJeux || {};
   out.urgG = urgGlobal_(); out.urgE = d.urg || {};
   try { out.ogm = !!ogmFile_(album); } catch (e) { out.ogm = false; }   // 🎙 message d'accueil du livre d'or déjà enregistré   // ⭐ urgences (général, puis propre à cet événement)
+  out.prog = {}; Object.keys(d.prog || {}).forEach(v => { if (role === 'admin' || v !== 'tout') out.prog[v] = d.prog[v].tok; });   // jetons des pages partagées (sans la version complète pour le client)
   out.rep = d.rep || {}; out.rouvert = !!d.rouvert; out.limite = espLimite_(d); out.verrou = espVerrou_(d);
   if (role === 'admin') { out.secret = d.secret || []; out.hist = (d.hist || []).slice(-600); out.code = props_().getProperty('pw_' + album) || ''; }
   return out;

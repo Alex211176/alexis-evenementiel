@@ -37,7 +37,7 @@ window.DEROULE = (() => {
     J.moments.forEach(m => { const c = LM.cle(m, R), p = PHASE[m.lien] || phaseDe(m.l) || (m.t || []).length && "mus" || (L.length ? L[L.length - 1].ph : "mus");   /* étiquette : lien, sinon le nom, sinon « moment musical » s'il y a de la musique, sinon celle du moment d'avant */
       const det0 = m.lien === "discours" && !m.c && ok(R.discours) ? R.discours : m.lien === "prepa" && ok(R.prep_hl) ? R.prep_hl : m.lien === "groupe" && LM.groupesPhoto(j).length ? "📋 groupes : " + LM.groupesPhoto(j).map(([g, n]) => g + " (" + n + ")").join(" · ") : m.lien === "install" && ok(R.gerant) ? "contact salle : " + R.gerant : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
         : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "", det = [det0, m.c || ""].filter(Boolean).join(" · ");   /* + commentaire du moment */
-      L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !!m.lien && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
+      L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], ninv: !!m.ninv, estime: c != null && !!m.lien && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
     /* 🔒 notes secrètes d'Alexis qui ont une heure (jamais envoyées au client) */
     if(j.role === "admin" && !j._orig) (j.secret || []).filter(x => x.h && !x.fait).forEach(x => L.push({ n: LM.min(x.h), ph: "secret", sec: 1, t: "🔒 " + x.t, det: "Masqué au client", mus: x.mus || [] }));
     /* tri : par heure ; une ligne sans heure suit le moment qui la précédait */
@@ -45,9 +45,27 @@ window.DEROULE = (() => {
     return L.sort((a, b) => a.k - b.k || a.i - b.i);
   };
 
-  function view(E, j){
+  /* trois versions : tout (Alexis, avec 🔒), client (sans les surprises d'Alexis), invités (sans ce que le client cache à ses invités, ni les contacts) */
+  const VUES = { tout: "Tout (avec 🔒)", client: "Version client", invites: "Version invités" };
+  const filtre = (L, vue) => L.filter(x => vue === "tout" || (!x.sec && (vue !== "invites" || !x.ninv)))
+    .map(x => vue === "invites" ? Object.assign({}, x, { det: String(x.det || "").split(" · ").filter(d => !/^contact|^traiteur|^limiteur/i.test(d)).join(" · ") }) : x);
+  const hTxt = x => x.n != null ? hm(x.n) : "·", hSub = x => x.n != null && x.n < 0 ? "la veille" : x.n != null && x.n >= 2880 ? "J+2" : x.estime ? "environ" : "";
+  const instantane = (j, vue) => { const f = j.fiche || {}, R = j.rep || {}, L = filtre(lignes(j), vue);
+    return { titre: f.titre || "", date: f.date || "", lieu: [R.salle, R.salle_adr].filter(ok).join(" · "),
+      lignes: L.map(x => ({ h: hTxt(x), s: hSub(x), t: x.t, ph: x.ph, det: x.det || "", mus: (x.mus || []).map(t => [t.titre, t.artiste].filter(Boolean).join(" · ")) })) }; };
+  const texte = (j, vue) => { const I = instantane(j, vue), d = I.date ? new Date(I.date + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "";
+    return ["🗓 Déroulé" + (I.titre ? " · " + I.titre : ""), [d, I.lieu].filter(Boolean).join(" · "), ""].concat(I.lignes.map(x => [x.h + (x.s ? " (" + x.s + ")" : "") + "  " + x.t + (x.det ? " — " + x.det : "")].concat(x.mus.map(m => "      🎵 " + m)).join("\n"))).join("\n"); };
+  const vuesPermises = j => j.role === "admin" && !j._orig ? ["tout", "client", "invites"] : ["client", "invites"];
+  /* 🔗 pages à partager : un lien par version, mis à jour à chaque ouverture du déroulé / enregistrement */
+  let tMaj = 0;
+  const publier = (E, j, vue) => E.call({ action: "progpub", album: E.G, pw: E.pw, vue, data: instantane(j, vue) }).then(r => { if(!r.ok) throw new Error(r.error); j.prog = Object.assign({}, j.prog, { [vue]: r.tok }); return r.tok; });
+  const maj = (E, j) => { clearTimeout(tMaj); tMaj = setTimeout(() => vuesPermises(j).filter(v => (j.prog || {})[v]).forEach(v => publier(E, j, v).catch(() => {})), 1500); };
+  const lien = tok => location.origin + "/programme/?t=" + tok;
+
+  function view(E, j, vue){
     window.LIENS_MUS.jour((j.fiche || {}).date);
-    const LM = window.LIENS_MUS, app = E.app, f = j.fiche || {}, R = j.rep || {}, L = lignes(j), phs = [...new Set(L.map(x => x.ph))];
+    const VP = vuesPermises(j); vue = VP.includes(vue) ? vue : VP[0];
+    const LM = window.LIENS_MUS, app = E.app, f = j.fiche || {}, R = j.rep || {}, L = filtre(lignes(j), vue), phs = [...new Set(L.map(x => x.ph))];
     const date = f.date ? new Date(f.date + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
     const lieu = [R.salle, R.salle_adr].filter(ok).join(" · ");
     app.innerHTML = `<style>
@@ -56,27 +74,30 @@ window.DEROULE = (() => {
       .dr-t .ph{font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-left:6px}.dr-t .det{display:block;color:var(--soft);font-size:14px;margin-top:2px}
       .dr-m{display:block;font-size:14px;margin-top:3px}.dr-leg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin:6px 0 0}.dr-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
       .dr-sec{background:rgba(160,82,45,.07);border-radius:8px;padding-left:6px;padding-right:6px}.dr-sec .det{color:#a0522d!important}
-      body.imp-client .dr-sec,body.imp-client .dr-leg .lg-secret{display:none!important}
-      @media print{header,.bar,#drback,#drprint,#drprintc,#dradd,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}.dr-l{padding:6px 0}}
+      @media print{header,.bar,.dr-tools,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}.dr-l{padding:6px 0}}
     </style>
-    <button class="btn sm" id="drback">${E.retour || "← Votre espace"}</button> ${L.some(x => x.sec) ? '<button class="btn sm" id="drprint">🖨 Version complète (avec 🔒)</button> <button class="btn sm" id="drprintc">🖨 Version client (sans les surprises)</button>' : '<button class="btn sm" id="drprint">🖨 Imprimer / PDF</button>'}
+    <div class="dr-tools"><button class="btn sm" id="drback">${E.retour || "← Votre espace"}</button>
+      <div class="chips" style="margin-top:10px" id="drvue">${VP.map(v => `<label class="chip${v === vue ? " on" : ""}"><input type="radio" name="drvue" value="${v}"${v === vue ? " checked" : ""}>${VUES[v]}</label>`).join("")}</div>
+      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="drprint">🖨 Imprimer / PDF</button><button class="btn sm" id="drcopy">📋 Copier le texte</button><button class="btn sm" id="drlink">🔗 Lien à partager</button></div>
+      <div id="drlk"></div>
+      <small style="display:block;color:var(--soft);margin-top:6px">${vue === "tout" ? "Tout, y compris tes moments 🔒 : pour toi et ton équipe." : vue === "client" ? "Ce que voit le client : sans les surprises 🔒." : "Pour les invités et les amis : sans les surprises qu'on leur cache (🙈) ni les contacts."}</small></div>
     <h1 style="margin-top:14px">🗓 Déroulé${f.titre ? " · " + E.esc(f.titre) : ""}</h1>
     <p class="sub" style="margin-bottom:4px">${E.esc([date, lieu].filter(Boolean).join(" · "))}</p>
-    <div class="dr-leg">${phs.map(p => `<span class="lg-${p}"><i style="background:${PH[p][1]}"></i>${PH[p][0]}</span>`).join("")}</div>
-    <div class="card" style="margin-top:12px">${L.length ? L.map(x => `<div class="dr-l${x.sec ? " dr-sec" : ""}"><div class="dr-h">${x.n != null ? hm(x.n) : "·"}${x.n != null && x.n < 0 ? "<small>la veille</small>" : x.n != null && x.n >= 2880 ? "<small>J+2</small>" : ""}${x.estime ? "<small>environ</small>" : ""}</div><div class="dr-b" style="background:${PH[x.ph][1]}"></div>
-      <div class="dr-t"><b>${E.esc(x.t)}</b><span class="ph" style="color:${PH[x.ph][1]}">${PH[x.ph][0]}</span>${x.det ? `<span class="det">${E.esc(x.det)}</span>` : ""}
+    <div class="dr-leg">${phs.map(p => `<span><i style="background:${PH[p][1]}"></i>${PH[p][0]}</span>`).join("")}</div>
+    <div class="card" style="margin-top:12px">${L.length ? L.map(x => `<div class="dr-l${x.sec ? " dr-sec" : ""}"><div class="dr-h">${hTxt(x)}${hSub(x) ? `<small>${hSub(x)}</small>` : ""}</div><div class="dr-b" style="background:${PH[x.ph][1]}"></div>
+      <div class="dr-t"><b>${E.esc(x.t)}</b>${x.ninv && vue !== "invites" ? ' <small title="Caché aux invités">🙈</small>' : ""}<span class="ph" style="color:${PH[x.ph][1]}">${PH[x.ph][0]}</span>${x.det ? `<span class="det">${E.esc(x.det)}</span>` : ""}
       ${x.mus.map(t => `<span class="dr-m">🎵 ${E.esc(t.titre || "")}${t.artiste ? ` <span style="color:var(--soft)">· ${E.esc(t.artiste)}</span>` : ""}${t.d ? ` <small style="color:var(--soft)">(départ ${Math.floor(t.d / 60)}:${String(Math.round(t.d % 60)).padStart(2, "0")})</small>` : ""}</span>`).join("")}</div></div>`).join("")
-      : '<p class="sub" style="margin:0">Le déroulé se remplit avec les heures du questionnaire et les moments de la musique.</p>'}</div>
-    ${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).length ? `<div class="card"><h2 style="font-size:21px">À savoir</h2>${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).map(([l, v]) => `<p style="margin:6px 0;font-size:15px"><span style="color:var(--soft)">${l} :</span> ${E.esc(v)}</p>`).join("")}</div>` : ""}`;
+      : '<p class="sub" style="margin:0">Le déroulé se remplit avec les moments de la fête.</p>'}</div>
+    ${vue !== "invites" && [["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).length ? `<div class="card"><h2 style="font-size:21px">À savoir</h2>${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).map(([l, v]) => `<p style="margin:6px 0"><b style="font-weight:500">${l} :</b> ${E.esc(v)}</p>`).join("")}</div>` : ""}`;
     document.getElementById("drback").onclick = E.back; document.getElementById("drprint").onclick = () => print();
-    const pc = document.getElementById("drprintc"); if(pc) pc.onclick = () => { document.body.classList.add("imp-client"); const fin = () => { document.body.classList.remove("imp-client"); removeEventListener("afterprint", fin); }; addEventListener("afterprint", fin); print(); setTimeout(fin, 60000); };
-    /* ＋ Ajouter un moment : nom + heure, musique facultative (elle se choisit ensuite dans l'onglet Musique) */
-    const bAdd = document.getElementById("draddok"); if(bAdd) bAdd.onclick = () => { const n = document.getElementById("draddn").value.trim(), h = window.LIENS_MUS.dtVal(document.getElementById("draddh")); if(!n) return E.toast("Donnez un nom au moment");
-      j.jeux = j.jeux || {}; const J = j.jeux.musique = j.jeux.musique || window.MUSIQUE.neuf(j); J.moments.push(Object.assign({ l: n.slice(0, 80), t: [], perso: true }, h ? { h } : {}));
-      window.LIENS_MUS.lier(j); window.LIENS_MUS.trier(J, j.rep || {});
-      window.LIENS_MUS.enreg(E, j, "moment ajouté depuis le déroulé : " + n).then(x => { if(!x.ok) throw new Error(x.error); E.toast("✓ Moment ajouté"); }).catch(err => E.toast("Non enregistré (" + err.message + ")"));
-      const y = scrollY; view(E, j); scrollTo(0, y); };
-    scrollTo(0, 0);
+    document.getElementById("drvue").onchange = e => { const y = scrollY; view(E, j, e.target.value); scrollTo(0, y); };
+    document.getElementById("drcopy").onclick = async () => { const t = texte(j, vue); try{ await navigator.clipboard.writeText(t); E.toast("✓ Programme copié : collez-le dans un message"); }catch(err){ prompt("Copiez le programme :", t); } };
+    document.getElementById("drlink").onclick = async () => { const b = document.getElementById("drlink"); b.disabled = true;
+      try{ const u = lien(await publier(E, j, vue)); document.getElementById("drlk").innerHTML = `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:nowrap"><input value="${E.esc(u)}" readonly style="flex:1" onclick="this.select()"><button class="btn sm" id="drlkc">Copier</button>${navigator.share ? '<button class="btn sm" id="drlks">Partager</button>' : ""}</div><small style="color:var(--soft)">${VUES[vue]} : la page se met à jour toute seule quand le déroulé change.</small>`;
+        document.getElementById("drlkc").onclick = () => navigator.clipboard.writeText(u).then(() => E.toast("✓ Lien copié"));
+        const sh = document.getElementById("drlks"); sh && (sh.onclick = () => navigator.share({ title: "Déroulé · " + (f.titre || ""), url: u }).catch(() => {}));
+      }catch(err){ E.toast("Lien impossible (" + err.message + ")"); } b.disabled = false; };
+    maj(E, j); scrollTo(0, 0);
   }
-  return { view, lignes };
+  return { view, lignes, maj };
 })();
