@@ -27,7 +27,7 @@ window.DEROULE = (() => {
     J.moments.forEach(m => { const c = LM.cle(m, R), p = PHASE[m.lien] || "mus";
       const det = m.lien === "discours" && ok(R.discours) ? R.discours : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
         : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "";
-      L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
+      L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !!m.lien && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
     /* tri : par heure ; une ligne sans heure suit le moment qui la précédait */
     let k = -1e9; L.forEach((x, i) => { x.i = i; x.k = x.ph === "prep" ? -1e8 : x.n != null ? x.n : x.apres != null ? x.apres + 0.5 : (i ? k + 0.001 : -1e9); k = x.k; });
     return L.sort((a, b) => a.k - b.k || a.i - b.i);
@@ -42,7 +42,7 @@ window.DEROULE = (() => {
       .dr-h small{display:block;font-size:11px;font-weight:400;color:var(--soft)}.dr-b{width:5px;flex:none;border-radius:3px}.dr-t{flex:1;min-width:0}.dr-t b{font-weight:500;font-size:17px}
       .dr-t .ph{font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-left:6px}.dr-t .det{display:block;color:var(--soft);font-size:14px;margin-top:2px}
       .dr-m{display:block;font-size:14px;margin-top:3px}.dr-leg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin:6px 0 0}.dr-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-      @media print{header,.bar,#drback,#drprint,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}.dr-l{padding:6px 0}}
+      @media print{header,.bar,#drback,#drprint,#dradd,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}.dr-l{padding:6px 0}}
     </style>
     <button class="btn sm" id="drback">← Votre espace</button> <button class="btn sm" id="drprint">🖨 Imprimer / PDF</button>
     <h1 style="margin-top:14px">🗓 Déroulé${f.titre ? " · " + E.esc(f.titre) : ""}</h1>
@@ -52,8 +52,17 @@ window.DEROULE = (() => {
       <div class="dr-t"><b>${E.esc(x.t)}</b><span class="ph" style="color:${PH[x.ph][1]}">${PH[x.ph][0]}</span>${x.det ? `<span class="det">${E.esc(x.det)}</span>` : ""}
       ${x.mus.map(t => `<span class="dr-m">🎵 ${E.esc(t.titre || "")}${t.artiste ? ` <span style="color:var(--soft)">· ${E.esc(t.artiste)}</span>` : ""}${t.d ? ` <small style="color:var(--soft)">(départ ${Math.floor(t.d / 60)}:${String(Math.round(t.d % 60)).padStart(2, "0")})</small>` : ""}</span>`).join("")}</div></div>`).join("")
       : '<p class="sub" style="margin:0">Le déroulé se remplit avec les heures du questionnaire et les moments de la musique.</p>'}</div>
+    ${j.role !== "admin" && j.verrou ? "" : `<div class="card" id="dradd"><h2 style="font-size:21px">＋ Ajouter un moment</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Un moment de la fête, avec ou sans musique (elle se choisit ensuite dans l'onglet Musique). Il se range tout seul à son heure.</small>
+      <div class="row" style="flex-wrap:nowrap;gap:8px"><input id="draddn" placeholder="Ex. : Remise des cadeaux" style="flex:1"><input id="draddh" type="time" style="width:auto;min-width:100px"><button class="btn pri sm" id="draddok">Ajouter</button></div></div>`}
     ${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).length ? `<div class="card"><h2 style="font-size:21px">À savoir</h2>${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).map(([l, v]) => `<p style="margin:6px 0;font-size:15px"><span style="color:var(--soft)">${l} :</span> ${E.esc(v)}</p>`).join("")}</div>` : ""}`;
-    document.getElementById("drback").onclick = E.back; document.getElementById("drprint").onclick = () => print(); scrollTo(0, 0);
+    document.getElementById("drback").onclick = E.back; document.getElementById("drprint").onclick = () => print();
+    /* ＋ Ajouter un moment : nom + heure, musique facultative (elle se choisit ensuite dans l'onglet Musique) */
+    const ok = document.getElementById("draddok"); if(ok) ok.onclick = () => { const n = document.getElementById("draddn").value.trim(), h = document.getElementById("draddh").value; if(!n) return E.toast("Donnez un nom au moment");
+      j.jeux = j.jeux || {}; const J = j.jeux.musique = j.jeux.musique || window.MUSIQUE.neuf(j); J.moments.push(Object.assign({ l: n.slice(0, 80), t: [], perso: true }, h ? { h } : {}));
+      window.LIENS_MUS.lier(j); window.LIENS_MUS.trier(J, j.rep || {});
+      window.LIENS_MUS.enreg(E, j, "moment ajouté depuis le déroulé : " + n).then(x => { if(!x.ok) throw new Error(x.error); E.toast("✓ Moment ajouté"); }).catch(err => E.toast("Non enregistré (" + err.message + ")"));
+      const y = scrollY; view(E, j); scrollTo(0, y); };
+    scrollTo(0, 0);
   }
   return { view, lignes };
 })();

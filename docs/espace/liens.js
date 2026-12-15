@@ -41,7 +41,8 @@ window.LIENS_MUS = (() => {
   const lien = id => T.find(x => x.id === id) || P.find(x => x.id === id);
   const parH = h => T.filter(x => x.h === h);
   const heureDe = (rep, id) => { const t = T.find(x => x.id === id); return t ? min(rep[t.h]) : null; };
-  const cle = (m, rep) => { const t = T.find(x => x.id === m.lien); if(t){ const n = min(rep[t.h]); return n == null ? null : n + t.o / 100; }
+  const cle = (m, rep) => { if(!m.lien && m.h){ const n = min(m.h); if(n != null) return n; }   /* moment libre avec sa propre heure */
+    const t = T.find(x => x.id === m.lien); if(t){ const n = min(rep[t.h]); return n == null ? null : n + t.o / 100; }
     const p = P.find(x => x.id === m.lien); if(!p) return null;
     const q = p.m ? [].concat(rep[p.m] || [])[0] : "", w = q && QUAND.find(([re]) => re.test(q)), ap = w ? w[1] : p.ap, d = w ? w[2] : p.d;
     if(!ap) return null; const n = heureDe(rep, ap); return n == null ? null : n + (d || 0); };
