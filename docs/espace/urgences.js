@@ -19,7 +19,8 @@ window.URG = (() => {
   const fait = (j, id) => { try{ const x = items(j).find(y => y.id === id); return !!(x && x.fait); }catch(e){ return false; } };
   /* rien à faire : étoiles en transparence + ✓ vert à droite */
   const badge = (j, id) => { const n = niveau(j, id), f = fait(j, id);
-    if(edit(j)) return ed(id, n) + (f ? OK : "");
+    if(f) return st(0) + OK;   /* fait : plus d'urgence, pour tout le monde (étoiles transparentes + ✓) */
+    if(edit(j)) return ed(id, n);
     return f ? st(0) + OK : st(n); };
   let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
   const bind = (j, ctx) => { CUR = { j, ctx }; };
@@ -59,7 +60,7 @@ window.URG = (() => {
     const A = items(j), T = A.filter(x => !x.fait).sort((a, b) => b.n - a.n || a.i - b.i), F = A.filter(x => x.fait);   /* à faire (du plus urgent au moins urgent), puis ce qui est fait (✓) */
     const regl = admin ? `<button class="btn sm priv-in" id="urgreg" style="margin-top:10px">⭐ Régler les urgences de ce client</button>` : "";
     return `<div class="card" id="urgc"${T.length ? ' style="border-color:var(--acc)"' : ""}><h2 style="margin-bottom:2px">⚡ À faire en priorité</h2><small style="display:block;color:var(--soft);margin-bottom:4px">${!T.length ? (admin ? "Le client a tout rempli." : "✓ Tout est à jour. Merci !") : admin ? "Ce que le client voit en arrivant." : "Touchez une ligne pour y aller directement."}</small>
-      ${T.concat(F).map(x => `<a class="qsec" data-urg="${x.id}"><span class="ic">${x.ic}</span><div class="t">${E0(x.t)} ${edit(j) ? ed(x.id, x.n) + (x.fait ? OK : "") : x.fait ? st(0) + OK : st(x.n)}<small>${E0(x.info)}</small></div><span style="color:var(--soft)">›</span></a>`).join("")}${regl}</div>`;
+      ${T.concat(F).map(x => `<a class="qsec" data-urg="${x.id}"><span class="ic">${x.ic}</span><div class="t">${E0(x.t)} ${x.fait ? st(0) + OK : edit(j) ? ed(x.id, x.n) : st(x.n)}<small>${E0(x.info)}</small></div><span style="color:var(--soft)">›</span></a>`).join("")}${regl}</div>`;
   };
   const E0 = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   /* toucher une ligne : aller au bon endroit (go(x) fourni par l'espace) */
