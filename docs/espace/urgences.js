@@ -23,7 +23,7 @@ window.URG = (() => {
     return f ? st(0) + OK : st(n); };
   let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
   const bind = (j, ctx) => { CUR = { j, ctx }; };
-  document.addEventListener("click", e => { const i = e.target.closest(".urged [data-k]"); if(!i || !CUR || !edit(CUR.j)) return;
+  document.addEventListener("click", e => { const i = e.target.closest(".urged:not(.urgpg) [data-k]"); if(!i || !CUR || !edit(CUR.j)) return;
     e.preventDefault(); e.stopPropagation();
     const j = CUR.j, c = CUR.ctx, id = i.parentNode.dataset.urgid, k = +i.dataset.k, n = niveau(j, id) === k ? k - 1 : k;   // toucher la dernière étoile allumée l'éteint (jusqu'à 0)
     j.urgE = Object.assign({}, j.urgE || {}, { [id]: n });
@@ -71,29 +71,33 @@ window.URG = (() => {
     const L = H.QUEST.map(sc => ({ id: "q:" + sc.id, ic: sc.ic, t: "Questionnaire · " + sc.t, pour: sc.pour })).concat([{ id: "q:_devis", ic: "📝", t: "Questionnaire avant devis (page courte)" }], ONGLETS);
     const val = id => M[id] != null ? +M[id] : evt ? general(G, id) : defaut(id);
     let tmr = 0;
-    const save = () => { clearTimeout(tmr); tmr = setTimeout(() => E.call(evt ? { action: "urgset", album: E.G, pw: E.pw, evt: true, urg: M } : { action: "urgset", pw: E.pw, urg: M })
+    const save = () => { if(j) j.urgE = Object.assign({}, M); clearTimeout(tmr); tmr = setTimeout(() => E.call(evt ? { action: "urgset", album: E.G, pw: E.pw, evt: true, urg: M } : { action: "urgset", pw: E.pw, urg: M })
       .then(r => { if(!r.ok) throw new Error(r.error); if(j) j.urgE = r.urg; E.toast("✓ Urgences enregistrées"); }).catch(err => E.toast("Non enregistré (" + err.message + ")")), 700); };
+    /* même présentation que partout : étoiles dorées (éteintes en transparence) + ✓ vert quand c'est fait ; mise à jour sur place, sans déplacer les lignes */
+    const FAIT = evt ? new Set(items(j).filter(x => x.fait).map(x => x.id)) : new Set();
+    const row = x => { const n = val(x.id), perso = evt && M[x.id] != null;
+      return `<div class="row" data-row="${x.id}" style="flex-wrap:nowrap;gap:8px;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:20px;width:28px;text-align:center">${x.ic}</span>
+        <span style="flex:1;font-size:15px">${E0(x.t)}${evt ? `<small style="display:block;color:var(--soft)">${perso ? "propre à ce client (général : " + general(G, x.id) + ")" : "réglage général"}</small>` : ""}</span>
+        <span style="white-space:nowrap"><span class="urg urged urgpg">${[1, 2, 3].map(k => `<i data-k="${k}" data-id="${x.id}" class="${k <= n ? "on" : ""}" aria-label="${k} étoile${k > 1 ? "s" : ""}">★</i>`).join("")}</span>${FAIT.has(x.id) ? OK : ""}</span>
+        <span style="display:flex;flex-direction:column"><button class="jx-mu" data-up="${x.id}" aria-label="Monter"${n >= 3 ? ' disabled style="opacity:.3"' : ""}>▲</button><button class="jx-mu" data-dn="${x.id}" aria-label="Descendre"${n <= 0 ? ' disabled style="opacity:.3"' : ""}>▼</button></span>
+        ${perso ? `<button class="jx-mu" data-raz="${x.id}" title="Revenir au réglage général">↺</button>` : ""}</div>`; };
+    const redraw = id => { const el = E.app.querySelector(`[data-row="${id}"]`), x = L.find(y => y.id === id); if(el && x) el.outerHTML = row(x); };
     const draw = () => {
-      const rows = L.slice().sort((a, b) => val(b.id) - val(a.id) || L.indexOf(a) - L.indexOf(b));
+      const rows = L.slice().sort((a, b) => val(b.id) - val(a.id) || L.indexOf(a) - L.indexOf(b));   // trié à l'ouverture seulement
       E.app.innerHTML = `<button class="btn sm" id="urgb">← ${evt ? "Espace du client" : "Mes événements"}</button>
         <h1 style="margin-top:14px">⭐ Urgences${evt ? " de ce client" : ""}</h1>
-        <p class="sub">${evt ? "Pour cet événement seulement. Sans réglage ici, c'est le réglage général qui compte." : "Réglage général, pour tous les événements (chaque espace peut avoir le sien)."} Touchez les étoiles, ou ▲ ▼ pour monter ou descendre. 0 étoile : pas mis en avant. Le client voit en arrivant ce qui n'est pas fini, du plus urgent au moins urgent.</p>
-        <div class="card priv">${rows.map(x => { const n = val(x.id), perso = evt && M[x.id] != null;
-          return `<div class="row" style="flex-wrap:nowrap;gap:8px;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:20px;width:28px;text-align:center">${x.ic}</span>
-            <span style="flex:1;font-size:15px">${E0(x.t)}${evt ? `<small style="display:block;color:var(--soft)">${perso ? "propre à ce client (général : " + general(G, x.id) + ")" : "réglage général"}</small>` : ""}</span>
-            <span class="urgset" style="white-space:nowrap">${[1, 2, 3].map(k => `<button data-k="${k}" data-id="${x.id}" aria-label="${k} étoile${k > 1 ? "s" : ""}" style="border:0;background:none;font-size:22px;padding:0 1px;cursor:pointer;color:${k <= n ? "var(--gold)" : "var(--line)"}">★</button>`).join("")}</span>
-            <span style="display:flex;flex-direction:column"><button class="jx-mu" data-up="${x.id}" aria-label="Monter"${n >= 3 ? ' disabled style="opacity:.3"' : ""}>▲</button><button class="jx-mu" data-dn="${x.id}" aria-label="Descendre"${n <= 0 ? ' disabled style="opacity:.3"' : ""}>▼</button></span>
-            ${perso ? `<button class="jx-mu" data-raz="${x.id}" title="Revenir au réglage général">↺</button>` : ""}</div>`; }).join("")}</div>
+        <p class="sub">${evt ? "Pour cet événement seulement. Sans réglage ici, c'est le réglage général qui compte." : "Réglage général, pour tous les événements (chaque espace peut avoir le sien)."} Touchez les étoiles, ou ▲ ▼ pour monter ou descendre. 3 étoiles transparentes : pas d'urgence. ✓ : déjà fait par le client.</p>
+        <div class="card priv">${rows.map(row).join("")}</div>
         ${evt ? "" : '<p style="text-align:center"><button class="btn sm" id="urgdef">↺ Revenir aux niveaux proposés</button></p>'}`;
       E.app.querySelector("#urgb").onclick = () => { clearTimeout(tmr); if(tmr) save(); E.back(); };
       const df = E.app.querySelector("#urgdef"); if(df) df.onclick = () => { if(!confirm("Remettre tous les niveaux proposés au départ ?")) return; M = {}; save(); draw(); };
     };
-    E.app.onclick = e => { const b = e.target.closest("button"); if(!b) return; const d = b.dataset;
-      const set = (id, n) => { M[id] = Math.max(0, Math.min(3, n)); save(); draw(); };
-      if(d.k) set(d.id, val(d.id) === +d.k ? +d.k - 1 : +d.k);   // toucher la dernière étoile allumée l'éteint
+    E.app.onclick = e => { const b = e.target.closest(".urgpg [data-k], button"); if(!b) return; const d = b.dataset;
+      const set = (id, n) => { M[id] = Math.max(0, Math.min(3, n)); save(); redraw(id); };
+      if(d.k){ e.stopPropagation(); set(d.id, val(d.id) === +d.k ? +d.k - 1 : +d.k); }   // toucher la dernière étoile allumée l'éteint
       else if(d.up) set(d.up, val(d.up) + 1);
       else if(d.dn) set(d.dn, val(d.dn) - 1);
-      else if(d.raz){ delete M[d.raz]; save(); draw(); } };
+      else if(d.raz){ delete M[d.raz]; save(); redraw(d.raz); } };
     draw(); scrollTo(0, 0);
   };
   return { init, bind, items, carte, wire, badge, niveau, reglage };
