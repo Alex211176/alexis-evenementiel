@@ -639,7 +639,7 @@ window.JEUX = (() => {
     css(); const app = E.app; app.onchange = app.onclick = null; j.jeux = j.jeux || {}; const lock = j.role !== "admin" && j.verrou, dis = lock ? " disabled" : "";
     const J = j.jeux.inv = j.jeux.inv || { usages: [], liste: [] };
     const sv = saver(E, j, "inv", (a, b) => { const na = (a.liste || []).length, nb = (b.liste || []).length; return nb !== na ? `liste : ${na} → ${nb} invités` : JSON.stringify(a.usages) !== JSON.stringify(b.usages) ? "usages : " + (b.usages || []).join(", ") : "liste modifiée"; });
-    const need = k => J.usages.some(u => (USAGES.find(x => x[0] === u) || [, , , []])[3].includes(k));
+    const need = k => true;   /* groupe et âge toujours proposés (facultatifs) : plus de cases « à quoi va servir la liste » */
     let cur = { g: "", a: "A" }, act = "", cache = true;   /* 🏷 classement : groupe actif, masquer les invités déjà classés */
     const grp = x => [x.g].concat(x.gx || []).filter(Boolean);   /* x.g = groupe principal, x.gx = groupes en plus */
     const classe = () => { const L = J.liste, gs = [...new Set(LIENS.slice(0, 4).concat(L.flatMap(grp)))], M = L.map((x, i) => [x, i]).filter(([x]) => !(cache && grp(x).length));
@@ -657,9 +657,8 @@ window.JEUX = (() => {
       if(L.length >= 40 && !["Oui", "Non"].includes(rep.bingo)) idees.push(["bingo", "Oui", `🎶 ${L.length} invités : un Bingo Disco par table met toute la salle dans le jeu.`]);
       if(nA("T") >= 5) idees.push(["", "", `📸 ${nA("T")} ados : les défis photo sur leur téléphone leur plaisent beaucoup (déjà prévus sur le lien invités).`]);
       app.innerHTML = `<button class="btn sm" id="jxback">← Les invités</button><h1 style="margin-top:14px">👥 Vos invités</h1>
-        <p class="sub">Facultatif. Cochez seulement ce qui vous intéresse : je ne vous demande que les informations utiles. <span class="saved" id="jxsv"></span></p>
-        <div class="card"><b style="font-weight:400">À quoi votre liste va-t-elle servir ?</b>${USAGES.map(([k, t, d]) => `<label class="jx-g"><input type="checkbox" data-u="${k}"${J.usages.includes(k) ? " checked" : ""}${dis}><span class="t">${t}<small>${d}</small></span></label>`).join("")}</div>
-        ${J.usages.length || L.length ? `
+        <p class="sub">Facultatif. Votre liste m’aide à préparer les photos de groupe, les jeux et les animations enfants. Le groupe et l’âge de chacun sont facultatifs. <span class="saved" id="jxsv"></span></p>
+        ${true ? `
         <div class="jx-cnt"><span><b>${L.length}</b> invité${L.length > 1 ? "s" : ""}</span>${need("age") || L.some(x => x.a && x.a !== "A") ? AGES.map(([k, l]) => `<span>${l} : <b>${nA(k)}</b></span>`).join("") : ""}${need("lien") ? `<span>${groupes.length} groupe${groupes.length > 1 ? "s" : ""}</span>` : ""}</div>
         ${idees.length ? `<div class="card" style="border-color:var(--acc)"><b style="font-weight:400">💡 Idées pour vous</b>${idees.map(([k, v, t], i) => `<div class="row" style="padding:8px 0;border-top:${i ? "1px solid var(--line)" : "0"};flex-wrap:nowrap"><span style="flex:1;font-size:14.5px">${t}</span>${k && !lock ? `<button class="btn sm" data-idee="${k}|${v}">Ça m'intéresse</button>` : ""}</div>`).join("")}</div>` : ""}
         ${lock ? "" : `<div class="card"><b style="font-weight:400">📎 Joindre votre liste</b><small style="display:block;color:var(--soft);margin:2px 0 8px">Excel, photo, PDF ou Word : je lis la liste pour vous, vous vérifiez avant de l'ajouter.</small>
