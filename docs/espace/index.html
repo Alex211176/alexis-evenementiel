@@ -101,7 +101,7 @@ input::-webkit-date-and-time-value{text-align:left}
 <script src="musique.js?v=24"></script>
 <script src="disco.js?v=7"></script>
 <script src="options.js?v=6"></script>
-<script src="urgences.js?v=1"></script>
+<script src="urgences.js?v=2"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -132,6 +132,7 @@ const secsVue = (j, tk) => { const pre = j.role !== "admin" && AVANT.includes(j.
     : !cache.has(q.k) && (!pre || q.devis)) })).filter(sc => sc.q.some(q => !q.pour || q.pour.includes(tk))); };
 const prog = (sc, rep, tk) => { const qs = sc.q.filter(q => qVis(q, rep, tk)); return [qs.filter(q => ANS(rep[q.k])).length, qs.length]; };
 const DEF = "À définir ensemble";
+URG.init({ AVANT, secsVue, prog, QTYPE, ANS, QUEST });
 const titreAuto = (type, prenoms) => { const p = (prenoms || "").trim(); if(!p) return "";
   return type === "Mariage" ? "Mariage de " + p.replace(/\s+et\s+/i, " & ") : type === "Anniversaire" ? "Anniversaire de " + p : type === "Baptême" ? "Baptême de " + p : p; };
 const fdate = (iso, opt) => { const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString("fr-FR", opt || { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : ""; };

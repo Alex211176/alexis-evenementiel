@@ -3,6 +3,8 @@
    - Le client voit en arrivant « ⚡ À faire en priorité » : ce qui n'est pas fini, du plus urgent au moins urgent ; un toucher l'y emmène.
    Données : j.urgG (général), j.urgE (cet événement) ; actions urgget / urgset (evt: true = cet événement). */
 window.URG = (() => {
+  let H = {};   /* outils de l'espace (index.html) : AVANT, secsVue, prog, QTYPE, ANS */
+  const init = h => { H = h; };
   const DEFAUT = { "q:_devis": 3, coord: 3, "q:evt": 3, "q:lie": 3, "q:der": 2, "q:inv": 2, "q:cer": 2, musique: 2, anim: 2, "q:con": 1, "q:pho": 1, "q:mus": 1, "q:ani": 1, "q:opt": 1, pb: 1, livre: 1 };
   const ONGLETS = [{ id: "coord", ic: "📇", t: "Vos coordonnées" }, { id: "musique", ic: "🎵", t: "Musique (onglet)" }, { id: "anim", ic: "🎲", t: "Animations (onglet)" }, { id: "pb", ic: "📸", t: "Photobooth (onglet)" }, { id: "livre", ic: "🎙", t: "Livre d'or audio (onglet)" }];
   const defaut = id => DEFAUT[id] != null ? DEFAUT[id] : 1;
@@ -13,8 +15,8 @@ window.URG = (() => {
 
   /* ce que le client a à remplir (vu comme le client le voit) */
   const items = j => {
-    const f = j.fiche || {}, rep = j.rep || {}, TK = QTYPE(f.type), pre = AVANT.includes(j.statut || ""), L = [];
-    const secs = secsVue(Object.assign({}, j, { role: "client" }), TK).map(sc => [sc, prog(sc, rep, TK)]).filter(x => x[1][1] > 0);
+    const f = j.fiche || {}, rep = j.rep || {}, TK = H.QTYPE(f.type), pre = H.AVANT.includes(j.statut || ""), L = [];
+    const secs = H.secsVue(Object.assign({}, j, { role: "client" }), TK).map(sc => [sc, H.prog(sc, rep, TK)]).filter(x => x[1][1] > 0);
     if(pre){ const t = secs.reduce((a, x) => [a[0] + x[1][0], a[1] + x[1][1]], [0, 0]);
       L.push({ id: "q:_devis", ic: "📝", t: "Les questions pour votre devis", info: t[0] + " / " + t[1] + " réponses", fait: t[0] >= t[1], go: "q" }); }
     else secs.forEach(([sc, p]) => L.push({ id: "q:" + sc.id, ic: sc.ic, t: sc.t, info: p[0] + " / " + p[1] + " réponses", fait: p[0] >= p[1], go: "q", sec: sc.id }));
@@ -23,11 +25,11 @@ window.URG = (() => {
     if(!pre){
       if(OPTIONS.aMusique(j)){ const M = (j.jeux || {}).musique, n = M ? (M.moments || []).length : 0, k = M ? (M.moments || []).filter(m => (m.t || []).length).length : 0;
         L.push({ id: "musique", ic: "🎵", t: "Vos musiques", info: M ? k + " / " + n + " moments avec musique" : "pas encore commencé", fait: n > 0 && k * 2 >= n, go: "mopen" }); }
-      if(OPTIONS.aAnimations(j)){ const J = j.jeux || {}, deja = J.bin || J.m12 || ["blindtest", "karaoke", "kara_titres", "bingo"].some(k => ANS(rep[k]));
+      if(OPTIONS.aAnimations(j)){ const J = j.jeux || {}, deja = J.bin || J.m12 || ["blindtest", "karaoke", "kara_titres", "bingo"].some(k => H.ANS(rep[k]));
         L.push({ id: "anim", ic: "🎲", t: "Vos animations", info: deja ? "en cours" : "pas encore commencé", fait: !!deja, go: "jopen" }); }
-      if(OPTIONS.aPhotobooth(j)){ const ok = (rep.pb_tpls || []).length > 0, tx = ANS(rep.pb_texte);
+      if(OPTIONS.aPhotobooth(j)){ const ok = (rep.pb_tpls || []).length > 0, tx = H.ANS(rep.pb_texte);
         L.push({ id: "pb", ic: "📸", t: "Votre photobooth", info: ok && tx ? "modèle et texte choisis" : ok ? "manque : le texte" : "manque : le modèle", fait: ok && tx, go: "pbopen" }); }
-      if(OPTIONS.aLivre(j) && rep.opt_livre !== "Non"){ const ok = ANS(rep.livre_texte) && ANS(rep.livre_lieu);
+      if(OPTIONS.aLivre(j) && rep.opt_livre !== "Non"){ const ok = H.ANS(rep.livre_texte) && H.ANS(rep.livre_lieu);
         L.push({ id: "livre", ic: "🎙", t: "Votre livre d'or audio", info: ok ? "message et emplacement choisis" : "message d'accueil, emplacement", fait: ok, go: "lvopen" }); } }
     L.forEach((x, i) => { x.n = niveau(j, x.id); x.i = i; });
     return L;
@@ -49,7 +51,7 @@ window.URG = (() => {
   const reglage = async (E, j) => {
     const evt = !!j; let G = j ? (j.urgG || {}) : null, M = j ? Object.assign({}, j.urgE || {}) : null;
     if(!j){ E.app.innerHTML = '<p class="sub">Chargement…</p>'; try{ const r = await E.call({ action: "urgget", pw: E.pw }); if(!r.ok) throw new Error(r.error); G = r.urg || {}; } catch(err){ E.app.innerHTML = `<p class="sub">Impossible de charger (${E0(err.message)}).</p><button class="btn sm" id="urgb">← Retour</button>`; E.app.querySelector("#urgb").onclick = E.back; return; } M = Object.assign({}, G); }
-    const L = QUEST.map(sc => ({ id: "q:" + sc.id, ic: sc.ic, t: "Questionnaire · " + sc.t, pour: sc.pour })).concat([{ id: "q:_devis", ic: "📝", t: "Questionnaire avant devis (page courte)" }], ONGLETS);
+    const L = H.QUEST.map(sc => ({ id: "q:" + sc.id, ic: sc.ic, t: "Questionnaire · " + sc.t, pour: sc.pour })).concat([{ id: "q:_devis", ic: "📝", t: "Questionnaire avant devis (page courte)" }], ONGLETS);
     const val = id => M[id] != null ? +M[id] : evt ? general(G, id) : defaut(id);
     let tmr = 0;
     const save = () => { clearTimeout(tmr); tmr = setTimeout(() => E.call(evt ? { action: "urgset", album: E.G, pw: E.pw, evt: true, urg: M } : { action: "urgset", pw: E.pw, urg: M })
@@ -77,5 +79,5 @@ window.URG = (() => {
       else if(d.raz){ delete M[d.raz]; save(); draw(); } };
     draw(); scrollTo(0, 0);
   };
-  return { items, carte, wire, badge, niveau, reglage };
+  return { init, items, carte, wire, badge, niveau, reglage };
 })();
