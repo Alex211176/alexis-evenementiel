@@ -1,0 +1,65 @@
+/* 🔗 Liens questionnaire ↔ moments musicaux (onglet Musique)
+   - Moments « horaires » : leur heure est celle d'une question du questionnaire (une seule valeur, dans j.rep) ;
+     modifier l'heure d'un côté la change de l'autre, et les moments sont rangés par heure (récap + playlist M3U).
+   - Moments « présence » : traditions et jeux, ajoutés quand le client répond Oui, placés près du moment choisi.
+   Un moment lié porte m.lien = id ; les autres moments gardent la place donnée avec ↑ ↓. */
+window.LIENS_MUS = (() => {
+  const T = [   // id, question horaire, ordre à heure égale, reconnaissance du nom, nom proposé (selon le type de fête)
+    { id: "mairie_e", h: "mairie_h", o: 0, re: /^mairie.*entr/i, l: () => "Mairie : entrée" },
+    { id: "mairie_s", h: "mairie_h", o: 20, re: /^mairie.*sorti/i, l: () => "Mairie : sortie" },
+    { id: "eglise_e", h: "eglise_h", o: 0, re: /^[ée]glise.*entr/i, l: () => "Église : entrée" },
+    { id: "eglise_s", h: "eglise_h", o: 45, re: /^[ée]glise.*sorti/i, l: () => "Église : sortie" },
+    { id: "laique_e", h: "laique_h", o: 0, re: /^c[ée]r[ée]monie( la[ïi]que)?\s*:?\s*entr/i, l: () => "Cérémonie laïque : entrée" },
+    { id: "laique_s", h: "laique_h", o: 40, re: /^c[ée]r[ée]monie( la[ïi]que)?\s*:?\s*sorti/i, l: () => "Cérémonie laïque : sortie" },
+    { id: "apero", h: "vh_deb", o: 0, re: /arriv[ée]e des invit|ap[ée]ritif|vin d.honneur/i, l: () => "Arrivée des invités / apéritif" },
+    { id: "entree", h: "entree_h", o: 0, re: /entr[ée]e (des mari[ée]s|de la personne|dans la salle)/i, l: t => t === "mariage" ? "Entrée des mariés dans la salle" : t === "anniv" ? "Entrée de la personne fêtée" : "Entrée dans la salle" },
+    { id: "table", h: "table_h", o: 5, re: /entr[ée]e des plats|ouverture du buffet|passage [àa] table/i, l: () => "Entrée des plats" },
+    { id: "discours", h: "discours_h", o: 0, re: /discours/i, l: () => "Discours" },
+    { id: "gateau", h: "gateau_h", o: 0, re: /g[âa]teau|bougies|pi[èe]ce mont[ée]e/i, l: () => "Arrivée du gâteau" },
+    { id: "bal", h: "bal_h", o: 0, re: /ouverture de (bal|la soir)|premi[èe]re danse/i, l: t => t === "mariage" ? "Ouverture de bal (première danse)" : "Ouverture de la soirée dansante" },
+    { id: "fin", h: "fin", o: 0, re: /derni[èe]re chanson/i, l: () => "Dernière chanson de la soirée" } ];
+  const ch = j => ((j.jeux || {}).choix || {});
+  const P = [   // id, réponse qui l'ajoute, nom, reconnaissance, question « à quel moment » éventuelle
+    { id: "bouquet", si: (r) => r.trad_bouquet === "Oui", l: "Lancer du bouquet", re: /bouquet/i, ap: "bal", d: 40 },
+    { id: "jarretiere", si: (r) => r.trad_jarretiere === "Oui", l: "Lancer de la jarretière", re: /jarreti/i, ap: "bal", d: 45 },
+    { id: "saucisson", si: (r) => r.trad_saucisson === "Oui", l: "Lancer du saucisson", re: /saucisson/i, ap: "table", d: 50 },
+    { id: "bouteille", si: (r) => r.trad_bouteille === "Oui", l: "Course à la bouteille de vin", re: /course.*bouteille/i, ap: "table", d: 70 },
+    { id: "ruban", si: (r) => r.trad_ruban === "Oui", l: "Jeu du ruban", re: /ruban/i, ap: "gateau", d: 10 },
+    { id: "chaussure", si: (r) => r.trad_chaussure === "Oui", l: "Jeu de la chaussure", re: /chaussure/i, ap: "gateau", d: 15 },
+    { id: "binomes", si: (r, j) => r.binomes === "Oui" || ch(j).bin === "oui", l: "Jeu des binômes", re: /bin[ôo]mes/i, m: "bin_moment" },
+    { id: "m12", si: (r, j) => r.m12 === "Oui" || ch(j).m12 === "oui", l: "Jeu des 12 mois", re: /12 mois/i },
+    { id: "blind", si: (r) => r.blind === "Oui", l: "Blind test", re: /blind/i },
+    { id: "bingo", si: (r) => r.bingo === "Oui", l: "Bingo Disco", re: /bingo/i, m: "bingo_moment" },
+    { id: "karaoke", si: (r) => r.karaoke === "Oui", l: "Karaoké", re: /karaok/i, m: "kara_moment" } ];
+  /* « à quel moment » → près de quel moment horaire */
+  const QUAND = [[/vin d.honneur|ap[ée]ritif/i, "apero", 30], [/d[ée]but du repas/i, "table", 10], [/entre les plats/i, "table", 60], [/dessert/i, "gateau", -5], [/apr[èe]s le repas|d[ée]but de soir|en soir[ée]e/i, "bal", 45], [/fin de soir/i, "fin", -30]];
+  const min = v => { const m = String(v || "").match(/^(\d{1,2})[:h](\d{2})/); if(!m) return null; let n = +m[1] * 60 + +m[2]; if(n < 8 * 60) n += 24 * 60; return n; };   // après minuit : suite de la soirée
+  const lien = id => T.find(x => x.id === id) || P.find(x => x.id === id);
+  const parH = h => T.filter(x => x.h === h);
+  const heureDe = (rep, id) => { const t = T.find(x => x.id === id); return t ? min(rep[t.h]) : null; };
+  const cle = (m, rep) => { const t = T.find(x => x.id === m.lien); if(t){ const n = min(rep[t.h]); return n == null ? null : n + t.o / 100; }
+    const p = P.find(x => x.id === m.lien); if(!p) return null;
+    const q = p.m ? [].concat(rep[p.m] || [])[0] : "", w = q && QUAND.find(([re]) => re.test(q)), ap = w ? w[1] : p.ap, d = w ? w[2] : p.d;
+    if(!ap) return null; const n = heureDe(rep, ap); return n == null ? null : n + (d || 0); };
+  /* rangement : les moments qui ont une heure par heure ; les autres restent juste après le moment qui les précède */
+  const trier = (J, rep) => { let prev = -1; const K = J.moments.map((m, i) => { const c = cle(m, rep); if(c != null){ prev = c; return [c, 0, i]; } return [prev, 1, i]; });
+    const avant = J.moments.map(m => m.l).join("|"); J.moments = K.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map(k => J.moments[k[2]]);
+    return avant !== J.moments.map(m => m.l).join("|"); };
+  /* rattache les moments existants, ajoute / retire les traditions et jeux selon les réponses, puis range */
+  const lier = j => { const J = (j.jeux || {}).musique; if(!J || !Array.isArray(J.moments)) return false; const rep = j.rep || {}; let ch = false;
+    J.moments.forEach(m => { if(m.lien || m.libre) return; const x = T.find(t => t.re.test(m.l)) || P.find(p => p.re.test(m.l)); if(x){ m.lien = x.id; ch = true; } });
+    P.forEach(p => { const has = J.moments.find(m => m.lien === p.id), oui = p.si(rep, j);
+      if(oui && !has){ J.moments.push({ l: p.l, t: [], lien: p.id, auto: true }); ch = true; }
+      if(!oui && has && has.auto && !has.t.length && [rep["trad_" + p.id], rep[p.id]].includes("Non")){ J.moments.splice(J.moments.indexOf(has), 1); ch = true; } });
+    return trier(J, rep) || ch; };
+  /* depuis le questionnaire : « 🎵 Musique associée » crée le ou les moments de cette heure */
+  const present = (j, h) => { const J = (j.jeux || {}).musique; return !!J && parH(h).every(t => J.moments.some(m => m.lien === t.id)); };
+  const ajoute = (j, h, typ) => { j.jeux = j.jeux || {}; const J = j.jeux.musique = j.jeux.musique || window.MUSIQUE.neuf(j);
+    parH(h).forEach(t => { if(!J.moments.some(m => m.lien === t.id)){ const m = J.moments.find(x => !x.lien && t.re.test(x.l)); if(m) m.lien = t.id; else J.moments.push({ l: t.l(typ), t: [], lien: t.id }); } });
+    lier(j); return J; };
+  /* enregistre la musique (même format que l'onglet Musique) */
+  const enreg = (E, j, resume) => E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: j.jeux.musique, resume: resume || "musique : ordre selon les horaires", who: (j.fiche || {}).prenoms || "" });
+  const horaires = T.map(t => t.h).filter((h, i, a) => a.indexOf(h) === i);
+  const reponses = P.flatMap(p => [p.m, "trad_" + p.id, p.id]).concat(["binomes", "m12", "blind", "bingo", "karaoke"]).filter(Boolean);
+  return { T, P, min, lien, parH, cle, trier, lier, present, ajoute, enreg, horaires, reponses };
+})();

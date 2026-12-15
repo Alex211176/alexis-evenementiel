@@ -86,6 +86,7 @@ input::-webkit-date-and-time-value{text-align:left}
 .q>b{display:block;font-weight:400;margin:0 0 6px}.q>small{display:block;color:var(--soft);font-size:13px;margin:-4px 0 6px}
 .q .def{margin-top:6px;font-size:13px;color:var(--soft);background:none;border:1px dashed var(--line);border-radius:999px;padding:4px 10px;cursor:pointer}
 .q .def.on{border-style:solid;border-color:var(--acc);color:var(--acc)}
+.q .mlien{margin:6px 0 0 6px;font-size:13px;color:var(--soft);background:none;border:1px dashed var(--line);border-radius:999px;padding:4px 10px;cursor:pointer}.q .mlien.on{border-style:solid;border-color:var(--ok);color:var(--ok)}
 .q .qh{font-size:12.5px;color:var(--soft);margin-top:6px}
 .qnav{display:flex;justify-content:space-between;gap:8px;margin-top:16px}
 .lock{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 14px}
@@ -99,10 +100,11 @@ input::-webkit-date-and-time-value{text-align:left}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=15"></script>
+<script src="questions.js?v=16"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=49"></script>
-<script src="musique.js?v=24"></script>
+<script src="liens.js?v=1"></script>
+<script src="musique.js?v=25"></script>
 <script src="disco.js?v=7"></script>
 <script src="options.js?v=7"></script>
 <script src="urgences.js?v=12"></script>
@@ -394,7 +396,8 @@ function quest(j, pw, secId){
     const isDef = v === DEF, s = isDef ? "" : (v || "");
     const inp = q.t === "p" ? `<textarea id="q_${q.k}"${dis}>${esc(s)}</textarea>`
       : `<input id="q_${q.k}" ${q.t === "h" && (!s || /^\d\d:\d\d$/.test(s)) ? 'type="time"' : q.t === "d" && (!s || /^\d{4}-\d\d-\d\d$/.test(s)) ? 'type="date"' : q.t === "n" ? 'type="text" inputmode="numeric"' : 'type="text"'} value="${esc(s)}"${dis}>`;
-    return inp + (q.nodef ? "" : `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`); };
+    const ml = q.t === "h" && !pre && OPTIONS.aMusique(j) && LIENS_MUS.horaires.includes(q.k), mon = ml && LIENS_MUS.present(j, q.k);   /* 🔗 moment musical lié à cette heure */
+    return inp + (q.nodef ? "" : `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`) + (ml ? `<button type="button" class="mlien${mon ? " on" : ""}" data-mlien="${q.k}"${dis || (mon ? " disabled" : "")}>${mon ? "🎵 Dans la musique ✓" : "🎵 Musique associée"}</button>` : ""); };
   const qhist = q => { if(!admin || !lastBy[q.k]) return ""; const h = lastBy[q.k];
     return `<div class="qh priv-in">${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2 $4h$5"))} · ${esc(h.par)}${ANS(h.avant) ? " · avant : " + esc(val(h.avant)) : ""}</div>`; };
   app.innerHTML = `${head}<p class="sub" style="margin:14px 0 2px">${pre ? "" : `Rubrique ${i + 1} / ${secs.length}`}</p><h1>${sc.ic} ${esc(sc.t)}</h1>${sc.a ? `<p class="sub">${esc(sc.a)}</p>` : ""}${lockTxt}
@@ -415,13 +418,18 @@ function quest(j, pw, secId){
       const nv = on ? (["Oui", "J'aimerais en savoir plus", "Je veux en savoir plus"].includes(cur) ? cur : (key === "photos" || key === "pb" ? "Oui" : "J'aimerais en savoir plus")) : (cur === "Non" ? "Non" : ""); if(on || ["Oui", "J'aimerais en savoir plus", "Je veux en savoir plus"].includes(cur)) put(key, nv); }); return; } if(JSON.stringify(rep[k] == null ? "" : rep[k]) === JSON.stringify(v)) return;
     const avant = rep[k]; if(ANS(v)) rep[k] = v; else delete rep[k];
     if(admin) (j.hist = j.hist || []).push({ le: "à l'instant", par: "Alexis", champ: "q." + k, avant: avant == null ? "" : avant, apres: v });
-    pend[k] = v; clearTimeout(tmr); tmr = setTimeout(flush, 600); refresh(); };
+    pend[k] = v; clearTimeout(tmr); tmr = setTimeout(flush, 600); refresh();
+    if((LIENS_MUS.horaires.includes(k) || LIENS_MUS.reponses.includes(k)) && (j.jeux || {}).musique && LIENS_MUS.lier(j)) musSync(); };
+  /* 🔗 l'ordre des moments musicaux suit les heures du questionnaire (récap + playlist M3U) */
+  let mtm = 0; const musSync = (resume) => { clearTimeout(mtm); mtm = setTimeout(() => LIENS_MUS.enreg({ call, G, pw }, j, resume).then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => toast("Musique non mise à jour (" + err.message + ")")), 900); };
   $("qs").addEventListener("change", e => { const t = e.target, d = t.closest(".q"); if(!d) return; const k = d.dataset.k;
     if(t.type === "radio" || t.type === "checkbox"){ const q = sc.q.find(x => x.k === k);
       if(t.type === "radio" && rep[k] === t.value){ t.checked = false; }   // re-toucher le choix l'annule
       d.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked));
       const sel = [...d.querySelectorAll("input:checked")].map(x => x.value); put(k, q.t === "r" ? (sel[0] || "") : sel); }
     else { put(k, t.value.trim()); const b = d.querySelector(".def"); b && b.classList.remove("on"); } });
+  $("qs").addEventListener("click", e => { const m = e.target.closest("[data-mlien]"); if(!m) return; const h = m.dataset.mlien;
+    LIENS_MUS.ajoute(j, h, TK); musSync("moment ajouté depuis le questionnaire : " + h); m.classList.add("on"); m.disabled = true; m.textContent = "🎵 Dans la musique ✓"; toast("✓ Ajouté aux moments clés de la musique"); });
   $("qs").addEventListener("click", e => { const b = e.target.closest(".def"); if(!b) return; const k = b.dataset.def, el = $("q_" + k);
     if(b.classList.toggle("on")){ if(el) el.value = ""; put(k, DEF); } else put(k, ""); });
   $("qs").addEventListener("click", e => { const l = e.target.closest(".chip"); if(!l) return; const inp = l.querySelector("input");

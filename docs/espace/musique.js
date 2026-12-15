@@ -24,11 +24,13 @@ window.MUSIQUE = (() => {
   const base = async E => { if(BASE) return BASE; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
     const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.dbx = !!r.dbx; return BASE = B; };
 
+  const neuf = j => ({ moments: (MOMENTS[QTYPE((j.fiche || {}).type)] || MOMENTS.autre).map(l => ({ l, t: [] })), styles: [], eviter: "", playlist: "", coeur: [], notes: "" });
   function view(E, j){
     JEUX.css(); const app = E.app, f = j.fiche || {}, admin = j.role === "admin", lock = !admin && j.verrou, dis = lock ? " disabled" : "";
     j.jeux = j.jeux || {};
     const typ = QTYPE(f.type);
-    const J = j.jeux.musique = j.jeux.musique || { moments: (MOMENTS[typ] || MOMENTS.autre).map(l => ({ l, t: [] })), styles: [], eviter: "", playlist: "", coeur: [], notes: "" };
+    const J = j.jeux.musique = j.jeux.musique || neuf(j);
+    const R = j.rep = j.rep || {}, LM = window.LIENS_MUS, lie0 = LM.lier(j);   /* 🔗 moments liés au questionnaire : heures, traditions, jeux */
     if(!J.styles.length) J.styles = OPTIONS.styles(j).slice();   // déjà cochés avant devis, sinon proposés selon l'âge fêté
     let last = JSON.stringify(J), tmr = 0;
     const save = (resume) => { clearTimeout(tmr); tmr = setTimeout(() => { const cur = JSON.stringify(J); if(cur === last) return; const sv = document.getElementById("musv"); sv && (sv.textContent = "enregistrement…");
@@ -52,8 +54,8 @@ window.MUSIQUE = (() => {
           ${PL().map((u, i) => `<div class="row" style="flex-wrap:nowrap;margin-bottom:6px"><input data-pl="${i}" placeholder="https://…" value="${E.esc(u)}"${dis} style="flex:1">${lock || PL().length < 2 ? "" : `<button class="jx-mu" data-pldel="${i}" aria-label="Retirer">✕</button>`}${u && /^https?:/.test(u) ? `<a class="btn sm" href="${E.esc(u)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}</div>`).join("")}
           ${lock ? "" : '<button class="btn sm" data-pladd="1">＋ Ajouter une playlist</button>'}
           <label class="f" for="muno">Un mot pour Alexis</label><textarea id="muno" placeholder="Ambiance souhaitée, moments à éviter, dédicaces…"${dis}>${E.esc(J.notes)}</textarea></div>
-        <div class="card"><h2>Les moments clés</h2><p class="sub" style="margin:0 0 6px">Un ou plusieurs morceaux par moment, à écouter avant de choisir. Rangez-les dans l'ordre de la soirée avec ↑ ↓.</p>
-          ${J.moments.map((m, i) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${E.esc(m.l)}</b>${lock ? "" : `<span class="row" style="gap:4px;flex-wrap:nowrap">${J.moments.length > 1 ? `<button class="jx-mu" data-mv="${i}" data-d="-1" aria-label="Monter ce moment"${i ? "" : " disabled style=\"opacity:.3\""}>↑</button><button class="jx-mu" data-mv="${i}" data-d="1" aria-label="Descendre ce moment"${i < J.moments.length - 1 ? "" : " disabled style=\"opacity:.3\""}>↓</button>` : ""}<button class="btn sm" data-add="m${i}">＋ Morceau</button>${true ? `<button class="jx-mu" data-delm="${i}" aria-label="Retirer ce moment">✕</button>` : ""}</span>`}</div>
+        <div class="card"><h2>Les moments clés</h2><p class="sub" style="margin:0 0 6px">Un ou plusieurs morceaux par moment, à écouter avant de choisir. Ceux qui ont une heure se rangent tout seuls (la même heure que dans le questionnaire) ; placez les autres avec ↑ ↓.</p>
+          ${J.moments.map((m, i) => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">${E.esc(m.l)}${(() => { const t = LM.T.find(x => x.id === m.lien); return t ? ` <input type="time" data-mh="${t.h}" value="${E.esc(/^\d\d:\d\d$/.test(R[t.h] || "") ? R[t.h] : "")}"${dis} title="Heure (la même que dans le questionnaire)" style="width:auto;display:inline-block;padding:2px 6px;font-size:14px;margin-left:4px">` : LM.cle(m, R) != null ? ' <small style="color:var(--soft)">🔗 placé selon le questionnaire</small>' : ""; })()}</b>${lock ? "" : `<span class="row" style="gap:4px;flex-wrap:nowrap">${J.moments.length > 1 && LM.cle(m, R) == null ? `<button class="jx-mu" data-mv="${i}" data-d="-1" aria-label="Monter ce moment"${i ? "" : " disabled style=\"opacity:.3\""}>↑</button><button class="jx-mu" data-mv="${i}" data-d="1" aria-label="Descendre ce moment"${i < J.moments.length - 1 ? "" : " disabled style=\"opacity:.3\""}>↓</button>` : ""}<button class="btn sm" data-add="m${i}">＋ Morceau</button>${true ? `<button class="jx-mu" data-delm="${i}" aria-label="Retirer ce moment">✕</button>` : ""}</span>`}</div>
             ${m.t.map((x, k) => trk(x, `m${i}.${k}`)).join("") || '<small style="color:var(--soft)">Pas encore choisi : Alexis peut vous proposer.</small>'}</div>`).join("")}
           ${lock ? "" : (() => { const S = IDE || IDEES, deja = new Set(J.moments.map(m => norm(m.l))), I = (S[typ] || []).concat(S.tous || []).filter(x => !deja.has(norm(x)));
             return (I.length ? `<p class="jx-ph" style="margin-top:14px">💡 Moments souvent oubliés : touchez pour ajouter</p><div class="chips">${I.map(x => `<button type="button" class="chip" data-idee="${E.esc(x)}">＋ ${E.esc(x)}</button>`).join("")}</div>` : "")
@@ -77,6 +79,9 @@ window.MUSIQUE = (() => {
       document.getElementById("muback").onclick = () => { if(tmr){ clearTimeout(tmr); if(JSON.stringify(J) !== last) E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: J, resume: "musique", who: f.prenoms || "" }).catch(() => {}); } E.back(); };   // n'enregistre que s'il reste une modification
       const repSave = (k, v) => { (j.rep = j.rep || {})[k] = v; clearTimeout(repSave[k]); repSave[k] = setTimeout(() => E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [k]: v }, who: f.prenoms || "" }).catch(() => E.toast("Non enregistré, réessayez")), 600); };   // questions du questionnaire reprises ici
       app.onchange = e => { const t = e.target;
+        if(t.dataset.mh){ const h = t.dataset.mh, v = t.value; if(v) R[h] = v; else delete R[h];   /* 🔗 même heure que dans le questionnaire */
+          E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [h]: v }, who: f.prenoms || "" }).then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => E.toast("Heure non enregistrée (" + err.message + ")"));
+          LM.lier(j); save("heure : " + h + " = " + (v || "—")); const y = scrollY; draw(); scrollTo(0, y); return; }
         if(t.name === "mucho"){ repSave("choree", t.value); const y = scrollY; draw(); scrollTo(0, y); return; }
         if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); (j.rep = j.rep || {}).mstyles = J.styles.slice(); E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { mstyles: J.styles }, who: f.prenoms || "" }).catch(() => {}); } };
       app.oninput = e => { if(e.target.id === "muchl") return repSave("choree_lien", e.target.value); if(e.target.dataset.pl != null){ PL()[+e.target.dataset.pl] = e.target.value.trim(); plSync(); return save("playlists"); } const t = e.target, k = { muev: "eviter", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
@@ -95,7 +100,7 @@ window.MUSIQUE = (() => {
           if(d) x.d = d; else delete x.d; save(x.titre + (d ? " · départ " + mmss(d) : " · depuis le début")); const y = scrollY; draw(); scrollTo(0, y); return; }
         /* ordre de la soirée : ↑ ↓ sur les moments et sur les morceaux d'un moment (la playlist M3U suit cet ordre) */
         const mv = e.target.closest("[data-mv]"); if(mv){ const a = +mv.dataset.mv, b = a + +mv.dataset.d; if(b < 0 || b >= J.moments.length) return;
-          [J.moments[a], J.moments[b]] = [J.moments[b], J.moments[a]]; save("ordre : " + J.moments.map(m => m.l).join(" › ")); const y = scrollY; draw(); scrollTo(0, y); return; }
+          [J.moments[a], J.moments[b]] = [J.moments[b], J.moments[a]]; LM.trier(J, R); save("ordre : " + J.moments.map(m => m.l).join(" › ")); const y = scrollY; draw(); scrollTo(0, y); return; }
         const tv = e.target.closest("[data-tmv]"); if(tv){ const [L, k] = get(tv.dataset.tmv), b = (k - 1 + L.length) % L.length;
           [L[k], L[b]] = [L[b], L[k]]; save("ordre des morceaux"); const y = scrollY; draw(); scrollTo(0, y); return; }
         const dm = e.target.closest("[data-delm]"); if(dm){ const mm = J.moments[+dm.dataset.delm]; if(mm.t.length && !confirm("Retirer « " + mm.l + " » et ses " + mm.t.length + " morceau(x) ?")) return; J.moments.splice(+dm.dataset.delm, 1); save("moment retiré"); return draw(); }
@@ -176,8 +181,8 @@ window.MUSIQUE = (() => {
           if(/^https?:\/\//i.test(v)){ const yt = /youtu\.?be/i.test(v); return add({ src: "lien", titre: yt ? "Vidéo YouTube" : "Lien", artiste: "", lien: v.slice(0, 400) }); }
           const [ti, ar] = v.split(/\s+-\s+/); return add({ src: "libre", titre: (ti || "").trim().slice(0, 120), artiste: (ar || "").trim().slice(0, 120) }); } };
     }
-    draw(); scrollTo(0, 0);
+    draw(); scrollTo(0, 0); if(lie0){ last = ""; save("moments rangés selon le questionnaire"); }
     if(!IDE_LU) E.call({ action: "musidees", album: E.G, pw: E.pw }).then(r => { IDE_LU = true; if(r.ok && r.idees){ IDE = r.idees; const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
   }
-  return { view };
+  return { view, neuf };
 })();
