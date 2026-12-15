@@ -14,24 +14,28 @@ window.URG = (() => {
   const st = n => n > 0 ? `<span class="urg" title="Urgence ${n} / 3">${"★".repeat(n)}</span>` : `<span class="urg urgfait" title="Pas d'urgence">★★★</span>`;
   /* Alexis connecté (même en vue client) : 3 étoiles qu'il touche pour régler cet événement ; les éteintes restent visibles, en transparence */
   const edit = j => !!(j && (j.role === "admin" || j._orig || j._vueClient));   // Alexis, y compris en vue client
-  const ed = (id, n) => `<span class="urg urged" data-urgid="${id}" title="Urgence ${n} / 3 : touchez pour changer (cet événement)">${[1, 2, 3].map(k => `<i data-k="${k}" class="${k <= n ? "on" : ""}">★</i>`).join("")}</span>`;
+  /* « x:<id> » dans urgE : Alexis remet à faire une chose pourtant remplie (ex. 12 mois à valider avec le client) */
+  const force = (j, id) => !!(j && (j.urgE || {})["x:" + id]);
+  const ed = (id, n, f) => `<span class="urg urged" data-urgid="${id}"${f ? ' data-f="1"' : ""} title="Urgence ${n} / 3 : touchez pour changer (cet événement)">${[1, 2, 3].map(k => `<i data-k="${k}" class="${k <= n ? "on" : ""}">★</i>`).join("")}</span>`;
   const OK = '<span class="urgok" title="Rien à faire : c\'est complet">✓</span>';
   const fait = (j, id) => { try{ const x = items(j).find(y => y.id === id); return !!(x && x.fait); }catch(e){ return false; } };
   /* rien à faire : étoiles en transparence + ✓ vert à droite */
   const badge = (j, id) => { const n = niveau(j, id), f = fait(j, id);
-    if(f) return st(0) + OK;   /* fait : plus d'urgence, pour tout le monde (étoiles transparentes + ✓) */
+    if(f) return edit(j) ? ed(id, 0, 1) + OK : st(0) + OK;   /* fait : étoiles transparentes + ✓ ; Alexis peut toucher pour le remettre à faire */   /* fait : plus d'urgence, pour tout le monde (étoiles transparentes + ✓) */
     if(edit(j)) return ed(id, n);
     return f ? st(0) + OK : st(n); };
   /* même présentation pour toute chose (ex. une animation « a:bin ») dont l'appelant sait si elle est réglée */
-  const etoiles = (j, id, f) => f ? st(0) + OK : edit(j) ? ed(id, niveau(j, id)) : st(niveau(j, id));
+  const etoiles = (j, id, f) => { f = f && !force(j, id); return f ? (edit(j) ? ed(id, 0, 1) : st(0)) + OK : edit(j) ? ed(id, niveau(j, id)) : st(niveau(j, id)); };
   let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
   const bind = (j, ctx) => { CUR = { j, ctx }; };
   document.addEventListener("click", e => { const i = e.target.closest(".urged:not(.urgpg) [data-k]"); if(!i || !CUR || !edit(CUR.j)) return;
     e.preventDefault(); e.stopPropagation();
-    const j = CUR.j, c = CUR.ctx, id = i.parentNode.dataset.urgid, k = +i.dataset.k, n = niveau(j, id) === k ? k - 1 : k;   // toucher la dernière étoile allumée l'éteint (jusqu'à 0)
+    const sp0 = i.parentNode, j = CUR.j, c = CUR.ctx, id = sp0.dataset.urgid, k = +i.dataset.k, cur = sp0.querySelectorAll("i.on").length, n = cur === k ? k - 1 : k;   // toucher la dernière étoile allumée l'éteint (jusqu'à 0)
     j.urgE = Object.assign({}, j.urgE || {}, { [id]: n });
+    if(n === 0) delete j.urgE["x:" + id]; else if(sp0.dataset.f) j.urgE["x:" + id] = 1;   /* chose remplie : des étoiles la remettent « à faire », 0 la rend au ✓ */
     if(j._orig) j._orig.urgE = j.urgE;
-    document.querySelectorAll(`.urged[data-urgid="${id}"]`).forEach(sp => { sp.title = "Urgence " + n + " / 3 : touchez pour changer (cet événement)"; sp.querySelectorAll("i").forEach(x => x.classList.toggle("on", +x.dataset.k <= n)); });
+    document.querySelectorAll(`.urged[data-urgid="${id}"]`).forEach(sp => { sp.title = "Urgence " + n + " / 3 : touchez pour changer (cet événement)"; sp.querySelectorAll("i").forEach(x => x.classList.toggle("on", +x.dataset.k <= n));
+      const ok = sp.nextElementSibling; if(sp.dataset.f && ok && ok.classList.contains("urgok")) ok.style.display = n > 0 ? "none" : ""; });
     clearTimeout(tmrE); tmrE = setTimeout(() => c.call({ action: "urgset", album: c.G, pw: c.pw, evt: true, urg: j.urgE })
       .then(r => { if(!r.ok) throw new Error(r.error); c.toast("✓ Urgence enregistrée pour cet événement"); }).catch(err => c.toast("Non enregistré (" + err.message + ")")), 600); }, true);
 
@@ -55,7 +59,7 @@ window.URG = (() => {
         L.push({ id: "pb", ic: "📸", t: "Votre photobooth", info: ok && tx ? "modèle et texte choisis" : ok ? "manque : le texte" : "manque : le modèle", fait: ok && tx, go: "pbopen" }); }
       if(OPTIONS.aLivre(j) && rep.opt_livre !== "Non"){ const msg = H.ANS(rep.livre_texte) || j.ogm, lieu = H.ANS(rep.livre_lieu);   /* message : écrit ou enregistré */
         L.push({ id: "livre", ic: "🎙", t: "Votre livre d'or audio", info: msg && lieu ? "message d'accueil et emplacement prêts" : "manque : " + [msg ? "" : "le message d'accueil", lieu ? "" : "l'emplacement"].filter(Boolean).join(", "), fait: !!(msg && lieu), go: "lvopen" }); } }
-    L.forEach((x, i) => { x.n = niveau(j, x.id); x.i = i; });
+    L.forEach((x, i) => { x.n = niveau(j, x.id); x.i = i; if(x.fait && force(j, x.id)) x.fait = false; });
     return L;
   };
 
@@ -106,5 +110,5 @@ window.URG = (() => {
       else if(d.raz){ delete M[d.raz]; save(); redraw(d.raz); } };
     draw(); scrollTo(0, 0);
   };
-  return { init, bind, etoiles, items, carte, wire, badge, niveau, reglage };
+  return { init, bind, etoiles, force, items, carte, wire, badge, niveau, reglage };
 })();
