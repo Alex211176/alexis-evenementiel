@@ -21,6 +21,8 @@ window.DEROULE = (() => {
     if(!J.moments.some(m => m.lien === "apero") && ok(R.vh_deb)) info("vh_deb", "apero", "Vin d'honneur / apéritif", [ok(R.vh_lieu) ? R.vh_lieu : "", ok(R.vh_fin) ? "jusqu'à " + hm(LM.min(R.vh_fin)) : ""].filter(Boolean).join(" · "));
     if(!J.moments.some(m => m.lien === "table") && ok(R.table_h)) info("table_h", "repas", "Passage à table", [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · "));
     if(!J.moments.some(m => m.lien === "discours") && (ok(R.discours_h) || ok(R.discours))) info("discours_h", "repas", "Discours", ok(R.discours) ? R.discours : "");
+    [["entree", "entree_h", "repas", "Entrée dans la salle"], ["gateau", "gateau_h", "repas", "Dessert"], ["bal", "bal_h", "soiree", "Ouverture de la soirée dansante"]].forEach(([id, h, ph, t]) => {
+      if(ok(R[h]) && !J.moments.some(m => m.lien === id || LM.T.some(x => x.id === m.lien && x.h === h))) info(h, ph, t); });
     if(!J.moments.some(m => m.lien === "fin") && ok(R.fin)) info("fin", "fin", "Fin de la soirée", ok(R.limiteur) && R.limiteur !== "Non" ? "limiteur / contraintes : " + R.limiteur : "");
     /* moments musicaux (déjà rangés) : ceux sans heure gardent leur place, juste après le moment qui les précède */
     let prev = null;
