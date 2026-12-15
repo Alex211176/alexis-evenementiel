@@ -99,7 +99,7 @@ input::-webkit-date-and-time-value{text-align:left}
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=14"></script>
+<script src="questions.js?v=15"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=47"></script>
 <script src="musique.js?v=24"></script>
@@ -393,7 +393,7 @@ function quest(j, pw, secId){
       return `<div class="chips">${all.map(x => `<label class="chip${cur.includes(x) ? " on" : ""}"><input type="${q.t === "r" ? "radio" : "checkbox"}" name="q_${q.k}" value="${esc(x)}"${cur.includes(x) ? " checked" : ""}${dis}>${esc(x)}</label>`).join("")}</div>`; }
     const isDef = v === DEF, s = isDef ? "" : (v || "");
     const inp = q.t === "p" ? `<textarea id="q_${q.k}"${dis}>${esc(s)}</textarea>`
-      : `<input id="q_${q.k}" ${q.t === "h" && (!s || /^\d\d:\d\d$/.test(s)) ? 'type="time"' : q.t === "n" ? 'type="text" inputmode="numeric"' : 'type="text"'} value="${esc(s)}"${dis}>`;
+      : `<input id="q_${q.k}" ${q.t === "h" && (!s || /^\d\d:\d\d$/.test(s)) ? 'type="time"' : q.t === "d" && (!s || /^\d{4}-\d\d-\d\d$/.test(s)) ? 'type="date"' : q.t === "n" ? 'type="text" inputmode="numeric"' : 'type="text"'} value="${esc(s)}"${dis}>`;
     return inp + (q.nodef ? "" : `<button type="button" class="def${isDef ? " on" : ""}" data-def="${q.k}"${dis}>${DEF}</button>`); };
   const qhist = q => { if(!admin || !lastBy[q.k]) return ""; const h = lastBy[q.k];
     return `<div class="qh priv-in">${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2 $4h$5"))} · ${esc(h.par)}${ANS(h.avant) ? " · avant : " + esc(val(h.avant)) : ""}</div>`; };
