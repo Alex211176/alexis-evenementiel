@@ -54,7 +54,7 @@ window.URG = (() => {
       if(OPTIONS.aPhotobooth(j)){ const ok = (rep.pb_tpls || []).length > 0 || H.ANS(rep.pb_tpl), tx = H.ANS(rep.pb_texte);
         L.push({ id: "pb", ic: "📸", t: "Votre photobooth", info: ok && tx ? "modèle et texte choisis" : ok ? "manque : le texte" : "manque : le modèle", fait: ok && tx, go: "pbopen" }); }
       if(OPTIONS.aLivre(j) && rep.opt_livre !== "Non"){ const msg = H.ANS(rep.livre_texte) || j.ogm, lieu = H.ANS(rep.livre_lieu);   /* message : écrit ou enregistré */
-        L.push({ id: "livre", ic: "🎙", t: "Votre livre d'or audio", info: msg && lieu ? "message d'accueil et emplacement prêts" : "manque : " + [msg ? "" : "le message d'accueil", lieu ? "" : "l'emplacement"].filter(Boolean).join(", "), fait: !!(msg && lieu), go: "lvopen" }); }
+        L.push({ id: "livre", ic: "🎙", t: "Votre livre d'or audio", info: msg && lieu ? "message d'accueil et emplacement prêts" : "manque : " + [msg ? "" : "le message d'accueil", lieu ? "" : "l'emplacement"].filter(Boolean).join(", "), fait: !!(msg && lieu), go: "lvopen" }); } }
     L.forEach((x, i) => { x.n = niveau(j, x.id); x.i = i; });
     return L;
   };
