@@ -1844,6 +1844,19 @@ function m3u_(album) {
     else { L.push('# À trouver : ' + nom + (x.src === 'deezer' ? ' (Deezer)' : x.lien ? ' (' + net(x.lien) + ')' : '')); aTrouver++; } };
   (M.moments || []).forEach(m => (m.t || []).forEach(x => ajoute(m.l, x)));
   (M.coeur || []).forEach(x => ajoute('Coup de cœur', x));
+  /* jeu des 12 mois : « 12 mois - Mois - Objet : … / Gage 1 : … / Gage 2 : … - Artiste - Titre », dans l'ordre du calendrier, puis la finale */
+  const J12 = (d.jeux || {}).m12, MOIS12 = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+  if (J12 && Array.isArray(J12.cal)) {
+    const mus = J12.mus || {}, course = (mus.course && mus.course.l) || [], court = t => net(t).slice(0, 70);
+    const morceau = x => x && (x.p ? Object.assign({ src: 'alexis' }, x) : x.dz ? Object.assign({ src: 'deezer' }, x) : x.titre ? x : null);
+    J12.cal.slice(0, 12).forEach((c, i) => {
+      const m = '12 mois - ' + MOIS12[i];
+      if (c.o) { const x = morceau(mus['o|' + c.o]) || morceau(course.length ? course[i % course.length] : null);
+        if (x) ajoute(m + ' - Objet : ' + court(c.o) + (mus['o|' + c.o] ? '' : ' (course)'), x); }
+      (c.g || []).forEach((g, k) => { const x = g && morceau(mus['g|' + g]); if (x) ajoute(m + ' - Gage ' + (k + 1) + ' : ' + court(g), x); });
+    });
+    const fin = morceau(mus.finale); if (fin) ajoute('12 mois - Finale', fin);
+  }
   if (!n && !aTrouver) return { ok: false, error: 'aucun morceau choisi' };
   const nom = ([f.date, f.titre].filter(String).join(' ') || 'Événement').replace(/[\/\\:*?"<>|]/g, ' ').trim() + '.m3u';
   const r = UrlFetchApp.fetch('https://content.dropboxapi.com/2/files/upload', { method: 'post', muteHttpExceptions: true, contentType: 'application/octet-stream',
