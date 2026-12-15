@@ -250,13 +250,13 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       <div class="jx-cnt" id="jxcnt"></div>
       ${pdfBox(E, j, "bin")}
       ${syncBox(E, j, "bin")}
-      <div class="card">${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
+      <div class="card">${lock ? "" : `<div class="row" style="justify-content:flex-end;gap:6px;margin-bottom:8px"><button class="btn sm" id="jxreset">↺ Présélection d'Alexis</button><button class="btn sm" id="jxvide">🗑 Tout vider et recommencer</button></div>`}${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
         return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span></label>`).join("")}</details>`; }).join("")}</div>
       <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Un groupe par ligne, les noms séparés par « / ». Ex. : Julie / Marc, ou vos personnages préférés.</small>
         <textarea id="jxduos"${dis}>${E.esc((J.duos || []).join("\n"))}</textarea>${j.role === "admin" ? `<div id="jxtr" class="priv-in" style="margin-top:10px"></div>` : ""}
         <label class="f" for="jxtit">Texte sur les étiquettes</label><input id="jxtit" value="${E.esc(J.titre || titreDef)}"${dis}>
         <label class="f" for="jxev">Personnages ou univers à éviter</label><textarea id="jxev" style="min-height:60px"${dis}>${E.esc(J.eviter || "")}</textarea></div>
-      ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Repartir de la présélection</button></p>`}`;
+`;
     if(!J.titre) J.titre = titreDef;
     const count = () => { let a = 0, e = 0; J.on.forEach(id => { const x = byId[id]; if(!x) return; x.pub === "Enfant" && J.sep ? e += x.n : a += x.n; }); duos().forEach(d => a += d.length);
       const adultes = J.adultes, enfants = J.enfants;
@@ -286,6 +286,8 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
     wireSync(E, j, "bin", sv); wireChoix(E, j, "bin"); wirePdf(E, j, "bin", sv, () => { const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y); });
     const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Repartir de la présélection d'Alexis ? Vos groupes cochés et vos groupes à vous seront effacés.")) return;
       j.jeux.bin = { on: C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: "", sid: J.sid, sync: J.sync }; sv.later(); binomes(E, j, C, lock); });
+    const vd = document.getElementById("jxvide"); vd && (vd.onclick = () => { if(!confirm("Tout vider ? Tous les groupes cochés et vos groupes à vous seront décochés / effacés. (Le texte des étiquettes et les personnages à éviter restent.)")) return;
+      j.jeux.bin = Object.assign({}, J, { on: [], duos: [] }); sv.later(); binomes(E, j, C, lock); });
   }
 
   let MUSB = null; const DBXL = {}, LECT = { au: new Audio(), key: "" };
@@ -435,13 +437,12 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
           <label class="f">Cadeau du gagnant</label>${chips("cadeau", [["Cadeaux cochés", "Je choisis dans la liste"], ["Ligne vide à remplir", "À écrire à la main"]])}
         </div>
         <div class="card"><h2>Votre calendrier</h2><p class="sub" style="margin-bottom:8px">Pour chaque mois : ${avecO ? "l'objet à rapporter" : ""}${avecO && avecG ? " et " : ""}${avecG ? (nbG() === 2 ? "2 gages au choix" : "le gage") : ""}. Touchez une case pour choisir. Glissez ⠿ pour déplacer tout le mois ; pour échanger un seul objet ou un seul gage, gardez le doigt appuyé dessus puis glissez-le sur un autre mois. Du plus facile au plus difficile, c'est mieux !</p>
-          ${lock ? "" : `<div class="row" style="margin-bottom:8px"><button class="btn sm" id="jxauto">✨ Compléter avec mes suggestions</button></div>`}
+          ${lock ? "" : `<div class="row" style="margin-bottom:8px"><button class="btn sm" id="jxauto">✨ Compléter avec mes suggestions</button><button class="btn sm" id="jxreset">🗑 Tout vider et recommencer</button></div>`}
           <div id="jxcal">${J.cal.map((c, i) => `<div class="jx-mois" data-m="${i}">${lock ? "" : `<span class="jx-h" data-h="${i}" aria-label="Déplacer">⠿</span>`}<span class="jx-mn">${MOIS_E[i]} ${MOIS[i]}</span><div class="jx-sl">${avecO ? slot(i, "o") : ""}${avecG ? slot(i, "g", 0) + (nbG() === 2 ? slot(i, "g", 1) : "") : ""}</div></div>`).join("")}</div></div>
         ${j.role === "admin" ? courseCard() : ""}
         ${j.role === "admin" ? `<div class="card priv"><b style="font-weight:400">🏆 Musique de la finale (gagnant et cadeau)</b><div style="margin-top:6px">${musBtn("finale")}</div><small style="display:block;color:var(--soft);margin-top:6px">Les 🎵 de chaque objet et gage, comme celle-ci, viennent de ta base (Playlists 320 kbps d'abord) ; tes associations du programme sont reprises d'office.</small></div>` : j.role === "couple" && !lock ? `<div class="card"><b style="font-weight:400">🎵 Les musiques</b><small style="display:block;color:var(--soft);margin:4px 0 6px">Facultatif : touchez 🎵 à côté d'un objet ou d'un gage pour choisir sa musique dans la discothèque d'Alexis, l'écouter et régler le moment où elle démarre. Sinon, Alexis s'en charge.</small><b style="font-weight:400;font-size:15px">🏆 Pour le gagnant</b><div style="margin-top:6px">${musBtn("finale")}</div></div>` : ""}
         ${R.cadeau !== "Cadeaux cochés" ? "" : `<div class="card"><h2>Cadeau du gagnant</h2>${(() => { const B = ["Gratuit", "Moins de 10 €", "10-30 €", "30 € et plus"].filter(b => K.some(x => x.bud === b));
           return B.length > 1 ? `<label class="f">Budget</label><div class="chips" id="jxbud" style="margin-bottom:8px">${B.map(b => `<label class="chip${budF.includes(b) ? " on" : ""}"><input type="checkbox" name="jxbud" value="${E.esc(b)}"${budF.includes(b) ? " checked" : ""}>${E.esc(b)}</label>`).join("")}</div>` : ""; })()}${list("cadeaux", budF.length ? K.filter(x => budF.includes(x.bud) || J.cadeaux.includes(x.nom)) : K, x => x.bud ? ` <span class="jx-tag">${E.esc(x.bud)}</span>` : "")}${persoList("cadeaux")}</div>`}
-        ${lock ? "" : `<p style="text-align:center"><button class="btn sm" id="jxreset">↺ Tout vider et recommencer</button></p>`}
         ${!admin && !cpl && !lock ? `<div class="card"><h2>🤫 Et si c'était une surprise ?</h2><p class="sub" style="margin:0 0 4px">Vous pouvez confier ce jeu à un ami ou une amie : il le prépare avec Alexis, avec son propre lien. Vous ne verrez alors plus rien de ce qui est choisi, tout sera une surprise le jour J.</p>${CB.html}</div>` : ""}
         ${cpl ? '<p class="sub" style="margin-top:18px">Tout s\'enregistre au fur et à mesure : vous pouvez revenir avec ce lien quand vous voulez. Une question ? Appelez Alexis au 06 18 85 58 92.</p>' : ""}`;
       count(); wire(); setTimeout(prechauffer, 300); };
@@ -576,7 +577,7 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
         if(d){ const [k, i] = d.dataset.del.split("|"); J.plus[k].splice(+i, 1); redrawPerso(k); } };
       app.querySelectorAll(".jx-add input").forEach(i => i.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); app.querySelector(`[data-add="${i.id.slice(4)}"]`).click(); } });
       wireSync(E, j, "m12", sv); wireChoix(E, j, "m12"); wirePdf(E, j, "m12", sv, () => { const y = scrollY; draw(); scrollTo(0, y); });
-      const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Vider le calendrier et le cadeau ? (les réglages restent)")) return;
+      const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Tout vider et recommencer ? Les objets et gages des 12 mois seront effacés et les cadeaux remis à la présélection. Les réglages et les musiques choisies restent.")) return;
         J.cal = Array.from({ length: 12 }, () => ({ o: "", g: [] })); J.cadeaux = C.cadeaux.filter(x => x.def).map(x => x.nom); J.plus = { objets: [], gages: [], cadeaux: [] }; syncLists(); sv.later(); redraw(); }); }
     const redraw = () => { const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc), y = scrollY; draw(); scrollTo(0, y);
       open.forEach(lc => { const el = app.querySelector(`[data-lc="${CSS.escape(lc)}"]`); el && (el.closest("details").open = true); }); };
