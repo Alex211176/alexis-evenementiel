@@ -29,7 +29,7 @@ window.DEROULE = (() => {
         : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "";
       L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !!m.lien && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
     /* 🔒 notes secrètes d'Alexis qui ont une heure (jamais envoyées au client) */
-    if(j.role === "admin" && !j._orig) (j.secret || []).filter(x => x.h && !x.fait).forEach(x => L.push({ n: LM.min(x.h), ph: "secret", t: "🔒 " + x.t, det: "Visible par toi seul", mus: x.mus || [] }));
+    if(j.role === "admin" && !j._orig) (j.secret || []).filter(x => x.h && !x.fait).forEach(x => L.push({ n: LM.min(x.h), ph: "secret", sec: 1, t: "🔒 " + x.t, det: "Masqué au client", mus: x.mus || [] }));
     /* tri : par heure ; une ligne sans heure suit le moment qui la précédait */
     let k = -1e9; L.forEach((x, i) => { x.i = i; x.k = x.ph === "prep" ? -1e8 : x.n != null ? x.n : x.apres != null ? x.apres + 0.5 : (i ? k + 0.001 : -1e9); k = x.k; });
     return L.sort((a, b) => a.k - b.k || a.i - b.i);
@@ -44,13 +44,15 @@ window.DEROULE = (() => {
       .dr-h small{display:block;font-size:11px;font-weight:400;color:var(--soft)}.dr-b{width:5px;flex:none;border-radius:3px}.dr-t{flex:1;min-width:0}.dr-t b{font-weight:500;font-size:17px}
       .dr-t .ph{font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-left:6px}.dr-t .det{display:block;color:var(--soft);font-size:14px;margin-top:2px}
       .dr-m{display:block;font-size:14px;margin-top:3px}.dr-leg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin:6px 0 0}.dr-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-      @media print{header,.bar,#drback,#drprint,#dradd,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}.dr-l{padding:6px 0}}
+      .dr-sec{background:rgba(160,82,45,.07);border-radius:8px;padding-left:6px;padding-right:6px}.dr-sec .det{color:#a0522d!important}
+      body.imp-client .dr-sec,body.imp-client .dr-leg .lg-secret{display:none!important}
+      @media print{header,.bar,#drback,#drprint,#drprintc,#dradd,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}.dr-l{padding:6px 0}}
     </style>
-    <button class="btn sm" id="drback">← Votre espace</button> <button class="btn sm" id="drprint">🖨 Imprimer / PDF</button>
+    <button class="btn sm" id="drback">← Votre espace</button> ${L.some(x => x.sec) ? '<button class="btn sm" id="drprint">🖨 Version complète (avec 🔒)</button> <button class="btn sm" id="drprintc">🖨 Version client (sans les surprises)</button>' : '<button class="btn sm" id="drprint">🖨 Imprimer / PDF</button>'}
     <h1 style="margin-top:14px">🗓 Déroulé${f.titre ? " · " + E.esc(f.titre) : ""}</h1>
     <p class="sub" style="margin-bottom:4px">${E.esc([date, lieu].filter(Boolean).join(" · "))}</p>
-    <div class="dr-leg">${phs.map(p => `<span><i style="background:${PH[p][1]}"></i>${PH[p][0]}</span>`).join("")}</div>
-    <div class="card" style="margin-top:12px">${L.length ? L.map(x => `<div class="dr-l"><div class="dr-h">${x.n != null ? hm(x.n) : "·"}${x.estime ? "<small>environ</small>" : ""}</div><div class="dr-b" style="background:${PH[x.ph][1]}"></div>
+    <div class="dr-leg">${phs.map(p => `<span class="lg-${p}"><i style="background:${PH[p][1]}"></i>${PH[p][0]}</span>`).join("")}</div>
+    <div class="card" style="margin-top:12px">${L.length ? L.map(x => `<div class="dr-l${x.sec ? " dr-sec" : ""}"><div class="dr-h">${x.n != null ? hm(x.n) : "·"}${x.estime ? "<small>environ</small>" : ""}</div><div class="dr-b" style="background:${PH[x.ph][1]}"></div>
       <div class="dr-t"><b>${E.esc(x.t)}</b><span class="ph" style="color:${PH[x.ph][1]}">${PH[x.ph][0]}</span>${x.det ? `<span class="det">${E.esc(x.det)}</span>` : ""}
       ${x.mus.map(t => `<span class="dr-m">🎵 ${E.esc(t.titre || "")}${t.artiste ? ` <span style="color:var(--soft)">· ${E.esc(t.artiste)}</span>` : ""}${t.d ? ` <small style="color:var(--soft)">(départ ${Math.floor(t.d / 60)}:${String(Math.round(t.d % 60)).padStart(2, "0")})</small>` : ""}</span>`).join("")}</div></div>`).join("")
       : '<p class="sub" style="margin:0">Le déroulé se remplit avec les heures du questionnaire et les moments de la musique.</p>'}</div>
@@ -58,6 +60,7 @@ window.DEROULE = (() => {
       <div class="row" style="flex-wrap:nowrap;gap:8px"><input id="draddn" placeholder="Ex. : Remise des cadeaux" style="flex:1"><input id="draddh" type="time" style="width:auto;min-width:100px"><button class="btn pri sm" id="draddok">Ajouter</button></div></div>`}
     ${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).length ? `<div class="card"><h2 style="font-size:21px">À savoir</h2>${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).map(([l, v]) => `<p style="margin:6px 0;font-size:15px"><span style="color:var(--soft)">${l} :</span> ${E.esc(v)}</p>`).join("")}</div>` : ""}`;
     document.getElementById("drback").onclick = E.back; document.getElementById("drprint").onclick = () => print();
+    const pc = document.getElementById("drprintc"); if(pc) pc.onclick = () => { document.body.classList.add("imp-client"); const fin = () => { document.body.classList.remove("imp-client"); removeEventListener("afterprint", fin); }; addEventListener("afterprint", fin); print(); setTimeout(fin, 60000); };
     /* ＋ Ajouter un moment : nom + heure, musique facultative (elle se choisit ensuite dans l'onglet Musique) */
     const bAdd = document.getElementById("draddok"); if(bAdd) bAdd.onclick = () => { const n = document.getElementById("draddn").value.trim(), h = document.getElementById("draddh").value; if(!n) return E.toast("Donnez un nom au moment");
       j.jeux = j.jeux || {}; const J = j.jeux.musique = j.jeux.musique || window.MUSIQUE.neuf(j); J.moments.push(Object.assign({ l: n.slice(0, 80), t: [], perso: true }, h ? { h } : {}));
