@@ -10,6 +10,11 @@ window.DEROULE = (() => {
   const hm = n => { n = ((Math.round(n) % 1440) + 1440) % 1440; return String(Math.floor(n / 60)).padStart(2, "0") + "h" + String(n % 60).padStart(2, "0"); };
   const ok = v => v != null && String(v).trim() !== "" && v !== "À définir ensemble";
 
+  /* étiquette devinée d'après le nom du moment */
+  const PHN = [[/install|montage|balance/i, "prep"], [/c[ée]r[ée]monie|mairie|[ée]glise|la[iï]que/i, "cer"], [/ap[ée]ritif|vin d.honneur|arriv[ée]e des invit|cocktail|photos/i, "apero"],
+    [/^repas|plat|entr[ée]e|fromage|dessert|g[âa]teau|bougies|pi[èe]ce mont|buffet|discours|toast|bouteille|saucisson|ruban|chaussure/i, "repas"],
+    [/jeu|blind|karaok|bingo|d[ée]fis|animation|quiz|surprise|diaporama|vid[ée]o/i, "anim"], [/dans|bal\b|rueda|slow|soir[ée]e|bouquet|jarreti/i, "soiree"], [/derni[èe]re|fin de|cl[ôo]ture/i, "fin"]];
+  const phaseDe = l => { const x = PHN.find(([re]) => re.test(String(l || ""))); return x ? x[1] : ""; };
   /* lignes du déroulé, dans l'ordre */
   const lignes = j => {
     const R = j.rep || {}, LM = window.LIENS_MUS, J = (j.jeux || {}).musique || { moments: [] }, L = [];
@@ -29,7 +34,7 @@ window.DEROULE = (() => {
     if(!a("fin") && ok(R.fin)) info("fin", "fin", "Fin de la soirée", ok(R.limiteur) && R.limiteur !== "Non" ? "limiteur / contraintes : " + R.limiteur : "");
     /* moments musicaux (déjà rangés) : ceux sans heure gardent leur place, juste après le moment qui les précède */
     let prev = null;
-    J.moments.forEach(m => { const c = LM.cle(m, R), p = PHASE[m.lien] || "mus";
+    J.moments.forEach(m => { const c = LM.cle(m, R), p = PHASE[m.lien] || phaseDe(m.l) || (m.t || []).length && "mus" || (L.length ? L[L.length - 1].ph : "mus");   /* étiquette : lien, sinon le nom, sinon « moment musical » s'il y a de la musique, sinon celle du moment d'avant */
       const det0 = m.lien === "discours" && !m.c && ok(R.discours) ? R.discours : m.lien === "install" && ok(R.gerant) ? "contact salle : " + R.gerant : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
         : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "", det = [det0, m.c || ""].filter(Boolean).join(" · ");   /* + commentaire du moment */
       L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !!m.lien && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
