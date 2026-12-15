@@ -104,16 +104,18 @@ window.MUSIQUE = (() => {
          détruisait le champ ouvert (heure perdue). On enregistre tout de suite, et on ne range la page qu'une fois le champ refermé. */
       let ranger = false, tRep = 0, repEnAttente = {};
       const rangerPlusTard = () => { ranger = true; if(!(document.activeElement && document.activeElement.classList.contains("dtg"))) rangerMaintenant(); };
-      const rangerMaintenant = () => { if(!ranger) return; ranger = false; const y = scrollY; draw(); scrollTo(0, y); };
+      /* le tri (qui change l'ordre de J.moments, donc les numéros des champs à l'écran) n'a lieu qu'ici, champ refermé :
+         sinon le champ encore ouvert écrivait dans le moment voisin */
+      const rangerMaintenant = () => { if(!ranger) return; ranger = false; LM.lier(j); save("moments rangés par heure"); const y = scrollY; draw(); scrollTo(0, y); };
       app.onfocusout = e => { if(e.target.classList && e.target.classList.contains("dtg")) setTimeout(() => { if(!(document.activeElement && document.activeElement.classList.contains("dtg"))) rangerMaintenant(); }, 250); };
       app.onchange = e => { const t = e.target;
         const g = t.classList && t.classList.contains("dtg") ? t : null;
         if(g && g.dataset.mk){ const key = g.dataset.mk, v = LM.dtVal(g), m = key[0] === "s" ? SX[+key.slice(1)] : J.moments[+key.slice(1)];   /* heure propre (moment libre, jeu, note 🔒) */
-          if(v) m.h = v; else delete m.h; if(key[0] === "s") saveSx(); else { LM.trier(J, R); save("heure : " + m.l + " = " + (v || "—")); } rangerPlusTard(); return; }
+          if(v) m.h = v; else delete m.h; if(key[0] === "s") saveSx(); else save("heure : " + m.l + " = " + (v || "—")); rangerPlusTard(); return; }
         if(g && g.dataset.mh){ const h = g.dataset.mh, v = LM.dtVal(g); if(v) R[h] = v; else delete R[h];   /* 🔗 même heure que dans le questionnaire */
           repEnAttente[h] = v; clearTimeout(tRep); tRep = setTimeout(() => { const rp = repEnAttente; repEnAttente = {};   /* une seule écriture, avec la valeur finale */
             E.call({ action: "esprep", album: E.G, pw: E.pw, rep: rp, who: f.prenoms || "" }).then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => E.toast("Heure non enregistrée (" + err.message + ")")); }, 700);
-          LM.lier(j); save("heure : " + h + " = " + (v || "—")); rangerPlusTard(); return; }
+          rangerPlusTard(); return; }
         if(t.name === "mucho"){ repSave("choree", t.value); const y = scrollY; draw(); scrollTo(0, y); return; }
         if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); (j.rep = j.rep || {}).mstyles = J.styles.slice(); E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { mstyles: J.styles }, who: f.prenoms || "" }).catch(() => {}); } };
       app.oninput = e => { if(e.target.id === "muchl") return repSave("choree_lien", e.target.value); if(e.target.dataset.pl != null){ PL()[+e.target.dataset.pl] = e.target.value.trim(); plSync(); return save("playlists"); } const t = e.target, k = { muev: "eviter", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
