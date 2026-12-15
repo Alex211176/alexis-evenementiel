@@ -201,6 +201,16 @@ function handle_(req) {
     if (role !== 'admin' && role !== 'client') return { ok: false, error: 'accès' };
     const og = ogmFile_(album); return { ok: true, accueil: og ? { id: og.getId(), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null };
   }
+  if (req.action === 'bdthemes') {   // playlists Bingo Disco cochées « public » dans l'application (fichier _themes_publics.json écrit par Bingo Disco dans Dropbox)
+    const c = CacheService.getScriptCache(), hit = c.get('bd_themes'); if (hit) return JSON.parse(hit);
+    const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
+    const r = UrlFetchApp.fetch('https://content.dropboxapi.com/2/files/download', { method: 'post', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + t, 'Dropbox-API-Arg': JSON.stringify({ path: '/Programmation/Python/Bingo Musical/Bingo Musical/Musiques/_themes_publics.json' }).replace(/[\u007f-\uffff]/g, ch => '\\u' + ('000' + ch.charCodeAt(0).toString(16)).slice(-4)) } });
+    if (r.getResponseCode() !== 200) return { ok: false, error: 'liste absente' };
+    let d; try { d = JSON.parse(r.getContentText('UTF-8')); } catch (e) { return { ok: false, error: 'liste illisible' }; }
+    const out = { ok: true, maj: d.maj || '', themes: (d.themes || []).map(x => ({ label: String(x.label || '').normalize('NFC'), emoji: x.emoji || '', desc: x.desc || '', count: x.count || 0 })).filter(x => x.label) };
+    c.put('bd_themes', JSON.stringify(out), 1800); return out;
+  }
   if (req.action === 'gemkey') {   // Alexis colle sa clé Gemini (IA qui lit les listes d'invités jointes : photo, PDF, Word) ; jamais renvoyée au navigateur
     if (role !== 'admin') return { ok: false, error: 'admin' };
     if (req.get) return { ok: true, has: !!props_().getProperty('GEMINI_KEY') };

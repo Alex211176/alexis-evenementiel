@@ -157,7 +157,13 @@ window.JEUX = (() => {
       app.querySelectorAll("[data-g]").forEach(a => a.onclick = () => view(E, j, a.dataset.g));
       scrollTo(0, 0); return;
     }
-    const an = ANIMS.find(a => a.g === g); if(an){ animV(E, j, an); scrollTo(0, 0); return; }
+    const an = ANIMS.find(a => a.g === g); if(an){
+      if(g === "blind"){   /* playlists cochées « public » dans l'application Bingo Disco (relues à chaque ouverture) */
+        const L = window.PLAYLISTS_BD = window.PLAYLISTS_BD || [];
+        try{ const r = await E.call({ action: "bdthemes", album: E.G, pw: E.pw }); if(r.ok && r.themes.length) L.splice(0, L.length, ...r.themes.map(x => x.label)); }catch(e){}
+        const deja = [].concat((j.rep || {}).blind_pl || []).filter(x => !L.includes(x)); L.push(...deja);   // un choix retiré depuis reste visible
+      }
+      animV(E, j, an); scrollTo(0, 0); return; }
     (g === "bin" ? binomes : g === "defis" ? defisV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
   }
 
