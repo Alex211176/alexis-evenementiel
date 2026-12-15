@@ -1,0 +1,59 @@
+/* 🗓 Déroulé : récapitulatif lisible de la fête — heures, points clés, musiques, couleurs par étape.
+   Construit à partir du questionnaire (j.rep) et des moments musicaux rangés (j.jeux.musique, voir liens.js). Imprimable (PDF). */
+window.DEROULE = (() => {
+  const PH = {   // étape : nom, couleur
+    prep: ["Installation", "#7a7f87"], cer: ["Cérémonie", "#7b5ea7"], apero: ["Apéritif", "#3f8f5f"], repas: ["Repas", "#c7792b"],
+    anim: ["Animations", "#c2477a"], soiree: ["Soirée dansante", "#3b6fb6"], fin: ["Fin", "#4a4f57"], mus: ["Moment musical", "#b8902f"] };
+  const PHASE = { mairie_e: "cer", mairie_s: "cer", eglise_e: "cer", eglise_s: "cer", laique_e: "cer", laique_s: "cer", apero: "apero", entree: "repas", table: "repas", discours: "repas",
+    gateau: "repas", saucisson: "repas", bouteille: "repas", ruban: "repas", chaussure: "repas", binomes: "anim", m12: "anim", blind: "anim", bingo: "anim", karaoke: "anim",
+    bal: "soiree", bouquet: "soiree", jarretiere: "soiree", fin: "fin" };
+  const hm = n => { n = Math.round(n) % (24 * 60); return String(Math.floor(n / 60)).padStart(2, "0") + "h" + String(n % 60).padStart(2, "0"); };
+  const ok = v => v != null && String(v).trim() !== "" && v !== "À définir ensemble";
+
+  /* lignes du déroulé, dans l'ordre */
+  const lignes = j => {
+    const R = j.rep || {}, LM = window.LIENS_MUS, J = (j.jeux || {}).musique || { moments: [] }, L = [];
+    const info = (k, ph, t, det, hk) => { const n = LM.min(R[hk || k]); if(n == null && !det) return; L.push({ n, ph, t, det: det || "", mus: [] }); };
+    if(ok(R.install_h) || ok(R.install_j)) L.push({ n: LM.min(R.install_h), ph: "prep", t: "Installation du matériel", det: [ok(R.install_j) ? "le " + new Date(R.install_j + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "", ok(R.gerant) ? "contact salle : " + R.gerant : ""].filter(Boolean).join(" · "), mus: [] });
+    [["mairie", "Mairie"], ["eglise", "Église"], ["laique", "Cérémonie laïque"]].forEach(([k, l]) => { if(R[k] === "Oui" && !J.moments.some(m => m.lien === k + "_e")) info(k, "cer", l, [R[k + "_l"], R[k + "_off"] ? "officiant : " + R[k + "_off"] : ""].filter(ok).join(" · "), k + "_h"); });
+    if(ok(R.couple_h)) info("couple_h", "apero", "Photos de vous", R.prep_hl && ok(R.prep_hl) ? "préparatifs : " + R.prep_hl : "");
+    if(ok(R.groupe_h)) info("groupe_h", "apero", "Photos de groupe");
+    if(!J.moments.some(m => m.lien === "apero") && ok(R.vh_deb)) info("vh_deb", "apero", "Vin d'honneur / apéritif", [ok(R.vh_lieu) ? R.vh_lieu : "", ok(R.vh_fin) ? "jusqu'à " + hm(LM.min(R.vh_fin)) : ""].filter(Boolean).join(" · "));
+    if(!J.moments.some(m => m.lien === "table") && ok(R.table_h)) info("table_h", "repas", "Passage à table", [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · "));
+    if(!J.moments.some(m => m.lien === "discours") && (ok(R.discours_h) || ok(R.discours))) info("discours_h", "repas", "Discours", ok(R.discours) ? R.discours : "");
+    if(!J.moments.some(m => m.lien === "fin") && ok(R.fin)) info("fin", "fin", "Fin de la soirée", ok(R.limiteur) && R.limiteur !== "Non" ? "limiteur / contraintes : " + R.limiteur : "");
+    /* moments musicaux (déjà rangés) : ceux sans heure gardent leur place, juste après le moment qui les précède */
+    let prev = null;
+    J.moments.forEach(m => { const c = LM.cle(m, R), p = PHASE[m.lien] || "mus";
+      const det = m.lien === "discours" && ok(R.discours) ? R.discours : m.lien === "table" ? [ok(R.repas) ? R.repas : "", ok(R.traiteur) ? "traiteur : " + R.traiteur : ""].filter(Boolean).join(" · ")
+        : m.lien === "apero" && ok(R.vh_lieu) ? R.vh_lieu : /_e$/.test(m.lien || "") && ok(R[m.lien.slice(0, -2) + "_l"]) ? R[m.lien.slice(0, -2) + "_l"] : "";
+      L.push({ n: c, apres: c == null ? prev : null, ph: p, t: m.l, det, mus: m.t || [], estime: c != null && !(LM.T.find(x => x.id === m.lien)) }); if(c != null) prev = c; });
+    /* tri : par heure ; une ligne sans heure suit le moment qui la précédait */
+    let k = -1e9; L.forEach((x, i) => { x.i = i; x.k = x.ph === "prep" ? -1e8 : x.n != null ? x.n : x.apres != null ? x.apres + 0.5 : (i ? k + 0.001 : -1e9); k = x.k; });
+    return L.sort((a, b) => a.k - b.k || a.i - b.i);
+  };
+
+  function view(E, j){
+    const app = E.app, f = j.fiche || {}, R = j.rep || {}, L = lignes(j), phs = [...new Set(L.map(x => x.ph))];
+    const date = f.date ? new Date(f.date + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
+    const lieu = [R.salle, R.salle_adr].filter(ok).join(" · ");
+    app.innerHTML = `<style>
+      .dr-l{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line);break-inside:avoid}.dr-h{width:58px;flex:none;font-size:19px;font-weight:600;text-align:right;padding-top:1px}
+      .dr-h small{display:block;font-size:11px;font-weight:400;color:var(--soft)}.dr-b{width:5px;flex:none;border-radius:3px}.dr-t{flex:1;min-width:0}.dr-t b{font-weight:500;font-size:17px}
+      .dr-t .ph{font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-left:6px}.dr-t .det{display:block;color:var(--soft);font-size:14px;margin-top:2px}
+      .dr-m{display:block;font-size:14px;margin-top:3px}.dr-leg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin:6px 0 0}.dr-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+      @media print{header,.bar,#drback,#drprint,.toast{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}.dr-l{padding:6px 0}}
+    </style>
+    <button class="btn sm" id="drback">← Votre espace</button> <button class="btn sm" id="drprint">🖨 Imprimer / PDF</button>
+    <h1 style="margin-top:14px">🗓 Déroulé${f.titre ? " · " + E.esc(f.titre) : ""}</h1>
+    <p class="sub" style="margin-bottom:4px">${E.esc([date, lieu].filter(Boolean).join(" · "))}</p>
+    <div class="dr-leg">${phs.map(p => `<span><i style="background:${PH[p][1]}"></i>${PH[p][0]}</span>`).join("")}</div>
+    <div class="card" style="margin-top:12px">${L.length ? L.map(x => `<div class="dr-l"><div class="dr-h">${x.n != null ? hm(x.n) : "·"}${x.estime ? "<small>environ</small>" : ""}</div><div class="dr-b" style="background:${PH[x.ph][1]}"></div>
+      <div class="dr-t"><b>${E.esc(x.t)}</b><span class="ph" style="color:${PH[x.ph][1]}">${PH[x.ph][0]}</span>${x.det ? `<span class="det">${E.esc(x.det)}</span>` : ""}
+      ${x.mus.map(t => `<span class="dr-m">🎵 ${E.esc(t.titre || "")}${t.artiste ? ` <span style="color:var(--soft)">· ${E.esc(t.artiste)}</span>` : ""}${t.d ? ` <small style="color:var(--soft)">(départ ${Math.floor(t.d / 60)}:${String(Math.round(t.d % 60)).padStart(2, "0")})</small>` : ""}</span>`).join("")}</div></div>`).join("")
+      : '<p class="sub" style="margin:0">Le déroulé se remplit avec les heures du questionnaire et les moments de la musique.</p>'}</div>
+    ${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).length ? `<div class="card"><h2 style="font-size:21px">À savoir</h2>${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).map(([l, v]) => `<p style="margin:6px 0;font-size:15px"><span style="color:var(--soft)">${l} :</span> ${E.esc(v)}</p>`).join("")}</div>` : ""}`;
+    document.getElementById("drback").onclick = E.back; document.getElementById("drprint").onclick = () => print(); scrollTo(0, 0);
+  }
+  return { view, lignes };
+})();
