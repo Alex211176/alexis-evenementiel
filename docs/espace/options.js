@@ -87,18 +87,28 @@ window.OPTIONS = (() => {
     }
 
     if(k === "livre"){
+      /* message d'accueil déjà enregistré : on le montre et on le fait écouter (OGM.MP3 est du MP2, lu après conversion en WAV) */
+      const ogmVoir = () => E.call({ action: "guestcheck", album: E.G }).then(r => { const b = document.getElementById("opogm"), a = r && r.ok && r.accueil; if(!b || !a) return;
+        b.innerHTML = `<p style="color:var(--ok);margin:0 0 6px">✓ Votre message d'accueil est bien enregistré${a.le ? " " + E.esc(String(a.le).replace(/^(\d{4})-(\d\d)-(\d\d) (\d\d)h(\d\d).*/, "le $3/$2 à $4h$5")) : ""}. Le refaire remplace l'ancien.</p><audio controls preload="none" style="width:100%" id="opau"></audio>`;
+        const au = document.getElementById("opau"), src = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(a.id) + "?alt=media&key=AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo";
+        (async () => { try{ const u8 = new Uint8Array(await (await fetch(src)).arrayBuffer()); const M = await import("https://cdn.jsdelivr.net/npm/mpg123-decoder@1.0.3/+esm"), d = new M.MPEGDecoder(); await d.ready; const x = d.decode(u8); d.free();
+          const ch = x.channelData[0], sr = x.sampleRate, n = ch.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+          w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+          for(let i = 0; i < n; i++){ const y = Math.max(-1, Math.min(1, ch[i])); v.setInt16(44 + i * 2, y < 0 ? y * 0x8000 : y * 0x7FFF, true); }
+          au.src = URL.createObjectURL(new Blob([buf], { type: "audio/wav" })); }catch(e){ au.replaceWith(Object.assign(document.createElement("small"), { textContent: "Écoute impossible sur ce navigateur, mais le message est bien enregistré." })); } })(); }).catch(() => {});
       const draw = () => { const pris = livrePris(j);
         app.innerHTML = `${back}<h1 style="margin-top:14px">🎙 Livre d'or audio</h1><p class="sub">Un vrai téléphone : vos invités décrochent et vous laissent un message vocal. Vous les écoutez après la fête, dans votre vitrine. <span class="saved" id="opsv"></span></p>
           ${((j.fiche || {}).prestations || []).includes("Livre d'or audio") ? "" : `<div class="card"><h2>Ça vous tente ?</h2>${chips("opt_livre", ["Oui", "Non", "J'aimerais en savoir plus"])}</div>`}
           ${pris ? `<div class="card"><h2>Le message d'accueil</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Ce que vos invités entendent en décrochant, avant de parler (30 secondes environ). Enregistrez-le vous-même, ou je le fais pour vous avec le texte ci-dessous.</small>
               <textarea id="oplt" rows="3" placeholder="Ex. : Bonjour ! Merci d'être là pour mes 40 ans. Laissez-moi un petit message après le bip !"${dis}>${E.esc(R.livre_texte || "")}</textarea>
-              <div id="oprec" style="margin-top:10px"></div></div>
+              <div id="opogm" style="margin-top:10px"></div><div id="oprec" style="margin-top:10px"></div></div>
             <div class="card"><h2>Où l'installer ?</h2><input id="oplieu" value="${E.esc(R.livre_lieu || "")}" placeholder="Ex. : près de l'entrée, à côté du photobooth…"${dis}>
               <label class="f" for="opcons">Consignes ou décoration</label><textarea id="opcons" rows="3" placeholder="Une table, un cadre, un petit panneau…"${dis}>${E.esc(R.livre_consignes || "")}</textarea></div>` : ""}`;
         fin();
         app.onchange = e => { const c = e.target.closest("[data-ch]"); if(!c) return; save(c.dataset.ch, e.target.value); draw(); };
         app.onclick = null;
         if(!pris) return;
+        ogmVoir();
         document.getElementById("oplt").oninput = e => save("livre_texte", e.target.value, 700);
         document.getElementById("oplieu").oninput = e => save("livre_lieu", e.target.value, 700);
         document.getElementById("opcons").oninput = e => save("livre_consignes", e.target.value, 700);
@@ -108,7 +118,7 @@ window.OPTIONS = (() => {
           const envoyer = async blob => { const P = await import("/album/mp2.js?v=1"), og = await P.versOGM(blob);
             const x = await E.call({ action: "ogmput", album: E.G, pw: E.pw, ogm: true, mime: "audio/mpeg", data: await M.toB64(og) }); return !!x.ok; };
           M.recorder(r, { label: "Enregistrer le message d'accueil", max: 120, send: envoyer,
-            done: () => { r.innerHTML = '<p style="color:var(--ok);margin:6px 0 0">✓ Message d\'accueil enregistré : il sera sur le téléphone le jour J.</p><button class="btn sm" id="oprecag" style="margin-top:8px">🎙 Le refaire</button>'; document.getElementById("oprecag").onclick = draw; } });
+            done: () => { r.innerHTML = '<p style="color:var(--ok);margin:6px 0 0">✓ Message d\'accueil enregistré : il sera sur le téléphone le jour J.</p><button class="btn sm" id="oprecag" style="margin-top:8px">🎙 Le refaire</button>'; document.getElementById("oprecag").onclick = draw; ogmVoir(); } });
         }).catch(() => { r.innerHTML = '<small style="color:var(--soft)">Enregistrement indisponible sur ce navigateur.</small>'; }); };
       draw(); return;
     }
