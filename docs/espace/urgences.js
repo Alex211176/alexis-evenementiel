@@ -11,7 +11,19 @@ window.URG = (() => {
   const general = (g, id) => g && g[id] != null ? +g[id] : defaut(id);
   const niveau = (j, id) => (j.urgE || {})[id] != null ? +j.urgE[id] : general(j.urgG, id);
   const st = n => n > 0 ? `<span class="urg" title="Urgence ${n} / 3">${"★".repeat(n)}</span>` : "";
-  const badge = (j, id) => st(niveau(j, id));
+  /* Alexis connecté (hors vue client) : 3 étoiles qu'il touche pour régler cet événement ; les éteintes restent visibles, en transparence */
+  const edit = j => j && j.role === "admin" && !j._orig;
+  const ed = (id, n) => `<span class="urg urged" data-urgid="${id}" title="Urgence ${n} / 3 : touchez pour changer (cet événement)">${[1, 2, 3].map(k => `<i data-k="${k}" class="${k <= n ? "on" : ""}">★</i>`).join("")}</span>`;
+  const badge = (j, id) => edit(j) ? ed(id, niveau(j, id)) : st(niveau(j, id));
+  let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
+  const bind = (j, ctx) => { CUR = { j, ctx }; };
+  document.addEventListener("click", e => { const i = e.target.closest(".urged [data-k]"); if(!i || !CUR || !edit(CUR.j)) return;
+    e.preventDefault(); e.stopPropagation();
+    const j = CUR.j, c = CUR.ctx, id = i.parentNode.dataset.urgid, k = +i.dataset.k, n = niveau(j, id) === k ? k - 1 : k;   // toucher la dernière étoile allumée l'éteint (jusqu'à 0)
+    j.urgE = Object.assign({}, j.urgE || {}, { [id]: n });
+    document.querySelectorAll(`.urged[data-urgid="${id}"]`).forEach(sp => { sp.title = "Urgence " + n + " / 3 : touchez pour changer (cet événement)"; sp.querySelectorAll("i").forEach(x => x.classList.toggle("on", +x.dataset.k <= n)); });
+    clearTimeout(tmrE); tmrE = setTimeout(() => c.call({ action: "urgset", album: c.G, pw: c.pw, evt: true, urg: j.urgE })
+      .then(r => { if(!r.ok) throw new Error(r.error); c.toast("✓ Urgence enregistrée pour cet événement"); }).catch(err => c.toast("Non enregistré (" + err.message + ")")), 600); }, true);
 
   /* ce que le client a à remplir (vu comme le client le voit) */
   const items = j => {
@@ -41,7 +53,7 @@ window.URG = (() => {
     const regl = admin ? `<button class="btn sm priv-in" id="urgreg" style="margin-top:10px">⭐ Régler les urgences de ce client</button>` : "";
     if(!T.length) return `<div class="card" id="urgc"><h2 style="margin-bottom:4px">⚡ À faire en priorité</h2><p class="sub" style="margin:0">${admin ? "Rien d'urgent : le client a tout rempli." : "✓ Rien d'urgent : tout est à jour. Merci !"}</p>${regl}</div>`;
     return `<div class="card" id="urgc" style="border-color:var(--acc)"><h2 style="margin-bottom:2px">⚡ À faire en priorité</h2><small style="display:block;color:var(--soft);margin-bottom:4px">${admin ? "Ce que le client voit en arrivant." : "Touchez une ligne pour y aller directement."}</small>
-      ${T.map(x => `<a class="qsec" data-urg="${x.id}"><span class="ic">${x.ic}</span><div class="t">${E0(x.t)} ${st(x.n)}<small>${E0(x.info)}</small></div><span style="color:var(--soft)">›</span></a>`).join("")}${regl}</div>`;
+      ${T.map(x => `<a class="qsec" data-urg="${x.id}"><span class="ic">${x.ic}</span><div class="t">${E0(x.t)} ${edit(j) ? ed(x.id, x.n) : st(x.n)}<small>${E0(x.info)}</small></div><span style="color:var(--soft)">›</span></a>`).join("")}${regl}</div>`;
   };
   const E0 = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   /* toucher une ligne : aller au bon endroit (go(x) fourni par l'espace) */
@@ -79,5 +91,5 @@ window.URG = (() => {
       else if(d.raz){ delete M[d.raz]; save(); draw(); } };
     draw(); scrollTo(0, 0);
   };
-  return { init, items, carte, wire, badge, niveau, reglage };
+  return { init, bind, items, carte, wire, badge, niveau, reglage };
 })();

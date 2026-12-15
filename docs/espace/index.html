@@ -77,6 +77,7 @@ input::-webkit-date-and-time-value{text-align:left}
 .qsec:first-child{border-top:0}.qsec .ic{font-size:22px;width:32px;text-align:center}.qsec .t{flex:1}
 .qsec .t small{display:block;color:var(--soft);font-size:13px}
 .urg{color:var(--gold);font-size:13px;letter-spacing:1px;margin-left:4px;white-space:nowrap}
+.urged i{font-style:normal;cursor:pointer;padding:0 3px;font-size:17px;opacity:.22;color:var(--gold)}.urged i.on{opacity:1}
 .pbar{height:5px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:6px}.pbar i{display:block;height:100%;background:var(--acc)}
 .pbar.full i{background:var(--ok)}
 .q{padding:14px 0;border-top:1px solid var(--line)}.q:first-child{border-top:0}
@@ -102,7 +103,7 @@ input::-webkit-date-and-time-value{text-align:left}
 <script src="musique.js?v=24"></script>
 <script src="disco.js?v=7"></script>
 <script src="options.js?v=6"></script>
-<script src="urgences.js?v=3"></script>
+<script src="urgences.js?v=4"></script>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -228,6 +229,7 @@ function showEspace(j, pw){
   const TK = QTYPE(f.type), qtot = secsVue(j, TK).reduce((t, sc) => { const p = prog(sc, j.rep || {}, TK); return [t[0] + p[0], t[1] + p[1]]; }, [0, 0]);
   j.statut = statut;
   $("home").hidden = !admin; $("out").hidden = false;
+  URG.bind(j, { call, G, pw, toast });   /* ⭐ toucher les étoiles règle l'urgence de cet événement (Alexis) */
   /* 👁 Vue client : toujours en haut ; l'espace tel que le client le voit (les réponses restent partagées) */
   const vc = $("vcli"), orig = j._orig; vc.hidden = !(admin || orig);
   vc.textContent = orig ? "✕ Quitter la vue client" : "👁 Vue client"; vc.classList.toggle("pri", !!orig);
@@ -374,7 +376,7 @@ function quest(j, pw, secId){
       ${lockTxt}
       ${admin && AVANT.includes(j.statut || "") ? `<div class="card priv"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Ce que voit le client</b><small style="display:block;color:var(--soft)">Sa page courte « Pour votre devis », telle qu'il la voit. Tu peux la remplir avec lui.</small></div><button class="btn sm pri" id="qvue">👁 Voir comme le client</button></div></div>` : ""}
       ${admin ? `<div class="card priv"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Reprendre un ancien formulaire</b><small style="display:block;color:var(--soft)">Recopie les réponses déjà envoyées (sans écraser celles d'ici)</small></div><button class="btn sm" id="qimp">⤓ Reprendre</button></div><div id="qimpl"></div></div>` : ""}
-      <div class="card">${secs.map(sc => { const p = prog(sc, rep, TK); return `<a class="qsec" data-s="${sc.id}"><span class="ic">${sc.ic}</span><div class="t">${esc(sc.t)}${pre ? "" : " " + URG.badge(j, "q:" + sc.id)}<small>${p[0]} / ${p[1]}</small><div class="pbar${p[0] >= p[1] ? " full" : ""}"><i style="width:${Math.round(100 * p[0] / Math.max(1, p[1]))}%"></i></div></div><span style="color:var(--soft)">›</span></a>`; }).join("")}</div>
+      <div class="card">${secs.map(sc => { const p = prog(sc, rep, TK); return `<a class="qsec" data-s="${sc.id}"><span class="ic">${sc.ic}</span><div class="t">${esc(sc.t)}${pre ? "" : " " + URG.badge(asCli ? Object.assign({}, j, { role: "client" }) : j, "q:" + sc.id)}<small>${p[0]} / ${p[1]}</small><div class="pbar${p[0] >= p[1] ? " full" : ""}"><i style="width:${Math.round(100 * p[0] / Math.max(1, p[1]))}%"></i></div></div><span style="color:var(--soft)">›</span></a>`; }).join("")}</div>
       ${pre ? `<div class="card" style="border-color:var(--acc)"><h2 style="font-size:23px">Et ensuite ?</h2><p style="margin:0;font-size:15px">Une fois votre date réservée, nous préparerons ensemble chaque détail : le déroulé de votre soirée, vos musiques moment par moment, des jeux à votre image, les surprises de vos proches… Chaque fête que j'anime est unique : rien n'est copié-collé d'une soirée à l'autre, et c'est ce qui la rendra vraiment la vôtre.</p></div>` : ""}`;
     app.querySelectorAll(".qsec").forEach(a => a.onclick = () => quest(j, pw, a.dataset.s));
     $("qback").onclick = back;
