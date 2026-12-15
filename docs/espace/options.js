@@ -88,7 +88,7 @@ window.OPTIONS = (() => {
 
     if(k === "livre"){
       /* message d'accueil déjà enregistré : on le montre et on le fait écouter (OGM.MP3 est du MP2, lu après conversion en WAV) */
-      const ogmVoir = () => E.call({ action: "guestcheck", album: E.G }).then(r => { const b = document.getElementById("opogm"), a = r && r.ok && r.accueil; if(!b || !a) return;
+      const ogmVoir = () => E.call({ action: "ogminfo", album: E.G, pw: E.pw }).then(r => { const b = document.getElementById("opogm"), a = r && r.ok && r.accueil; if(!b || !a) return;
         b.innerHTML = `<p style="color:var(--ok);margin:0 0 6px">✓ Votre message d'accueil est bien enregistré${a.le ? " " + E.esc(String(a.le).replace(/^(\d{4})-(\d\d)-(\d\d) (\d\d)h(\d\d).*/, "le $3/$2 à $4h$5")) : ""}. Le refaire remplace l'ancien.</p><audio controls preload="none" style="width:100%" id="opau"></audio>`;
         const au = document.getElementById("opau"), src = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(a.id) + "?alt=media&key=AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo";
         (async () => { try{ const u8 = new Uint8Array(await (await fetch(src)).arrayBuffer()); const M = await import("https://cdn.jsdelivr.net/npm/mpg123-decoder@1.0.3/+esm"), d = new M.MPEGDecoder(); await d.ready; const x = d.decode(u8); d.free();

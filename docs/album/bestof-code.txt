@@ -197,6 +197,10 @@ function handle_(req) {
     const k = String(req.key || '').trim(); if (!/^AIza[0-9A-Za-z_\-]{30,}$/.test(k)) return { ok: false, error: 'clé invalide (elle commence par AIza)' };
     props_().setProperty('YT_KEY', k); return { ok: true, has: true };
   }
+  if (req.action === 'ogminfo') {   // espace (client ou Alexis) : le message d'accueil du livre d'or déjà enregistré
+    if (role !== 'admin' && role !== 'client') return { ok: false, error: 'accès' };
+    const og = ogmFile_(album); return { ok: true, accueil: og ? { id: og.getId(), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null };
+  }
   if (req.action === 'gemkey') {   // Alexis colle sa clé Gemini (IA qui lit les listes d'invités jointes : photo, PDF, Word) ; jamais renvoyée au navigateur
     if (role !== 'admin') return { ok: false, error: 'admin' };
     if (req.get) return { ok: true, has: !!props_().getProperty('GEMINI_KEY') };
