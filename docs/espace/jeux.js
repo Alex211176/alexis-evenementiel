@@ -678,6 +678,11 @@ window.JEUX = (() => {
         <small style="display:block;color:var(--soft);margin:6px 0">Sert à lire les photos, PDF et Word joints. Créez-la sur aistudio.google.com › Get API key, puis collez-la ici (elle reste sur le serveur).</small>
         <div class="row" style="flex-wrap:nowrap"><input id="gemk" placeholder="AIza…" autocomplete="off" style="flex:1"><button class="btn sm" id="gemok">Enregistrer</button></div></details>`);
       if(j.role === "admin") E.call({ action: "gemkey", album: E.G, pw: E.pw, get: true }).then(r => { const x = document.getElementById("gemst"); if(x && r.ok) x.textContent = r.has ? "· active ✓" : "· à ajouter"; }).catch(() => {});
+      const gk = document.getElementById("gemok"); if(gk) gk.onclick = async () => { const inp = document.getElementById("gemk"), k = inp.value.trim(), st = document.getElementById("gemst"); if(!k) return E.toast("Collez d'abord la clé (AIza…)");
+        gk.disabled = true; gk.textContent = "Enregistrement…";
+        try{ const r = await E.call({ action: "gemkey", album: E.G, pw: E.pw, key: k }); if(!r.ok) throw new Error(r.error); inp.value = ""; st.textContent = "· active ✓"; E.toast("✓ Clé IA enregistrée"); }
+        catch(err){ E.toast("Clé non enregistrée (" + err.message + ")"); st.textContent = "· " + err.message; }
+        gk.disabled = false; gk.textContent = "Enregistrer"; };
       prevDraw();
     };
     /* ---------- 📎 fichier joint : Excel / CSV / texte lus ici ; photo, PDF, Word lus par l'IA (serveur) ---------- */
