@@ -25,7 +25,7 @@ window.URG = (() => {
     if(edit(j)) return ed(id, n);
     return f ? st(0) + OK : st(n); };
   /* même présentation pour toute chose (ex. une animation « a:bin ») dont l'appelant sait si elle est réglée */
-  const etoiles = (j, id, f) => { f = f && !force(j, id); return f ? (edit(j) ? ed(id, 0, 1) : st(0)) + OK : edit(j) ? ed(id, niveau(j, id)) : st(niveau(j, id)); };
+  const etoiles = (j, id, f) => { f = (f || niveau(j, id) === 0) && !force(j, id);   /* 0 étoile = Alexis juge que ce n'est pas gênant : ✓ */ return f ? (edit(j) ? ed(id, 0, 1) : st(0)) + OK : edit(j) ? ed(id, niveau(j, id)) : st(niveau(j, id)); };
   let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
   const bind = (j, ctx) => { CUR = { j, ctx }; };
   document.addEventListener("click", e => { const i = e.target.closest(".urged:not(.urgpg) [data-k]"); if(!i || !CUR || !edit(CUR.j)) return;
@@ -35,7 +35,8 @@ window.URG = (() => {
     if(n === 0) delete j.urgE["x:" + id]; else if(sp0.dataset.f) j.urgE["x:" + id] = 1;   /* chose remplie : des étoiles la remettent « à faire », 0 la rend au ✓ */
     if(j._orig) j._orig.urgE = j.urgE;
     document.querySelectorAll(`.urged[data-urgid="${id}"]`).forEach(sp => { sp.title = "Urgence " + n + " / 3 : touchez pour changer (cet événement)"; sp.querySelectorAll("i").forEach(x => x.classList.toggle("on", +x.dataset.k <= n));
-      const ok = sp.nextElementSibling; if(sp.dataset.f && ok && ok.classList.contains("urgok")) ok.style.display = n > 0 ? "none" : ""; });
+      let ok = sp.nextElementSibling; if(!(ok && ok.classList.contains("urgok"))){ if(n > 0) return; sp.insertAdjacentHTML("afterend", OK); ok = sp.nextElementSibling; sp.dataset.f = "1"; }   /* 0 étoile : ✓ tout de suite */
+      ok.style.display = n > 0 ? "none" : ""; });
     clearTimeout(tmrE); tmrE = setTimeout(() => c.call({ action: "urgset", album: c.G, pw: c.pw, evt: true, urg: j.urgE })
       .then(r => { if(!r.ok) throw new Error(r.error); c.toast("✓ Urgence enregistrée pour cet événement"); }).catch(err => c.toast("Non enregistré (" + err.message + ")")), 600); }, true);
 
@@ -61,7 +62,7 @@ window.URG = (() => {
         L.push({ id: "pb", ic: "📸", t: "Votre photobooth", info: ok && tx ? "modèle et texte choisis" : ok ? "manque : le texte" : "manque : le modèle", fait: ok && tx, go: "pbopen" }); }
       if(OPTIONS.aLivre(j) && rep.opt_livre !== "Non"){ const msg = H.ANS(rep.livre_texte) || j.ogm, lieu = H.ANS(rep.livre_lieu);   /* message : écrit ou enregistré */
         L.push({ id: "livre", ic: "🎙", t: "Votre livre d'or audio", info: msg && lieu ? "message d'accueil et emplacement prêts" : "manque : " + [msg ? "" : "le message d'accueil", lieu ? "" : "l'emplacement"].filter(Boolean).join(", "), fait: !!(msg && lieu), go: "lvopen" }); } }
-    L.forEach((x, i) => { x.n = niveau(j, x.id); x.i = i; if(x.fait && force(j, x.id)) x.fait = false; });
+    L.forEach((x, i) => { x.n = niveau(j, x.id); x.i = i; if(x.n === 0) x.fait = true; if(x.fait && force(j, x.id)) x.fait = false; });   /* 0 étoile = pas gênant : ✓ */
     return L;
   };
 
