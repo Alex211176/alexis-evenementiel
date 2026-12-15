@@ -16,10 +16,10 @@ window.LIENS_MUS = (() => {
     { id: "groupe", h: "groupe_h", o: 0, re: /^photos de groupe/i, l: () => "Photos de groupe" },
     { id: "apero", h: "vh_deb", o: 0, re: /arriv[ée]e des invit|ap[ée]ritif|vin d.honneur/i, l: () => "Arrivée des invités / apéritif" },
     { id: "entree", h: "entree_h", o: 0, re: /entr[ée]e (des mari[ée]s|de la personne|dans la salle)/i, l: t => t === "mariage" ? "Entrée des mariés dans la salle" : t === "anniv" ? "Entrée de la personne fêtée" : "Entrée dans la salle" },
-    { id: "table", h: "table_h", o: 5, re: /entr[ée]e des plats|ouverture du buffet|passage [àa] table/i, l: () => "Entrée des plats" },
+    { id: "table", h: "table_h", o: 5, re: /entr[ée]e des plats|ouverture du buffet|passage [àa] table|d[ée]but du repas/i, l: () => "Repas - Passage à table" },
     { id: "discours", h: "discours_h", o: 0, re: /discours/i, l: () => "Discours" },
     /* seule l'arrivée du dessert suit l'heure du questionnaire ; bougies, coupe, bouteille… sont des moments libres (heure propre) */
-    { id: "gateau", h: "gateau_h", o: 0, re: /arriv[ée]e du (dessert|g[âa]teau)|pi[èe]ce mont[ée]e/i, l: () => "Dessert : arrivée du dessert" },
+    { id: "gateau", h: "gateau_h", o: 0, re: /arriv[ée]e du (dessert|g[âa]teau)|pi[èe]ce mont[ée]e|^repas - dessert/i, l: () => "Repas - Dessert" },
     { id: "bal", h: "bal_h", o: 0, re: /ouverture de (bal|la soir)|premi[èe]re danse/i, l: t => t === "mariage" ? "Ouverture de bal (première danse)" : "Ouverture de la soirée dansante" },
     { id: "fin", h: "fin", o: 0, re: /derni[èe]re chanson/i, l: () => "Dernière chanson de la soirée" } ];
   const ch = j => ((j.jeux || {}).choix || {});
@@ -80,6 +80,15 @@ window.LIENS_MUS = (() => {
       if(oui && !has && !sans.includes(p.id)){ J.moments.push({ l: p.l, t: [], lien: p.id, auto: true }); ch = true; }
       if(!oui && has && has.auto && !has.t.length && [rep["trad_" + p.id], rep[p.id]].includes("Non")){ J.moments.splice(J.moments.indexOf(has), 1); ch = true; } });
     J.moments.forEach(m => { if(m.h != null && T.some(t => t.id === m.lien)){ delete m.h; ch = true; } });
+    /* repas en moments « Repas - Passage à table / Entrée / Plat / Fromage / Dessert » (une fois ; l'ancien « déroulé du repas » devient le commentaire du passage à table) */
+    if(!J.repasV1){ J.repasV1 = true; ch = true; const n = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      J.moments.forEach(m => { if(m.lien === "gateau" && /^dessert : arriv/i.test(n(m.l))) m.l = "Repas - Dessert";
+        if(m.lien === "table" && /^(entree des plats|debut du repas|passage a table)$/.test(n(m.l))) m.l = "Repas - Passage à table";
+        if(!m.lien && /^(plat|plat principal)$/.test(n(m.l))) m.l = "Repas - Plat"; });
+      const tb = J.moments.findIndex(m => m.lien === "table"), der = String(rep.repas_der || "").trim();
+      if(tb >= 0){ if(der && !J.moments[tb].c) J.moments[tb].c = der;
+        const voulus = ["Repas - Entrée", "Repas - Plat"].concat(/fromage/i.test(der) ? ["Repas - Fromage"] : []);
+        let at = tb + 1; voulus.forEach(l => { if(J.moments.some(m => n(m.l) === n(l))) return; J.moments.splice(at++, 0, { l, t: [], perso: true }); }); } }
     { const d = J.moments.find(m => m.lien === "discours"), t = String(rep.discours || "").trim(); if(d && t && !d.c && !J.discoursRepris){ d.c = t; J.discoursRepris = true; ch = true; } }   /* « Qui prend la parole ? » devient le commentaire du moment Discours */   /* moment lié au questionnaire : son heure est celle du questionnaire, jamais une copie */
     J.moments.forEach(m => { if(!m.id){ m.id = Math.random().toString(36).slice(2, 10); ch = true; } });   /* identifiant stable (étoiles) */
     return trier(J, rep) || ch; };

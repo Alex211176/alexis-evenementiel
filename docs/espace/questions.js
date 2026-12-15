@@ -116,7 +116,7 @@ window.QUEST = (() => {
       { k: "bal_h", vis: () => false, t: "h", l: "Heure de l'ouverture de bal (début de la soirée dansante)", v2: "Heure de l'ouverture de bal" },
       { k: "traiteur", t: "t", l: "Traiteur (nom et téléphone)", v2: "Traiteur (nom et téléphone)", old: 46 },
       { k: "repas", t: "r", l: "Type de repas", o: ["Assis", "Buffet", "Cocktail dînatoire", "Autre"], v2: "Type de repas", old: 47 },
-      { k: "repas_der", t: "p", l: "Déroulé du repas", v2: "Déroulé du repas", old: 48 },
+      { k: "repas_der", vis: () => false, t: "p", l: "Déroulé du repas", v2: "Déroulé du repas", old: 48 },
       trad("bouquet", "Lancer du bouquet"), trad("jarretiere", "Jarretière"), trad("saucisson", "Lancer du saucisson"),
       trad("bouteille", "Course à la bouteille"), trad("ruban", "Jeu du ruban"), trad("chaussure", "Jeu de la chaussure"),
       { k: "trad_txt", t: "p", l: "Musiques et précisions pour les traditions", pour: ["mariage"], v2: "Musiques et précisions pour les traditions" },

@@ -4,14 +4,14 @@
 window.MUSIQUE = (() => {
   const STYLES = window.STYLES_MUS;   // liste partagée avec la page avant devis (questions.js)
   const MOMENTS = {
-    mariage: ["Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Dessert : arrivée du dessert", "Dernière chanson de la soirée"],
+    mariage: ["Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Repas - Dessert", "Dernière chanson de la soirée"],
     bapteme: ["Église : entrée", "Église : sortie", "Cérémonie : entrée", "Cérémonie : sortie"],
     autre: ["Cérémonie : entrée", "Cérémonie : sortie"],
-    anniv: ["Entrée de la personne fêtée", "Dessert : arrivée du dessert", "Ouverture de la soirée dansante", "Dernière chanson de la soirée"],
-    autre: ["Ouverture de la soirée dansante", "Dessert : arrivée du dessert", "Dernière chanson de la soirée"] };
+    anniv: ["Entrée de la personne fêtée", "Repas - Dessert", "Ouverture de la soirée dansante", "Dernière chanson de la soirée"],
+    autre: ["Ouverture de la soirée dansante", "Repas - Dessert", "Dernière chanson de la soirée"] };
   /* classiques qu'on oublie souvent : proposés en un toucher (selon le type de fête) */
   const IDEES = {
-    tous: ["Arrivée des invités / apéritif", "Ouverture du buffet", "Entrée des plats", "Dessert : arrivée du dessert", "Dessert : coupe du gâteau", "Dessert : ouverture de la bouteille",
+    tous: ["Arrivée des invités / apéritif", "Ouverture du buffet", "Repas - Passage à table", "Repas - Entrée", "Repas - Plat", "Repas - Fromage", "Repas - Dessert", "Dessert : coupe du gâteau", "Dessert : ouverture de la bouteille",
       "Discours", "Vidéo ou diaporama surprise", "Lancer du saucisson", "Course à la bouteille de vin", "Jeu des binômes", "Jeu des 12 mois", "Chanson pour les enfants", "Le slow de la soirée", "Chanson de groupe (danse en ligne)"],
     mariage: ["Mairie : entrée", "Mairie : sortie", "Église : entrée", "Église : sortie", "Cérémonie laïque : entrée", "Cérémonie laïque : sortie", "Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Danse avec les parents", "Lancer du bouquet", "Lancer de la jarretière"],
     bapteme: ["Église : entrée", "Église : sortie", "Cérémonie : entrée", "Cérémonie : sortie"],
