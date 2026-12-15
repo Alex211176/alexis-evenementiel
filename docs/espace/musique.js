@@ -101,7 +101,9 @@ window.MUSIQUE = (() => {
         const dm = e.target.closest("[data-delm]"); if(dm){ const mm = J.moments[+dm.dataset.delm]; if(mm.t.length && !confirm("Retirer « " + mm.l + " » et ses " + mm.t.length + " morceau(x) ?")) return; J.moments.splice(+dm.dataset.delm, 1); save("moment retiré"); return draw(); }
         const ideSave = msg => { E.call({ action: "musidees", album: E.G, pw: E.pw, idees: IDE }).then(r => { if(!r.ok) throw new Error(r.error); E.toast(msg); }).catch(err => E.toast("Non enregistré (" + err.message + ")")); const y = scrollY; draw(); scrollTo(0, y); };
         const irn = e.target.closest("[data-iren]"); if(irn){ const [k, i] = irn.dataset.iren.split("|"); IDE = JSON.parse(JSON.stringify(IDE || IDEES)); const old = IDE[k][+i];
-          const v = (prompt("Renommer la suggestion :", old) || "").trim(); if(!v || v === old) return; IDE[k][+i] = v; return ideSave("✓ « " + old + " » → « " + v + " »"); }
+          const v = (prompt("Renommer la suggestion :", old) || "").trim(); if(!v || v === old) return; IDE[k][+i] = v;
+          const m = J.moments.find(m => norm(m.l) === norm(old)); if(m){ m.l = v; save("moment renommé : " + old + " → " + v); }   // le moment déjà ajouté à cet événement suit le nouveau nom
+          return ideSave("✓ « " + old + " » → « " + v + " »" + (m ? " (aussi dans ses moments clés)" : "")); }
         const idl = e.target.closest("[data-idel]"); if(idl){ const [k, i] = idl.dataset.idel.split("|"); IDE = JSON.parse(JSON.stringify(IDE || IDEES)); const x = IDE[k].splice(+i, 1)[0]; return ideSave("✓ « " + x + " » retiré des suggestions"); }
         const ida = e.target.closest("[data-iadd]"); if(ida){ const k = ida.dataset.iadd, v = document.getElementById("miad_" + k).value.trim(); if(!v) return; IDE = JSON.parse(JSON.stringify(IDE || IDEES)); (IDE[k] = IDE[k] || []).push(v.slice(0, 80)); return ideSave("✓ « " + v + " » ajouté aux suggestions"); }
         if(e.target.id === "mireset"){ if(!confirm("Revenir à la liste de suggestions d'origine ?")) return; IDE = JSON.parse(JSON.stringify(IDEES)); return ideSave("✓ Liste d'origine rétablie"); }
