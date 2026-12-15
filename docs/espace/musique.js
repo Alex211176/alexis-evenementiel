@@ -62,7 +62,7 @@ window.MUSIQUE = (() => {
           ${TYPES_I.map(([k, l]) => `<p class="jx-ph">${l}</p><div class="chips">${((IDE || IDEES)[k] || []).map((x, i) => `<span class="chip on" style="gap:6px">${E.esc(x)}<button type="button" data-idel="${k}|${i}" aria-label="Retirer" style="border:0;background:none;color:var(--soft);font-size:16px;cursor:pointer;padding:0 0 0 4px">✕</button></span>`).join("")}</div>
           <div class="jx-add"><input id="miad_${k}" placeholder="Ajouter (${l.toLowerCase()})"><button class="btn sm" data-iadd="${k}">Ajouter</button></div>`).join("")}
           <p style="margin:12px 0 0"><button class="btn sm" id="mireset">↺ Revenir à la liste d'origine</button></p></div>` : ""}
-        ${admin ? `<div class="card priv"><b style="font-weight:400">📋 Liste à préparer</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Tous les morceaux choisis (moments et coups de cœur), à copier pour ton téléchargeur Deezer.</small><div class="row"><button class="btn sm" id="mucopy">Copier la liste</button><button class="btn sm" id="mumanq">🛒 Copier les manquants</button><button class="btn sm" id="mudz">🔗 Liens Deezer des manquants</button><button class="btn sm" id="mum3u">⤓ Playlist M3U dans Dropbox</button></div>
+        ${admin ? `<div class="card priv"><b style="font-weight:400">📋 Liste à préparer</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Tous les morceaux choisis (moments et coups de cœur), à copier pour ton téléchargeur Deezer.</small><div class="row"><button class="btn sm" id="mucopy">Copier la liste</button><button class="btn sm" id="mumanq">🛒 Copier les manquants</button><button class="btn sm" id="mudz">⤓ Liens des manquants (Deezer, YouTube…)</button><button class="btn sm" id="mum3u">⤓ Playlist M3U dans Dropbox</button></div>
             <details style="margin-top:10px"><summary style="cursor:pointer;color:var(--soft);font-size:14px">▶ Clé YouTube (recherche YouTube)</summary><small id="muytst" style="display:block;color:var(--soft);margin:6px 0">Collez votre clé « YouTube Data API v3 » (elle commence par AIza). Elle reste sur le serveur.</small>
               <div class="row" style="flex-wrap:nowrap"><input id="muytk" placeholder="AIza…" autocomplete="off" style="flex:1"><button class="btn sm" id="muytok">Enregistrer</button></div></details></div>` : ""}
         <audio id="muau" controls preload="none" style="width:100%;display:none;position:sticky;bottom:8px"></audio>`;
@@ -113,11 +113,20 @@ window.MUSIQUE = (() => {
         /* morceaux qui ne sont pas dans la discothèque : moments, coups de cœur et musiques du jeu des 12 mois (🛒) */
         const manquants = () => { const L = J.moments.flatMap(m => m.t).concat(J.coeur).filter(x => x.src !== "alexis");
           Object.values(((j.jeux || {}).m12 || {}).mus || {}).forEach(m => { if(m && !m.p && m.dz) L.push({ src: "deezer", id: m.dz, titre: m.titre, artiste: m.artiste }); if(m && m.l) m.l.forEach(x => { if(x && !x.p && x.dz) L.push({ src: "deezer", id: x.dz, titre: x.titre, artiste: x.artiste }); }); });
-          const vus = new Set(); return L.filter(x => { const k = x.id || (x.artiste + "|" + x.titre).toLowerCase(); if(vus.has(k)) return false; vus.add(k); return true; }); };
+          const vus = new Set(); return L.filter(x => { const k = x.id || x.lien || (x.artiste + "|" + x.titre).toLowerCase(); if(vus.has(k)) return false; vus.add(k); return true; }); };
         if(e.target.id === "mumanq"){ const L = manquants(); if(!L.length) return E.toast("Rien ne manque : tout est dans ta discothèque");
           return navigator.clipboard.writeText(L.map(x => (x.artiste ? x.artiste + " - " : "") + x.titre).join("\n")).then(() => E.toast("✓ " + L.length + " morceau(x) à trouver copiés (Artiste - Titre, prêt pour TuneMyMusic)")); }
-        if(e.target.id === "mudz"){ const L = manquants().filter(x => x.src === "deezer" && x.id); if(!L.length) return E.toast("Aucun morceau Deezer manquant");
-          return navigator.clipboard.writeText(L.map(x => "https://www.deezer.com/track/" + x.id).join("\n")).then(() => E.toast("✓ " + L.length + " lien(s) Deezer copiés")); }
+        if(e.target.id === "mudz"){ const L = manquants(); if(!L.length) return E.toast("Rien ne manque : tout est dans ta discothèque");
+          const dz = L.filter(x => x.src === "deezer" && x.id), li = L.filter(x => x.lien && /^https?:/.test(x.lien)), txt = L.filter(x => !(x.src === "deezer" && x.id) && !(x.lien && /^https?:/.test(x.lien)));
+          const nom = x => (x.artiste ? x.artiste + " - " : "") + x.titre;
+          const out = [(f.date || "") + " " + (f.titre || "Événement") + " : morceaux à trouver", ""]
+            .concat(dz.length ? ["# Deezer (" + dz.length + ")"].concat(dz.map(x => "https://www.deezer.com/track/" + x.id)).concat([""]) : [])
+            .concat(li.length ? ["# YouTube et autres liens (" + li.length + ")"].concat(li.map(x => x.lien)).concat([""]) : [])
+            .concat(txt.length ? ["# À chercher (sans lien)"].concat(txt.map(nom)).concat([""]) : [])
+            .concat(["# Liste Artiste - Titre (TuneMyMusic)"]).concat(L.map(nom));
+          const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([out.join("\n") + "\n"], { type: "text/plain;charset=utf-8" }));
+          a.download = ((f.date || "") + " " + (f.titre || "evenement")).trim().replace(/[\/\\:*?"<>|]/g, " ") + " - liens a telecharger.txt"; document.body.appendChild(a); a.click(); a.remove();
+          return E.toast("⤓ " + L.length + " morceau(x) : " + dz.length + " Deezer, " + li.length + " lien(s)"); }
         if(e.target.id === "mucopy"){ const L = J.moments.flatMap(m => m.t.map(x => [m.l, x])).concat(J.coeur.map(x => ["Coup de cœur", x]));
           navigator.clipboard.writeText(L.map(([m, x]) => `${x.artiste ? x.artiste + " - " : ""}${x.titre}   (${m}${x.d ? ", départ " + mmss(x.d) : ""}${x.src === "alexis" ? ", déjà dans ta discothèque" : ""})`).join("\n")).then(() => E.toast("✓ " + L.length + " morceaux copiés")); } };
     }
@@ -129,13 +138,14 @@ window.MUSIQUE = (() => {
       const cible = where === "c" ? J.coeur : J.moments[+where.slice(1)].t, titre = where === "c" ? "Coup de cœur" : J.moments[+where.slice(1)].l;
       const add = x => { cible.push(x); save("＋ " + x.titre + " (" + titre + ")"); close(); draw(); };
       ov.innerHTML = `<div class="jx-pc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">🎵 ${E.esc(titre)}</b><button class="btn sm" data-x="1">Fermer</button></div>
-        <div class="chips" style="margin-top:8px" id="muong">${[["alexis", "🎧 Discothèque d'Alexis"], ["deezer", "🔎 Deezer"], ["youtube", "▶ YouTube"], ["libre", "✎ L'écrire ou un lien YouTube"]].map(([k, l]) => `<label class="chip${k === onglet ? " on" : ""}"><input type="radio" name="muo" value="${k}"${k === onglet ? " checked" : ""}>${l}</label>`).join("")}</div>
+        <div class="chips" style="margin-top:8px" id="muong">${[["alexis", "🎧 Discothèque d'Alexis"], ["deezer", "🔎 Deezer"], ["youtube", "▶ YouTube"], ["libre", "✎ Autre (texte ou lien)"]].map(([k, l]) => `<label class="chip${k === onglet ? " on" : ""}"><input type="radio" name="muo" value="${k}"${k === onglet ? " checked" : ""}>${l}</label>`).join("")}</div>
         <input class="jx-ps" placeholder="Titre, artiste…" autocomplete="off"><div class="jx-pr"></div></div>`;
+      ov.querySelector(".jx-pc").style.cssText += ";position:fixed;inset:0;max-height:none;height:100%;border-radius:0;overflow:auto;padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:calc(20px + env(safe-area-inset-bottom))";   // plein écran : plus confortable pour chercher et écouter
       const inp = ov.querySelector(".jx-ps"), res = ov.querySelector(".jx-pr"), mm = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
       let D = [], tq = 0;
       const render = async () => { const q = inp.value.trim(), nq = norm(q);
         inp.style.display = onglet === "alexis" ? "none" : "";   // la case de saisie revient en quittant l'onglet discothèque
-        if(onglet === "libre") inp.placeholder = "Titre - Artiste, ou lien YouTube"; else inp.placeholder = "Titre, artiste…";
+        if(onglet === "libre") inp.placeholder = "Titre - Artiste, ou un lien (Spotify, SoundCloud…)"; else inp.placeholder = "Titre, artiste…";
         if(onglet === "libre"){ res.innerHTML = q ? `<button class="btn pri" data-libre="1" style="margin-top:10px">＋ Ajouter « ${E.esc(q)} »</button><small style="display:block;color:var(--soft);margin-top:6px">${/^https?:\/\//i.test(q) ? "Le lien sera ouvert depuis la liste (▶)." : "Écrivez « Titre - Artiste », Alexis le trouvera."}</small>` : '<p class="sub" style="margin-top:10px">Écrivez « Titre - Artiste », ou collez le lien d\'une vidéo YouTube (ou autre).</p>'; return; }
         if(onglet === "alexis"){ inp.style.display = "none"; res.innerHTML = '<button class="btn pri" data-disco="1" style="margin-top:12px">🎧 Ouvrir la discothèque d\'Alexis</button><p class="sub" style="margin-top:8px">Recherche, styles, décennies, écoute en entier.</p>'; return; }
         inp.style.display = "";
