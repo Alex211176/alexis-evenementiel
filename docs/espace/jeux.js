@@ -456,6 +456,9 @@ window.JEUX = (() => {
     const ecouter = async key => { const m = mget(key), au = LECT.au; if(!m) return;
       if(LECT.key === key && !au.paused){ au.pause(); return majBoutons(); }
       au.onended = au.onpause = au.onplay = majBoutons; LECT.key = key;
+      if(!m.p && m.lien){ window.open(m.lien, "_blank", "noopener"); return; }   /* YouTube : ouvre la vidéo */
+      if(!m.p && (m.l || []).length){ const x = m.l[Math.floor(Math.random() * m.l.length)]; E.toast("🎲 " + x.titre + (x.artiste ? " · " + x.artiste : ""));   /* liste : un morceau au hasard */
+        try{ au.src = await lienDe(x.p); await au.play(); }catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } return; }
       if(!m.p && m.dz){ try{ const r = await E.call({ action: "deezer", album: E.G, pw: E.pw, id: m.dz }); au.src = ((r.res || [])[0] || {}).preview; await au.play(); }catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } return; }
       const L = DBXL[m.p];
       if(L && L.t > Date.now()){ au.src = L.u + "#t=" + (m.d || 0); au.onloadedmetadata = () => { if(m.d && au.currentTime < m.d - 1) au.currentTime = m.d; }; au.play().catch(() => E.toast("Touchez encore ▶")); return; }
