@@ -156,7 +156,7 @@ function handle_(req) {
   }
   if (req.action === 'dbxlink') {   // lien temporaire (4 h) vers le fichier, pour l'écouter dans la page
     const p = String(req.p || ''); if (!/^\//.test(p) || /(^|\/)\.\.(\/|$)/.test(p)) return { ok: false, error: 'chemin' };   /* refuse « /../ », pas « Ah... » dans un titre */
-    if (role !== 'admin' && p.indexOf(MUS_CLIENT + '/') !== 0) return { ok: false, error: 'admin' };   // le client n'écoute que les Playlists 320 kbps
+    if (role !== 'admin' && p.indexOf(MUS_CLIENT + '/') !== 0 && !(album && p.indexOf('/' + FICH_DOSSIER + '/' + evNomDossier_(album) + '/') > 0)) return { ok: false, error: 'admin' };   // + les fichiers joints de SON événement   // le client n'écoute que les Playlists 320 kbps
     const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
     const r = UrlFetchApp.fetch('https://api.dropboxapi.com/2/files/get_temporary_link', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + t }, payload: JSON.stringify({ path: p }) });
@@ -341,6 +341,8 @@ function handle_(req) {
       case 'evtset':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return evtSet_(album, req);
+      case 'musup':    // 📎 musique jointe par le client ou Alexis : envoyée en morceaux dans le Dropbox (dossier de l'événement, à côté des playlists M3U)
+        return musUp_(album, req);
       case 'ogmput':   // message d'accueil du livre d'or, enregistré par Alexis ou les clients
         return ogmPut_(album, req, role);
       case 'setexp':    // date de fin d'accès à l'album (gestion manuelle des prolongations)
@@ -1869,6 +1871,36 @@ function dbxApi_(t, ep, body) {
   const txt = r.getContentText() || '{}'; let j = {}; try { j = JSON.parse(txt); } catch (e) { j = { error_summary: txt }; }
   if (r.getResponseCode() !== 200) throw new Error((j.error_summary || r.getResponseCode() + '').slice(0, 200)); return j;
 }
+/* 📎 fichiers de musique joints : <dossier des playlists M3U>/Fichiers joints/<date titre>/<nom> (chemin relatif simple dans le M3U) */
+const FICH_DOSSIER = 'Fichiers joints';
+function evNomDossier_(album) { const f = (espData_(album) || {}).fiche || {}; return ([f.date, f.titre].filter(String).join(' ') || album).replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); }
+function m3uDir_(t) {
+  let dir = props_().getProperty('M3U_DIR'); if (dir) return dir;
+  const meta = dbxApi_(t, 'sharing/get_shared_link_metadata', { url: props_().getProperty('M3U_LIEN') || M3U_LIEN });
+  dir = meta.path_lower ? dbxApi_(t, 'files/get_metadata', { path: meta.path_lower }).path_display : ''; if (dir) props_().setProperty('M3U_DIR', dir); return dir;
+}
+function dbxContent_(t, ep, arg, bytes) {
+  const r = UrlFetchApp.fetch('https://content.dropboxapi.com/2/' + ep, { method: 'post', muteHttpExceptions: true, contentType: 'application/octet-stream',
+    headers: { Authorization: 'Bearer ' + t, 'Dropbox-API-Arg': JSON.stringify(arg).replace(/[\u007f-\uffff]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4)) }, payload: bytes });
+  let j = {}; try { j = JSON.parse(r.getContentText() || '{}'); } catch (e) { j = {}; }
+  if (r.getResponseCode() !== 200) throw new Error(/scope/.test(r.getContentText()) ? 'droits Dropbox à compléter (files.content.write)' : (j.error_summary || String(r.getResponseCode())).slice(0, 160));
+  return j;
+}
+function musUp_(album, req) {
+  const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
+  const nom = String(req.nom || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 150); if (!/\.(mp3|mp4|m4a|wav|aac|flac|ogg|mov)$/i.test(nom)) return { ok: false, error: 'format' };
+  const etape = String(req.etape || ''), bytes = Utilities.base64Decode(String(req.data || '')), off = +req.off || 0;
+  try {
+    const commit = () => { const dir = m3uDir_(t); if (!dir) throw new Error('dossier des playlists introuvable'); return { path: dir + '/' + FICH_DOSSIER + '/' + evNomDossier_(album) + '/' + nom, mode: 'add', autorename: true, mute: true }; };
+    if (etape === 'un') { const j = dbxContent_(t, 'files/upload', commit(), bytes); return { ok: true, p: j.path_display }; }
+    if (etape === 'start') { const j = dbxContent_(t, 'files/upload_session/start', { close: false }, bytes); return { ok: true, sid: j.session_id }; }
+    const cur = { session_id: String(req.sid || ''), offset: off };
+    if (etape === 'append') { dbxContent_(t, 'files/upload_session/append_v2', { cursor: cur, close: false }, bytes); return { ok: true }; }
+    if (etape === 'finish') { const j = dbxContent_(t, 'files/upload_session/finish', { cursor: cur, commit: commit() }, bytes); return { ok: true, p: j.path_display }; }
+    return { ok: false, error: 'étape' };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
 function m3u_(album) {
   const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
   const d = espData_(album) || {}, f = d.fiche || {}, M = ((d.jeux || {}).musique) || {};
@@ -1883,7 +1915,7 @@ function m3u_(album) {
   const L = ['#EXTM3U', '#PLAYLIST:' + [f.date, f.titre].filter(String).join(' ')], net = x => String(x || '').replace(/[\r\n]+/g, ' ').trim();
   let n = 0, aTrouver = 0;
   const ajoute = (moment, x) => { const nom = [moment, x.artiste, x.titre].map(net).filter(String).join(' - ');
-    if (x.src === 'alexis' && x.p) { L.push('#EXTINF:' + (Math.round(+x.dur) || -1) + ',' + nom); L.push(rel(x.p)); n++; }
+    if ((x.src === 'alexis' || x.src === 'fichier') && x.p) { L.push('#EXTINF:' + (Math.round(+x.dur) || -1) + ',' + nom); L.push(rel(x.p)); n++; }
     else { L.push('# À trouver : ' + nom + (x.src === 'deezer' ? ' (Deezer)' : x.lien ? ' (' + net(x.lien) + ')' : '')); aTrouver++; } };
   (M.moments || []).forEach(m => { if (m.c && (m.t || []).length) L.push('# ' + net(m.l) + ' : ' + net(m.c).slice(0, 200)); (m.t || []).forEach(x => ajoute(m.l, x)); });   // 💬 commentaire du moment
   /* 🔒 moments secrets (notes d'Alexis avec musique), dans l'ordre de leur heure */
