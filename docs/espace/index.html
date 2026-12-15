@@ -272,7 +272,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
       <div class="sec"><span class="ic">📄</span><div class="t">Devis<small>${admin ? "Création du devis depuis le catalogue" : "Votre devis à consulter et accepter"}</small></div><span class="soon">bientôt</span></div>
     </div>
     <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
-    ${admin ? `<div class="card priv"><h2>Historique</h2><ul class="hist" id="hist"></ul></div>
+    ${admin ? `<div class="card priv"><h2>Historique</h2><div id="histf"></div><ul class="hist" id="hist"></ul></div>
     <p style="text-align:center;margin:28px 0 8px"><button class="lnk" id="del" style="background:none;border:0;color:var(--soft);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">Supprimer cet événement (créé par erreur)</button></p>` : ""}`;
   if(admin){ const SX = j.secret = j.secret || [];
     const drawSx = () => { $("sx").innerHTML = SX.map((x, i) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:${i ? "1px solid var(--line)" : "0"}"><input type="checkbox" data-sx="${i}" ${x.fait ? "checked" : ""} style="width:20px;height:20px;min-height:0;margin:2px 0 0;flex:none"><span style="flex:1"><span style="${x.fait ? "text-decoration:line-through;color:var(--soft)" : ""}">${esc(x.t)}</span>
@@ -373,9 +373,16 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     else el.addEventListener("change", () => save(k, el.value.trim())); });
   /* historique */
   const H = (j.hist || []).slice().reverse();
-  function addHist(h){ if(!admin) return; H.unshift(h); drawHist(); }
-  function drawHist(){ if(!admin) return; $("hist").innerHTML = H.slice(0, 80).map(h => `<li>${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2/$1 $4h$5"))} · ${esc(h.par)} · <b>${esc(CHAMP[h.champ] || h.champ)}</b> : ${h.champ === "statut" ? esc(SL[String(h.apres).split(" — ")[0]] || h.apres) + esc(String(h.apres).includes(" — ") ? " (" + String(h.apres).split(" — ")[1] + ")" : "") : (h.avant !== "" && h.avant != null ? esc(val(h.avant)) + " → " : "") + esc(val(h.apres))}</li>`).join("") || "<li>Rien pour l'instant.</li>"; }
-  drawHist();
+  function addHist(h){ if(!admin) return; H.unshift(h); drawHistF(); drawHist(); }
+  /* filtres : qui a modifié, et quoi (questionnaire, musique, jeux, statut, fiche) */
+  const hCat = h => { const c = String(h.champ || ""); return c.startsWith("q.") ? "Questionnaire" : c.startsWith("jeu.") ? (CHAMP[c] || ({ musique: "Musique", bin: "Jeu des binômes", m12: "Jeu des 12 mois", defis: "Défis", choix: "Animations", invites: "Invités" }[c.slice(4)] || c.slice(4).replace(/^./, x => x.toUpperCase()))) : c === "statut" ? "Statut" : "Fiche client"; };
+  let fQui = "", fQuoi = "";
+  function drawHistF(){ const qui = [...new Set(H.map(h => h.par || "?"))], quoi = [...new Set(H.map(hCat))].sort();
+    const chips = (nom, L, cur) => `<div class="chips" style="margin:4px 0 8px">${["", ...L].map(v => `<button type="button" class="chip${v === cur ? " on" : ""}" data-hf="${nom}" data-v="${esc(v)}">${v ? esc(v) : nom === "qui" ? "Tout le monde" : "Tout"}</button>`).join("")}</div>`;
+    $("histf").innerHTML = (qui.length > 1 ? '<small style="color:var(--soft)">Qui</small>' + chips("qui", qui, fQui) : "") + (quoi.length > 1 ? '<small style="color:var(--soft)">Quoi</small>' + chips("quoi", quoi, fQuoi) : "");
+    $("histf").onclick = e => { const b = e.target.closest("[data-hf]"); if(!b) return; if(b.dataset.hf === "qui") fQui = b.dataset.v; else fQuoi = b.dataset.v; drawHistF(); drawHist(); }; }
+  function drawHist(){ if(!admin) return; const HF = H.filter(h => (!fQui || (h.par || "?") === fQui) && (!fQuoi || hCat(h) === fQuoi)); $("hist").innerHTML = HF.slice(0, 80).map(h => `<li>${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2/$1 $4h$5"))} · ${esc(h.par)} · <b>${esc(CHAMP[h.champ] || h.champ)}</b> : ${h.champ === "statut" ? esc(SL[String(h.apres).split(" — ")[0]] || h.apres) + esc(String(h.apres).includes(" — ") ? " (" + String(h.apres).split(" — ")[1] + ")" : "") : (h.avant !== "" && h.avant != null ? esc(val(h.avant)) + " → " : "") + esc(val(h.apres))}</li>`).join("") || "<li>Rien pour l'instant.</li>"; }
+  if(admin) drawHistF(); drawHist();
 }
 
 /* ================= Questionnaire ================= */
