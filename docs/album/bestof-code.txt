@@ -197,6 +197,16 @@ function handle_(req) {
     const k = String(req.key || '').trim(); if (!/^AIza[0-9A-Za-z_\-]{30,}$/.test(k)) return { ok: false, error: 'clé invalide (elle commence par AIza)' };
     props_().setProperty('YT_KEY', k); return { ok: true, has: true };
   }
+  if (req.action === 'gemkey') {   // Alexis colle sa clé Gemini (IA qui lit les listes d'invités jointes : photo, PDF, Word) ; jamais renvoyée au navigateur
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    if (req.get) return { ok: true, has: !!props_().getProperty('GEMINI_KEY') };
+    const k = String(req.key || '').trim(); if (!/^AIza[0-9A-Za-z_\-]{30,}$/.test(k)) return { ok: false, error: 'clé invalide (elle commence par AIza)' };
+    props_().setProperty('GEMINI_KEY', k); return { ok: true, has: true };
+  }
+  if (req.action === 'invia') {   // 📎 liste d'invités jointe (photo, PDF, texte de Word) → Gemini → [{n, a, g, c}]
+    if (role !== 'admin' && role !== 'client') return { ok: false, error: 'accès' };
+    return invIA_(req);
+  }
   if (req.action === 'm3u') {   // playlist M3U des moments clés dans le Dropbox d'Alexis : « Moment - Artiste - Titre »
     if (role !== 'admin') return { ok: false, error: 'admin' };
     return m3u_(album);
@@ -1879,4 +1889,34 @@ function m3u_(album) {
     payload: Utilities.newBlob(L.join('\r\n') + '\r\n').getBytes() });
   let j = {}; try { j = JSON.parse(r.getContentText() || '{}'); } catch (e) { j = { error_summary: r.getContentText() }; } if (r.getResponseCode() !== 200) return { ok: false, error: /scope/.test(r.getContentText()) ? 'droits Dropbox à compléter (files.content.write)' : (j.error_summary || r.getResponseCode() + '').slice(0, 160) };
   return { ok: true, chemin: j.path_display, morceaux: n, aTrouver: aTrouver };
+}
+
+
+/* ---------- 📎 lecture d'une liste d'invités par l'IA (Gemini) ---------- */
+function invIA_(req) {
+  const key = props_().getProperty('GEMINI_KEY'); if (!key) return { ok: false, error: 'lecture automatique pas encore activée' };
+  const mime = String(req.mime || ''), b64 = String(req.b64 || ''), texte = String(req.texte || '').slice(0, 200000);
+  if (!texte && !/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(mime)) return { ok: false, error: 'format non pris en charge' };
+  if (b64.length > 20 * 1024 * 1024) return { ok: false, error: 'fichier trop lourd (15 Mo max)' };
+  const consigne = "Voici la liste d'invités d'une fête (tableau, photo, liste écrite à la main ou texte). Extrais chaque personne invitée. " +
+    "Réponds uniquement en JSON : {\"invites\":[{\"n\":\"prénom (et nom s'il est écrit)\",\"a\":\"A|T|E|B\",\"g\":\"groupe\",\"c\":\"couple\"}]}. " +
+    "a : A adulte, T 11-17 ans, E enfant 4-10 ans, B moins de 4 ans ; enfant sans âge précisé : E ; par défaut : A. " +
+    "g : la famille, le groupe ou le titre de section s'il y en a un (ex. « Famille Martin », « Collègues »), sinon \"\". " +
+    "c : même valeur (ex. \"1\", \"2\"…) pour deux personnes notées ensemble comme un couple (même ligne, « et », « & »), sinon \"\". " +
+    "N'invente personne, garde l'orthographe, ignore les titres de colonnes et les totaux.";
+  const parts = [{ text: consigne }]; if (texte) parts.push({ text: texte }); else parts.push({ inline_data: { mime_type: mime, data: b64 } });
+  const body = { contents: [{ role: 'user', parts: parts }], generationConfig: { responseMimeType: 'application/json' } };
+  const modeles = [props_().getProperty('GEMINI_MODEL') || 'gemini-3.6-flash', 'gemini-flash-latest'];
+  let err = '';
+  for (let i = 0; i < modeles.length; i++) {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + modeles[i] + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
+    const code = r.getResponseCode(); let j = null; try { j = JSON.parse(r.getContentText()); } catch (e) {}
+    if (code === 404) { err = 'modèle ' + modeles[i] + ' introuvable'; continue; }
+    if (code !== 200) return { ok: false, error: 'IA : ' + ((j && j.error && j.error.message) || ('erreur ' + code)).slice(0, 160) };
+    const t = (((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join(''));
+    let o; try { o = JSON.parse(t.replace(/^```(json)?|```$/g, '').trim()); } catch (e) { return { ok: false, error: "l'IA n'a pas renvoyé une liste lisible" }; }
+    const L = (Array.isArray(o) ? o : o.invites || []).map(x => ({ n: String(x.n || '').trim().slice(0, 80), a: /^[ATEB]$/.test(x.a) ? x.a : 'A', g: String(x.g || '').trim().slice(0, 60), c: String(x.c || '').trim().slice(0, 10) })).filter(x => x.n).slice(0, 600);
+    return { ok: true, liste: L };
+  }
+  return { ok: false, error: err || 'IA indisponible' };
 }

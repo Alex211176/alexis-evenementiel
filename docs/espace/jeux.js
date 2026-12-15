@@ -609,9 +609,11 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
       app.innerHTML = `<button class="btn sm" id="jxback">← Les invités</button><h1 style="margin-top:14px">👥 Vos invités</h1>
         <p class="sub">Facultatif. Cochez seulement ce qui vous intéresse : je ne vous demande que les informations utiles. <span class="saved" id="jxsv"></span></p>
         <div class="card"><b style="font-weight:400">À quoi votre liste va-t-elle servir ?</b>${USAGES.map(([k, t, d]) => `<label class="jx-g"><input type="checkbox" data-u="${k}"${J.usages.includes(k) ? " checked" : ""}${dis}><span class="t">${t}<small>${d}</small></span></label>`).join("")}</div>
-        ${J.usages.length ? `
-        <div class="jx-cnt"><span><b>${L.length}</b> invité${L.length > 1 ? "s" : ""}</span>${need("age") ? AGES.map(([k, l]) => `<span>${l} : <b>${nA(k)}</b></span>`).join("") : ""}${need("lien") ? `<span>${groupes.length} groupe${groupes.length > 1 ? "s" : ""}</span>` : ""}</div>
+        ${J.usages.length || L.length ? `
+        <div class="jx-cnt"><span><b>${L.length}</b> invité${L.length > 1 ? "s" : ""}</span>${need("age") || L.some(x => x.a && x.a !== "A") ? AGES.map(([k, l]) => `<span>${l} : <b>${nA(k)}</b></span>`).join("") : ""}${need("lien") ? `<span>${groupes.length} groupe${groupes.length > 1 ? "s" : ""}</span>` : ""}</div>
         ${idees.length ? `<div class="card" style="border-color:var(--acc)"><b style="font-weight:400">💡 Idées pour vous</b>${idees.map(([k, v, t], i) => `<div class="row" style="padding:8px 0;border-top:${i ? "1px solid var(--line)" : "0"};flex-wrap:nowrap"><span style="flex:1;font-size:14.5px">${t}</span>${k && !lock ? `<button class="btn sm" data-idee="${k}|${v}">Ça m'intéresse</button>` : ""}</div>`).join("")}</div>` : ""}
+        ${lock ? "" : `<div class="card"><b style="font-weight:400">📎 Joindre votre liste</b><small style="display:block;color:var(--soft);margin:2px 0 8px">Excel, photo, PDF ou Word : je lis la liste pour vous, vous vérifiez avant de l'ajouter.</small>
+          <label class="btn sm" style="cursor:pointer">📎 Choisir un fichier<input type="file" id="jifile" accept=".xlsx,.xls,.ods,.csv,.txt,.pdf,.docx,image/*" hidden></label><div id="jiprev"></div></div>`}
         ${lock ? "" : `<div class="card"><b style="font-weight:400">Ajouter des invités</b>
           ${need("lien") ? `<label class="f" for="jig">Groupe ou lien</label><input id="jig" list="jil" value="${E.esc(cur.g)}" placeholder="Ex. : Famille Martin, Amis du rugby, Collègues…"><datalist id="jil">${groupes.concat(LIENS).filter((x, i, a) => a.indexOf(x) === i).map(x => `<option value="${E.esc(x)}">`).join("")}</datalist>` : ""}
           ${need("age") ? `<label class="f">Âge</label><div class="chips" id="jia">${AGES.map(([k, l]) => `<label class="chip${cur.a === k ? " on" : ""}"><input type="radio" name="jia" value="${k}"${cur.a === k ? " checked" : ""}>${l}</label>`).join("")}</div>` : ""}
@@ -621,12 +623,65 @@ ${Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices
           return `${g !== null ? `<b style="font-weight:400;display:block;margin:10px 0 2px">${E.esc(g || "Sans groupe")} <small style="color:var(--soft)">(${M.length})</small></b>` : ""}${M.map(([x, i]) => `<div class="jx-perso"><span>${E.esc(x.n)}</span>${need("age") ? `<select data-ia="${i}" style="width:auto;min-height:32px;font-size:13px;padding:2px 6px"${dis}>${AGES.map(([k, l]) => `<option value="${k}"${(x.a || "A") === k ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}${lock ? "" : `<button data-idel="${i}" aria-label="Retirer">×</button>`}</div>`).join("")}`; }).join("")
           : '<p class="sub" style="margin:0">Aucun invité pour l\'instant.</p>'}</div>` : `<p class="sub">Rien n'est obligatoire : si vous ne cochez rien, le nombre d'invités du questionnaire me suffit.</p>`}`;
       document.getElementById("jxback").onclick = () => { sv.flush(); E.back(); };
+      if(j.role === "admin") app.insertAdjacentHTML("beforeend", `<details class="card priv"><summary style="cursor:pointer">🔑 Clé IA (Gemini) <small id="gemst" style="color:var(--soft)"></small></summary>
+        <small style="display:block;color:var(--soft);margin:6px 0">Sert à lire les photos, PDF et Word joints. Créez-la sur aistudio.google.com › Get API key, puis collez-la ici (elle reste sur le serveur).</small>
+        <div class="row" style="flex-wrap:nowrap"><input id="gemk" placeholder="AIza…" autocomplete="off" style="flex:1"><button class="btn sm" id="gemok">Enregistrer</button></div></details>`);
+      if(j.role === "admin") E.call({ action: "gemkey", album: E.G, pw: E.pw, get: true }).then(r => { const x = document.getElementById("gemst"); if(x && r.ok) x.textContent = r.has ? "· active ✓" : "· à ajouter"; }).catch(() => {});
+      prevDraw();
     };
+    /* ---------- 📎 fichier joint : Excel / CSV / texte lus ici ; photo, PDF, Word lus par l'IA (serveur) ---------- */
+    let prev = null;   /* { liste, src } en attente de validation */
+    const tok = app._jiTok = {};   /* les écouteurs des anciennes ouvertures se taisent */
+    const AGE_COL = h => /b[ée]b[ée]|moins de 4|0.?-.?3/i.test(h) ? "B" : /ado|11|12|13|14|15|16|17/i.test(h) ? "T" : /enfant|kid|petit/i.test(h) ? "E" : "A";
+    const lignes = rows => {   /* tableau → invités : en-têtes = âges, plusieurs adultes sur une ligne = couple */
+      rows = rows.map(r => (r || []).map(c => String(c == null ? "" : c).trim()));
+      const hi = rows.findIndex(r => r.some(c => /adulte|enfant|ado|b[ée]b[ée]|invit|nom|pr[ée]nom|famille|groupe/i.test(c)));
+      const H = hi >= 0 ? rows[hi] : [], gi = H.findIndex(c => /famille|groupe|table|c[ôo]t[ée]/i.test(c)), out = [], t = Date.now().toString(36);
+      rows.slice(hi + 1).forEach((r, ri) => { const ad = [];
+        r.forEach((c, ci) => { if(!c || ci === gi || /^\d+([.,]\d+)?$/.test(c) || /^total/i.test(c)) return;
+          const x = { n: c.slice(0, 80), a: AGE_COL(H[ci] || ""), g: gi >= 0 ? (r[gi] || "") : "" }; out.push(x); if(x.a === "A") ad.push(x); });
+        if(ad.length === 2) ad.forEach(x => x.c = t + ri); });
+      return out; };
+    const lib = src => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => ko(new Error("lecteur indisponible")); document.head.appendChild(s); });
+    const b64 = buf => { let s = "", u = new Uint8Array(buf); for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+    const reduit = f => new Promise(ok => { const im = new Image(), u = URL.createObjectURL(f); im.onload = () => { const k = Math.min(1, 2200 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL("image/jpeg", .85).split(",")[1]); };
+      im.onerror = () => { URL.revokeObjectURL(u); ok(null); }; im.src = u; });
+    const ia = body => E.call(Object.assign({ action: "invia", album: E.G, pw: E.pw }, body)).then(r => { if(!r.ok) throw new Error(r.error); return r.liste.map(x => Object.assign(x, x.c ? { c: Date.now().toString(36) + x.c } : {})); });
+    const lire = async f => { const nm = f.name.toLowerCase(), buf = await f.arrayBuffer();
+      if(/\.(xlsx|xls|ods)$/.test(nm)){ if(!window.XLSX) await lib("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js");
+        const wb = XLSX.read(buf, { type: "array" }); return wb.SheetNames.flatMap(n => lignes(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, blankrows: false }))); }
+      if(/\.(csv|txt)$/.test(nm)){ const t = new TextDecoder().decode(buf); const L = lignes(t.split(/\r?\n/).map(l => l.split(/[;\t,]/))); return L.length ? L : ia({ texte: t }); }
+      if(/\.docx$/.test(nm)){ if(!window.JSZip) await lib("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
+        const x = await (await JSZip.loadAsync(buf)).file("word/document.xml").async("string");
+        const t = x.replace(/<\/w:tc>/g, "\t").replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&apos;/g, "'").replace(/&quot;/g, '"');
+        return ia({ texte: t }); }
+      if(f.type === "application/pdf" || /\.pdf$/.test(nm)) return ia({ mime: "application/pdf", b64: b64(buf) });
+      if(/^image\//.test(f.type)){ const r = await reduit(f); return r ? ia({ mime: "image/jpeg", b64: r }) : ia({ mime: f.type, b64: b64(buf) }); }
+      throw new Error("format non pris en charge"); };
+    const prevDraw = () => { const P = document.getElementById("jiprev"); if(!P) return; if(!prev){ P.innerHTML = ""; return; }
+      if(prev.wait){ P.innerHTML = `<p class="sub" style="margin:10px 0 0">⏳ Lecture de « ${E.esc(prev.src)} »…</p>`; return; }
+      const X = prev.liste, n = k => X.filter(x => x.a === k).length, nc = new Set(X.map(x => x.c).filter(Boolean)).size;
+      P.innerHTML = `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"><b style="font-weight:400">Trouvé dans « ${E.esc(prev.src)} » : ${X.length} invité${X.length > 1 ? "s" : ""}</b>
+        <small style="display:block;color:var(--soft)">${AGES.filter(([k]) => n(k)).map(([k, l]) => l + " : " + n(k)).join(" · ")}${nc ? " · " + nc + " couple" + (nc > 1 ? "s" : "") : ""}</small>
+        <div style="max-height:220px;overflow:auto;margin:8px 0;font-size:14px">${X.map(x => `<div>${E.esc(x.n)} <small style="color:var(--soft)">${(AGES.find(a => a[0] === x.a) || [, ""])[1]}${x.g ? " · " + E.esc(x.g) : ""}${x.c ? " · 💑" : ""}</small></div>`).join("")}</div>
+        ${J.liste.length ? `<label class="jx-g" style="margin:0 0 8px"><input type="checkbox" id="jirep"><span class="t">Remplacer les ${J.liste.length} invités déjà saisis</span></label>` : ""}
+        <div class="row"><button class="btn pri sm" id="jiok">✓ Ajouter ces ${X.length} invités</button><button class="btn sm" id="jino">Annuler</button></div></div>`; };
+    app.addEventListener("change", async e => { if(app._jiTok !== tok) return; if(e.target.id !== "jifile" || !e.target.files[0]) return; const f = e.target.files[0]; e.target.value = "";
+      prev = { wait: 1, src: f.name }; prevDraw();
+      try{ const X = await lire(f); if(!X.length) throw new Error("aucun nom trouvé"); prev = { liste: X, src: f.name }; }
+      catch(err){ prev = null; E.toast("Lecture impossible (" + err.message + "). Vous pouvez aussi coller les noms plus bas."); }
+      prevDraw(); });
     app.onchange = e => { const t = e.target;
+      if(t.id === "jifile") return;
       if(t.dataset.u){ J.usages = [...app.querySelectorAll("[data-u]:checked")].map(i => i.dataset.u); sv.later(); draw(); return; }
       if(t.name === "jia"){ cur.a = t.value; app.querySelectorAll("#jia .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); return; }
       if(t.id === "jig"){ cur.g = t.value.trim(); return; }
       if(t.dataset.ia != null){ J.liste[+t.dataset.ia].a = t.value; sv.later(); draw(); } };
+    app.addEventListener("click", e => { if(app._jiTok !== tok) return; if(e.target.closest("#jino")){ prev = null; prevDraw(); }
+      if(e.target.closest("#jiok") && prev && prev.liste){ const rp = document.getElementById("jirep");
+        if(rp && rp.checked) J.liste = []; prev.liste.forEach(x => J.liste.push(Object.assign({ n: x.n, g: x.g || "", a: x.a || "A" }, x.c ? { c: x.c } : {})));
+        const k = prev.liste.length; prev = null; sv.later(); draw(); E.toast("✓ " + k + " invités ajoutés"); } });
     app.onclick = e => { const a = e.target.closest("#jiadd"), d = e.target.closest("[data-idel]"), id = e.target.closest("[data-idee]");
       if(a){ const g = document.getElementById("jig"); if(g) cur.g = g.value.trim(); const noms = document.getElementById("jin").value.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean).slice(0, 300);
         if(!noms.length) return; noms.forEach(n => J.liste.push({ n: n.slice(0, 80), g: need("lien") ? cur.g : "", a: need("age") ? cur.a : "" })); sv.later(); draw(); const k = document.getElementById("jin"); k && k.focus(); }
