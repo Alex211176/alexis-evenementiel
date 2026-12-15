@@ -359,7 +359,12 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
   /* fiche : chaque champ s'enregistre en quittant la case ; historique des modifications */
   const champs = admin ? [["type", "select"], ["date", "date"], ["titre"], ["prenoms"], ["tel", "tel"], ["email", "email"], ["lieu"], ["invites", "number"], ["prestations", "multi"], ["notes", "area"]]
                        : [["prenoms"], ["tel", "tel"], ["email", "email"], ["lieu"], ["invites", "number"], ["notes", "area"]];
-  $("fiche").innerHTML = champs.map(([k, t]) => `<label class="f" for="c_${k}">${CHAMP[k]}${!admin && k === "notes" ? " (une info à me transmettre ?)" : ""}</label>` + (
+  /* 👥 nombre d'invités : après le devis, il devient la somme du questionnaire (adultes + enfants), ou la liste des invités si elle est remplie */
+  const nbInv = (() => { if(AVANT.includes(j.statut || statut || "")) return null; const r = j.rep || {}, n = v => parseInt(String(v || "").replace(/\D/g, "")) || 0, L = ((j.jeux || {}).inv || {}).liste || [];
+    if(L.length) return { n: L.length, d: "d'après votre liste d'invités" };
+    const ad = n(r.ad_repas), en = r.enfants === "Oui" ? n(r.enf4) + n(r.enf10) + n(r.enf15) : 0; return ad ? { n: ad + en, d: ad + " adultes" + (en ? " + " + en + " enfants" : "") + " (questionnaire)" } : null; })();
+  $("fiche").innerHTML = champs.map(([k, t]) => `<label class="f" for="c_${k}">${CHAMP[k]}${!admin && k === "notes" ? " (une info à me transmettre ?)" : ""}${k === "invites" && nbInv ? ` <small style="color:var(--soft)">= ${esc(nbInv.d)}</small>` : ""}</label>` + (
+    k === "invites" && nbInv ? `<input id="c_${k}" type="number" value="${nbInv.n}" readonly title="Calculé automatiquement" style="opacity:.75">` :
     t === "select" ? `<select id="c_${k}">${TYPES.map(x => `<option${x === f[k] ? " selected" : ""}>${esc(x)}</option>`).join("")}</select>` :
     t === "area" ? `<textarea id="c_${k}">${esc(f[k] || "")}</textarea>` :
     t === "multi" ? `<div class="chips" id="c_${k}">${PRESTA.concat(OPTIONS.normPresta(f[k]).filter(x => !PRESTA.includes(x))).map(p => `<label class="chip${OPTIONS.normPresta(f[k]).includes(p) ? " on" : ""}"><input type="checkbox" value="${esc(p)}"${OPTIONS.normPresta(f[k]).includes(p) ? " checked" : ""}> ${esc(p)}${PRIX[p] ? ` <small style="color:var(--soft)">${PRIX[p]}</small>` : ""}</label>`).join("")}</div>` :
@@ -368,6 +373,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     addHist({ le: "à l'instant", par: admin ? "Alexis" : "Vous", champ: k, avant, apres: v });
     call({ action: "espput", album: G, pw, champs: { [k]: v }, who: f.prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error); $("sv").textContent = "✓ enregistré"; setTimeout(() => $("sv").textContent = "", 2000); })
       .catch(err => { $("sv").textContent = ""; toast("Non enregistré (" + err.message + "). Réessayez."); f[k] = avant; }); };
+  if(nbInv && String(f.invites || "") !== String(nbInv.n)) save("invites", String(nbInv.n));   // la fiche suit le nombre réel
   champs.forEach(([k, t]) => { const el = $("c_" + k);
     if(t === "multi") el.addEventListener("change", () => { el.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); save(k, [...el.querySelectorAll("input:checked")].map(i => i.value)); });
     else el.addEventListener("change", () => save(k, el.value.trim())); });
