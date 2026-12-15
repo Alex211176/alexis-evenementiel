@@ -34,7 +34,11 @@ window.LIENS_MUS = (() => {
     { id: "m12", si: (r, j) => r.m12 === "Oui" || ch(j).m12 === "oui", l: "Jeu des 12 mois", re: /12 mois/i },
     { id: "blind", si: (r) => r.blind === "Oui", l: "Blind test", re: /blind/i },
     { id: "bingo", si: (r) => r.bingo === "Oui", l: "Bingo Disco", re: /bingo/i, m: "bingo_moment" },
-    { id: "karaoke", si: (r) => r.karaoke === "Oui", l: "Karaoké", re: /karaok/i, m: "kara_moment" } ];
+    { id: "karaoke", si: (r) => r.karaoke === "Oui", l: "Karaoké", re: /karaok/i, m: "kara_moment" },
+    { id: "defis", si: (r, j) => ch(j).defis === "oui", l: "Défis photo", re: /d[ée]fis? photo/i },
+    { id: "enf", si: (r) => r.enfants === "Oui", l: "Animations enfants", re: /animations? enfants/i, m: "enf_moment" } ]
+    /* jeux secrets (jeu des différences…) : un moment dès que le client dit oui */
+    .concat(Object.keys(window.SECRETS || {}).map(g => ({ id: "s_" + g, si: (r, j) => ch(j)[g] === "oui", l: window.SECRETS[g].t, re: new RegExp(window.SECRETS[g].t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") })));
   /* « à quel moment » → près de quel moment horaire */
   const QUAND = [[/vin d.honneur|ap[ée]ritif/i, "apero", 30], [/d[ée]but du repas/i, "table", 10], [/entre les plats/i, "table", 60], [/dessert/i, "gateau", -5], [/apr[èe]s le repas|d[ée]but de soir|en soir[ée]e/i, "bal", 45], [/fin de soir/i, "fin", -30]];
   /* heure avec jour : « 21:00 » (jour J ; avant 8 h = la nuit suivante), « J-1 21:00 » (veille), « J+1 01:30 » (lendemain), « J+0 06:00 » (matin du jour J) */
