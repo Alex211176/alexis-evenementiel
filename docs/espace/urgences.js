@@ -64,7 +64,7 @@ window.URG = (() => {
         <div class="card priv">${rows.map(x => { const n = val(x.id), perso = evt && M[x.id] != null;
           return `<div class="row" style="flex-wrap:nowrap;gap:8px;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:20px;width:28px;text-align:center">${x.ic}</span>
             <span style="flex:1;font-size:15px">${E0(x.t)}${evt ? `<small style="display:block;color:var(--soft)">${perso ? "propre à ce client (général : " + general(G, x.id) + ")" : "réglage général"}</small>` : ""}</span>
-            <span class="urgset" style="white-space:nowrap">${[1, 2, 3].map(k => `<button data-k="${k}" data-id="${x.id}" aria-label="${k} étoile${k > 1 ? "s" : ""}" style="border:0;background:none;font-size:22px;padding:0 1px;cursor:pointer;color:${k <= n ? "var(--acc)" : "var(--line)"}">★</button>`).join("")}</span>
+            <span class="urgset" style="white-space:nowrap">${[1, 2, 3].map(k => `<button data-k="${k}" data-id="${x.id}" aria-label="${k} étoile${k > 1 ? "s" : ""}" style="border:0;background:none;font-size:22px;padding:0 1px;cursor:pointer;color:${k <= n ? "var(--gold)" : "var(--line)"}">★</button>`).join("")}</span>
             <span style="display:flex;flex-direction:column"><button class="jx-mu" data-up="${x.id}" aria-label="Monter"${n >= 3 ? ' disabled style="opacity:.3"' : ""}>▲</button><button class="jx-mu" data-dn="${x.id}" aria-label="Descendre"${n <= 0 ? ' disabled style="opacity:.3"' : ""}>▼</button></span>
             ${perso ? `<button class="jx-mu" data-raz="${x.id}" title="Revenir au réglage général">↺</button>` : ""}</div>`; }).join("")}</div>
         ${evt ? "" : '<p style="text-align:center"><button class="btn sm" id="urgdef">↺ Revenir aux niveaux proposés</button></p>'}`;
