@@ -58,7 +58,7 @@ body.t-blanc #bar{background:linear-gradient(transparent,rgba(246,242,234,.95));
 body.souris #aide{opacity:.95}
 #msn{position:fixed;top:3vh;left:2.5vw;max-width:34vw;background:var(--card);border-left:.5vh solid var(--acc);border-radius:1.4vh;padding:1.2vh 1.4vw;z-index:4;box-shadow:0 1vh 3vh rgba(0,0,0,.35);color:var(--fg)}
 #msn small{display:block;font-size:1.6vh;letter-spacing:.14em;text-transform:uppercase;color:var(--acc);margin-bottom:.4vh}
-#msn b{display:block;font-size:2.4vh;font-weight:600;line-height:1.25}#msn i{display:block;font-style:normal;font-size:1.7vh;opacity:.75;margin-top:.6vh}
+#msn b{display:block;font-size:2.4vh;font-weight:600;line-height:1.25}#msn b+b{margin-top:.6vh;padding-top:.6vh;border-top:1px solid rgba(255,255,255,.15)}#msn i{display:block;font-style:normal;font-size:1.7vh;opacity:.75;margin-top:.6vh}
 #pz{position:fixed;top:3vh;left:50%;transform:translateX(-50%);font-size:2.4vh;background:var(--card);padding:.8vh 1.4vw;border-radius:99px;z-index:5}
 </style></head>
 <body class="t-nuit m-plein">
@@ -163,9 +163,12 @@ body.souris #aide{opacity:.95}
   /* 🎯 missions : nouvelles missions annoncées, classement / podium */
   async function missions(){
     try{ const c = await call({ action: "guestcheck" }); M = c.missions || null; if(!M || !M.lance){ $("msn").hidden = true; return; }
-      /* encart discret en haut à gauche : la mission la plus récente et l'heure de la suivante */
-      const ouv = M.liste.filter(x => x.ouverte), der = ouv[ouv.length - 1], proch = M.liste.find(x => !x.ouverte);
-      if(der){ $("msn").innerHTML = `<small>🎯 Mission en cours${ouv.length > 1 ? " · " + ouv.length + " ouvertes" : ""}</small><b>${esc(der.t)}</b>${proch && proch.ouv ? `<i>⏳ Prochaine mission vers ${new Date(proch.ouv).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</i>` : ""}`; $("msn").hidden = false; }
+      /* encart discret en haut à gauche : les missions ouvertes pas encore relevées (3 au plus, les plus récentes d'abord) et l'heure de la suivante */
+      let faites = new Set(); try{ const r = await call({ action: "misres" }); (r.res || []).forEach(x => faites.add(x.mission)); }catch(e){}
+      const ouv = M.liste.filter(x => x.ouverte && !faites.has(x.id)).reverse(), proch = M.liste.find(x => !x.ouverte);
+      const pr = proch && proch.ouv ? `<i>⏳ Prochaine mission vers ${new Date(proch.ouv).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</i>` : "";
+      if(ouv.length){ $("msn").innerHTML = `<small>🎯 ${ouv.length > 1 ? "Missions à relever" : "Mission à relever"}</small>${ouv.slice(0, 3).map(x => `<b>${esc(x.t)}${x.v ? " 🎥" : ""}</b>`).join("")}${ouv.length > 3 ? `<i>+ ${ouv.length - 3} autre${ouv.length > 4 ? "s" : ""} sur le lien</i>` : ""}${pr}`; $("msn").hidden = false; }
+      else if(pr){ $("msn").innerHTML = `<small>🎯 Missions toutes relevées 👏</small>${pr}`; $("msn").hidden = false; } else $("msn").hidden = true;
       if(!clTmr) clTmr = Date.now() + 3 * 60000;
       const neuves = M.liste.filter(x => x.ouverte && !ouvertes.has(x.id)), premier = !ouvertes.size, pied = '<div style="font-size:2.2vh;opacity:.75;margin-top:1vh">Scannez le QR code pour la relever !</div>'; neuves.forEach(x => ouvertes.add(x.id));
       if(!premier && neuves.length) annonce("🎯 Nouvelle mission", esc(neuves.map(x => x.t).join(" · ")) + pied);

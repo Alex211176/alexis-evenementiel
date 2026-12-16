@@ -888,13 +888,18 @@ function guestVid_(album, req) {
   if (!/^video\//.test(mime) && !/^image\/(jpeg|png|heic|heif|webp|gif)$/i.test(mime)) return { ok: false, error: 'type' };   // vidéos et photos : envoi direct à Drive
   if (!(size > 0) || size > 4e9) return { ok: false, error: 'taille' };
   const msg = req.msg === true || req.msg === 1;   // 💌 message vidéo pour les fêtés : rangé à part
-  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, msg ? MSG_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }
-  const name = (msg ? 'Message - ' : '') + who + ' - ' + String(req.name || 'video.mp4').replace(/[\/\\]/g, '-').slice(0, 80);
+  /* 🎯 mission relevée en vidéo : seulement une mission ouverte ; la table est gardée */
+  const mc = req.mission ? misConf_(album) : null, mis = mc && (mc.liste || []).find(x => x.id === String(req.mission) && x.ouverte);
+  if (req.mission && !mis) return { ok: false, error: 'mission fermée' };
+  const table = String(req.table || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, msg ? MSG_NAME : mis ? MIS_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }
+  if (mis) { CacheService.getScriptCache().remove('mr_' + album); CacheService.getScriptCache().remove('gl_' + album); }
+  const name = (msg ? 'Message - ' : mis ? 'Mission - ' : '') + who + ' - ' + String(req.name || 'video.mp4').replace(/[\/\\]/g, '-').slice(0, 80);
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
   const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
     method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size), Origin: SITE_ORIGIN },
-    payload: JSON.stringify({ name: name, parents: [folder.getId()], description: JSON.stringify(Object.assign({ invite: who, le: stamp_() }, msg ? { msg: 1, txt: String(req.txt || '').slice(0, 300), prive: req.prive === true } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {})) }) });
+    payload: JSON.stringify({ name: name, parents: [folder.getId()], description: JSON.stringify(Object.assign({ invite: who, le: stamp_() }, mis ? { mission: mis.id, missionT: mis.t } : {}, mis && table ? { table: table } : {}, msg ? { msg: 1, txt: String(req.txt || '').slice(0, 300), prive: req.prive === true } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {})) }) });
   const loc = r.getHeaders().Location || r.getHeaders().location;
   if (r.getResponseCode() !== 200 || !loc) return { ok: false, error: 'drive ' + r.getResponseCode() };
   return { ok: true, url: loc, name: name };
@@ -1071,7 +1076,7 @@ function misConf_(album) {
   let tables = (inv.tables && inv.tables.length ? inv.tables : String((d.rep || {}).tables_noms || '').split('\n')).map(x => String(x).trim()).filter(String).slice(0, 60);
   if (!tables.length && nbT) tables = Array.from({ length: nbT }, (_, i) => String(i + 1));
   const liste = J.liste.slice(0, 60).map((m, i) => { const ouv = debut ? debut + i * pas : 0, ouverte = !!debut && now >= ouv;
-    return Object.assign({ id: String(m.id), ouverte: ouverte, ouv: ouv ? new Date(ouv).toISOString() : '' }, ouverte ? { t: String(m.t || '') } : {}); });
+    return Object.assign({ id: String(m.id), ouverte: ouverte, ouv: ouv ? new Date(ouv).toISOString() : '' }, ouverte ? { t: String(m.t || '') } : {}, ouverte && m.v ? { v: 1 } : {}); });
   return { lance: !!debut, mode: J.mode === 'solo' || !tables.length ? 'solo' : 'tables', gain: J.gain === 'vote' ? 'vote' : 'course', tables: tables, liste: liste, maintenant: new Date(now).toISOString() };
 }
 function misRes_(album) {
@@ -1079,7 +1084,7 @@ function misRes_(album) {
   const conf = misConf_(album) || { liste: [], mode: 'solo', gain: 'course' }, out = [], fo = DriveApp.getFolderById(album).getFoldersByName(MIS_NAME);
   if (fo.hasNext()) { const it = fo.next().getFiles();
     while (it.hasNext()) { const f = it.next(); let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {}
-      if (!x.mission || x.prive || f.isTrashed()) continue; out.push({ id: f.getId(), mission: x.mission, t: x.missionT || '', who: x.invite || '', table: x.table || '', le: x.le || '' }); } }
+      if (!x.mission || x.prive || f.isTrashed()) continue; out.push({ id: f.getId(), mission: x.mission, t: x.missionT || '', who: x.invite || '', table: x.table || '', le: x.le || '', v: /^video/.test(f.getMimeType()) ? 1 : 0 }); } }
   out.sort((a, b) => String(a.le).localeCompare(String(b.le)));
   let likes = {}; if (conf.gain === 'vote') { try { const ld = likesData_(album); Object.keys(ld.u).forEach(k => ld.u[k].ids.forEach(id => likes[id] = (likes[id] || 0) + 1)); } catch (e) {} }
   const qui = x => conf.mode === 'tables' ? (x.table || 'Sans table') : x.who, pts = {}, faites = {};

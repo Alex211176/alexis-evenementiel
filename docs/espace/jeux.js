@@ -242,11 +242,12 @@ window.JEUX = (() => {
 
   /* ---------------- 🎯 Missions photo : une liste de situations à photographier pendant la fête (par table ou chacun pour soi) ----------------
      f: concerne les personnes fêtées (espacées dans l'ordre d'ouverture, pour éviter la ruée sur elles dès la première minute) */
+  /* [id, texte, concerne la personne fêtée, idéale en vidéo] — chaque mission se relève en photo OU en courte vidéo */
   const MISSIONS = [
     ["m01", "La grimace collective de toute la table"], ["m02", "Trinquer avec la table voisine"], ["m03", "Trois générations sur la même photo"],
     ["m04", "Quelqu'un qui danse pieds nus"], ["m05", "Le plus beau chapeau (ou ce qui en fait office)"], ["m06", "Une photo avec le DJ", 0],
-    ["m07", "Une pyramide humaine (sans se blesser !)"], ["m08", "Le meilleur fou rire de la soirée"], ["m09", "Une chorégraphie à au moins 5"],
-    ["m10", "Un selfie avec quelqu'un que vous ne connaissiez pas avant ce soir"], ["m11", "Le premier bâillement de la soirée"], ["m12", "Toute la table qui fait semblant de dormir"],
+    ["m07", "Une pyramide humaine (sans se blesser !)"], ["m08", "Un fou rire en vidéo", 0, 1], ["m09", "Une chorégraphie à au moins 5", 0, 1],
+    ["m10", "Un selfie avec quelqu'un que vous ne connaissiez pas avant ce soir"], ["m11", "Un bâillement pris sur le fait"], ["m12", "Toute la table qui fait semblant de dormir"],
     ["m13", "Un bisou… sur la joue d'un inconnu (consentant !)"], ["m14", "Le plus beau saut sur la piste de danse"], ["m15", "Une photo de famille façon années 80"],
     ["m16", "Un objet de la déco détourné avec humour"], ["m17", "Les chaussures de toute la table en cercle"], ["m18", "Le cœur avec les mains, à 10 personnes"],
     ["m19", "Recréer la couverture d'un album célèbre"], ["m20", "Un toast porté en levant le petit doigt"], ["m21", "La photo la plus floue (exprès)"],
@@ -260,7 +261,7 @@ window.JEUX = (() => {
     const INV = j.jeux.inv || {}, tables = (INV.tables && INV.tables.length ? INV.tables : String(R.tables_noms || "").split("\n").map(x => x.trim()).filter(Boolean)), nbT = +R.tables || 0;
     const parT = t => (INV.liste || []).filter(x => x.tb === t).length, sansT = (INV.liste || []).filter(x => !x.tb || !tables.includes(x.tb)).length;
     /* liste envoyée au lien invités : missions cochées + missions perso, les « personne fêtée » espacées (jamais deux de suite, pas en premier) */
-    const liste = () => { const A = MISSIONS.filter(x => J.on.includes(x[0])).map(x => ({ id: x[0], t: perso(x[1]), f: !!x[2] })).concat(J.plus.map((t, i) => ({ id: "p" + (i + 1), t: String(t).slice(0, 120), f: /f[eê]t[eé]/i.test(t) })));
+    const liste = () => { const A = MISSIONS.filter(x => J.on.includes(x[0])).map(x => Object.assign({ id: x[0], t: perso(x[1]), f: !!x[2] }, x[3] ? { v: 1 } : {})).concat(J.plus.map((t, i) => ({ id: "p" + (i + 1), t: String(t).slice(0, 120), f: /f[eê]t[eé]/i.test(t) })));
       const N = A.filter(x => !x.f), F = A.filter(x => x.f), out = []; while(N.length || F.length){ if(N.length) out.push(N.shift()); if(N.length) out.push(N.shift()); if(F.length) out.push(F.shift()); } return out; };
     const sv = saver(E, j, "missions", (a, b) => [diff(a.on, b.on, id => (MISSIONS.find(x => x[0] === id) || [, id])[1]), JSON.stringify(a.plus) !== JSON.stringify(b.plus) ? "missions perso : " + b.plus.join(" ; ") : "",
       a.mode !== b.mode ? "équipes : " + b.mode : "", a.gain !== b.gain ? "gagner : " + b.gain : "", a.rythme !== b.rythme ? "rythme : " + b.rythme + " min" : "", a.debut !== b.debut ? (b.debut ? "lancées" : "arrêtées") : ""].filter(Boolean).join(" · "));
@@ -268,7 +269,7 @@ window.JEUX = (() => {
     const draw = () => { J.liste = liste();
       const lien = (j.album && j.album.k) || "", base = location.origin + "/album/envoi.html?g=" + encodeURIComponent(E.G);
       app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">🎯 Missions photo</h1>
-      <p class="sub">Une liste de situations à prendre en photo pendant la fête (« trinquer avec la table voisine », « trois générations sur la même photo »…). Vos invités les relèvent depuis leur téléphone, sur le même lien que pour envoyer leurs photos ; le classement passe sur l'écran. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "missions", lock)}
+      <p class="sub">Une liste de situations à prendre en photo (ou en courte vidéo) pendant la fête (« trinquer avec la table voisine », « trois générations sur la même photo »…). Vos invités les relèvent depuis leur téléphone, sur le même lien que pour envoyer leurs photos ; le classement passe sur l'écran. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "missions", lock)}
       <div class="card"><b style="font-weight:400">Qui joue contre qui ?</b>${chips("jxmm", [["tables", "🍽 Par table"], ["solo", "🙋 Chacun pour soi"]], J.mode)}
         ${J.mode === "tables" ? `<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px">${tables.length
             ? `<b style="font-weight:400">🍽 ${tables.length} table${tables.length > 1 ? "s" : ""}</b><small style="display:block;color:var(--soft);margin-top:2px">${tables.map(t => E.esc(/^\d+$/.test(t) ? "Table " + t : t) + (parT(t) ? " (" + parT(t) + " pers.)" : "")).join(" · ")}${(INV.liste || []).length ? ` · ${sansT} invité${sansT > 1 ? "s" : ""} sans table` : ""}</small>`
@@ -280,7 +281,7 @@ window.JEUX = (() => {
         <b style="font-weight:400;display:block;margin-top:14px">À quel rythme ?</b>${chips("jxmr", [[0, "Toutes dès le début"], [10, "Une nouvelle toutes les 10 min"], [15, "Toutes les 15 min"], [20, "Toutes les 20 min"]], J.rythme)}
         <small style="display:block;color:var(--soft);margin-top:4px">Les missions qui concernent la personne fêtée sont espacées, jamais au début.</small></div>
       <div class="card"><b style="font-weight:400">Les missions</b> <small style="color:var(--soft)">(${J.liste.length} choisies)</small>
-        ${MISSIONS.map(x => `<label class="jx-g"><input type="checkbox" value="${x[0]}"${J.on.includes(x[0]) ? " checked" : ""}${dis}><span class="t">${E.esc(perso(x[1]))}${x[2] ? ' <span class="jx-tag">🎂 fêtée</span>' : ""}</span></label>`).join("")}
+        ${MISSIONS.map(x => `<label class="jx-g"><input type="checkbox" value="${x[0]}"${J.on.includes(x[0]) ? " checked" : ""}${dis}><span class="t">${E.esc(perso(x[1]))}${x[2] ? ' <span class="jx-tag">🎂 fêtée</span>' : ""}${x[3] ? ' <span class="jx-tag">🎥 idéal en vidéo</span>' : ""}</span></label>`).join("")}
         <label class="f" for="jxmp">Vos missions à vous (une par ligne)</label><textarea id="jxmp"${dis} placeholder="Ex. : Une photo avec le chien de la mariée">${E.esc(J.plus.join("\n"))}</textarea></div>
       ${admin ? `<div class="card priv"><b style="font-weight:400">🔒 Le jour J</b>
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${J.debut ? `<span class="jx-tag" style="color:var(--ok)">▶ lancées à ${new Date(J.debut).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span><button class="btn sm" id="jxmstop">⏹ Arrêter</button>` : '<button class="btn pri sm" id="jxmgo">▶ Lancer les missions maintenant</button>'}
