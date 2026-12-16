@@ -50,10 +50,13 @@ function handle_(req) {
     const [al, vue] = v.split('|'), d = espData_(al) || {}, p = ((d.prog || {})[vue]) || {}; return p.data ? { ok: true, vue: vue, data: p.data, le: p.le || '' } : { ok: false, error: 'lien' }; }
   if (req.action === 'unshort') { const u = props_().getProperty('L_' + String(req.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return u ? { ok: true, url: u } : { ok: false, error: 'lien' }; }
   /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
-  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties') {
+  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel') {
     const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
     try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
     if (req.action === 'likes') return likes_(al, String(req.name || ''));
+    if (req.action === 'coms') return { ok: true, counts: comCounts_(al) };
+    if (req.action === 'comget') return { ok: true, list: (comData_(al).c[String(req.id || '')] || []).map((x, i) => Object.assign({ i: i }, x)) };
+    if (req.action === 'com' || req.action === 'comdel') { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return req.action === 'com' ? com_(al, req) : comDel_(al, req); } finally { lk.releaseLock(); } }
     if (req.action === 'parties') return Object.assign({ ok: true }, partiesHeures_(al));   // 🎉 heures des grandes parties (onglet « Vos photos » rangé par partie)
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
@@ -1116,7 +1119,9 @@ function ecrSet_(album, req) {
 function gstVue_(album, r) {
   if (!r.ok) return r; const e = ecrEtat_(album), ko = {}, okk = {}; e.ko.forEach(x => ko[x] = 1); e.ok.forEach(x => okk[x] = 1);
   const P = partiesHeures_(album);
-  const res = r.res.filter(x => !ko[x.id]).map(x => Object.assign({}, x, e.mod && !okk[x.id] ? { att: 1 } : {}, { p: partieDe_(P, x.le) }));
+  let C = {}; try { C = comData_(album).c; } catch (err) {}
+  const res = r.res.filter(x => !ko[x.id]).map(x => { const c = C[x.id], d = c && c.length ? c[c.length - 1] : null;
+    return Object.assign({}, x, e.mod && !okk[x.id] ? { att: 1 } : {}, { p: partieDe_(P, x.le) }, d ? { com: { n: d.n, t: d.t, nb: c.length } } : {}); });
   return { ok: true, res: res, ecr: e, parties: P.liste };
 }
 /* heures de début des grandes parties (minutes depuis minuit du jour J ; « J+1 01:00 » ou avant 8 h = lendemain) */
@@ -1397,6 +1402,27 @@ function ogmPut_(album, req, role) {
 /* Cœurs ♥ : _apercus/_likes.json = { u: { cléNom: { n: 'Nom', ids: [...] } } } */
 const LIKES = '_likes.json';
 const likeKey_ = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/* 💬 commentaires des visiteurs sur les photos (au nom de la personne, comme les cœurs) : _apercus/_commentaires.json { c: { id: [{ n, t, le }] } } */
+const COMS = '_commentaires.json';
+function comFile_(album, create) { const a = DriveApp.getFolderById(album).getFoldersByName('_apercus'); const fo = a.hasNext() ? a.next() : (create ? subFolder_(album, '_apercus') : null); if (!fo) return null; const it = fo.getFilesByName(COMS); return it.hasNext() ? it.next() : (create ? fo.createFile(COMS, '{"c":{}}', 'application/json') : null); }
+function comData_(album) { const c = CacheService.getScriptCache(), hit = c.get('cm_' + album); if (hit) return JSON.parse(hit); const f = comFile_(album, false); let d = { c: {} }; try { if (f) d = JSON.parse(f.getBlob().getDataAsString()); } catch (e) {} try { c.put('cm_' + album, JSON.stringify(d), 120); } catch (e) {} return d; }
+function comCounts_(album) { const d = comData_(album), o = {}; Object.keys(d.c).forEach(k => { if (d.c[k].length) o[k] = d.c[k].length; }); return o; }
+function com_(album, req) {
+  const n = String(req.name || '').replace(/\s+/g, ' ').trim().slice(0, 60), t = String(req.txt || '').trim().slice(0, 500), id = String(req.id || '');
+  if (n.length < 2) return { ok: false, error: 'nom' }; if (t.length < 1) return { ok: false, error: 'message' }; if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
+  CacheService.getScriptCache().remove('cm_' + album); const f = comFile_(album, true), d = comData_(album);
+  (d.c[id] = d.c[id] || []).push({ n: n, t: t, le: stamp_() }); d.c[id] = d.c[id].slice(-100);
+  f.setContent(JSON.stringify(d)); CacheService.getScriptCache().remove('cm_' + album);
+  return { ok: true, list: d.c[id].map((x, i) => Object.assign({ i: i }, x)), count: d.c[id].length };
+}
+function comDel_(album, req) {   // retirer un commentaire : Alexis (mot de passe admin) ou son auteur (même nom)
+  const id = String(req.id || ''), i = +req.i, admin = String(req.pw || '') === props_().getProperty('ADMIN_PW');
+  CacheService.getScriptCache().remove('cm_' + album); const f = comFile_(album, false), d = comData_(album), L = d.c[id] || [];
+  if (!f || !L[i]) return { ok: false, error: 'introuvable' };
+  if (!admin && likeKey_(L[i].n) !== likeKey_(String(req.name || ''))) return { ok: false, error: 'auteur' };
+  L.splice(i, 1); if (!L.length) delete d.c[id]; f.setContent(JSON.stringify(d)); CacheService.getScriptCache().remove('cm_' + album);
+  return { ok: true, list: (d.c[id] || []).map((x, k) => Object.assign({ i: k }, x)), count: (d.c[id] || []).length };
+}
 function likesFile_(album, create) { const a = DriveApp.getFolderById(album).getFoldersByName('_apercus'); const fo = a.hasNext() ? a.next() : (create ? subFolder_(album, '_apercus') : null); if (!fo) return null; const it = fo.getFilesByName(LIKES); return it.hasNext() ? it.next() : (create ? fo.createFile(LIKES, '{"u":{}}', 'application/json') : null); }
 function likesData_(album) { const f = likesFile_(album, false); try { return f ? JSON.parse(f.getBlob().getDataAsString()) : { u: {} }; } catch (e) { return { u: {} }; } }
 function likes_(album, name) {

@@ -248,12 +248,14 @@ function showEspace(j, pw){
   ec.onclick = e => { e.stopPropagation(); let m = $("ecrmenu"); if(m){ m.remove(); return; }
     m = document.createElement("div"); m.id = "ecrmenu"; const r0 = ec.getBoundingClientRect();
     m.style.cssText = `position:fixed;top:${r0.bottom + 6}px;left:${Math.max(8, r0.left)}px;z-index:50;background:var(--card,#fff);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column;gap:4px;min-width:230px`;
-    m.innerHTML = '<button class="btn sm" data-ecr="d" style="text-align:left">🖥 Ouvrir l\'écran<small style="display:block;color:var(--soft);font-weight:400">sur le Mac, la TV, le vidéoprojecteur</small></button><button class="btn sm" data-ecr="t" style="text-align:left">📱 Télécommande<small style="display:block;color:var(--soft);font-weight:400">pause, modération, mode, annonce…</small></button>';
+    m.innerHTML = '<button class="btn sm" data-ecr="d" style="text-align:left">🖥 Ouvrir l\'écran<small style="display:block;color:var(--soft);font-weight:400">sur le Mac, la TV, le vidéoprojecteur</small></button><button class="btn sm" data-ecr="t" style="text-align:left">📱 Télécommande<small style="display:block;color:var(--soft);font-weight:400">pause, modération, mode, annonce…</small></button><button class="btn sm" data-ecr="a" style="text-align:left">🖨 Affiche QR invités<small style="display:block;color:var(--soft);font-weight:400">affiche, chevalet de table, cartes</small></button>';
     document.body.appendChild(m); setTimeout(() => document.addEventListener("click", function f(){ m.remove(); document.removeEventListener("click", f); }), 0);
     m.onclick = async ev => { const b = ev.target.closest("[data-ecr]"); if(!b) return; const w = window.open("", "_blank");
       if(b.dataset.ecr === "t"){ w.location.href = location.origin + "/album/telecommande.html?g=" + encodeURIComponent(G) + "&t=" + encodeURIComponent((j.fiche || {}).titre || ""); return; }
       try{ const r = await call({ action: "guestlink", album: G, pw }); if(!r.ok) throw new Error(r.error);
-        w.location.href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(G) + "&k=" + encodeURIComponent(r.k); }
+        const f = j.fiche || {};
+        w.location.href = b.dataset.ecr === "a" ? location.origin + "/album/affiche.html?g=" + encodeURIComponent(G) + "&k=" + encodeURIComponent(r.k) + "&t=" + encodeURIComponent(f.titre || "") + "&d=" + encodeURIComponent(f.date || "") + "&p=" + encodeURIComponent(f.prenoms || "")
+          : location.origin + "/album/diaporama.html?g=" + encodeURIComponent(G) + "&k=" + encodeURIComponent(r.k); }
       catch(err){ w && w.close(); toast("Lien invités introuvable (" + err.message + ")"); } }; };
   vc.textContent = orig ? "✕ Quitter la vue client" : "👁 Vue client"; vc.classList.toggle("pri", !!orig);
   vc.onclick = () => { app.onchange = app.onclick = app.oninput = null; history.replaceState(null, "", "?g=" + encodeURIComponent(G));

@@ -729,6 +729,16 @@ async function openLb(i){
       }
     });
     pswp.ui.registerElement({
+      name: "com", order: 6, isButton: true, tagName: "button", title: "Commentaires",
+      html: '<span style="font:500 15px/1 Jost,system-ui;color:#fff;white-space:nowrap"></span>',
+      onInit: (el, ps) => {
+        const cur = () => { const d = ps.currSlide && ps.currSlide.data; return d && d.fid; };
+        const upd = () => { const f = cur(); el.style.display = f ? "" : "none"; if(!f) return; const n = (CM.counts || {})[f] || 0; el.firstChild.textContent = "💬" + (n ? " " + n : ""); el.style.width = "auto"; el.style.padding = "0 10px"; };
+        el.addEventListener("click", e => { e.stopPropagation(); const f = cur(); if(f) comOpen(f, upd); });
+        ps.on("change", upd); CM.upd = upd; upd(); comLoad();
+      }
+    });
+    pswp.ui.registerElement({
       name: "priv", order: 7, isButton: true, tagName: "button", title: "Masquer au public",
       html: '<span style="font-size:17px;line-height:1">🔓</span>',
       onInit: (el, ps) => {
@@ -1302,6 +1312,28 @@ async function toggleLike(id){
   if(wasMine || had !== sets.some(x => x.mine)) renderTabsOnly();
   else { const m = sets.find(x => x.mine), t = [...document.querySelectorAll(".tab")].find(x => /^Mes favoris/.test(x.textContent)); if(m && t) t.textContent = "Mes favoris (" + m.photos.length + ")"; }
   return true;
+}
+/* 💬 commentaires des visiteurs (au même nom que les cœurs) ; Alexis peut retirer n'importe lequel, chacun peut retirer les siens */
+const CM = { counts: null, upd: null };
+async function comLoad(){ if(CM.counts) return; CM.counts = {}; try{ const j = await boCall({ action: "coms" }); if(j.ok){ CM.counts = j.counts || {}; CM.upd && CM.upd(); } }catch(e){} }
+async function comOpen(id, upd){
+  const d = document.createElement("div"); d.className = "lkm"; d.style.zIndex = 100000;
+  d.innerHTML = `<form style="max-height:80vh;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-weight:500">💬 Commentaires</b><button type="button" data-x style="border:0;background:none;font-size:20px;cursor:pointer;color:inherit">✕</button></div>
+    <div data-l style="overflow:auto;margin:10px 0;flex:1;min-height:40px"><p style="opacity:.6;font-size:14px">Chargement…</p></div>
+    <textarea maxlength="500" rows="2" placeholder="Votre commentaire…" style="width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line,#ccc);border-radius:10px;background:transparent;color:inherit;resize:vertical"></textarea>
+    <button class="btn" type="submit" style="margin-top:8px">Publier${LK.name ? " en tant que " + escD(LK.name) : ""}</button></form>`;
+  const L = d.querySelector("[data-l]"), ta = d.querySelector("textarea"), admin = typeof BO !== "undefined" && BO.role === "admin";
+  const draw = list => { CM.counts[id] = list.length; upd && upd();
+    L.innerHTML = list.length ? list.map(x => `<div style="padding:8px 0;border-bottom:1px solid var(--line,#eee)"><b style="font-weight:500">${escD(x.n)}</b> <small style="opacity:.55">${x.le ? new Date(x.le).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</small>${admin || (LK.name && x.n.toLowerCase().trim() === LK.name.toLowerCase().trim()) ? ` <button type="button" data-del="${x.i}" title="Retirer" style="border:0;background:none;cursor:pointer;opacity:.6">🗑</button>` : ""}<div style="white-space:pre-wrap;margin-top:2px">${escD(x.t)}</div></div>`).join("") : '<p style="opacity:.6;font-size:14px">Aucun commentaire pour l\'instant. Soyez le premier !</p>'; };
+  d.querySelector("[data-x]").onclick = () => d.remove(); d.onclick = e => { if(e.target === d) d.remove(); };
+  L.onclick = async e => { const b = e.target.closest("[data-del]"); if(!b || !confirm("Retirer ce commentaire ?")) return;
+    try{ const j = await boCall({ action: "comdel", id, i: +b.dataset.del, name: LK.name, pw: admin ? BO.pw : "" }); if(!j.ok) throw new Error(j.error); draw(j.list); }catch(err){ alert("Impossible (" + err.message + ")"); } };
+  d.querySelector("form").onsubmit = async e => { e.preventDefault(); const t = ta.value.trim(); if(!t) return ta.focus();
+    if(!LK.name){ LK.name = await askName(); if(!LK.name) return; }
+    const b = d.querySelector("[type=submit]"); b.disabled = true;
+    try{ const j = await boCall({ action: "com", id, name: LK.name, txt: t }); if(!j.ok) throw new Error(j.error); ta.value = ""; draw(j.list); }catch(err){ alert("Envoi impossible (" + err.message + ")"); } finally{ b.disabled = false; } };
+  document.body.appendChild(d);
+  try{ const j = await boCall({ action: "comget", id }); if(j.ok) draw(j.list); }catch(e){ L.innerHTML = '<p style="opacity:.6">Commentaires indisponibles.</p>'; }
 }
 function likeBtn(id){
   const b = document.createElement("button"); b.type = "button"; b.className = "lk"; b.dataset.id = id;
