@@ -1054,7 +1054,9 @@ function misConf_(album) {
   const d = espData_(album) || {}, J = (d.jeux || {}).missions || {}, C = (d.jeux || {}).choix || {};
   if (C.missions === 'non' || !(J.liste || []).length) return null;
   const debut = J.debut ? Date.parse(J.debut) : 0, pas = Math.max(0, +J.rythme || 0) * 60000, now = Date.now();
-  const tables = String((d.rep || {}).tables_noms || '').split('\n').map(x => x.trim()).filter(String).slice(0, 60);
+  const inv = (d.jeux || {}).inv || {}, nbT = Math.min(60, +(d.rep || {}).tables || 0);   // tables : liste des invités, sinon ancienne question, sinon « 1, 2, 3… » (nombre de tables)
+  let tables = (inv.tables && inv.tables.length ? inv.tables : String((d.rep || {}).tables_noms || '').split('\n')).map(x => String(x).trim()).filter(String).slice(0, 60);
+  if (!tables.length && nbT) tables = Array.from({ length: nbT }, (_, i) => String(i + 1));
   const liste = J.liste.slice(0, 60).map((m, i) => { const ouv = debut ? debut + i * pas : 0, ouverte = !!debut && now >= ouv;
     return Object.assign({ id: String(m.id), ouverte: ouverte, ouv: ouv ? new Date(ouv).toISOString() : '' }, ouverte ? { t: String(m.t || '') } : {}); });
   return { lance: !!debut, mode: J.mode === 'solo' || !tables.length ? 'solo' : 'tables', gain: J.gain === 'vote' ? 'vote' : 'course', tables: tables, liste: liste, maintenant: new Date(now).toISOString() };

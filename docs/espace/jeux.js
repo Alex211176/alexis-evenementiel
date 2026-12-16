@@ -257,7 +257,8 @@ window.JEUX = (() => {
     const J = j.jeux.missions = j.jeux.missions || { on: MISSIONS.filter(x => !x[2] || x[0] === "m22" || x[0] === "m23").slice(0, 12).map(x => x[0]), plus: [], mode: "tables", gain: "course", rythme: 15 };
     J.on = J.on || []; J.plus = J.plus || [];
     const perso = t => String(t).replace(/la personne fêtée/gi, (R.perso || (j.fiche || {}).prenoms || "la personne fêtée"));
-    const tables = String(R.tables_noms || "").split("\n").map(x => x.trim()).filter(Boolean);
+    const INV = j.jeux.inv || {}, tables = (INV.tables && INV.tables.length ? INV.tables : String(R.tables_noms || "").split("\n").map(x => x.trim()).filter(Boolean)), nbT = +R.tables || 0;
+    const parT = t => (INV.liste || []).filter(x => x.tb === t).length, sansT = (INV.liste || []).filter(x => !x.tb || !tables.includes(x.tb)).length;
     /* liste envoyée au lien invités : missions cochées + missions perso, les « personne fêtée » espacées (jamais deux de suite, pas en premier) */
     const liste = () => { const A = MISSIONS.filter(x => J.on.includes(x[0])).map(x => ({ id: x[0], t: perso(x[1]), f: !!x[2] })).concat(J.plus.map((t, i) => ({ id: "p" + (i + 1), t: String(t).slice(0, 120), f: /f[eê]t[eé]/i.test(t) })));
       const N = A.filter(x => !x.f), F = A.filter(x => x.f), out = []; while(N.length || F.length){ if(N.length) out.push(N.shift()); if(N.length) out.push(N.shift()); if(F.length) out.push(F.shift()); } return out; };
@@ -269,7 +270,11 @@ window.JEUX = (() => {
       app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">🎯 Missions photo</h1>
       <p class="sub">Une liste de situations à prendre en photo pendant la fête (« trinquer avec la table voisine », « trois générations sur la même photo »…). Vos invités les relèvent depuis leur téléphone, sur le même lien que pour envoyer leurs photos ; le classement passe sur l'écran. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "missions", lock)}
       <div class="card"><b style="font-weight:400">Qui joue contre qui ?</b>${chips("jxmm", [["tables", "🍽 Par table"], ["solo", "🙋 Chacun pour soi"]], J.mode)}
-        ${J.mode === "tables" ? `<small style="display:block;color:var(--soft);margin-top:6px">${tables.length ? "Vos tables : " + tables.map(E.esc).join(" · ") : "⚠️ Donnez les noms de vos tables dans le questionnaire (rubrique « Les invités »)."}</small>` : ""}
+        ${J.mode === "tables" ? `<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px">${tables.length
+            ? `<b style="font-weight:400">🍽 ${tables.length} table${tables.length > 1 ? "s" : ""}</b><small style="display:block;color:var(--soft);margin-top:2px">${tables.map(t => E.esc(t) + (parT(t) ? " (" + parT(t) + ")" : "")).join(" · ")}${(INV.liste || []).length ? ` · ${sansT} invité${sansT > 1 ? "s" : ""} sans table` : ""}</small>`
+            : `<b style="font-weight:400">⚠️ Vos tables ne sont pas encore définies</b><small style="display:block;color:var(--soft);margin-top:2px">${nbT ? nbT + " tables prévues dans le questionnaire. " : ""}Donnez-leur un nom ou un numéro (et placez vos invités si vous le souhaitez).</small>`}
+          <button class="btn sm" id="jxmtb" style="margin-top:8px">🍽 ${tables.length ? "Modifier les tables" : "Définir les tables"}</button>
+          <small style="display:block;color:var(--soft);margin-top:8px">Le jour J, chaque table a son propre QR code : les convives qui le flashent jouent pour cette table, même si le plan a changé.</small></div>` : ""}
         <b style="font-weight:400;display:block;margin-top:14px">Comment gagner une mission ?</b>${chips("jxmg", [["course", "⚡ La 1re photo la valide"], ["vote", "♥ La photo la plus aimée"]], J.gain)}
         <small style="display:block;color:var(--soft);margin-top:4px">${J.gain === "course" ? "Chaque " + (J.mode === "tables" ? "table" : "joueur") + " marque 1 point par mission relevée." : "Les invités votent ♥ ; la photo la plus aimée de chaque mission rapporte le point."}</small>
         <b style="font-weight:400;display:block;margin-top:14px">À quel rythme ?</b>${chips("jxmr", [[0, "Toutes dès le début"], [10, "Une nouvelle toutes les 10 min"], [15, "Toutes les 15 min"], [20, "Toutes les 20 min"]], J.rythme)}
@@ -285,7 +290,8 @@ window.JEUX = (() => {
       document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
       const go = document.getElementById("jxmgo"); go && (go.onclick = () => { J.debut = new Date().toISOString(); sv.later(); sv.flush(); E.toast("▶ Missions lancées"); draw(); });
       const st = document.getElementById("jxmstop"); st && (st.onclick = () => { if(!confirm("Arrêter les missions ? (les photos déjà envoyées restent)")) return; delete J.debut; sv.later(); sv.flush(); draw(); });
-      const qr = document.getElementById("jxmqr"); qr && (qr.onclick = () => qrTables(E, j, tables));
+      const qr = document.getElementById("jxmqr"); qr && (qr.onclick = () => qrTables(E, j, tables.length ? tables : nbT ? Array.from({ length: Math.min(60, nbT) }, (_, i) => String(i + 1)) : []));
+      const tb = document.getElementById("jxmtb"); tb && (tb.onclick = () => { sv.flush(); invites(Object.assign({}, E, { back: () => view(E, j, "missions") }), j, "tables"); });
       app.querySelectorAll("[data-diapo]").forEach(b => b.onclick = () => diapo(E));
     };
     app.onchange = e => { const t = e.target;
@@ -309,7 +315,7 @@ window.JEUX = (() => {
     w.document.write(`<!DOCTYPE html><meta charset="utf-8"><title>QR des tables · ${E.esc(titre)}</title><style>body{font-family:Jost,system-ui,sans-serif;margin:0}.p{page-break-after:always;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4vh}
       h1{font:400 48px Georgia,serif;margin:0 0 6px}h2{font-weight:400;font-size:22px;color:#666;margin:0 0 26px}svg{width:62vmin;height:62vmin}p{font-size:20px;margin:22px 0 0;max-width:600px}</style>` +
       T.map(t => { const u = base + (tables.length ? "&t=" + encodeURIComponent(t) : ""), q = qrcode(0, "M"); q.addData(u); q.make();
-        return `<div class="p"><h1>${E.esc(tables.length ? "Table " + t : titre)}</h1><h2>${E.esc(titre)}</h2>${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}<p>📸 Scannez pour partager vos photos et relever les missions${tables.length ? " de votre table" : ""} !</p></div>`; }).join("") + "<script>setTimeout(()=>print(),400)<\/script>");
+        return `<div class="p"><h1>${E.esc(tables.length ? "Table " + t : titre)}</h1><h2>${E.esc(titre)}</h2>${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}<p>📸 Scannez pour partager vos photos et relever les missions${tables.length ? " avec votre table" : ""} !</p>${tables.length ? `<p style="font-size:15px;color:#777;margin-top:10px">Ce QR code est propre à cette table : à poser uniquement sur la table ${E.esc(t)}.</p>` : ""}</div>`; }).join("") + "<script>setTimeout(()=>print(),400)<\/script>");
     w.document.close();
   }
 
@@ -739,13 +745,23 @@ window.JEUX = (() => {
     ["enfants", "🎈 Animations enfants", "Sculpture sur ballons, jeux : je prévois assez pour chaque enfant, selon son âge.", ["age"]],
     ["binomes", "🎭 Jeu des binômes", "Le bon nombre de personnages, et des personnages pour enfants si besoin.", ["age"]],
     ["melange", "🤝 Faire se rencontrer les invités", "Je choisis des jeux qui mélangent les groupes qui ne se connaissent pas.", ["lien"]]];
-  function invites(E, j){
+  function invites(E, j, focus){   /* focus « tables » : on arrive directement sur la carte des tables (depuis les missions photo) */
     css(); const app = E.app; app.onchange = app.onclick = null; j.jeux = j.jeux || {}; const lock = j.role !== "admin" && j.verrou, dis = lock ? " disabled" : "";
     const J = j.jeux.inv = j.jeux.inv || { usages: [], liste: [] };
-    const sv = saver(E, j, "inv", (a, b) => { const na = (a.liste || []).length, nb = (b.liste || []).length; return nb !== na ? `liste : ${na} → ${nb} invités` : JSON.stringify(a.usages) !== JSON.stringify(b.usages) ? "usages : " + (b.usages || []).join(", ") : "liste modifiée"; });
+    const sv = saver(E, j, "inv", (a, b) => { const na = (a.liste || []).length, nb = (b.liste || []).length; return nb !== na ? `liste : ${na} → ${nb} invités` : JSON.stringify(a.tables || []) !== JSON.stringify(b.tables || []) ? "tables : " + (b.tables || []).join(", ") : JSON.stringify(a.usages) !== JSON.stringify(b.usages) ? "usages : " + (b.usages || []).join(", ") : "liste modifiée"; });
     const need = k => true;   /* groupe et âge toujours proposés (facultatifs) : plus de cases « à quoi va servir la liste » */
     let cur = { g: "", a: "A" }, act = "", cache = true;   /* 🏷 classement : groupe actif, masquer les invités déjà classés */
     const grp = x => [x.g].concat(x.gx || []).filter(Boolean);   /* x.g = groupe principal, x.gx = groupes en plus */
+    /* 🍽 tables : noms des tables (J.tables) et placement facultatif des invités (x.tb). Le jour J, le QR de chaque table fait le reste. */
+    let actT = "";
+    J.tables = J.tables || String((j.rep || {}).tables_noms || "").split("\n").map(x => x.trim()).filter(Boolean);
+    const tablesC = () => { const L = J.liste, T = J.tables, nT = t => L.filter(x => x.tb === t).length, sans = L.filter(x => !x.tb || !T.includes(x.tb)).length, nb = +(j.rep || {}).tables || 0;
+      return `<div class="card" id="jitb"><b style="font-weight:400">🍽 Vos tables</b><small style="display:block;color:var(--soft);margin:2px 0 8px">Facultatif. Le jour J, chaque table a son propre QR code : les convives qui le flashent rejoignent cette table (même si le plan a changé), pour les missions photo.</small>
+        <div class="chips">${T.map(t => `<button type="button" class="chip${actT === t ? " on" : ""}" data-tbs="${E.esc(t)}">${E.esc(t)} <small>${nT(t) || ""}</small></button>`).join("")}${lock ? "" : '<button type="button" class="chip" data-tbnew="1">＋ Table</button>'}</div>
+        ${!T.length && nb > 0 && !lock ? `<button type="button" class="btn sm" data-tbn="${nb}" style="margin-top:8px">Créer mes ${nb} tables (1, 2, 3…)</button>` : ""}
+        ${T.length ? `<small style="display:block;color:var(--soft);margin-top:6px">${T.length} table${T.length > 1 ? "s" : ""}${L.length ? ` · ${L.length - sans} invité${L.length - sans > 1 ? "s" : ""} placé${L.length - sans > 1 ? "s" : ""} · ${sans} sans table` : ""}</small>` : ""}
+        ${actT && !lock ? `<div class="row" style="gap:6px;margin:10px 0 6px"><button type="button" class="btn sm" data-tbren="1">✎ Renommer « ${E.esc(actT)} »</button><button type="button" class="btn sm" data-tbdel="1">✕ Supprimer</button></div>
+          ${L.length ? `<small style="display:block;color:var(--soft);margin-bottom:6px">Touchez les invités de la table « ${E.esc(actT)} » (les couples suivent ensemble) :</small><div class="chips">${L.map((x, i) => [x, i]).filter(([x]) => !x.tb || x.tb === actT || !T.includes(x.tb)).map(([x, i]) => `<button type="button" class="chip${x.tb === actT ? " on" : ""}" data-tbi="${i}">${E.esc(x.n)}</button>`).join("")}</div>` : ""}` : T.length && L.length && !lock ? '<small style="display:block;color:var(--soft);margin-top:6px">Touchez une table pour y placer vos invités.</small>' : ""}</div>`; };
     const classe = () => { const L = J.liste, gs = [...new Set(LIENS.slice(0, 4).concat(L.flatMap(grp)))], M = L.map((x, i) => [x, i]).filter(([x]) => !(cache && grp(x).length));
       return `<div class="card"><b style="font-weight:400">🏷 Classer par groupe</b><small style="display:block;color:var(--soft);margin:2px 0 8px">Touchez un groupe, puis les invités qui en font partie. Les couples suivent ensemble.</small>
         <div class="chips">${gs.map(g => `<button type="button" class="chip${act === g ? " on" : ""}" data-cg="${E.esc(g)}">${E.esc(g)} <small>${L.filter(x => grp(x).includes(g)).length}</small></button>`).join("")}<button type="button" class="chip" data-cgnew>＋ Autre</button></div>
@@ -773,6 +789,7 @@ window.JEUX = (() => {
           <label class="f" for="jin">Prénoms (et noms si vous voulez)</label><textarea id="jin" style="min-height:70px" placeholder="Un invité par ligne, ou séparés par des virgules"></textarea>
           <div class="row" style="margin-top:8px"><button class="btn pri sm" id="jiadd">Ajouter</button><small style="color:var(--soft)">${need("lien") || need("age") ? "Le groupe et l'âge choisis s'appliquent à tous les noms ajoutés." : ""}</small></div></div>`}
         ${L.length && !lock ? classe() : ""}
+        ${tablesC()}
         <div class="card">${L.length ? (need("lien") ? groupes.concat(L.some(x => !grp(x).length) ? [""] : []) : [null]).map(g => { const M = L.map((x, i) => [x, i]).filter(([x]) => g === null || (g === "" ? !grp(x).length : grp(x).includes(g)));
           return `${g !== null ? `<b style="font-weight:400;display:block;margin:10px 0 2px">${E.esc(g || "Sans groupe")} <small style="color:var(--soft)">(${M.length})</small></b>` : ""}${M.map(([x, i]) => `<div class="jx-perso"><span>${E.esc(x.n)}</span>${need("age") ? `<select data-ia="${i}" style="width:auto;min-height:32px;font-size:13px;padding:2px 6px"${dis}>${AGES.map(([k, l]) => `<option value="${k}"${(x.a || "A") === k ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}${lock ? "" : `<button data-idel="${i}" aria-label="Retirer">×</button>`}</div>`).join("")}`; }).join("")
           : '<p class="sub" style="margin:0">Aucun invité pour l\'instant.</p>'}</div>` : `<p class="sub">Rien n'est obligatoire : si vous ne cochez rien, le nombre d'invités du questionnaire me suffit.</p>`}`;
@@ -842,6 +859,14 @@ window.JEUX = (() => {
       if(e.target.closest("#jiok") && prev && prev.liste){ const rp = document.getElementById("jirep");
         if(rp && rp.checked) J.liste = []; prev.liste.forEach(x => J.liste.push(Object.assign({ n: x.n, g: x.g || "", a: x.a || "A" }, x.c ? { c: x.c } : {})));
         const k = prev.liste.length; prev = null; sv.later(); draw(); E.toast("✓ " + k + " invités ajoutés"); } });
+    app.addEventListener("click", e => { if(app._jiTok !== tok) return; const b = e.target.closest("[data-tbs],[data-tbnew],[data-tbn],[data-tbren],[data-tbdel],[data-tbi]"); if(!b) return; const y = scrollY, d = b.dataset;
+      if(d.tbs != null) actT = actT === d.tbs ? "" : d.tbs;
+      else if(d.tbnew){ const t = (prompt("Nom ou numéro de la table (ex. : 3, Rose, Table des mariés…)") || "").trim().slice(0, 40); if(!t || J.tables.includes(t)) return; J.tables.push(t); actT = t; sv.later(); }
+      else if(d.tbn){ J.tables = Array.from({ length: Math.min(60, +d.tbn) }, (_, i) => String(i + 1)); sv.later(); }
+      else if(d.tbren){ const t = (prompt("Nouveau nom de la table", actT) || "").trim().slice(0, 40); if(!t || t === actT || J.tables.includes(t)) return; J.tables = J.tables.map(x => x === actT ? t : x); J.liste.forEach(x => { if(x.tb === actT) x.tb = t; }); actT = t; sv.later(); }
+      else if(d.tbdel){ if(!confirm("Supprimer la table « " + actT + " » ? (ses invités redeviennent sans table)")) return; J.tables = J.tables.filter(x => x !== actT); J.liste.forEach(x => { if(x.tb === actT) delete x.tb; }); actT = ""; sv.later(); }
+      else { const x = J.liste[+d.tbi], on = x.tb === actT; J.liste.filter(z => z === x || (x.c && z.c === x.c)).forEach(z => { if(on) delete z.tb; else z.tb = actT; }); sv.later(); }
+      draw(); scrollTo(0, y); });
     app.addEventListener("click", e => { if(app._jiTok !== tok) return; const b = e.target.closest("[data-cg],[data-cgnew],[data-ci]"); if(!b) return; const y = scrollY;
       if(b.dataset.cgnew != null){ const g = (prompt("Nom du groupe (ex. : Rugby, Voisins, Collègues de Marie…)") || "").trim().slice(0, 60); if(!g) return; act = g; }
       else if(b.dataset.cg != null) act = act === b.dataset.cg ? "" : b.dataset.cg;
@@ -855,7 +880,7 @@ window.JEUX = (() => {
       if(d){ J.liste.splice(+d.dataset.idel, 1); sv.later(); draw(); }
       if(id){ const [k, v] = id.dataset.idee.split("|"); (j.rep = j.rep || {})[k] = v; id.disabled = true; id.textContent = "✓ Noté";
         E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [k]: v }, who: (j.fiche || {}).prenoms || "" }).catch(() => E.toast("Non enregistré, réessayez")); } };
-    draw(); scrollTo(0, 0);
+    draw(); scrollTo(0, 0); if(focus === "tables"){ const el = document.getElementById("jitb"); el && setTimeout(() => el.scrollIntoView({ block: "start" }), 50); }
   }
   /* nombres utiles aux jeux, tirés de la liste quand elle donne les âges */
   const compteInv = j => { const L = ((j.jeux || {}).inv || {}).liste || []; if(!L.some(x => x.a)) return null; const n = k => L.filter(x => x.a === k).length; return { adultes: n("A") + n("T"), enfants: n("E"), petits: n("B") }; };
