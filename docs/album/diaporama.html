@@ -89,7 +89,7 @@ body.souris #aide{opacity:.95}
   /* réglages de l'écran (venus de la télécommande) */
   function appliquer(n){ const avant = JSON.stringify([E.mode, E.partie, E.mod]); Object.assign(E, n);
     document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim();
-    $("qr").hidden = !E.qr; const v = document.querySelector("#s video"); if(v) v.muted = !(E.son || (cur && cur.k === "message"));
+    $("qr").hidden = !E.qr; const v = document.querySelector("#s video"); if(v) v.muted = !E.son;
     filtrer(); if(!debut && avant !== JSON.stringify([E.mode, E.partie, E.mod])){ i = -1; demarrer(); } }
   function filtrer(){ L = TOUT.filter(x => !x.att && (!E.partie || x.p === E.partie)); }
   async function lire(){
@@ -126,7 +126,7 @@ body.souris #aide{opacity:.95}
     if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><q>${esc(x.msg)}</q><b>— ${esc(x.who)}</b></div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
     $("fond").style.backgroundImage = `url("${th(x.id, 400)}")`;
     let el;
-    if(x.v){ el = document.createElement("video"); el.src = media(x.id); el.autoplay = true; el.muted = !(E.son || x.k === "message"); el.playsInline = true; el.poster = th(x.id, W);
+    if(x.v){ el = document.createElement("video"); el.src = media(x.id); el.autoplay = true; el.muted = !E.son; el.playsInline = true; el.poster = th(x.id, W);
       el.onended = fini; el.onerror = () => { const im = new Image(); im.src = th(x.id, W); el.replaceWith(im); clearTimeout(tmr); tmr = setTimeout(fini, dur); };
       setTimeout(() => el.play().catch(() => { el.muted = true; el.play().catch(() => {}); }), 0); tmr = setTimeout(fini, x.k === "message" ? 120000 : 45000);   // une vidéo : jusqu'à sa fin
     } else { el = new Image(); el.src = th(x.id, W); el.onerror = () => { clearTimeout(tmr); tmr = setTimeout(fini, 300); }; tmr = setTimeout(fini, dur); }
