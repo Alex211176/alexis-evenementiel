@@ -3,59 +3,63 @@
 <title>🖨 Affiche QR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&family=Great+Vibes&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}
-body{margin:0;font-family:Jost,system-ui,sans-serif;background:#e9e6e0;color:#222}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+html,body{margin:0;padding:0}
+body{font-family:Jost,system-ui,sans-serif;background:#e9e6e0;color:#222}
 #ui{max-width:980px;margin:0 auto;padding:16px}
 #ui h1{font:400 30px "Cormorant Garamond",serif;margin:4px 0}
 #ui .sub{color:#666;font-size:14px;margin:0 0 12px}
 .card{background:#fff;border-radius:14px;padding:12px 14px;margin:10px 0}
-.card b{display:block;font-weight:500;font-size:13px;color:#777;letter-spacing:.05em;margin-bottom:6px}
+.card>b{display:block;font-weight:500;font-size:13px;color:#777;letter-spacing:.05em;margin-bottom:6px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chips button{font:inherit;font-size:14px;border:1px solid #ccc;background:#fff;border-radius:99px;padding:7px 12px;cursor:pointer}
 .chips button.on{background:#222;color:#fff;border-color:#222}
 input,textarea{font:inherit;width:100%;padding:9px 11px;border:1px solid #ccc;border-radius:10px;margin-top:4px}
 label{display:block;font-size:13px;color:#555;margin-top:8px}
 .go{font:inherit;font-size:16px;background:#222;color:#fff;border:0;border-radius:12px;padding:12px 18px;cursor:pointer;width:100%;margin-top:10px}
+.aide{font-size:13px;color:#555;background:#f6f3ec;border-radius:10px;padding:10px 12px;margin-top:10px;line-height:1.45}
 #prev{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;padding:10px 0 40px}
-/* pages */
-.pg{background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.15);position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-.f-a4 .pg{width:210mm;height:297mm;padding:22mm}.f-a5 .pg{width:148mm;height:210mm;padding:14mm}.f-carte .pg{width:100mm;height:150mm;padding:9mm}
+/* ----- pages : toutes les tailles en mm, pour une impression exacte ----- */
+.pg{background:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;flex:none}
+@media screen{.pg{box-shadow:0 4px 18px rgba(0,0,0,.15)}}
+.f-dnp .pg{width:101.6mm;height:152.4mm;padding:9mm 8mm}
+.f-a4 .pg{width:210mm;height:297mm;padding:20mm}
+.f-a5 .pg{width:148mm;height:210mm;padding:14mm}
 .f-chev .pg{width:210mm;height:297mm;padding:0}
-.ch{height:50%;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10mm 18mm}.ch.haut{transform:rotate(180deg)}
-.ch+.ch{border-top:1px dashed #bbb}
-.f-mini .pg{width:210mm;height:297mm;padding:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
-.mini{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8mm;border:1px dashed #ddd}
-.k{font-size:.62em;letter-spacing:.32em;text-transform:uppercase;opacity:.75}
-.ti{font-family:"Cormorant Garamond",serif;font-weight:400;line-height:1.05;margin:.25em 0 .1em}
-.sc{font-family:"Great Vibes",cursive;font-weight:400;line-height:1}
+.ch{height:148.5mm;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10mm 20mm;overflow:hidden}.ch.haut{transform:rotate(180deg)}
+.ch+.ch{border-top:.2mm dashed #bbb}
+.f-mini .pg{width:210mm;height:297mm;padding:0;display:grid;grid-template-columns:105mm 105mm;grid-template-rows:148.5mm 148.5mm}
+.mini{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8mm;border:.2mm dashed #ccc;overflow:hidden}
+.bl{display:flex;flex-direction:column;align-items:center;width:100%}
+.k{letter-spacing:.3em;text-transform:uppercase;opacity:.75}
+.sc{font-family:"Great Vibes",cursive;font-weight:400;line-height:1.05}
+.tb{font-family:"Cormorant Garamond",serif;font-weight:500;line-height:1}
 .dt{font-style:italic;font-family:"Cormorant Garamond",serif;opacity:.85}
-.qr{background:#fff;padding:3.5%;border-radius:6%;margin:1em 0 .8em}
-.qr svg{display:block;width:100%;height:auto}
-.ms{font-weight:500}.st{opacity:.8;font-weight:300}
-.orn{width:40%;height:1px;background:currentColor;opacity:.35;margin:.8em auto}
-/* thèmes */
-.t-blanc .pg,.t-blanc .mini{background:#fbf8f3;color:#2a2520}
+.qr{background:#fff;border-radius:2mm;flex:none}
+.qr svg{display:block;width:100%;height:100%}
+.ms{font-weight:500}.st{opacity:.8;font-weight:300;line-height:1.35}
+.nt{opacity:.7;font-style:italic}
+.orn{width:35%;height:.25mm;background:currentColor;opacity:.35}
+.t-blanc .pg{background:#fbf8f3;color:#2a2520}.t-blanc .mini{background:#fbf8f3}
 .t-or .pg{background:radial-gradient(circle at 50% 25%,#2d2416,#0f0c07 75%);color:#e8cf8f}
 .t-nuit .pg{background:#0e1116;color:#f4efe6}
 .t-fete .pg{background:linear-gradient(135deg,#3b0f57,#8a1a6b 55%,#26105a);color:#fff}
-.t-or .qr,.t-nuit .qr,.t-fete .qr{box-shadow:0 0 0 2px rgba(255,255,255,.15)}
-.t-or .pg:before{content:"";position:absolute;inset:7mm;border:1px solid rgba(232,207,143,.55);pointer-events:none}
-.t-blanc .pg:before{content:"";position:absolute;inset:7mm;border:1px solid rgba(160,130,80,.45);pointer-events:none}
+.t-or .pg:before,.t-blanc .pg:before{content:"";position:absolute;inset:5mm;border:.3mm solid;opacity:.45;pointer-events:none}
 .f-mini .pg:before,.f-chev .pg:before{display:none}
 @media print{
-  body{background:none}#ui{display:none}#prev{padding:0;display:block}
-  .pg{box-shadow:none;break-after:page;margin:0}}
-@media print{*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}}
-@media screen and (max-width:900px){#prev{zoom:.45}}
+  body{background:none}#ui{display:none}#prev{display:block;padding:0;gap:0}
+  .pg{margin:0;break-after:page;page-break-after:always}
+  .pg:last-child{break-after:auto;page-break-after:auto}}
+@media screen and (max-width:900px){#prev{zoom:.5}}
 </style><style id="pagesize"></style></head>
 <body>
 <div id="ui">
-  <h1>🖨 Affiche QR invités</h1><p class="sub" id="ev">Chargement…</p>
-  <div class="card"><b>FORMAT</b><div class="chips" id="fmt"></div></div>
+  <h1 id="h1">🖨 Affiche QR invités</h1><p class="sub" id="ev">Chargement…</p>
+  <div class="card"><b>FORMAT</b><div class="chips" id="fmt"></div><div class="aide" id="aide"></div></div>
   <div class="card"><b>STYLE</b><div class="chips" id="thm"></div></div>
   <div class="card"><b>TEXTES</b>
     <label>En haut<input id="iK" maxlength="60"></label>
-    <label>Titre<input id="iT" maxlength="80"></label>
+    <label id="lT">Titre<input id="iT" maxlength="80"></label>
     <label>Date / sous-titre<input id="iD" maxlength="80"></label>
     <label>Message<input id="iM" maxlength="90"></label>
     <label>Petit texte<textarea id="iS" rows="2" maxlength="220"></textarea></label>
@@ -65,35 +69,54 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
 <div id="prev"></div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
-/* 🖨 Affiche, chevalet de table ou cartes avec le QR code du lien invités (photos, vidéos, messages, défis, missions).
-   Lien : ?g=<album>&k=<clé invités>&t=<titre>&d=<date AAAA-MM-JJ>&p=<prénoms> (ouvert depuis le bouton 📺 Écran de l'espace). */
+/* 🖨 Affiche, chevalet, cartes ou tirage 10×15 (imprimante DNP) avec le QR code du lien invités.
+   Mode tables (&tb=Rose|Lilas|3…) : une carte par table, avec le QR propre à cette table (missions photo par table).
+   Toutes les dimensions sont en millimètres et chaque page a la taille exacte du papier choisi (@page). */
 (() => {
   const P = new URLSearchParams(location.search), $ = id => document.getElementById(id), esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const url = location.origin + "/album/envoi.html?g=" + encodeURIComponent(P.get("g") || "") + "&k=" + encodeURIComponent(P.get("k") || "");
+  const base = location.origin + "/album/envoi.html?g=" + encodeURIComponent(P.get("g") || "") + "&k=" + encodeURIComponent(P.get("k") || "");
+  const TB = (P.get("tb") || "").split("|").map(x => x.trim()).filter(Boolean), modeT = P.has("tb");
+  const nomT = t => /^\d+$/.test(t) ? "Table " + t : t;
   const date = P.get("d") ? new Date(P.get("d") + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
-  const FMT = [["a4", "Affiche A4"], ["a5", "Affiche A5"], ["chev", "Chevalet de table (A4 plié)"], ["carte", "Carte 10×15"], ["mini", "4 cartes par A4"]];
+  const FMT = [["dnp", "📷 Tirage 10×15 (DNP)"], ["a5", "Affiche A5"], ["a4", "Affiche A4"], ["chev", "Chevalet de table (A4 plié)"], ["mini", "4 cartes par A4"]];
+  const AIDE = { dnp: "Format exact du papier DNP 6×4 (10×15). Dans la fenêtre d'impression : imprimante <b>DNP DS620</b>, taille <b>6×4 / dnp6x4</b>, marges <b>aucune</b>, échelle <b>100 %</b>, et décoche « En-têtes et pieds de page ». Une page = un tirage.",
+    a5: "Papier A5, marges aucune, échelle 100 %.", a4: "Papier A4, marges aucune, échelle 100 %.", chev: "A4 à plier en deux dans la largeur : la face du haut est retournée pour se lire des deux côtés.", mini: "A4 à découper en 4 cartes A6 (traits pointillés)." };
   const THM = [["blanc", "🤍 Ivoire"], ["or", "✨ Noir & or"], ["nuit", "🌙 Nuit"], ["fete", "🎉 Fête"]];
-  const S = { f: "a4", t: "blanc", k: "Partagez vos photos", ti: P.get("p") || P.get("t") || "Notre fête", d: date, m: "📸 Scannez-moi !", s: "Vos photos et vidéos, vos messages, les défis et les missions : tout arrive sur l'écran et dans l'album souvenir." };
-  try{ Object.assign(S, JSON.parse(localStorage.getItem("affiche_" + P.get("g")) || "{}")); }catch(e){}
-  $("ev").textContent = (P.get("t") || "") + (date ? " · " + date : "");
-  const qrSvg = () => { const q = qrcode(0, "M"); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); };
-  /* un bloc d'affiche ; e = échelle de police (selon la taille du support) */
-  const bloc = e => `<div style="font-size:${e}px;display:flex;flex-direction:column;align-items:center;width:100%">
-    ${S.k ? `<div class="k">${esc(S.k)}</div>` : ""}<div class="sc" style="font-size:3.4em;margin-top:.25em">${esc(S.ti)}</div>${S.d ? `<div class="dt" style="font-size:1.25em;margin-top:.3em">${esc(S.d)}</div>` : ""}
-    <div class="qr" style="width:${e * 11}px">${qrSvg()}</div><div class="ms" style="font-size:1.5em">${esc(S.m)}</div>${S.s ? `<div class="orn"></div><div class="st" style="font-size:.95em;max-width:${e * 20}px;line-height:1.4">${esc(S.s)}</div>` : ""}</div>`;
+  const cle = "affiche_" + (modeT ? "tb_" : "") + P.get("g");
+  const S = { f: modeT ? "dnp" : "a5", t: "blanc", k: modeT ? "Missions photo" : "Partagez vos photos", ti: P.get("p") || P.get("t") || "Notre fête", d: date, m: "📸 Scannez-moi !",
+    s: modeT ? "Envoyez vos photos et relevez les missions avec votre table : le classement passe sur l'écran !" : "Vos photos et vidéos, les défis et les missions : tout arrive sur l'écran et dans l'album souvenir." };
+  try{ Object.assign(S, JSON.parse(localStorage.getItem(cle) || "{}")); }catch(e){}
+  if(!FMT.some(x => x[0] === S.f)) S.f = "dnp";
+  $("ev").textContent = (P.get("t") || "") + (date ? " · " + date : "") + (modeT ? " · " + TB.length + " table" + (TB.length > 1 ? "s" : "") : "");
+  if(modeT){ $("h1").textContent = "🖨 QR codes des tables"; $("lT").firstChild.textContent = "Nom de l'événement (sous la table)"; }
+  const qrSvg = u => { const q = qrcode(0, "M"); q.addData(u); q.make(); return q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); };
+  /* tailles (mm et pt) selon le support : z = facteur d'échelle */
+  const Z = { dnp: 1, a5: 1.35, a4: 1.9, chev: 1.25, mini: .95 };
+  const bloc = (z, table) => { const u = table ? base + "&t=" + encodeURIComponent(table) : base, q = 52 * z, pt = n => (n * z).toFixed(1) + "pt";
+    return `<div class="bl">
+      ${S.k ? `<div class="k" style="font-size:${pt(7)}">${esc(S.k)}</div>` : ""}
+      ${table ? `<div class="tb" style="font-size:${pt(34)};margin-top:${2 * z}mm">${esc(nomT(table))}</div>${S.ti ? `<div class="dt" style="font-size:${pt(10)};margin-top:${1.5 * z}mm">${esc(S.ti)}</div>` : ""}`
+        : `<div class="sc" style="font-size:${pt(30)};margin-top:${2 * z}mm">${esc(S.ti)}</div>${S.d ? `<div class="dt" style="font-size:${pt(11)};margin-top:${1 * z}mm">${esc(S.d)}</div>` : ""}`}
+      <div class="qr" style="width:${q}mm;height:${q}mm;padding:${2.2 * z}mm;margin:${5 * z}mm 0 ${4 * z}mm">${qrSvg(u)}</div>
+      <div class="ms" style="font-size:${pt(13)}">${esc(S.m)}</div>
+      ${S.s ? `<div class="orn" style="margin:${3 * z}mm auto"></div><div class="st" style="font-size:${pt(8)};max-width:${70 * z}mm">${esc(S.s)}</div>` : ""}
+      ${table ? `<div class="nt" style="font-size:${pt(6.5)};margin-top:${3 * z}mm">Ce QR code est propre à cette table : à poser uniquement sur la table ${esc(nomT(table).replace(/^Table /, ""))}.</div>` : ""}</div>`; };
+  function pages(){ const L = modeT ? (TB.length ? TB : [""]) : [""], z = Z[S.f];
+    if(S.f === "chev") return L.map(t => `<div class="pg"><div class="ch haut">${bloc(z, t)}</div><div class="ch">${bloc(z, t)}</div></div>`).join("");
+    if(S.f === "mini"){ const C = modeT ? L : [1, 2, 3, 4].map(() => ""), out = []; for(let i = 0; i < C.length; i += 4) out.push(`<div class="pg">${C.slice(i, i + 4).map(t => `<div class="mini">${bloc(z, t)}</div>`).join("")}</div>`); return out.join(""); }
+    return L.map(t => `<div class="pg">${bloc(z, t)}</div>`).join(""); }
   function draw(){
     $("fmt").innerHTML = FMT.map(([v, l]) => `<button data-f="${v}" class="${S.f === v ? "on" : ""}">${l}</button>`).join("");
     $("thm").innerHTML = THM.map(([v, l]) => `<button data-t="${v}" class="${S.t === v ? "on" : ""}">${l}</button>`).join("");
-    const pv = $("prev"); pv.className = "f-" + S.f + " t-" + S.t;
-    pv.innerHTML = S.f === "chev" ? `<div class="pg"><div class="ch haut">${bloc(16)}</div><div class="ch">${bloc(16)}</div></div>`
-      : S.f === "mini" ? `<div class="pg">${[1, 2, 3, 4].map(() => `<div class="mini">${bloc(12)}</div>`).join("")}</div>`
-      : `<div class="pg">${bloc({ a4: 30, a5: 21, carte: 14 }[S.f])}</div>`;
-    $("pagesize").textContent = `@page{size:${S.f === "carte" ? "100mm 150mm" : S.f === "a5" ? "A5" : "A4"};margin:0}`;
-    try{ localStorage.setItem("affiche_" + P.get("g"), JSON.stringify(S)); }catch(e){}
+    $("aide").innerHTML = "🖨 " + AIDE[S.f];
+    const pv = $("prev"); pv.className = "f-" + S.f + " t-" + S.t; pv.innerHTML = pages();
+    $("pagesize").textContent = `@page{size:${S.f === "dnp" ? "101.6mm 152.4mm" : S.f === "a5" ? "148mm 210mm" : "210mm 297mm"};margin:0}`;
+    try{ localStorage.setItem(cle, JSON.stringify(S)); }catch(e){}
   }
   [["iK", "k"], ["iT", "ti"], ["iD", "d"], ["iM", "m"], ["iS", "s"]].forEach(([id, k]) => { $(id).value = S[k]; $(id).oninput = () => { S[k] = $(id).value; draw(); }; });
   document.body.addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; if(b.dataset.f){ S.f = b.dataset.f; draw(); } else if(b.dataset.t){ S.t = b.dataset.t; draw(); } else if(b.id === "pr") print(); });
-  if(!P.get("k")) $("ev").textContent = "⚠️ Ouvre cette page depuis ton espace (bouton 📺 Écran ▸ Affiche QR)."; draw();
+  if(!P.get("k")) $("ev").textContent = "⚠️ Ouvre cette page depuis ton espace (bouton 📺 Écran ▸ Affiche QR, ou Missions photo ▸ QR codes des tables).";
+  draw();
 })();
 </script>
 </body></html>

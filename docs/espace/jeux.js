@@ -306,18 +306,14 @@ window.JEUX = (() => {
     try{ const r = await E.call({ action: "guestlink", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
       w.location.href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(E.G) + "&k=" + encodeURIComponent(r.k); }catch(err){ w && w.close(); E.toast("Lien invités introuvable (" + err.message + ")"); } }
   /* 🖨 une page à imprimer : un QR par table (le lien invités + la table), prêt à poser sur les tables */
-  async function qrTables(E, j, tables){
-    let k = ""; try{ const r = await E.call({ action: "guestlink", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error); k = r.k; }catch(err){ return E.toast("Lien invités introuvable (" + err.message + ") : crée-le d'abord dans la vitrine."); }
-    if(!window.qrcode) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
-    const base = location.origin + "/album/envoi.html?g=" + encodeURIComponent(E.G) + "&k=" + encodeURIComponent(k), titre = (j.fiche || {}).titre || "";
-    const T = tables.length ? tables : ["Tous les invités"];
-    const w = window.open("", "_blank"); if(!w) return E.toast("Autorisez les fenêtres pour imprimer");
-    w.document.write(`<!DOCTYPE html><meta charset="utf-8"><title>QR des tables · ${E.esc(titre)}</title><style>body{font-family:Jost,system-ui,sans-serif;margin:0}.p{page-break-after:always;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4vh}
-      h1{font:400 48px Georgia,serif;margin:0 0 6px}h2{font-weight:400;font-size:22px;color:#666;margin:0 0 26px}svg{width:62vmin;height:62vmin}p{font-size:20px;margin:22px 0 0;max-width:600px}</style>` +
-      T.map(t => { const u = base + (tables.length ? "&t=" + encodeURIComponent(t) : ""), q = qrcode(0, "M"); q.addData(u); q.make();
-        return `<div class="p"><h1>${E.esc(tables.length ? "Table " + t : titre)}</h1><h2>${E.esc(titre)}</h2>${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}<p>📸 Scannez pour partager vos photos et relever les missions${tables.length ? " avec votre table" : ""} !</p>${tables.length ? `<p style="font-size:15px;color:#777;margin-top:10px">Ce QR code est propre à cette table : à poser uniquement sur la table ${E.esc(t)}.</p>` : ""}</div>`; }).join("") + "<script>setTimeout(()=>print(),400)<\/script>");
-    w.document.close();
+  async function qrTables(E, j, tables){   /* une carte QR par table, mise en page dans l'outil d'affiche (format 10×15 de la DNP par défaut) */
+    const w = window.open("", "_blank");
+    try{ const r = await E.call({ action: "guestlink", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error); const f = j.fiche || {};
+      w.location.href = location.origin + "/album/affiche.html?g=" + encodeURIComponent(E.G) + "&k=" + encodeURIComponent(r.k) + "&t=" + encodeURIComponent(f.titre || "") + "&d=" + encodeURIComponent(f.date || "") + "&p=" + encodeURIComponent(f.prenoms || "")
+        + "&tb=" + encodeURIComponent((tables.length ? tables : []).join("|")); }
+    catch(err){ w && w.close(); E.toast("Lien invités introuvable (" + err.message + ") : crée-le d'abord dans la vitrine."); }
   }
+
 
   const IAU = {};   /* univers proposés par l'IA : catégorie et public (pour « À ma trame ») */
   /* ---------------- binômes ---------------- */
