@@ -61,7 +61,9 @@ a{color:var(--acc)}
   let k = "", E = {}, R = [], PARTIES = [], flt = "tout", pause = false;
   const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"]];
   const THEMES = [["nuit", "🌙 Nuit"], ["or", "✨ Or"], ["blanc", "🤍 Blanc"], ["fete", "🎉 Fête"]];
-  const set = async (b, msg) => { try{ const r = await call(Object.assign({ action: "ecrset", pw }, b)); if(!r.ok) throw new Error(r.error); E = r.ecr; draw(); if(msg) toast(msg); }catch(e){ toast("⚠️ " + e.message); } };
+  const set = async (b, msg) => { if(b.set){ Object.assign(E, b.set); draw(); }   /* affichage immédiat, confirmé par le serveur */
+    if(b.id){ E.ok = (E.ok || []).filter(x => x !== b.id); E.ko = (E.ko || []).filter(x => x !== b.id); if(b.v === "ok") E.ok.push(b.id); if(b.v === "ko") E.ko.push(b.id); const x = R.find(y => y.id === b.id); if(x) x.ko = b.v === "ko"; draw(); }
+    try{ const r = await call(Object.assign({ action: "ecrset", pw }, b)); if(!r.ok) throw new Error(r.error); E = r.ecr; draw(); if(msg) toast(msg); }catch(e){ toast("⚠️ " + e.message); } };
   function draw(){
     $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
     $("theme").innerHTML = THEMES.map(([v, l]) => `<button data-theme="${v}" class="${E.theme === v ? "on" : ""}">${l}</button>`).join("");
@@ -69,7 +71,7 @@ a{color:var(--acc)}
     $("partie").innerHTML = [["", "Toute la fête"]].concat(PARTIES.map(p => [p.k, p.l])).map(([v, l]) => `<button data-partie="${v}" class="${(E.partie || "") === v ? "on" : ""}">${esc(l)}</button>`).join("");
     document.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", !!E[b.dataset.t]));
     $("pp").textContent = pause ? "▶" : "⏸";
-    const ko = new Set(E.ko || []), okk = new Set(E.ok || []), att = R.filter(x => E.mod && !okk.has(x.id));
+    const ko = new Set(E.ko || []), okk = new Set(E.ok || []), att = R.filter(x => E.mod && !x.ko && !okk.has(x.id));
     $("flt").innerHTML = [["tout", "Toutes (" + R.length + ")"]].concat(E.mod ? [["att", "⏳ À valider (" + att.length + ")"]] : []).concat([["ko", "🙈 Masquées (" + ko.size + ")"]])
       .map(([v, l]) => `<button data-flt="${v}" class="${flt === v ? "on" : ""}">${l}</button>`).join("");
     if(flt === "att" && !E.mod) flt = "tout";
