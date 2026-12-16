@@ -1138,8 +1138,9 @@ function partiesHeures_(album) {
 }
 function partieDe_(P, le) {
   if (!P.date || !P.liste.length || !le) return '';
-  const t = new Date(le); if (isNaN(t)) return '';
-  const j0 = new Date(P.date + 'T00:00:00'), jour = Utilities.formatDate(t, 'Europe/Paris', 'yyyy-MM-dd'), hm = Utilities.formatDate(t, 'Europe/Paris', 'HH:mm').split(':');
+  let jour, hm; const st = String(le).match(/^(\d{4}-\d\d-\d\d) (\d\d)h(\d\d)/);   // horodatage maison (déjà à l'heure de Paris) ou date ISO
+  if (st) { jour = st[1]; hm = [st[2], st[3]]; } else { const t = new Date(le); if (isNaN(t)) return ''; jour = Utilities.formatDate(t, 'Europe/Paris', 'yyyy-MM-dd'); hm = Utilities.formatDate(t, 'Europe/Paris', 'HH:mm').split(':'); }
+  const j0 = new Date(P.date + 'T00:00:00');
   const dj = Math.round((new Date(jour + 'T00:00:00') - j0) / 864e5), m = dj * 1440 + +hm[0] * 60 + +hm[1];
   if (dj < 0 || dj > 1) return '';
   let k = ''; P.liste.forEach(x => { if (m >= x.m - 15) k = x.k; }); return k;   // un quart d'heure de marge avant le début
