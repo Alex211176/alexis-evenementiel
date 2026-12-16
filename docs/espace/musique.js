@@ -26,7 +26,7 @@ window.MUSIQUE = (() => {
 
   const neuf = j => ({ moments: (MOMENTS[QTYPE((j.fiche || {}).type)] || MOMENTS.autre).map(l => ({ l, t: [] })), styles: [], eviter: "", playlist: "", coeur: [], notes: "" });
   /* mode "deroule" : la chronologie (moments datés, musiques, notes 🔒) ; sinon l'onglet Musique (styles, coups de cœur, playlists…) */
-  function view(E, j, mode){
+  function view(E, j, mode, focus){   /* focus : id du moment à ouvrir directement (lien « À faire en priorité ») */
     JEUX.css(); const app = E.app, f = j.fiche || {}, admin = j.role === "admin", lock = !admin && j.verrou, dis = lock ? " disabled" : "";
     j.jeux = j.jeux || {};
     const typ = QTYPE(f.type);
@@ -52,7 +52,7 @@ window.MUSIQUE = (() => {
       SX.forEach((x, i) => { const n = LM.min(x.h); if(n != null && !x.fait) rows.push({ key: "s" + i, k: n, m: { l: x.t, t: x.mus || [], h: x.h }, sec: 1 }); });
       return rows.sort((a, b) => a.k - b.k || (a.sec || 0) - (b.sec || 0)); };
     /* ligne compacte : heure · nom · étoiles (+ 🎵 💬) ; toucher la déplie pour l'heure, les musiques et le commentaire */
-    let ouv = null;   /* moment déplié : son id (ou « s<n> » pour une note 🔒) */
+    let ouv = focus || null;   /* moment déplié : son id (ou « s<n> » pour une note 🔒) */
     const okey = r => r.sec ? r.key : r.m.id;
     const rowM = r => { const m = r.m, key = r.key, i = +key.slice(1), lien = !r.sec && LM.T.find(x => x.id === m.lien), daté = r.sec || LM.cle(m, R) != null, open = ouv != null && ouv === okey(r);
       const hv = lien ? R[lien.h] || "" : m.h || "", ht = LM.dtTxt(hv);
@@ -267,7 +267,7 @@ window.MUSIQUE = (() => {
           if(/^https?:\/\//i.test(v)){ const yt = /youtu\.?be/i.test(v); return add({ src: "lien", titre: yt ? "Vidéo YouTube" : "Lien", artiste: "", lien: v.slice(0, 400) }); }
           const [ti, ar] = v.split(/\s+-\s+/); return add({ src: "libre", titre: (ti || "").trim().slice(0, 120), artiste: (ar || "").trim().slice(0, 120) }); } };
     }
-    draw(); scrollTo(0, 0); if(lie0){ last = ""; save("moments rangés selon le questionnaire"); }
+    draw(); scrollTo(0, 0); if(focus){ const el = document.getElementById("mo-" + focus); el && setTimeout(() => el.scrollIntoView({ block: "center" }), 50); } if(lie0){ last = ""; save("moments rangés selon le questionnaire"); }
     if(!IDE_LU) E.call({ action: "musidees", album: E.G, pw: E.pw }).then(r => { IDE_LU = true; if(r.ok && r.idees){ IDE = r.idees; const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
   }
   /* choisir un morceau dans la discothèque d'Alexis (ex. moment secret des notes) */
