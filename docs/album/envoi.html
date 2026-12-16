@@ -395,7 +395,7 @@ async function form(){
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
+  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
@@ -445,6 +445,22 @@ function defis(L){
       call({ action: "like", name: w, id: b.dataset.id, on }).then(j => { if(j.ok) b.textContent = "♥ " + j.count; }).catch(() => {}); };
   }
   resultats(); setInterval(() => { if(!document.hidden && !document.querySelector(".dfov")) resultats(); }, 60000);
+}
+/* 🎭 jeu des binômes : la preuve de la rencontre (photo envoyée ici, ou rendez-vous au photobooth) */
+function binome(B){
+  const box = document.createElement("section"); box.className = "moi"; box.id = "bnx"; $("m").appendChild(box);
+  if(B.preuve === "photobooth"){ box.innerHTML = `<h2>🎭 Jeu des binômes</h2><p>Vous avez retrouvé votre binôme ? Bravo ! Filez ensemble au <b>photobooth</b> pour immortaliser la rencontre 📸</p>`; return; }
+  box.innerHTML = `<h2>🎭 Jeu des binômes</h2><p>Vous avez retrouvé votre binôme ? Prenez-vous en photo ensemble et envoyez la preuve : elle passera sur l'écran !</p>
+    <input id="bnP" maxlength="120" placeholder="Vos personnages (ex. : Tom et Jerry)" style="width:100%;margin-top:12px;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15)">
+    <button class="btn" type="button" id="bnB" style="margin-top:8px">📸 Envoyer la preuve</button><input type="file" id="bnF" accept="image/*" capture="environment" hidden><p class="note" id="bnSt"></p>`;
+  const nom = () => { let w = ($("who") && $("who").value.trim()) || store.get("invite_nom"); if(w.length < 2){ w = (prompt("Votre prénom et votre nom :") || "").trim(); if(w.length < 2) return ""; store.set("invite_nom", w); if($("who")) $("who").value = w; } return w; };
+  $("bnB").onclick = () => { if(!nom()) return; $("bnF").value = ""; $("bnF").click(); };
+  $("bnF").onchange = async () => { const f = $("bnF").files[0], w = nom(); if(!f || !w) return; $("bnSt").textContent = "Envoi de votre photo…";
+    try{ const bmp = await createImageBitmap(f), k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); const bl = await new Promise(r => c.toBlob(r, "image/jpeg", .9));
+      let j = null; for(let t = 0; t < 3 && !(j && j.ok); t++){ try{ j = await call({ action: "guestput", who: w, name: "binome-" + Date.now() + ".jpg", mime: "image/jpeg", binome: $("bnP").value.trim(), data: toB64(await bl.arrayBuffer()) }); }catch(err){ await new Promise(r => setTimeout(r, 1500)); } }
+      if(!j || !j.ok) throw new Error(j && j.error || "réseau"); $("bnSt").textContent = "✓ Bravo ! Votre preuve est envoyée 🎉"; $("bnP").value = ""; }
+    catch(err){ $("bnSt").textContent = "Envoi impossible (" + err.message + "). Réessayez."; } };
 }
 /* 🎯 missions photo : ouvertes une à une (rythme choisi par les clients), relevées par table (QR de la table) ou chacun pour soi */
 function missions(M){

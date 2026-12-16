@@ -82,7 +82,7 @@ body.souris #aide{opacity:.95}
   const call = b => fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album, k }, b)) }).then(r => r.json());
   let TOUT = [], L = [], vus = new Set(), file = [], i = -1, pause = false, tmr = 0, dur = +(P.get("s") || 8) * 1000, M = null, ouvertes = new Set(), clTmr = 0, debut = true;
   let E = { mode: P.get("mode") || "plein", theme: P.get("theme") || "nuit", son: P.get("son") === "1", qr: P.get("qr") !== "0", mod: false, partie: "" }, cmdN = null, local = false, cur = null;
-  const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", photobooth: "🎞 Photobooth", message: "💌 Message" };
+  const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", binome: "🎭 Binôme", photobooth: "🎞 Photobooth", message: "💌 Message" };
   const MODES = ["plein", "polaroid", "mosaique", "pellicule"];
   { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), q = qrcode(0, "M"); q.addData(u); q.make();
     $("qr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + "<b>📸 Envoyez vos photos !</b>"; }

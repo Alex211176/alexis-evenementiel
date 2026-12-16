@@ -335,7 +335,7 @@ window.JEUX = (() => {
     const TAILLE = n => ["", "", "Duo", "Trio", "Quatuor", "Quintette", "Sextuor"][n] || n + " personnages";
     const nrm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
     const sv = saver(E, j, "bin", (a, b) => [diff(a.on, b.on, id => (byId[id] || {}).nom || id), JSON.stringify(a.duos) !== JSON.stringify(b.duos) ? "duos perso : " + (b.duos || []).join(" ; ") : "",
-      a.titre !== b.titre ? "titre : " + b.titre : "", a.eviter !== b.eviter ? "à éviter : " + b.eviter : ""].filter(Boolean).join(" · "));
+      a.titre !== b.titre ? "titre : " + b.titre : "", a.eviter !== b.eviter ? "à éviter : " + b.eviter : "", a.preuve !== b.preuve ? "preuve : " + b.preuve : ""].filter(Boolean).join(" · "));
     const dis = lock ? " disabled" : "";
     const titreDef = (f.titre || "") + (f.date ? " – " + E.fdate(f.date, { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
     app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">🎭 Jeu des binômes</h1>
@@ -343,6 +343,11 @@ window.JEUX = (() => {
       <div class="card"><b style="font-weight:400">Les enfants de 4 à 10 ans${petits ? ` (${petits} prévus)` : ""}</b>
         <small style="display:block;color:var(--soft);margin:2px 0 8px">À part, ils cherchent entre eux des personnages qu'ils connaissent (👶). S'ils sont peu nombreux, mieux vaut les mêler aux adultes. Les moins de 4 ans ne jouent pas ; les 11-15 ans jouent avec les adultes.</small>
         <div class="chips" id="jxsep"><label class="chip${J.sep ? "" : " on"}"><input type="radio" name="jxsep" value="0"${J.sep ? "" : " checked"}${dis}>Avec les adultes</label><label class="chip${J.sep ? " on" : ""}"><input type="radio" name="jxsep" value="1"${J.sep ? " checked" : ""}${dis}>Un jeu à part pour eux</label></div></div>
+      ${(() => { const pb = ((f.prestations || []).includes("Photobooth")); if(!J.preuve) J.preuve = pb ? "photobooth" : "lien";
+        return `<div class="card"><b style="font-weight:400">📸 La preuve des binômes</b><small style="display:block;color:var(--soft);margin:2px 0 8px">Quand deux partenaires se sont trouvés, comment immortaliser la rencontre ?</small>
+        <div class="chips" id="jxpv">${[["lien", "📲 Photo envoyée par le lien invités"], ["photobooth", "📸 Rendez-vous au photobooth"], ["non", "Pas de preuve"]].filter(x => x[0] !== "photobooth" || pb || J.preuve === "photobooth")
+          .map(([v, l]) => `<label class="chip${J.preuve === v ? " on" : ""}"><input type="radio" name="jxpv" value="${v}"${J.preuve === v ? " checked" : ""}${dis}>${l}</label>`).join("")}</div>
+        <small style="display:block;color:var(--soft);margin-top:6px">${J.preuve === "lien" ? "Les binômes se prennent en photo ensemble et l'envoient avec leurs personnages : elle passe sur l'écran." : J.preuve === "photobooth" ? "Le lien invités les invite à filer ensemble au photobooth." : "Rien n'est proposé sur le lien invités."}</small></div>`; })()}
       <div class="jx-cnt" id="jxcnt"></div>
       ${pdfBox(E, j, "bin")}
       ${syncBox(E, j, "bin")}
@@ -415,6 +420,7 @@ window.JEUX = (() => {
       catch(err){ E.toast("Ajout impossible (" + err.message + ")"); b.disabled = false; b.textContent = "＋ À ma trame"; } };
     count();
     app.onchange = e => { const t = e.target;
+      if(t.name === "jxpv"){ J.preuve = t.value; sv.later(); const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y); return; }
       if(t.name === "jxsep"){ J.sep = t.value === "1"; calc(); app.querySelectorAll("#jxsep .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); }
       else if(t.type === "checkbox"){ J.on = [...app.querySelectorAll(".jx-g input:checked")].map(i => i.value); }
       else if(t.id === "jxduos"){ J.duos = t.value.split("\n").map(s => s.trim()).filter(String); drawTr(); }
