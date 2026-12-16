@@ -57,12 +57,12 @@ dialog p{margin:12px 0 4px;font-size:14px;color:var(--soft);overflow-wrap:anywhe
 <body>
 <header><div class="bar">
   <h1>Mes galeries<small id="sub"></small></h1>
-  <input type="search" id="q" placeholder="Rechercher un couple, une date…" aria-label="Rechercher" hidden>
+  <input type="search" id="q" placeholder="Rechercher un événement, une date…" aria-label="Rechercher" hidden>
   <button class="btn" id="refresh" hidden>↻ Actualiser</button>
   <button class="btn" id="logout" hidden>Se déconnecter</button>
   <a class="btn" href="/">← Site</a>
 </div></header>
-<main><div id="status"></div><div class="grid" id="grid"></div></main>
+<main><div id="status"></div><div id="ctl" hidden style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px"><label class="btn" style="display:inline-flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="pas"> Voir aussi les événements passés</label><button class="btn" id="tri"></button></div><div class="grid" id="grid"></div></main>
 
 <dialog id="qrDlg">
   <div id="qrBox"></div>
@@ -191,10 +191,17 @@ async function load(){
   }
 }
 
+/* comme « Mes événements » de l'espace : les passés masqués (case à cocher), tri du plus proche au plus lointain (ou l'inverse), sans date à la fin */
+const ST = { get: k => { try{ return localStorage.getItem(k) || ""; }catch(e){ return ""; } }, set: (k, v) => { try{ localStorage.setItem(k, v); }catch(e){} } };
 function render(){
   const q = $("q").value.trim().toLowerCase();
   const g = $("grid"); g.innerHTML = "";
-  const list2 = albums.filter(a => !q || (a.name + " " + a.date).toLowerCase().includes(q));
+  const today = new Date().toISOString().slice(0, 10), dOf = a => (String(a.name).match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || "";
+  const passes = ST.get("gal_passes") === "1", asc = (ST.get("gal_tri") || "asc") === "asc";
+  $("ctl").hidden = false; $("ctl").style.display = "flex"; $("pas").checked = passes; $("tri").textContent = asc ? "↓ Du plus proche au plus lointain" : "↑ Du plus lointain au plus proche";
+  $("pas").onchange = e => { ST.set("gal_passes", e.target.checked ? "1" : ""); render(); }; $("tri").onclick = () => { ST.set("gal_tri", asc ? "desc" : "asc"); render(); };
+  const list2 = albums.filter(a => (!q || (a.name + " " + a.date).toLowerCase().includes(q)) && (passes || q || !dOf(a) || dOf(a) >= today))
+    .sort((a, b) => (!dOf(a)) - (!dOf(b)) || (asc ? dOf(a).localeCompare(dOf(b)) : dOf(b).localeCompare(dOf(a))));
   if(!list2.length){ g.innerHTML = '<p style="color:var(--soft)">Aucun album ne correspond.</p>'; return; }
   for(const a of list2){
     const link = CONFIG.albumUrl + encodeURIComponent(a.id);
