@@ -18,6 +18,18 @@ window.MUSIQUE = (() => {
     autre: ["Cérémonie : entrée", "Cérémonie : sortie"],
     anniv: ["Entrée de la personne fêtée", "Dessert : souffler les bougies", "Ouverture des cadeaux"] };
   const TYPES_I = [["mariage", "Mariage"], ["bapteme", "Baptême"], ["anniv", "Anniversaire"], ["autre", "Autres fêtes"], ["tous", "Toutes les fêtes"]];
+  /* 🎧 grandes parties de la fête (pour les playlists) : selon le type d'événement, + celles créées par le client ou Alexis (J.partiesPlus).
+     Clé = étape du déroulé (cer, apero, repas, soiree, fin) quand elle existe, sinon « x:<nom> » ; « tout » = toute la fête. */
+  const PARTIES = { mariage: [["cer", "⛪ Cérémonie"], ["apero", "🥂 Vin d'honneur"], ["repas", "🍽 Repas"], ["soiree", "💃 Soirée dansante"], ["fin", "🌙 Fin de soirée"]],
+    bapteme: [["cer", "⛪ Cérémonie"], ["apero", "🥂 Apéritif"], ["repas", "🍽 Repas"], ["x:🎈 Après-midi", "🎈 Après-midi"]],
+    anniv: [["apero", "🥂 Apéritif"], ["repas", "🍽 Repas"], ["soiree", "💃 Soirée dansante"], ["fin", "🌙 Fin de soirée"]],
+    autre: [["apero", "🥂 Apéritif"], ["repas", "🍽 Repas"], ["soiree", "💃 Soirée dansante"], ["fin", "🌙 Fin de soirée"]] };
+  const parties = j => { const M = (j.jeux || {}).musique || {}, B = PARTIES[QTYPE((j.fiche || {}).type)] || PARTIES.autre;
+    return B.concat((M.partiesPlus || []).map(n => ["x:" + n, n]).filter(([k]) => !B.some(b => b[0] === k))).concat([["tout", "🎶 Toute la fête"]]); };
+  const partieNom = (j, k) => (parties(j).find(x => x[0] === k) || [, String(k || "").replace(/^x:/, "")])[1];
+  /* playlists rangées par partie : [{ u, k, nom }] (sans les liens vides) */
+  const playlistsDe = j => { const M = (j.jeux || {}).musique || {}, U = Array.isArray(M.playlists) ? M.playlists : M.playlist ? [M.playlist] : [], K = M.plp || [];
+    return U.map((u, i) => ({ u: String(u || "").trim(), k: K[i] || "tout" })).filter(x => /^https?:/.test(x.u)).map(x => Object.assign(x, { nom: partieNom(j, x.k) })); };
   let IDE = null, IDE_LU = false;   // la liste d'Alexis (serveur), sinon celle ci-dessus
   const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   let BASE = null;
@@ -89,8 +101,8 @@ window.MUSIQUE = (() => {
         <div class="card"><h2>À éviter</h2><textarea id="muev" placeholder="Artistes, morceaux ou styles à ne pas passer"${dis}>${E.esc(J.eviter)}</textarea></div>
         <div class="card"><h2>Danse ou chorégraphie préparée ?</h2><div class="chips" id="mucho">${["Non", "Oui, musique prête", "Oui, besoin d'un montage audio"].map(o => `<label class="chip${(j.rep || {}).choree === o ? " on" : ""}"><input type="radio" name="mucho" value="${E.esc(o)}"${(j.rep || {}).choree === o ? " checked" : ""}${lock ? " disabled" : ""}> ${E.esc(o)}</label>`).join("")}</div>
           ${/^Oui/.test((j.rep || {}).choree || "") ? `<label class="f" for="muchl">Lien de la musique (ou le titre)</label><input id="muchl" value="${E.esc((j.rep || {}).choree_lien || "")}"${lock ? " disabled" : ""}>` : ""}</div>
-        <div class="card"><h2>Playlists partagées</h2><p class="sub" style="margin:0 0 6px">Facultatif : les liens de vos playlists collaboratives Deezer, Spotify ou YouTube (YouTube Music), où vos invités peuvent ajouter leurs envies. Une par plateforme si vous voulez.</p>
-          ${PL().map((u, i) => `<div class="row" style="flex-wrap:nowrap;margin-bottom:6px"><input data-pl="${i}" placeholder="https://…" value="${E.esc(u)}"${dis} style="flex:1">${lock || PL().length < 2 ? "" : `<button class="jx-mu" data-pldel="${i}" aria-label="Retirer">✕</button>`}${u && /^https?:/.test(u) ? `<a class="btn sm" href="${E.esc(u)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}</div>`).join("")}
+        <div class="card"><h2>Playlists partagées</h2><p class="sub" style="margin:0 0 6px">Facultatif : les liens de vos playlists Deezer, Spotify ou YouTube (YouTube Music), une par partie de la fête si vous voulez (vin d'honneur, repas, soirée…). Elles apparaissent dans votre déroulé.</p>
+          ${PL().map((u, i) => `<select data-plp="${i}"${dis} style="margin:${i ? "12px" : "4px"} 0 4px;width:auto;max-width:100%">${parties(j).map(([k, n]) => `<option value="${E.esc(k)}"${(J.plp || [])[i] === k || (!(J.plp || [])[i] && k === "tout") ? " selected" : ""}>${E.esc(n)}</option>`).join("")}<option value="+">＋ Autre partie…</option></select><div class="row" style="flex-wrap:nowrap;margin-bottom:6px"><input data-pl="${i}" placeholder="https://…" value="${E.esc(u)}"${dis} style="flex:1">${lock || PL().length < 2 ? "" : `<button class="jx-mu" data-pldel="${i}" aria-label="Retirer">✕</button>`}${u && /^https?:/.test(u) ? `<a class="btn sm" href="${E.esc(u)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}</div>`).join("")}
           ${lock ? "" : '<button class="btn sm" data-pladd="1">＋ Ajouter une playlist</button>'}
           <label class="f" for="muno">Un mot pour Alexis</label><textarea id="muno" placeholder="Ambiance souhaitée, moments à éviter, dédicaces…"${dis}>${E.esc(J.notes)}</textarea></div>
         <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><div><h2 style="margin:0">Les moments clés</h2><small style="color:var(--soft)">${J.moments.length} moment${J.moments.length > 1 ? "s" : ""} · ${J.moments.filter(m => m.t.length).length} avec musique</small></div><button class="btn sm" id="mudr">🗓 Ouvrir le déroulé</button></div></div>
@@ -124,6 +136,10 @@ window.MUSIQUE = (() => {
           repEnAttente[h] = v; clearTimeout(tRep); tRep = setTimeout(() => { const rp = repEnAttente; repEnAttente = {};   /* une seule écriture, avec la valeur finale */
             E.call({ action: "esprep", album: E.G, pw: E.pw, rep: rp, who: f.prenoms || "" }).then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => E.toast("Heure non enregistrée (" + err.message + ")")); }, 700);
           rangerPlusTard(); return; }
+        if(t.dataset.plp != null){ const i = +t.dataset.plp; J.plp = J.plp || []; let v = t.value;
+          if(v === "+"){ const n = (prompt("Nom de la partie (ex. : Brunch du lendemain, Cocktail, Après-midi enfants…)") || "").trim().slice(0, 40); if(!n){ const y = scrollY; draw(); scrollTo(0, y); return; }
+            J.partiesPlus = (J.partiesPlus || []).filter(x => x !== n).concat(n); v = "x:" + n; }
+          while(J.plp.length < PL().length) J.plp.push(""); J.plp[i] = v === "tout" ? "" : v; save("playlist " + (i + 1) + " : " + partieNom(j, v)); const y = scrollY; draw(); scrollTo(0, y); return; }
         if(t.name === "mucho"){ repSave("choree", t.value); const y = scrollY; draw(); scrollTo(0, y); return; }
         if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); (j.rep = j.rep || {}).mstyles = J.styles.slice(); E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { mstyles: J.styles }, who: f.prenoms || "" }).catch(() => {}); } };
       app.oninput = e => {
@@ -135,7 +151,7 @@ window.MUSIQUE = (() => {
         if(e.target.id === "muchl") return repSave("choree_lien", e.target.value); if(e.target.dataset.pl != null){ PL()[+e.target.dataset.pl] = e.target.value.trim(); plSync(); return save("playlists"); } const t = e.target, k = { muev: "eviter", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
       app.onclick = e => {
         if(e.target.closest("[data-pladd]")){ PL().push(""); const y = scrollY; draw(); scrollTo(0, y); const L = app.querySelectorAll("[data-pl]"); L[L.length - 1].focus(); return; }
-        const pd = e.target.closest("[data-pldel]"); if(pd){ PL().splice(+pd.dataset.pldel, 1); plSync(); save("playlists"); const y = scrollY; draw(); scrollTo(0, y); return; }
+        const pd = e.target.closest("[data-pldel]"); if(pd){ PL().splice(+pd.dataset.pldel, 1); if(J.plp) J.plp.splice(+pd.dataset.pldel, 1); plSync(); save("playlists"); const y = scrollY; draw(); scrollTo(0, y); return; }
         const a = e.target.closest("[data-add]"); if(a) return picker(a.dataset.add);
         const d = e.target.closest("[data-del]"); if(d){ const [L, k] = get(d.dataset.del); const x = L.splice(k, 1)[0]; persist(d.dataset.del, "− " + x.titre); const y = scrollY; draw(); scrollTo(0, y); return; }
         /* 🔒 masquer un moment = le ranger dans les notes secrètes (gardées à part, jamais envoyées au client) ; 👁 l'inverse */
@@ -273,5 +289,5 @@ window.MUSIQUE = (() => {
   /* choisir un morceau dans la discothèque d'Alexis (ex. moment secret des notes) */
   const choisir = async (E, titre, onPick) => { let B; try{ B = await base(E); }catch(err){ return E.toast("Discothèque indisponible (" + err.message + ")"); }
     DISCO.open(E, { titre, base: B, admin: true, onPick: x => onPick(x.src === "deezer" ? { src: "deezer", titre: x.titre, artiste: x.artiste, id: x.id } : x.src === "lien" ? { src: "lien", titre: x.titre, artiste: x.artiste, yt: x.yt, lien: x.lien } : { src: "alexis", titre: x.titre, artiste: x.artiste, p: x.p }) }); };
-  return { view, neuf, choisir };
+  return { view, neuf, choisir, parties, playlistsDe };
 })();

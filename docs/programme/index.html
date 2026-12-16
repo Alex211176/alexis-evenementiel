@@ -49,6 +49,7 @@ async function charge(){
     document.getElementById("app").innerHTML = `<p class="brand">Alexis Événementiel 81</p><h1>🗓 Déroulé${D.titre ? " · " + esc(D.titre) : ""}</h1>
       <p class="sub">${esc([date, D.lieu].filter(Boolean).join(" · "))}</p>
       <div class="leg">${phs.map(p => `<span><i style="background:${PH[p][1]}"></i>${PH[p][0]}</span>`).join("")}</div>
+      ${(D.pl || []).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0">${D.pl.map(p => /^https?:/.test(p.u) ? `<a href="${esc(p.u)}" target="_blank" rel="noopener" style="border:1px solid #ddd;border-radius:99px;padding:6px 12px;text-decoration:none;color:inherit;font-size:14px">🎧 ${esc(p.nom)}</a>` : "").join("")}</div>` : ""}
       <div class="card">${L.map(x => { const c = (PH[x.ph] || PH.mus); return `<div class="dr-l"><div class="dr-h">${esc(x.h)}${x.s ? `<small>${esc(x.s)}</small>` : ""}</div><div class="dr-b" style="background:${c[1]}"></div>
         <div class="dr-t"><b>${esc(x.t)}</b><span class="ph" style="color:${c[1]}">${c[0]}</span>${x.det ? `<span class="det">${esc(x.det)}</span>` : ""}${(x.mus || []).map(m => `<span class="dr-m">🎵 ${esc(m)}</span>`).join("")}</div></div>`; }).join("") || '<p class="sub">Le programme sera bientôt prêt.</p>'}</div>
       <p class="maj">Mis à jour ${r.le ? "le " + esc(String(r.le).replace(/^(\d{4})-(\d\d)-(\d\d) (\d\d)h(\d\d).*/, "$3/$2 à $4h$5")) : ""} · cette page se met à jour toute seule</p>`;

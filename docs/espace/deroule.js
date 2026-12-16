@@ -52,9 +52,10 @@ window.DEROULE = (() => {
   const hTxt = x => x.n != null ? hm(x.n) : "·", hSub = x => x.n != null && x.n < 0 ? "la veille" : x.n != null && x.n >= 2880 ? "J+2" : x.estime ? "environ" : "";
   const instantane = (j, vue) => { const f = j.fiche || {}, R = j.rep || {}, L = filtre(lignes(j), vue);
     return { titre: f.titre || "", date: f.date || "", lieu: [R.salle, R.salle_adr].filter(ok).join(" · "),
-      lignes: L.map(x => ({ h: hTxt(x), s: hSub(x), t: x.t, ph: x.ph, det: x.det || "", mus: (x.mus || []).map(t => [t.titre, t.artiste].filter(Boolean).join(" · ")) })) }; };
+      lignes: L.map(x => ({ h: hTxt(x), s: hSub(x), t: x.t, ph: x.ph, det: x.det || "", mus: (x.mus || []).map(t => [t.titre, t.artiste].filter(Boolean).join(" · ")) })),
+      pl: ((window.MUSIQUE && MUSIQUE.playlistsDe) ? MUSIQUE.playlistsDe(j) : []).map(p => ({ u: p.u, nom: p.nom })) }; };
   const texte = (j, vue) => { const I = instantane(j, vue), d = I.date ? new Date(I.date + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "";
-    return ["🗓 Déroulé" + (I.titre ? " · " + I.titre : ""), [d, I.lieu].filter(Boolean).join(" · "), ""].concat(I.lignes.map(x => [x.h + (x.s ? " (" + x.s + ")" : "") + "  " + x.t + (x.det ? " — " + x.det : "")].concat(x.mus.map(m => "      🎵 " + m)).join("\n"))).join("\n"); };
+    return ["🗓 Déroulé" + (I.titre ? " · " + I.titre : ""), [d, I.lieu].filter(Boolean).join(" · "), ""].concat(I.lignes.map(x => [x.h + (x.s ? " (" + x.s + ")" : "") + "  " + x.t + (x.det ? " — " + x.det : "")].concat(x.mus.map(m => "      🎵 " + m)).join("\n"))).concat(I.pl.length ? ["", "🎧 Playlists"].concat(I.pl.map(p => p.nom + " : " + p.u)) : []).join("\n"); };
   const vuesPermises = j => j.role === "admin" && !j._orig ? ["tout", "client", "invites"] : ["client", "invites"];
   /* 🔗 pages à partager : un lien par version, mis à jour à chaque ouverture du déroulé / enregistrement */
   let tMaj = 0;
@@ -90,8 +91,11 @@ window.DEROULE = (() => {
     <h1 style="margin-top:14px">🗓 Déroulé${f.titre ? " · " + E.esc(f.titre) : ""}</h1>
     <p class="sub" style="margin-bottom:4px">${E.esc([date, lieu].filter(Boolean).join(" · "))}</p>
     <div class="dr-leg">${phs.map(p => `<span><i style="background:${PH[p][1]}"></i>${PH[p][0]}</span>`).join("")}</div>
+    ${(() => { const P = (window.MUSIQUE && MUSIQUE.playlistsDe) ? MUSIQUE.playlistsDe(j) : [], seule = P.filter(p => !phs.includes(p.k));   /* playlists sans étape dans le déroulé : en haut */
+      return seule.length ? `<div class="dr-pl" style="margin-top:10px">${seule.map(p => `<a class="chip" href="${E.esc(p.u)}" target="_blank" rel="noopener">🎧 ${E.esc(p.nom)}</a>`).join(" ")}</div>` : ""; })()}
     <div class="card" style="margin-top:12px">${L.length ? L.map(x => { const ck = hTxt(x) + "|" + x.t, F = ckGet(E.G); return `<div class="dr-l${x.sec ? " dr-sec" : ""}${CK.on && F[ck] ? " fait" : ""}">${CK.on ? `<input type="checkbox" class="dr-ck" data-ck="${E.esc(ck)}"${F[ck] ? " checked" : ""}>` : ""}<div class="dr-h">${hTxt(x)}${hSub(x) ? `<small>${hSub(x)}</small>` : ""}</div><div class="dr-b" style="background:${PH[x.ph][1]}"></div>
-      <div class="dr-t"><b>${E.esc(x.t)}</b>${x.ninv && vue !== "invites" ? ' <small title="Caché aux invités">🙈</small>' : ""}<span class="ph" style="color:${PH[x.ph][1]}">${PH[x.ph][0]}</span>${x.det ? `<span class="det">${E.esc(x.det)}</span>` : ""}
+      <div class="dr-t"><b>${E.esc(x.t)}</b>${x.ninv && vue !== "invites" ? ' <small title="Caché aux invités">🙈</small>' : ""}<span class="ph" style="color:${PH[x.ph][1]}">${PH[x.ph][0]}</span>${(() => { const P = (window.MUSIQUE && MUSIQUE.playlistsDe) ? MUSIQUE.playlistsDe(j).filter(p => p.k === x.ph) : []; if(!P.length || L.find(y => y.ph === x.ph) !== x) return "";
+        return P.map(p => ` <a class="dr-plk" href="${E.esc(p.u)}" target="_blank" rel="noopener" style="font-size:13px;white-space:nowrap;color:${PH[x.ph][1]}">🎧 playlist ↗</a>`).join(""); })()}${x.det ? `<span class="det">${E.esc(x.det)}</span>` : ""}
       ${x.mus.map(t => `<span class="dr-m">🎵 ${E.esc(t.titre || "")}${t.artiste ? ` <span style="color:var(--soft)">· ${E.esc(t.artiste)}</span>` : ""}${t.d ? ` <small style="color:var(--soft)">(départ ${Math.floor(t.d / 60)}:${String(Math.round(t.d % 60)).padStart(2, "0")})</small>` : ""}</span>`).join("")}</div></div>`; }).join("")
       : '<p class="sub" style="margin:0">Le déroulé se remplit avec les moments de la fête.</p>'}</div>
     ${vue !== "invites" && [["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).length ? `<div class="card"><h2 style="font-size:21px">À savoir</h2>${[["Contact de la salle", R.gerant], ["Traiteur", R.traiteur], ["Autres prestataires", R.presta], ["Surprises prévues", R.surprises]].filter(([, v]) => ok(v)).map(([l, v]) => `<p style="margin:6px 0"><b style="font-weight:500">${l} :</b> ${E.esc(v)}</p>`).join("")}</div>` : ""}`;
