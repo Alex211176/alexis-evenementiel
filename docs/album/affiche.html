@@ -85,7 +85,7 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
     $("fmt").innerHTML = FMT.map(([v, l]) => `<button data-f="${v}" class="${S.f === v ? "on" : ""}">${l}</button>`).join("");
     $("thm").innerHTML = THM.map(([v, l]) => `<button data-t="${v}" class="${S.t === v ? "on" : ""}">${l}</button>`).join("");
     const pv = $("prev"); pv.className = "f-" + S.f + " t-" + S.t;
-    pv.innerHTML = S.f === "chev" ? `<div class="pg"><div class="ch haut">${bloc(20)}</div><div class="ch">${bloc(20)}</div></div>`
+    pv.innerHTML = S.f === "chev" ? `<div class="pg"><div class="ch haut">${bloc(16)}</div><div class="ch">${bloc(16)}</div></div>`
       : S.f === "mini" ? `<div class="pg">${[1, 2, 3, 4].map(() => `<div class="mini">${bloc(12)}</div>`).join("")}</div>`
       : `<div class="pg">${bloc({ a4: 30, a5: 21, carte: 14 }[S.f])}</div>`;
     $("pagesize").textContent = `@page{size:${S.f === "carte" ? "100mm 150mm" : S.f === "a5" ? "A5" : "A4"};margin:0}`;
