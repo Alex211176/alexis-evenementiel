@@ -944,7 +944,8 @@ function evDelete_(album) {
   const fo = DriveApp.getFolderById(album), par = fo.getParents();
   if (!par.hasNext() || par.next().getId() !== PHOTOS_ID) return { ok: false, error: 'pas un album' };
   const plein = f => { if (f.getFiles().hasNext()) return true; const it = f.getFolders(); while (it.hasNext()) if (plein(it.next())) return true; return false; };
-  if (plein(fo)) return { ok: false, error: "L'album contient déjà des fichiers : suppression refusée" };
+  const essai = /^2099-\d\d-\d\d TEST\b/.test(fo.getName());   // espaces d'essai (date 2099, titre « TEST… ») : supprimés même avec des photos d'essai
+  if (!essai && plein(fo)) return { ok: false, error: "L'album contient déjà des fichiers : suppression refusée" };
   fo.setTrashed(true);
   const j = espFile_(album, false); if (j) j.setTrashed(true);
   let idx = {}; try { idx = JSON.parse(props_().getProperty('ESPACE_IDX') || '{}'); } catch (e) {}
