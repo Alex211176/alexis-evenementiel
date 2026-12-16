@@ -130,20 +130,17 @@ function showSent(){
 }
 
 /* ===== 💌 Un message pour les personnes fêtées : écrit ou vidéo (selfie), rangé à part et projeté à l'écran ===== */
-function messages(){
-  const box = document.createElement("section"); box.className = "moi"; box.id = "msg"; $("pr").before(box);
-  box.innerHTML = `<h2>💌 Un message pour les fêtés</h2><p>Quelques mots ou une petite vidéo face caméra : ils passeront peut-être sur l'écran pendant la soirée, et ils resteront en souvenir dans l'album.</p>
-    <textarea id="msgT" rows="3" maxlength="1500" placeholder="Votre message…" style="width:100%;margin-top:12px;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15)"></textarea>
-    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" id="msgOk" style="flex:1;width:auto;margin:0">✉️ Envoyer le message</button><button class="btn alt" type="button" id="msgV" style="flex:1;width:auto;margin:0">🎥 Message vidéo</button></div>
-    <input type="file" id="msgF" accept="video/*" capture="user" hidden><p class="note" id="msgSt"></p>`;
+/* écrit et vidéo du livre d'or (dans la carte du livre d'or) ; « organisateurs seulement » = jamais à l'écran */
+function messages(box){
+  const prive = () => (box.querySelector('input[name="vocVis"]:checked') || {}).value !== "public";
   const qui = () => { const w = ($("who").value || "").trim(); if(w.length < 2){ $("who").focus(); $("msgSt").textContent = "Indiquez d'abord votre prénom et votre nom, en haut de la page."; return ""; } store.set("invite_nom", w); return w; };
   $("msgOk").onclick = async () => { const w = qui(), t = $("msgT").value.trim(); if(!w) return; if(t.length < 2){ $("msgT").focus(); return; }
     $("msgOk").disabled = true; $("msgSt").textContent = "Envoi…";
-    try{ const j = await call({ action: "guestmsg", who: w, txt: t }); if(!j.ok) throw new Error(j.error); $("msgT").value = ""; $("msgSt").textContent = "Merci ! Votre message est bien arrivé 💌"; }
+    try{ const j = await call({ action: "guestmsg", who: w, txt: t, prive: prive() }); if(!j.ok) throw new Error(j.error); $("msgT").value = ""; $("msgSt").textContent = "Merci ! Votre message est bien arrivé 💌"; }
     catch(e){ $("msgSt").textContent = "Envoi impossible (" + e.message + "). Réessayez."; } finally{ $("msgOk").disabled = false; } };
   $("msgV").onclick = () => { if(qui()){ $("msgF").value = ""; $("msgF").click(); } };
   $("msgF").onchange = async () => { const f = $("msgF").files[0], w = qui(); if(!f || !w) return; const st = p => $("msgSt").textContent = "Envoi de votre vidéo… " + (typeof p === "number" ? p + " %" : p);
-    try{ st(0); const r = await direct(f, f.name || "message.mov", f.type || "video/quicktime", w, st, "", { msg: true, txt: $("msgT").value.trim() });
+    try{ st(0); const r = await direct(f, f.name || "message.mov", f.type || "video/quicktime", w, st, "", { msg: true, txt: $("msgT").value.trim(), prive: prive() });
       if(r === false || r === null) throw new Error("envoi"); $("msgSt").textContent = "Merci ! Votre message vidéo est bien arrivé 💌"; }
     catch(e){ $("msgSt").textContent = "Envoi impossible (" + e.message + "). Réessayez."; } };
 }
@@ -151,12 +148,17 @@ function messages(){
 /* ===== Livre d'or : message vocal laissé depuis le téléphone (après le message d'accueil s'il y en a un) ===== */
 function vocal(acc){
   const box = document.createElement("section"); box.className = "moi"; box.id = "voc"; $("pr").before(box);
-  box.innerHTML = `<h2>🎙 Laissez un message vocal</h2><p>Un mot, un souvenir, une chanson : votre message rejoindra le livre d'or audio de l'album.</p>
+  box.innerHTML = `<h2>💌 Le livre d'or</h2><p>Un mot, un souvenir, une chanson : par écrit, en vocal ou en vidéo, votre message rejoindra le livre d'or de l'album.</p>
     ${acc ? `<p style="margin-top:14px;color:var(--ink)">Écoutez d'abord le message d'accueil :</p><audio controls preload="none" style="width:100%;margin-top:6px" id="vocAcc"></audio>${acc.t ? `<p class="note" style="margin:6px 0 0;font-style:italic;text-align:left">${esc(acc.t)}</p>` : ""}` : ""}
     <p style="margin:16px 0 4px;color:var(--ink);font-size:15px">Qui pourra l'écouter ?</p>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="public" checked> Tous les visiteurs de l'album</label>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="prive"> Seulement les organisateurs de l'événement</label>
+    <p class="note" style="margin-top:4px">Visible par tous : votre message vidéo ou écrit pourra aussi passer sur l'écran pendant la fête.</p>
+    <textarea id="msgT" rows="3" maxlength="1500" placeholder="Votre message écrit…" style="width:100%;margin-top:14px;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15)"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" id="msgOk" style="flex:1;width:auto;margin:0">✉️ Envoyer l'écrit</button><button class="btn alt" type="button" id="msgV" style="flex:1;width:auto;margin:0">🎥 Message vidéo</button></div>
+    <input type="file" id="msgF" accept="video/*" capture="user" hidden><p class="note" id="msgSt"></p>
     <div id="vocRec" style="margin-top:16px"></div><p class="note" id="vocSt"></p>`;
+  messages(box);
   if(acc){ const au = $("vocAcc"), src = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(acc.id)}?alt=media&key=${CONFIG.apiKey}`;
     /* message du téléphone livre d'or (OGM.MP3 = MP2, illisible par Safari/Chrome) : converti en WAV dès l'ouverture de la page, pour qu'un seul appui sur ▶ suffise */
     const conv = async u8in => { if(au.dataset.fb) return; au.dataset.fb = 1;
@@ -393,7 +395,7 @@ async function form(){
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); messages(); vocal(chk.accueil); if(chk.faces) moi(); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
+  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });

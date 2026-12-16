@@ -103,7 +103,7 @@ function handle_(req) {
     if (req.action === 'gstlist') return gstVue_(album, gstList_(album));
     if (req.action === 'ecrget') return { ok: true, ecr: ecrEtat_(album) };
     if (req.action === 'guestmsg') return guestMsg_(album, req);
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'guestdup') return { ok: true, dup: dupCheck_(album, req.h || []) };
     if (req.action === 'facefind') return faceFind_(album, req);
@@ -891,7 +891,7 @@ function guestVid_(album, req) {
   const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
     method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size), Origin: SITE_ORIGIN },
-    payload: JSON.stringify({ name: name, parents: [folder.getId()], description: JSON.stringify(Object.assign({ invite: who, le: stamp_() }, msg ? { msg: 1, txt: String(req.txt || '').slice(0, 300) } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {})) }) });
+    payload: JSON.stringify({ name: name, parents: [folder.getId()], description: JSON.stringify(Object.assign({ invite: who, le: stamp_() }, msg ? { msg: 1, txt: String(req.txt || '').slice(0, 300), prive: req.prive === true } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {})) }) });
   const loc = r.getHeaders().Location || r.getHeaders().location;
   if (r.getResponseCode() !== 200 || !loc) return { ok: false, error: 'drive ' + r.getResponseCode() };
   return { ok: true, url: loc, name: name };
@@ -1145,10 +1145,19 @@ function partieDe_(P, le) {
   if (dj < 0 || dj > 1) return '';
   let k = ''; P.liste.forEach(x => { if (m >= x.m - 15) k = x.k; }); return k;   // un quart d'heure de marge avant le début
 }
+/* 💌 livre d'or (écrit, vocal, vidéo) sur le lien invités : seulement si l'option est prévue (prestation « Livre d'or audio » de la fiche,
+   sinon réponse du questionnaire) ; album sans espace client : proposé comme avant */
+function livreOn_(album) {
+  const d = espData_(album); if (!d) return true;
+  const P = ((d.fiche || {}).prestations || []);
+  if (P.length) return P.indexOf("Livre d'or audio") >= 0;
+  return ['Oui', "J'aimerais en savoir plus"].indexOf((d.rep || {}).opt_livre) >= 0;
+}
 /* 💌 message écrit pour les fêtés (le message vidéo passe par guestvid avec msg) */
 function guestMsg_(album, req) {
   const who = String(req.who || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60), txt = String(req.txt || '').trim().slice(0, 1500);
   if (who.length < 2) return { ok: false, error: 'nom' }; if (txt.length < 2) return { ok: false, error: 'message' };
+  if (!livreOn_(album)) return { ok: false, error: "livre d'or non prévu" };
   let fo; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { fo = subFolder_(album, MSG_NAME); } finally { lk.releaseLock(); } }
   const f = fo.createFile('Message - ' + who + ' - ' + Utilities.formatDate(new Date(), 'Europe/Paris', "HH'h'mm") + '.txt', txt, 'text/plain');
   f.setDescription(JSON.stringify({ invite: who, le: stamp_(), msg: 1, txt: txt.slice(0, 1500), prive: req.prive === true }));
