@@ -98,7 +98,7 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 </style>
 </head>
 <body>
-<header><div class="bar"><span class="brand">Alexis Événementiel 81</span><button class="btn sm" id="vcli" hidden title="Voir l'espace exactement comme le client">👁 Vue client</button><a class="btn sm" id="home" href="./" hidden>☰ Mes événements</a><button class="btn sm" id="out" hidden>Se déconnecter</button></div></header>
+<header><div class="bar"><span class="brand">Alexis Événementiel 81</span><button class="btn sm" id="ecran" hidden title="Écran de projection en direct : photos, vidéos, défis et missions des invités">📺 Écran</button><button class="btn sm" id="vcli" hidden title="Voir l'espace exactement comme le client">👁 Vue client</button><a class="btn sm" id="home" href="./" hidden>☰ Mes événements</a><button class="btn sm" id="out" hidden>Se déconnecter</button></div></header>
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
@@ -166,7 +166,7 @@ async function dashboard(){
   try{ const j = await call({ action: "evlist", pw: ADMIN }); if(!j.ok){ ADMIN = ""; store.set("bo_admin", ""); return dashboard(); } showDash(j.events); }
   catch(e){ app.innerHTML = '<p class="sub">Connexion impossible pour le moment. Réessayez.</p>'; }
 }
-function showDash(evs){
+function showDash(evs){ $("ecran").hidden = true;
   $("out").hidden = false; let filt = "actifs";
   const today = new Date().toISOString().slice(0, 10);
   const draw = () => {
@@ -242,6 +242,12 @@ function showEspace(j, pw){
   URG.bind(j, { call, G, pw, toast }); LIENS_MUS.jour((j.fiche || {}).date);   /* ⭐ toucher les étoiles règle l'urgence de cet événement (Alexis) */
   /* 👁 Vue client : toujours en haut ; l'espace tel que le client le voit (les réponses restent partagées) */
   const vc = $("vcli"), orig = j._orig; vc.hidden = !(admin || orig);
+  /* 📺 écran de projection en direct (tout ce qu'envoient les invités) : toujours à portée de main pour Alexis, jamais pour le client */
+  const ec = $("ecran"); ec.hidden = !admin;
+  ec.onclick = async () => { const w = window.open("", "_blank");
+    try{ const r = await call({ action: "guestlink", album: G, pw }); if(!r.ok) throw new Error(r.error);
+      w.location.href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(G) + "&k=" + encodeURIComponent(r.k); }
+    catch(err){ w && w.close(); toast("Lien invités introuvable (" + err.message + ")"); } };
   vc.textContent = orig ? "✕ Quitter la vue client" : "👁 Vue client"; vc.classList.toggle("pri", !!orig);
   vc.onclick = () => { app.onchange = app.onclick = app.oninput = null; history.replaceState(null, "", "?g=" + encodeURIComponent(G));
     if(orig){ orig.statut = j.statut; showEspace(orig, pw); } else showEspace(Object.assign({}, j, { role: "client", _orig: j, _vueClient: false }), pw); scrollTo(0, 0); };
