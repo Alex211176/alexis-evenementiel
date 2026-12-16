@@ -256,7 +256,7 @@ window.JEUX = (() => {
     const app = E.app, R = j.rep || {}, dis = lock ? " disabled" : "", admin = j.role === "admin";
     const J = j.jeux.missions = j.jeux.missions || { on: MISSIONS.filter(x => !x[2] || x[0] === "m22" || x[0] === "m23").slice(0, 12).map(x => x[0]), plus: [], mode: "tables", gain: "course", rythme: 15 };
     J.on = J.on || []; J.plus = J.plus || [];
-    const perso = t => String(t).replace(/la personne fêtée/g, (R.perso || (j.fiche || {}).prenoms || "la personne fêtée"));
+    const perso = t => String(t).replace(/la personne fêtée/gi, (R.perso || (j.fiche || {}).prenoms || "la personne fêtée"));
     const tables = String(R.tables_noms || "").split("\n").map(x => x.trim()).filter(Boolean);
     /* liste envoyée au lien invités : missions cochées + missions perso, les « personne fêtée » espacées (jamais deux de suite, pas en premier) */
     const liste = () => { const A = MISSIONS.filter(x => J.on.includes(x[0])).map(x => ({ id: x[0], t: perso(x[1]), f: !!x[2] })).concat(J.plus.map((t, i) => ({ id: "p" + (i + 1), t: String(t).slice(0, 120), f: /f[eê]t[eé]/i.test(t) })));
@@ -466,7 +466,7 @@ window.JEUX = (() => {
     J.plus = J.plus || { objets: [], gages: [], cadeaux: [] }; const R = J.reglages;
     const auto = gensDe(f, j.rep);
     if(!R.gens || (!R.gensManuel && JSON.stringify(R.gens) !== JSON.stringify(auto))){ R.gens = auto; if(auto.length) R.perso = auto.map(g => g.n).join(" et "); }   // suit le questionnaire tant que personne ne les a changées ici
-    const perso = t => R.gens.some(g => g.n) ? String(t).replace(/la personne fêtée/g, R.gens.filter(g => g.n).map(g => g.n).join(" et ")) : t;   // affichage seulement : le Sheet fait la même chose avec le réglage « Personne fêtée »
+    const perso = t => R.gens.some(g => g.n) ? String(t).replace(/la personne fêtée/gi, R.gens.filter(g => g.n).map(g => g.n).join(" et ")) : t;   // affichage seulement : le Sheet fait la même chose avec le réglage « Personne fêtée »
     const syncPerso = () => { R.perso = R.gens.filter(g => g.n).map(g => g.n).join(" et "); };
     const dis = lock ? " disabled" : "";
     const sv = saver(E, j, "m12", (a, b) => { const ra = a.reglages || {}, rb = b.reglages || {};
