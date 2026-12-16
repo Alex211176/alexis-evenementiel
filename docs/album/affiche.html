@@ -63,7 +63,9 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
     <label>Date / sous-titre<input id="iD" maxlength="80"></label>
     <label>Message<input id="iM" maxlength="90"></label>
     <label>Petit texte<textarea id="iS" rows="2" maxlength="220"></textarea></label>
-    <button class="go" id="pr">🖨 Imprimer / enregistrer en PDF</button>
+    <button class="go" id="pdf">📄 Télécharger le PDF (format exact)</button>
+    <button class="go" id="pr" style="background:#fff;color:#222;border:1px solid #ccc">🖨 Imprimer directement (ordinateur)</button>
+    <p class="aide" id="pdfst" style="display:none"></p>
   </div>
 </div>
 <div id="prev"></div>
@@ -114,7 +116,21 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
     try{ localStorage.setItem(cle, JSON.stringify(S)); }catch(e){}
   }
   [["iK", "k"], ["iT", "ti"], ["iD", "d"], ["iM", "m"], ["iS", "s"]].forEach(([id, k]) => { $(id).value = S[k]; $(id).oninput = () => { S[k] = $(id).value; draw(); }; });
-  document.body.addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; if(b.dataset.f){ S.f = b.dataset.f; draw(); } else if(b.dataset.t){ S.t = b.dataset.t; draw(); } else if(b.id === "pr") print(); });
+  document.body.addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; if(b.dataset.f){ S.f = b.dataset.f; draw(); } else if(b.dataset.t){ S.t = b.dataset.t; draw(); } else if(b.id === "pr") print(); else if(b.id === "pdf") pdf(); });
+  /* 📄 PDF aux dimensions exactes du papier (l'aperçu d'impression de l'iPhone force l'A4) : chaque page est photographiée à 300 dpi puis posée sur une page PDF à la bonne taille */
+  const load = u => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = u; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  async function pdf(){ const st = $("pdfst"), pv = $("prev"); st.style.display = "block"; st.textContent = "Préparation du PDF…";
+    try{ if(!window.html2canvas) await load("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"); if(!window.jspdf) await load("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
+      try{ await document.fonts.ready; }catch(e){}
+      const [w, h] = S.f === "dnp" ? [101.6, 152.4] : S.f === "a5" ? [148, 210] : [210, 297], zoom = pv.style.zoom; pv.style.zoom = 1;
+      const pages = [...pv.querySelectorAll(".pg")], doc = new jspdf.jsPDF({ unit: "mm", format: [w, h], orientation: "portrait" });
+      for(let i = 0; i < pages.length; i++){ st.textContent = "Page " + (i + 1) + " / " + pages.length + "…";
+        const c = await html2canvas(pages[i], { scale: 300 / 96, backgroundColor: null, useCORS: true, logging: false });
+        if(i) doc.addPage([w, h], "portrait"); doc.addImage(c.toDataURL("image/jpeg", .93), "JPEG", 0, 0, w, h); }
+      pv.style.zoom = zoom;
+      const nom = ((modeT ? "QR tables" : "Affiche QR") + " - " + (P.get("t") || "evenement")).replace(/[^\w\sÀ-ÿ-]/g, "").trim() + ".pdf";
+      doc.save(nom); st.textContent = "✓ PDF prêt : " + pages.length + " page" + (pages.length > 1 ? "s" : "") + " de " + w + " × " + h + " mm. Sur iPhone : ouvre-le, puis Partager ▸ Imprimer (ou Enregistrer dans Fichiers).";
+    }catch(err){ pv.style.zoom = ""; st.textContent = "PDF impossible (" + (err.message || err) + ")."; } }
   if(!P.get("k")) $("ev").textContent = "⚠️ Ouvre cette page depuis ton espace (bouton 📺 Écran ▸ Affiche QR, ou Missions photo ▸ QR codes des tables).";
   draw();
 })();
