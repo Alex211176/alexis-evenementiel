@@ -89,13 +89,15 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist') {
     const k = props_().getProperty('gst_' + album);
     /* recherche par selfie depuis la vitrine (sans clé) : permise pour tout album publié (dossier « Photos »), comme les cœurs */
     const vitrine = !req.k && /^face(find|fb|erase|add)$/.test(req.action) && (() => { try { const pa = DriveApp.getFolderById(album).getParents(); return pa.hasNext() && pa.next().getName() === 'Photos'; } catch (e) { return false; } })();
     if (!vitrine && (!k || k !== String(req.k || ''))) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
     if (req.action === 'defires') return defiRes_(album);
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'misres') return misRes_(album);
+    if (req.action === 'gstlist') return gstList_(album);
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'guestdup') return { ok: true, dup: dupCheck_(album, req.h || []) };
     if (req.action === 'facefind') return faceFind_(album, req);
@@ -744,12 +746,18 @@ function guestPut_(album, req) {
   if (!bytes.length || bytes.length > 30e6) return { ok: false, error: 'taille' };
   const orig = String(req.name || 'photo.jpg').replace(/[\/\\]/g, '-').slice(0, 80);
   const defi = /^[\w-]{10,}$/.test(String(req.defi || '')) ? String(req.defi) : '';
-  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
-  const name = (defi ? 'Défi - ' : '') + who + ' - ' + orig;
+  /* 🎯 mission relevée : seulement une mission ouverte de la liste des clients ; la table (lien QR de la table) est gardée */
+  const mc = req.mission ? misConf_(album) : null, mis = mc && (mc.liste || []).find(x => x.id === String(req.mission) && x.ouverte);
+  if (req.mission && !mis) return { ok: false, error: 'mission fermée' };
+  const table = String(req.table || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, mis ? MIS_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
+  const name = (mis ? 'Mission - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
-  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {})));
+  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, table ? { table: table } : {})));
   if (defi) CacheService.getScriptCache().remove('dr_' + album);
+  if (mis) CacheService.getScriptCache().remove('mr_' + album);
+  CacheService.getScriptCache().remove('gl_' + album);
   return { ok: true, id: f.getId(), name: name };
 }
 
@@ -1039,6 +1047,48 @@ function defisAlbum_(album) {   // tous les défis, sauf si les clients n'en ont
   if (mode === 'exclure') return all.filter(x => off.indexOf(x.id) < 0);
   return mode === 'garder' && on.length ? all.filter(x => on.indexOf(x.id) >= 0) : all;
 }
+/* ---------- 🎯 Missions photo : configurées par le client dans l'espace (jeux.missions), relevées sur le lien invités ---------- */
+const MIS_NAME = 'Missions photo';
+function misConf_(album) {
+  const d = espData_(album) || {}, J = (d.jeux || {}).missions || {}, C = (d.jeux || {}).choix || {};
+  if (C.missions === 'non' || !(J.liste || []).length) return null;
+  const debut = J.debut ? Date.parse(J.debut) : 0, pas = Math.max(0, +J.rythme || 0) * 60000, now = Date.now();
+  const tables = String((d.rep || {}).tables_noms || '').split('\n').map(x => x.trim()).filter(String).slice(0, 60);
+  const liste = J.liste.slice(0, 60).map((m, i) => { const ouv = debut ? debut + i * pas : 0, ouverte = !!debut && now >= ouv;
+    return Object.assign({ id: String(m.id), ouverte: ouverte, ouv: ouv ? new Date(ouv).toISOString() : '' }, ouverte ? { t: String(m.t || '') } : {}); });
+  return { lance: !!debut, mode: J.mode === 'solo' || !tables.length ? 'solo' : 'tables', gain: J.gain === 'vote' ? 'vote' : 'course', tables: tables, liste: liste, maintenant: new Date(now).toISOString() };
+}
+function misRes_(album) {
+  const c = CacheService.getScriptCache(), hit = c.get('mr_' + album); if (hit) return JSON.parse(hit);
+  const conf = misConf_(album) || { liste: [], mode: 'solo', gain: 'course' }, out = [], fo = DriveApp.getFolderById(album).getFoldersByName(MIS_NAME);
+  if (fo.hasNext()) { const it = fo.next().getFiles();
+    while (it.hasNext()) { const f = it.next(); let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {}
+      if (!x.mission || x.prive || f.isTrashed()) continue; out.push({ id: f.getId(), mission: x.mission, t: x.missionT || '', who: x.invite || '', table: x.table || '', le: x.le || '' }); } }
+  out.sort((a, b) => String(a.le).localeCompare(String(b.le)));
+  let likes = {}; if (conf.gain === 'vote') { try { const ld = likesData_(album); Object.keys(ld.u).forEach(k => ld.u[k].ids.forEach(id => likes[id] = (likes[id] || 0) + 1)); } catch (e) {} }
+  const qui = x => conf.mode === 'tables' ? (x.table || 'Sans table') : x.who, pts = {}, faites = {};
+  const ajoute = (u, le) => { pts[u] = pts[u] || { n: u, p: 0, le: '' }; pts[u].p++; if (le > pts[u].le) pts[u].le = le; };
+  if (conf.gain === 'vote') { const best = {}; out.forEach(x => { x.likes = likes[x.id] || 0; const b = best[x.mission]; if (!b || x.likes > b.likes) best[x.mission] = x; });
+    Object.keys(best).forEach(m => { if (best[m].likes > 0) { best[m].win = true; ajoute(qui(best[m]), best[m].le); } }); }
+  else out.forEach(x => { const k = x.mission + '|' + qui(x); if (!faites[k]) { faites[k] = 1; x.win = true; ajoute(qui(x), x.le); } });   // la 1re photo de chaque mission, pour chaque équipe
+  const classement = Object.values(pts).sort((a, b) => b.p - a.p || String(a.le).localeCompare(String(b.le)));
+  const r = { ok: true, res: out.reverse(), classement: classement, mode: conf.mode, gain: conf.gain };
+  try { c.put('mr_' + album, JSON.stringify(r), 30); } catch (e) {}
+  return r;
+}
+/* 📺 diaporama en direct : tout ce qui arrive des invités (photos, vidéos, défis, missions, photobooth) */
+function gstList_(album) {
+  const c = CacheService.getScriptCache(), hit = c.get('gl_' + album); if (hit) return JSON.parse(hit);
+  const out = [], root = DriveApp.getFolderById(album);
+  [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], ['Photobooth', 'photobooth']].forEach(([n, k]) => { const fo = root.getFoldersByName(n); if (!fo.hasNext()) return;
+    const it = fo.next().getFiles(); let lus = 0;
+    while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!/^(image|video)\//.test(m) || f.isTrashed()) continue;
+      let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive) continue;
+      out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, k: k, who: x.invite || '', t: x.missionT || x.defiT || '', defi: x.defi || '', table: x.table || '', le: x.le || f.getDateCreated().toISOString() }); } });
+  out.sort((a, b) => String(b.le).localeCompare(String(a.le)));
+  const r = { ok: true, res: out.slice(0, 400) }; try { c.put('gl_' + album, JSON.stringify(r), 20); } catch (e) {}
+  return r;
+}
 function defiRes_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('dr_' + album); if (hit) return JSON.parse(hit);
   const out = [], fo = DriveApp.getFolderById(album).getFoldersByName(DEFI_NAME);
@@ -1104,14 +1154,15 @@ function trameAdd_(cat, membres, pub, nomDonne) {
   return { ok: true, id: String(maxId + 1), ligne: last + 1 };
 }
 function espJeu_(album, role, g, data, resume, who) {
-  if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
+  if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique', 'missions'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
   if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
   const txt = JSON.stringify(data); if (txt.length > 90000) return { ok: false, error: 'trop long' };
   d.jeux = d.jeux || {}; const prev = d.jeux[g] || {};
   if (g === 'm12' && prev.secret && role !== 'admin') return { ok: false, error: 'secret' };
   const nv = JSON.parse(txt); nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_(); if (prev.pdfs) nv.pdfs = prev.pdfs;   // versions PDF : écrites par le serveur seulement
-  if (g === 'm12' && !('secret' in nv) && prev.secret) nv.secret = true;   // seul Alexis lève le secret (secret: false)
+  if (g === 'm12' && !('secret' in nv) && prev.secret) nv.secret = true;
+  if (g === 'missions' && role !== 'admin') { if (prev.debut) nv.debut = prev.debut; else delete nv.debut; }   // seul Alexis lance les missions le jour J   // seul Alexis lève le secret (secret: false)
   d.jeux[g] = nv;
   if (resume) d.hist.push({ le: stamp_(), par: role === 'admin' ? 'Alexis' : (who.slice(0, 60) || 'Client'), champ: 'jeu.' + g, avant: '', apres: resume.slice(0, 600) });
   d.hist = d.hist.slice(-3000); espSave_(album, d);

@@ -143,6 +143,7 @@ window.JEUX = (() => {
           const fini = (g, suite) => C[g] === "non" || (C[g] === "oui" && suite);
           const L = [
             ["bin", fini("bin", nb && nb.length), `<a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes${badge(j, "bin")}<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>`],
+            ["missions", fini("missions", ((j.jeux.missions || {}).liste || []).length), `<a class="qsec" data-g="missions"><span class="ic">🎯</span><div class="t">Missions photo${badge(j, "missions")}<small>Des situations à prendre en photo pendant la fête, par table ou chacun pour soi, avec classement à l'écran${((j.jeux.missions || {}).liste || []).length ? " · " + j.jeux.missions.liste.length + " missions" : ""}</small></div><span style="color:var(--soft)">›</span></a>`],
             ["defis", fini("defis", true), `<a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo${badge(j, "defis")}<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>`],
             ...Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices || []).filter(x => x.jeu === k); return [k, fini(k, cp.length), `<a class="qsec" data-g="${k}"><span class="ic">${S.ic}</span><div class="t">${S.t}${badge(j, k)}<small>Une surprise préparée en secret par un ami${cp.length ? " · confié à " + E.esc(cp.map(x => x.nom).join(", ")) : ""}</small></div><span style="color:var(--soft)">›</span></a>`]; }),
             ...ANIMS.filter(a => !a.si || a.si(R)).map(a => [a.g, R[a.k] === "Non" || (R[a.k] === "Oui" && a.q.every(k => !Q[k] || (a.opt || []).includes(k) || (Q[k].vis && !Q[k].vis(R)) || (Array.isArray(R[k]) ? R[k].length : R[k] != null && String(R[k]).trim() !== ""))), `<a class="qsec" data-g="${a.g}"><span class="ic">${a.ic}</span><div class="t">${a.t}${repBadge(j, a.k)}<small>${a.d}</small></div><span style="color:var(--soft)">›</span></a>`]),
@@ -152,9 +153,10 @@ window.JEUX = (() => {
             .map(([g, f, h]) => U ? h.replace('<small>', U.etoiles(j, "a:" + g, !!f) + '<small>') : h).join(""); })()}
         </div>`;
       if(j.role === "admin") app.insertAdjacentHTML("beforeend", `<div class="card priv"><h2 style="font-size:23px">Tes trames</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Ce que tu coches dans les trames devient la présélection proposée à tous les clients.</small>
-        <div class="row"><a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/1bSMczmy79GEPpVx0aj2MHZ5c63c0Iydq7vds9ea8LMI/edit">🎭 Trame binômes</a><a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/1XDNUq-WFIcvWWHmywRxHmFAN5zduffTOZmp-SpxWlIM/edit">📅 Trame 12 mois</a><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1Pg2da7txrMPuwMVdATRLDZXTdI5Ubdk6">📸 Défis photo</a><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1yh-anDvw14JtlQ32AM9mqaa6QmpvHQLM">📁 Copies des clients</a></div></div>`);
+        <div class="row"><a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/1bSMczmy79GEPpVx0aj2MHZ5c63c0Iydq7vds9ea8LMI/edit">🎭 Trame binômes</a><a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/1XDNUq-WFIcvWWHmywRxHmFAN5zduffTOZmp-SpxWlIM/edit">📅 Trame 12 mois</a><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1Pg2da7txrMPuwMVdATRLDZXTdI5Ubdk6">📸 Défis photo</a><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1yh-anDvw14JtlQ32AM9mqaa6QmpvHQLM">📁 Copies des clients</a><button class="btn sm" data-diapo="1">📺 Diaporama en direct</button></div></div>`);
       document.getElementById("jxback").onclick = E.back;
       app.querySelectorAll("[data-g]").forEach(a => a.onclick = () => view(E, j, a.dataset.g));
+      app.querySelectorAll("[data-diapo]").forEach(b => b.onclick = () => diapo(E));
       scrollTo(0, 0); return;
     }
     const an = ANIMS.find(a => a.g === g); if(an){
@@ -164,7 +166,7 @@ window.JEUX = (() => {
         const deja = [].concat((j.rep || {}).blind_pl || []).filter(x => !L.includes(x)); L.push(...deja);   // un choix retiré depuis reste visible
       }
       animV(E, j, an); scrollTo(0, 0); return; }
-    (g === "bin" ? binomes : g === "defis" ? defisV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
+    (g === "bin" ? binomes : g === "defis" ? defisV : g === "missions" ? missionsV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
   }
 
   /* ---------------- complices : confier un jeu en secret à un ami (lien + code à lui envoyer) ---------------- */
@@ -236,6 +238,79 @@ window.JEUX = (() => {
       if(t.type !== "checkbox") return; const k = J.mode === "garder" ? "on" : "off";
       J[k] = [...app.querySelectorAll(".card input[type=checkbox]:checked")].map(i => i.value); sv.later(); const y = scrollY; draw(); scrollTo(0, y); };
     draw();
+  }
+
+  /* ---------------- 🎯 Missions photo : une liste de situations à photographier pendant la fête (par table ou chacun pour soi) ----------------
+     f: concerne les personnes fêtées (espacées dans l'ordre d'ouverture, pour éviter la ruée sur elles dès la première minute) */
+  const MISSIONS = [
+    ["m01", "La grimace collective de toute la table"], ["m02", "Trinquer avec la table voisine"], ["m03", "Trois générations sur la même photo"],
+    ["m04", "Quelqu'un qui danse pieds nus"], ["m05", "Le plus beau chapeau (ou ce qui en fait office)"], ["m06", "Une photo avec le DJ", 0],
+    ["m07", "Une pyramide humaine (sans se blesser !)"], ["m08", "Le meilleur fou rire de la soirée"], ["m09", "Une chorégraphie à au moins 5"],
+    ["m10", "Un selfie avec quelqu'un que vous ne connaissiez pas avant ce soir"], ["m11", "Le premier bâillement de la soirée"], ["m12", "Toute la table qui fait semblant de dormir"],
+    ["m13", "Un bisou… sur la joue d'un inconnu (consentant !)"], ["m14", "Le plus beau saut sur la piste de danse"], ["m15", "Une photo de famille façon années 80"],
+    ["m16", "Un objet de la déco détourné avec humour"], ["m17", "Les chaussures de toute la table en cercle"], ["m18", "Le cœur avec les mains, à 10 personnes"],
+    ["m19", "Recréer la couverture d'un album célèbre"], ["m20", "Un toast porté en levant le petit doigt"], ["m21", "La photo la plus floue (exprès)"],
+    ["m22", "Un selfie avec la personne fêtée", 1], ["m23", "Faire rire la personne fêtée", 1], ["m24", "La personne fêtée portée en triomphe", 1],
+    ["m25", "Un câlin de groupe autour de la personne fêtée", 1], ["m26", "Le gâteau (ou le dessert) avant qu'il disparaisse", 1], ["m27", "Recréer une photo d'enfance de la personne fêtée", 1] ];
+  function missionsV(E, j, C, lock){
+    const app = E.app, R = j.rep || {}, dis = lock ? " disabled" : "", admin = j.role === "admin";
+    const J = j.jeux.missions = j.jeux.missions || { on: MISSIONS.filter(x => !x[2] || x[0] === "m22" || x[0] === "m23").slice(0, 12).map(x => x[0]), plus: [], mode: "tables", gain: "course", rythme: 15 };
+    J.on = J.on || []; J.plus = J.plus || [];
+    const perso = t => String(t).replace(/la personne fêtée/g, (R.perso || (j.fiche || {}).prenoms || "la personne fêtée"));
+    const tables = String(R.tables_noms || "").split("\n").map(x => x.trim()).filter(Boolean);
+    /* liste envoyée au lien invités : missions cochées + missions perso, les « personne fêtée » espacées (jamais deux de suite, pas en premier) */
+    const liste = () => { const A = MISSIONS.filter(x => J.on.includes(x[0])).map(x => ({ id: x[0], t: perso(x[1]), f: !!x[2] })).concat(J.plus.map((t, i) => ({ id: "p" + (i + 1), t: String(t).slice(0, 120), f: /f[eê]t[eé]/i.test(t) })));
+      const N = A.filter(x => !x.f), F = A.filter(x => x.f), out = []; while(N.length || F.length){ if(N.length) out.push(N.shift()); if(N.length) out.push(N.shift()); if(F.length) out.push(F.shift()); } return out; };
+    const sv = saver(E, j, "missions", (a, b) => [diff(a.on, b.on, id => (MISSIONS.find(x => x[0] === id) || [, id])[1]), JSON.stringify(a.plus) !== JSON.stringify(b.plus) ? "missions perso : " + b.plus.join(" ; ") : "",
+      a.mode !== b.mode ? "équipes : " + b.mode : "", a.gain !== b.gain ? "gagner : " + b.gain : "", a.rythme !== b.rythme ? "rythme : " + b.rythme + " min" : "", a.debut !== b.debut ? (b.debut ? "lancées" : "arrêtées") : ""].filter(Boolean).join(" · "));
+    const chips = (nom, L, v) => `<div class="chips" style="margin-top:8px">${L.map(([k, l]) => `<label class="chip${String(v) === String(k) ? " on" : ""}"><input type="radio" name="${nom}" value="${k}"${String(v) === String(k) ? " checked" : ""}${dis}>${l}</label>`).join("")}</div>`;
+    const draw = () => { J.liste = liste();
+      const lien = (j.album && j.album.k) || "", base = location.origin + "/album/envoi.html?g=" + encodeURIComponent(E.G);
+      app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">🎯 Missions photo</h1>
+      <p class="sub">Une liste de situations à prendre en photo pendant la fête (« trinquer avec la table voisine », « trois générations sur la même photo »…). Vos invités les relèvent depuis leur téléphone, sur le même lien que pour envoyer leurs photos ; le classement passe sur l'écran. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "missions", lock)}
+      <div class="card"><b style="font-weight:400">Qui joue contre qui ?</b>${chips("jxmm", [["tables", "🍽 Par table"], ["solo", "🙋 Chacun pour soi"]], J.mode)}
+        ${J.mode === "tables" ? `<small style="display:block;color:var(--soft);margin-top:6px">${tables.length ? "Vos tables : " + tables.map(E.esc).join(" · ") : "⚠️ Donnez les noms de vos tables dans le questionnaire (rubrique « Les invités »)."}</small>` : ""}
+        <b style="font-weight:400;display:block;margin-top:14px">Comment gagner une mission ?</b>${chips("jxmg", [["course", "⚡ La 1re photo la valide"], ["vote", "♥ La photo la plus aimée"]], J.gain)}
+        <small style="display:block;color:var(--soft);margin-top:4px">${J.gain === "course" ? "Chaque " + (J.mode === "tables" ? "table" : "joueur") + " marque 1 point par mission relevée." : "Les invités votent ♥ ; la photo la plus aimée de chaque mission rapporte le point."}</small>
+        <b style="font-weight:400;display:block;margin-top:14px">À quel rythme ?</b>${chips("jxmr", [[0, "Toutes dès le début"], [10, "Une nouvelle toutes les 10 min"], [15, "Toutes les 15 min"], [20, "Toutes les 20 min"]], J.rythme)}
+        <small style="display:block;color:var(--soft);margin-top:4px">Les missions qui concernent la personne fêtée sont espacées, jamais au début.</small></div>
+      <div class="card"><b style="font-weight:400">Les missions</b> <small style="color:var(--soft)">(${J.liste.length} choisies)</small>
+        ${MISSIONS.map(x => `<label class="jx-g"><input type="checkbox" value="${x[0]}"${J.on.includes(x[0]) ? " checked" : ""}${dis}><span class="t">${E.esc(perso(x[1]))}${x[2] ? ' <span class="jx-tag">🎂 fêtée</span>' : ""}</span></label>`).join("")}
+        <label class="f" for="jxmp">Vos missions à vous (une par ligne)</label><textarea id="jxmp"${dis} placeholder="Ex. : Une photo avec le chien de la mariée">${E.esc(J.plus.join("\n"))}</textarea></div>
+      ${admin ? `<div class="card priv"><b style="font-weight:400">🔒 Le jour J</b>
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${J.debut ? `<span class="jx-tag" style="color:var(--ok)">▶ lancées à ${new Date(J.debut).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span><button class="btn sm" id="jxmstop">⏹ Arrêter</button>` : '<button class="btn pri sm" id="jxmgo">▶ Lancer les missions maintenant</button>'}
+        <button class="btn sm" id="jxmqr">🖨 QR codes des tables (PDF)</button><button class="btn sm" data-diapo="1">📺 Diaporama en direct</button></div>
+        <small style="display:block;color:var(--soft);margin-top:6px">Le diaporama et les QR utilisent le lien invités de l'album (créé dans la vitrine).</small></div>` : ""}`;
+      wireChoix(E, j, "missions");
+      document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
+      const go = document.getElementById("jxmgo"); go && (go.onclick = () => { J.debut = new Date().toISOString(); sv.later(); sv.flush(); E.toast("▶ Missions lancées"); draw(); });
+      const st = document.getElementById("jxmstop"); st && (st.onclick = () => { if(!confirm("Arrêter les missions ? (les photos déjà envoyées restent)")) return; delete J.debut; sv.later(); sv.flush(); draw(); });
+      const qr = document.getElementById("jxmqr"); qr && (qr.onclick = () => qrTables(E, j, tables));
+      app.querySelectorAll("[data-diapo]").forEach(b => b.onclick = () => diapo(E));
+    };
+    app.onchange = e => { const t = e.target;
+      if(t.name === "jxmm") J.mode = t.value; else if(t.name === "jxmg") J.gain = t.value; else if(t.name === "jxmr") J.rythme = +t.value;
+      else if(t.type === "checkbox" && /^m\d\d$/.test(t.value)) J.on = [...app.querySelectorAll(".jx-g input:checked")].map(i => i.value);
+      else if(t.id === "jxmp") J.plus = t.value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 30);
+      else return; sv.later(); const y = scrollY; draw(); scrollTo(0, y); };
+    draw(); sv.later();   // la liste ordonnée (envoyée au lien invités) est enregistrée dès la 1re ouverture
+  }
+  /* 📺 diaporama en direct de tout ce qu'envoient les invités (photos, vidéos, défis, missions, photobooth), avec le lien invités */
+  async function diapo(E){ const w = window.open("", "_blank");
+    try{ const r = await E.call({ action: "guestlink", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
+      w.location.href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(E.G) + "&k=" + encodeURIComponent(r.k); }catch(err){ w && w.close(); E.toast("Lien invités introuvable (" + err.message + ")"); } }
+  /* 🖨 une page à imprimer : un QR par table (le lien invités + la table), prêt à poser sur les tables */
+  async function qrTables(E, j, tables){
+    let k = ""; try{ const r = await E.call({ action: "guestlink", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error); k = r.k; }catch(err){ return E.toast("Lien invités introuvable (" + err.message + ") : crée-le d'abord dans la vitrine."); }
+    if(!window.qrcode) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+    const base = location.origin + "/album/envoi.html?g=" + encodeURIComponent(E.G) + "&k=" + encodeURIComponent(k), titre = (j.fiche || {}).titre || "";
+    const T = tables.length ? tables : ["Tous les invités"];
+    const w = window.open("", "_blank"); if(!w) return E.toast("Autorisez les fenêtres pour imprimer");
+    w.document.write(`<!DOCTYPE html><meta charset="utf-8"><title>QR des tables · ${E.esc(titre)}</title><style>body{font-family:Jost,system-ui,sans-serif;margin:0}.p{page-break-after:always;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4vh}
+      h1{font:400 48px Georgia,serif;margin:0 0 6px}h2{font-weight:400;font-size:22px;color:#666;margin:0 0 26px}svg{width:62vmin;height:62vmin}p{font-size:20px;margin:22px 0 0;max-width:600px}</style>` +
+      T.map(t => { const u = base + (tables.length ? "&t=" + encodeURIComponent(t) : ""), q = qrcode(0, "M"); q.addData(u); q.make();
+        return `<div class="p"><h1>${E.esc(tables.length ? "Table " + t : titre)}</h1><h2>${E.esc(titre)}</h2>${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}<p>📸 Scannez pour partager vos photos et relever les missions${tables.length ? " de votre table" : ""} !</p></div>`; }).join("") + "<script>setTimeout(()=>print(),400)<\/script>");
+    w.document.close();
   }
 
   const IAU = {};   /* univers proposés par l'IA : catégorie et public (pour « À ma trame ») */

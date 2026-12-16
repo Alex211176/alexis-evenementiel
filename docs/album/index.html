@@ -488,7 +488,11 @@ function renderDefis(s, list){
   if(BO.role === "admin"){ const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.textContent = "📺 Écran géant (projection automatique)"; b.style.cssText = "display:block;margin:0 auto 16px";
     b.onclick = async () => { const w = window.open("", "_blank"); try{ const j = await boCall({ action: "guestlink", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
       w.location.href = location.origin + location.pathname.replace(/[^/]*$/, "") + "defis-ecran.html?g=" + encodeURIComponent(rootId) + "&k=" + encodeURIComponent(j.k); }catch(e){ w && w.close(); alert("Lien impossible (" + (e.message || e) + ")"); } };
-    g.prepend(b); }
+    g.prepend(b);
+    const b2 = document.createElement("button"); b2.className = "chip"; b2.type = "button"; b2.textContent = "📺 Diaporama de toutes les photos des invités"; b2.style.cssText = "display:block;margin:0 auto 10px";
+    b2.onclick = async () => { const w = window.open("", "_blank"); try{ const j = await boCall({ action: "guestlink", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
+      w.location.href = location.origin + location.pathname.replace(/[^/]*$/, "") + "diaporama.html?g=" + encodeURIComponent(rootId) + "&k=" + encodeURIComponent(j.k); }catch(e){ w && w.close(); alert("Lien impossible (" + (e.message || e) + ")"); } };
+    g.prepend(b2); }
 }
 /* le modèle en grand, par-dessus tout (y compris la visionneuse) : un toucher ferme */
 function voirModele(id, t){

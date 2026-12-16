@@ -53,6 +53,7 @@ window.QUEST = (() => {
       { k: "ad_vh", t: "n", l: "Adultes au vin d'honneur / à l'apéritif", a: "Approximatif", v2: "Nombre d'adultes au vin d'honneur" },
       { devis: 1, k: "ad_repas", t: "n", l: "Adultes au repas", a: "Approximatif", v2: "Nombre d'adultes au repas", old: 9 },
       { k: "tables", t: "n", l: "Nombre de tables", a: "Utile pour le Bingo Disco et le blind test par table", v2: "Nombre de tables" },
+      { k: "tables_noms", t: "p", l: "Noms ou numéros de vos tables (un par ligne)", a: "Facultatif · utile pour les missions photo par table et le plan de table", v2: "Noms des tables" },
       { k: "connaissent", t: "r", l: "Vos invités se connaissent-ils bien ?", o: ["Oui", "La plupart", "Peu", "Pas du tout"], v2: "Les deux familles se connaissent-elles bien ?", old: 6 },
       { devis: 1, k: "enfants", t: "r", l: "Y aura-t-il des enfants ?", o: ON, v2: "Y aura-t-il des enfants ?" },
       { devis: 1, k: "enf4", t: "n", l: "Enfants de moins de 4 ans", fait: rep => rep.enf10 != null && String(rep.enf10).trim() !== "", si: ["enfants", ["Oui"]], v2: "Nombre d'enfants de moins de 4 ans" },

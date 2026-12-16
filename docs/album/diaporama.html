@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>📺 Diaporama en direct</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:-apple-system,system-ui,"Helvetica Neue",sans-serif;overflow:hidden;cursor:none}
+body.souris{cursor:default}
+#fond{position:fixed;inset:-5vh;background:center/cover no-repeat;filter:blur(40px) brightness(.45);transform:scale(1.1);transition:background-image .6s}
+#s{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#s img,#s video{max-width:100%;max-height:100%;object-fit:contain;animation:apparait .7s ease}
+@keyframes apparait{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:2.2vh 3vw;background:linear-gradient(transparent,rgba(0,0,0,.85));display:flex;align-items:flex-end;justify-content:space-between;gap:2vw}
+#t{font-size:3.6vh;font-weight:600}#w{font-size:2.6vh;opacity:.85;margin-top:.6vh}
+.tag{display:inline-block;background:#ffd60a;color:#111;border-radius:99px;padding:.4vh 1.4vw;font-size:2.2vh;font-weight:700;margin-right:1vw;vertical-align:middle}
+.tag.new{background:#ff375f;color:#fff}
+#qr{position:fixed;top:3vh;right:2.5vw;background:#fff;color:#111;border-radius:1.6vh;padding:1.4vh;text-align:center;width:17vh;box-shadow:0 1vh 3vh rgba(0,0,0,.5)}
+#qr svg{width:100%;height:auto;display:block}#qr b{display:block;font-size:1.7vh;margin-top:.8vh;line-height:1.25}
+#vide{font-size:4vh;opacity:.85;text-align:center;padding:0 10vw}
+#ann{position:fixed;left:50%;top:5vh;transform:translateX(-50%);background:rgba(20,20,20,.88);border:.3vh solid #ffd60a;border-radius:2vh;padding:2vh 3vw;font-size:3.6vh;text-align:center;max-width:70vw;box-shadow:0 1vh 4vh rgba(0,0,0,.6)}
+#ann small{display:block;font-size:2.2vh;color:#ffd60a;letter-spacing:.15em;text-transform:uppercase;margin-bottom:.8vh}
+#clt{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#2a2238,#07060b);display:flex;flex-direction:column;align-items:center;justify-content:center;animation:apparait .6s}
+#clt h1{font:400 8vh Georgia,serif;margin:0 0 4vh}
+#clt ol{list-style:none;margin:0;padding:0;width:min(80vw,110vh)}
+#clt li{display:flex;justify-content:space-between;font-size:4.4vh;padding:1.4vh 2vw;border-bottom:1px solid rgba(255,255,255,.12)}
+#clt li b{color:#ffd60a}
+.pod{display:flex;align-items:flex-end;gap:3vw;margin-top:2vh}
+.pod div{text-align:center;width:22vw}
+.pod .c{background:linear-gradient(#ffd60a,#b8860b);color:#111;border-radius:1.4vh 1.4vh 0 0;display:flex;align-items:flex-start;justify-content:center;font-size:9vh;font-weight:800;padding-top:2vh}
+.pod .n{font-size:4.4vh;margin-bottom:1.4vh}.pod .p{font-size:2.8vh;opacity:.8;margin-bottom:1vh}
+#aide{position:fixed;bottom:2vh;left:50%;transform:translateX(-50%);font-size:1.8vh;opacity:0;transition:opacity .4s;background:rgba(255,255,255,.14);padding:1vh 1.4vw;border-radius:1vh}
+body.souris #aide{opacity:.95}
+</style></head>
+<body>
+<div id="fond"></div>
+<div id="s"><p id="vide">📸 Les photos de vos invités arrivent ici dès qu'ils les envoient…</p></div>
+<div id="bar" hidden><div><div id="t"></div><div id="w"></div></div></div>
+<div id="qr" hidden></div>
+<div id="ann" hidden></div>
+<div id="clt" hidden></div>
+<div id="aide">F : plein écran · ← → : défiler · Espace : pause · S : son des vidéos · C : classement · P : podium · Q : QR code</div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+/* 📺 Diaporama en direct : tout ce que les invités envoient (photos, vidéos, défis photo, missions photo, photobooth), le plus récent d'abord,
+   les nouveautés passent tout de suite. QR « Envoyez vos photos » dans un coin ; si les missions photo sont lancées : annonce des nouvelles missions
+   et classement toutes les quelques minutes, podium à la demande (touche P). Lien : ?g=<album>&k=<clé invités> (ouvert depuis l'espace ou la vitrine). */
+(() => {
+  const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec", KEY = "AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo";
+  const P = new URLSearchParams(location.search), album = P.get("g") || "", k = P.get("k") || "";
+  const $ = id => document.getElementById(id), esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const W = Math.min(2560, Math.ceil(screen.width * (devicePixelRatio || 1) / 100) * 100);
+  const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, media = id => `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&key=${KEY}`;
+  const call = b => fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album, k }, b)) }).then(r => r.json());
+  let L = [], vus = new Set(), file = [], i = -1, pause = false, son = P.get("son") === "1", tmr = 0, dur = +(P.get("s") || 8) * 1000, M = null, ouvertes = new Set(), nb = 0, clTmr = 0, debut = true;
+  const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", photobooth: "🎞 Photobooth" };
+  /* QR pour participer */
+  if(P.get("qr") !== "0"){ const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), q = qrcode(0, "M"); q.addData(u); q.make();
+    $("qr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + "<b>📸 Envoyez vos photos !</b>"; $("qr").hidden = false; }
+  async function lire(){
+    try{ const r = await call({ action: "gstlist" }); if(!r.ok) throw new Error(r.error);
+      const R = r.res || [];
+      R.forEach(x => { if(!vus.has(x.id)){ vus.add(x.id); if(!debut){ x.nouveau = 1; file.push(x); } } });   // les nouveautés passent juste après celle en cours
+      L = R; if(debut && L.length){ debut = false; i = -1; suivant(); } else if(debut){ debut = false; }
+      $("vide").hidden = L.length > 0; R.slice(0, 4).forEach(x => { if(!x.v) new Image().src = th(x.id, W); });
+    }catch(e){ $("vide").hidden = false; $("vide").textContent = "Lien de projection non valable : ouvre-le depuis ton espace (🎯 Missions photo ou vitrine)."; }
+  }
+  function montrer(x){
+    clearTimeout(tmr); const s = $("s"); s.innerHTML = ""; $("vide").hidden = true;
+    $("fond").style.backgroundImage = `url("${th(x.id, 400)}")`;
+    let ok = false; const fini = () => { if(!ok){ ok = true; prochain(); } };
+    if(x.v){ const v = document.createElement("video"); v.src = media(x.id); v.autoplay = true; v.muted = !son; v.playsInline = true; v.poster = th(x.id, W);
+      v.onended = fini; v.onerror = () => { const im = new Image(); im.src = th(x.id, W); s.replaceChildren(im); tmr = setTimeout(fini, dur); };
+      s.appendChild(v); v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); tmr = setTimeout(fini, 45000);   // une vidéo : jusqu'à sa fin (45 s au plus)
+    } else { const im = new Image(); im.src = th(x.id, W); im.onerror = () => tmr = setTimeout(fini, 300); s.appendChild(im); tmr = setTimeout(fini, dur); }
+    const tag = (x.nouveau ? '<span class="tag new">Nouveau</span>' : "") + (libelle[x.k] ? `<span class="tag">${libelle[x.k]}</span>` : "");
+    $("t").innerHTML = tag + esc(x.t); $("w").textContent = [x.who ? "par " + x.who : "", x.table ? "table " + x.table : ""].filter(Boolean).join(" · "); $("bar").hidden = !(tag || x.who);
+    x.nouveau = 0; nb++;
+  }
+  function prochain(){ if(pause) return;
+    if(M && M.lance && clTmr && Date.now() > clTmr){ clTmr = Date.now() + 4 * 60000; return classement(false, prochain); }   // classement toutes les 4 min
+    suivant(); }
+  function suivant(){ if(file.length) return montrer(file.shift()); if(!L.length) return; i = (i + 1) % L.length; montrer(L[i]); }
+  function precedent(){ if(!L.length) return; i = (i - 1 + L.length) % L.length; montrer(L[i]); }
+  /* 🎯 missions : nouvelles missions annoncées, classement / podium */
+  async function missions(){
+    try{ const c = await call({ action: "guestcheck" }); M = c.missions || null; if(!M || !M.lance) return;
+      if(!clTmr) clTmr = Date.now() + 3 * 60000;
+      const neuves = M.liste.filter(x => x.ouverte && !ouvertes.has(x.id)), premier = !ouvertes.size; neuves.forEach(x => ouvertes.add(x.id));
+      if(!premier && neuves.length) annonce("🎯 Nouvelle mission", neuves.map(x => x.t).join(" · "));
+      else if(premier && neuves.length === 1) annonce("🎯 Première mission", neuves[0].t);
+    }catch(e){}
+  }
+  function annonce(titre, txt){ const a = $("ann"); a.innerHTML = `<small>${esc(titre)}</small>${esc(txt)}<div style="font-size:2.2vh;opacity:.75;margin-top:1vh">Scannez le QR code pour la relever !</div>`; a.hidden = false; clearTimeout(a._t); a._t = setTimeout(() => a.hidden = true, 15000); }
+  async function classement(podium, ensuite){
+    clearTimeout(tmr); let r; try{ r = await call({ action: "misres" }); }catch(e){ return ensuite && ensuite(); }
+    const C = (r.classement || []); if(!C.length){ return ensuite && ensuite(); }
+    const el = $("clt"), qui = r.mode === "tables" ? "table" : "joueur";
+    if(podium){ const T = [C[1], C[0], C[2]];
+      el.innerHTML = `<h1>🏆 Le podium</h1><div class="pod">${T.map((x, j) => x ? `<div><div class="n">${esc(x.n)}</div><div class="p">${x.p} mission${x.p > 1 ? "s" : ""}</div><div class="c" style="height:${[22, 32, 15][j]}vh">${[2, 1, 3][j]}</div></div>` : "<div></div>").join("")}</div>`; }
+    else el.innerHTML = `<h1>🎯 Missions photo · classement</h1><ol>${C.slice(0, 8).map((x, j) => `<li><span>${["🥇", "🥈", "🥉"][j] || (j + 1) + "."} ${r.mode === "tables" ? "" : ""}${esc(x.n)}</span><b>${x.p} pt${x.p > 1 ? "s" : ""}</b></li>`).join("")}</ol><p style="opacity:.7;font-size:2.4vh;margin-top:3vh">1 point par mission relevée · par ${qui}</p>`;
+    el.hidden = false; clearTimeout(el._t);
+    if(!podium) el._t = setTimeout(() => { el.hidden = true; ensuite && ensuite(); }, 14000);
+  }
+  document.addEventListener("keydown", e => {
+    const c = e.key.toLowerCase();
+    if(!$("clt").hidden && c !== "f"){ $("clt").hidden = true; clearTimeout($("clt")._t); if(c !== "c" && c !== "p"){ suivant(); return; } }
+    if(c === "f") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+    else if(e.key === "ArrowRight") suivant(); else if(e.key === "ArrowLeft") precedent();
+    else if(c === " "){ pause = !pause; if(!pause) suivant(); else clearTimeout(tmr); e.preventDefault(); }
+    else if(c === "s"){ son = !son; const v = document.querySelector("#s video"); if(v) v.muted = !son; }
+    else if(c === "c") classement(false, suivant); else if(c === "p") classement(true);
+    else if(c === "q") $("qr").hidden = !$("qr").hidden; });
+  document.addEventListener("dblclick", () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
+  let mv = 0; document.addEventListener("mousemove", () => { document.body.classList.add("souris"); clearTimeout(mv); mv = setTimeout(() => document.body.classList.remove("souris"), 2500); });
+  try{ navigator.wakeLock && navigator.wakeLock.request("screen").catch(() => {}); }catch(e){}
+  lire(); missions(); setInterval(lire, 15000); setInterval(missions, 30000);
+})();
+</script>
+</body></html>
