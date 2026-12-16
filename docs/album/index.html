@@ -463,6 +463,7 @@ function render(){
     b.addEventListener("click", () => { const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
     if(BO.role) cell.appendChild(heartBtn(p.id));
+    if(BO.role === "admin" && (s.guest || s.ecran)) cell.appendChild(ecrBtn(p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
     if(TK && (TK.has(p.id) || TR[p.id])){ const t = document.createElement("span"); t.className = "tritag" + (TK.has(p.id) ? " ok" : ""); t.textContent = TK.has(p.id) ? "✓ gardée" : "✕ " + (TRL[TR[p.id]] || ""); cell.appendChild(t); }
     if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p, { cell, img, tw }); if(mb) cell.appendChild(mb); }
@@ -871,6 +872,18 @@ function heartBtn(id){
 }
 /* Les demandes partent l'une après l'autre ; l'état du serveur n'est appliqué qu'une fois la file vide */
 BO.q = Promise.resolve(); BO.pending = 0;
+/* 📺 masquer / remettre une photo des invités sur l'écran en direct (la photo reste dans l'album) : réservé à Alexis */
+let ECRKO = null;
+function ecrBtn(id, decale){
+  const b = document.createElement("button"); b.type = "button"; b.className = "ecrb";
+  b.style.cssText = `position:absolute;top:${decale ? 40 : 6}px;left:6px;z-index:2;border:0;border-radius:99px;height:30px;padding:0 10px;background:rgba(255,255,255,.92);cursor:pointer;font:500 12px/1 Jost,system-ui;color:#1b1d1c;box-shadow:0 1px 4px rgba(0,0,0,.25)`;
+  const lab = () => { const ko = ECRKO && ECRKO.has(id); b.textContent = ko ? "🙈 Masquée de l'écran" : "📺"; b.title = ko ? "Toucher pour la remettre sur l'écran en direct" : "Masquer de l'écran en direct (reste dans l'album)"; b.style.background = ko ? "#ffd9d9" : "rgba(255,255,255,.92)"; };
+  if(!ECRKO){ ECRKO = new Set(); boCall({ action: "ecrset", pw: BO.pw }).then(j => { if(j.ok){ (j.ecr.ko || []).forEach(x => ECRKO.add(x)); document.querySelectorAll(".ecrb").forEach(x => x._lab && x._lab()); } }).catch(() => {}); }
+  b._lab = lab; lab();
+  b.onclick = async ev => { ev.stopPropagation(); const ko = !ECRKO.has(id); ko ? ECRKO.add(id) : ECRKO.delete(id); lab();
+    try{ const j = await boCall({ action: "ecrset", pw: BO.pw, id, v: ko ? "ko" : "" }); if(!j.ok) throw new Error(j.error); }catch(e){ ko ? ECRKO.delete(id) : ECRKO.add(id); lab(); alert("Impossible (" + (e.message || e) + ")"); } };
+  return b;
+}
 function boSend(body){
   BO.pending++; boLabel();
   const p = BO.q.then(() => boCall(Object.assign({ pw: BO.pw }, body))).then(j => { if(!j.ok) throw new Error(j.error || "refus"); return j; });
@@ -1626,7 +1639,7 @@ async function start(){
         webs.filter(w => !orig.some(v => v.web === w)).forEach(w => orig.push(w));
         sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
       else if(/^vos\s+photos$/i.test(f.name.trim())){ if(ph.length) sets.push({id:f.id, name:"Vos photos", photos:ph, guest:true}); if(vi.length) sets.push({id:f.id, name:"Vos vidéos", photos:vi, video:true, guest:true}); }   /* envois des invités : onglet visible seulement s'il y a des photos */
-      else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim())}); }
+      else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim()), ecran:/^(d[ée]fis\s+photo|missions\s+photo|messages\s+des\s+invit|photobooth)/i.test(f.name.trim())}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     sets.sort((a,b) => rank(a) - rank(b));
