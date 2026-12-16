@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#111">
+<title>📺 Télécommande</title>
+<style>
+:root{--bg:#111;--fg:#f4f1ea;--soft:#9a958c;--line:#2a2826;--acc:#d9b45a;--card:#1b1a18}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,"Helvetica Neue",sans-serif;padding:14px 14px calc(30px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+h1{font:400 24px Georgia,serif;margin:4px 0 2px}.sub{color:var(--soft);font-size:13px;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:10px 0}
+.card>b{display:block;font-weight:500;font-size:14px;color:var(--soft);margin-bottom:8px;letter-spacing:.04em}
+.big{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:8px}
+button{font:inherit;color:inherit;background:#26241f;border:1px solid #34312b;border-radius:12px;padding:12px 10px;font-size:15px;cursor:pointer}
+button:active{transform:scale(.97)}
+.big button{font-size:30px;padding:18px 0}
+.big button.pp{background:var(--acc);color:#1a1408;border-color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{flex:none;padding:8px 12px;font-size:14px;border-radius:99px}
+.chips button.on{background:var(--acc);color:#1a1408;border-color:var(--acc)}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.sw:first-of-type{border-top:0}
+.sw small{display:block;color:var(--soft);font-size:12px}
+.tg{width:52px;height:30px;border-radius:99px;padding:0;position:relative;flex:none}.tg:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#bbb;transition:.2s}
+.tg.on{background:#3a8f5a;border-color:#3a8f5a}.tg.on:after{left:25px;background:#fff}
+input{font:inherit;width:100%;background:#0d0c0b;color:var(--fg);border:1px solid #34312b;border-radius:12px;padding:12px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ph{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#222}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph .tx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:6px;font-size:11px;text-align:center;background:#2b2433}
+.ph .bt{position:absolute;left:0;right:0;bottom:0;display:flex}
+.ph .bt button{flex:1;border-radius:0;padding:6px 0;font-size:15px;background:rgba(0,0,0,.6);border:0}
+.ph.ko{opacity:.35}.ph.att{outline:2px solid #e0a030}.ph .v{position:absolute;top:4px;left:4px;background:rgba(0,0,0,.6);border-radius:6px;padding:1px 5px;font-size:11px}
+.ph .badge{position:absolute;top:4px;right:4px;font-size:13px}
+#st{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#333;padding:8px 14px;border-radius:99px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
+#st.on{opacity:1}
+a{color:var(--acc)}
+</style></head>
+<body>
+<h1>📺 Télécommande</h1><p class="sub" id="ti">Chargement…</p>
+<div id="app" hidden>
+  <div class="card"><div class="big"><button data-c="prev" aria-label="Précédente">⏮</button><button class="pp" id="pp" aria-label="Pause">⏸</button><button data-c="next" aria-label="Suivante">⏭</button></div>
+    <div class="row" style="margin-top:8px"><button data-c="cl">🏆 Classement</button><button data-c="pod">🥇 Podium</button><button data-c="off">✕ Fermer</button></div></div>
+  <div class="card"><b>📣 ANNONCE À L'ÉCRAN</b><div class="row" style="flex-wrap:nowrap"><input id="ann" placeholder="Ex. : Le gâteau arrive ! 🎂" maxlength="200"><button id="annok" style="flex:none">Afficher</button></div></div>
+  <div class="card"><b>AFFICHAGE</b><div class="chips" id="mode"></div><div class="chips" id="theme" style="margin-top:8px"></div></div>
+  <div class="card" id="pcard" hidden><b>PARTIE DE LA FÊTE</b><div class="chips" id="partie"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Rangées d'après les heures du déroulé. Ex. : repasser le vin d'honneur pendant le repas.</small></div>
+  <div class="card"><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
+    <div class="sw"><div>🔊 Son des vidéos<small>Les messages vidéo ont toujours le son</small></div><button class="tg" data-t="son"></button></div>
+    <div class="sw"><div>▦ QR code à l'écran</div><button class="tg" data-t="qr"></button></div></div>
+  <div class="card"><b id="lt">PHOTOS</b><div class="chips" id="flt" style="margin-bottom:8px"></div><div class="grid" id="grid"></div>
+    <small style="display:block;color:var(--soft);font-size:12px;margin-top:8px">Touche une photo pour la montrer tout de suite · ✓ valider · 🙈 masquer de l'écran (elle reste dans l'album).</small></div>
+  <p style="text-align:center;margin-top:18px"><a id="ouvrir" target="_blank">Ouvrir l'écran sur cet appareil</a></p>
+</div>
+<div id="st"></div>
+<script>
+/* 📺 Télécommande de l'écran en direct (diaporama.html), pour Alexis : réservée à l'administrateur (mot de passe enregistré dans l'espace). */
+(() => {
+  const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
+  const P = new URLSearchParams(location.search), album = P.get("g") || "", pw = (() => { try{ return localStorage.getItem("bo_admin") || ""; }catch(e){ return ""; } })();
+  const $ = id => document.getElementById(id), esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const call = b => fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album }, b)) }).then(r => r.json());
+  const toast = t => { const e = $("st"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove("on"), 1800); };
+  let k = "", E = {}, R = [], PARTIES = [], flt = "tout", pause = false;
+  const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"]];
+  const THEMES = [["nuit", "🌙 Nuit"], ["or", "✨ Or"], ["blanc", "🤍 Blanc"], ["fete", "🎉 Fête"]];
+  const set = async (b, msg) => { try{ const r = await call(Object.assign({ action: "ecrset", pw }, b)); if(!r.ok) throw new Error(r.error); E = r.ecr; draw(); if(msg) toast(msg); }catch(e){ toast("⚠️ " + e.message); } };
+  function draw(){
+    $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
+    $("theme").innerHTML = THEMES.map(([v, l]) => `<button data-theme="${v}" class="${E.theme === v ? "on" : ""}">${l}</button>`).join("");
+    $("pcard").hidden = !PARTIES.length;
+    $("partie").innerHTML = [["", "Toute la fête"]].concat(PARTIES.map(p => [p.k, p.l])).map(([v, l]) => `<button data-partie="${v}" class="${(E.partie || "") === v ? "on" : ""}">${esc(l)}</button>`).join("");
+    document.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", !!E[b.dataset.t]));
+    $("pp").textContent = pause ? "▶" : "⏸";
+    const ko = new Set(E.ko || []), okk = new Set(E.ok || []), att = R.filter(x => E.mod && !okk.has(x.id));
+    $("flt").innerHTML = [["tout", "Toutes (" + R.length + ")"]].concat(E.mod ? [["att", "⏳ À valider (" + att.length + ")"]] : []).concat([["ko", "🙈 Masquées (" + ko.size + ")"]])
+      .map(([v, l]) => `<button data-flt="${v}" class="${flt === v ? "on" : ""}">${l}</button>`).join("");
+    if(flt === "att" && !E.mod) flt = "tout";
+    const L = flt === "att" ? att : R;
+    $("grid").innerHTML = L.slice(0, 90).map(x => `<div class="ph${x.ko ? " ko" : ""}${E.mod && !okk.has(x.id) && !x.ko ? " att" : ""}" data-show="${esc(x.id)}">${x.txt ? `<div class="tx">💌 ${esc(String(x.msg).slice(0, 80))}</div>` : `<img loading="lazy" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}
+      ${x.v ? '<span class="v">▶ vidéo</span>' : ""}${okk.has(x.id) ? '<span class="badge">✅</span>' : ""}<div class="bt"><button data-v="ok" data-id="${esc(x.id)}">✓</button><button data-v="${x.ko ? "" : "ko"}" data-id="${esc(x.id)}">${x.ko ? "↺" : "🙈"}</button></div></div>`).join("") || '<p style="color:var(--soft);font-size:13px;grid-column:1/-1">Rien pour l\'instant.</p>';
+  }
+  async function lire(){
+    try{ const r = await call({ action: "gstlist", k }); if(!r.ok) throw new Error(r.error); E = r.ecr || E; PARTIES = r.parties || [];
+      /* les masquées ne reviennent pas dans gstlist : on garde leur trace pour pouvoir les remettre */
+      const ko = new Set(E.ko || []); R = r.res.map(x => Object.assign(x, { ko: false })).concat([...ko].map(id => ({ id, ko: true }))); draw();
+    }catch(e){ toast("⚠️ " + e.message); }
+  }
+  document.body.addEventListener("click", e => { const b = e.target.closest("button,[data-show]"); if(!b) return; const d = b.dataset;
+    if(d.c) return set({ cmd: { a: d.c } }, { prev: "⏮", next: "⏭", cl: "🏆 Classement", pod: "🥇 Podium", off: "✕ Fermé" }[d.c]);
+    if(b.id === "pp"){ pause = !pause; return set({ cmd: { a: pause ? "pause" : "play" } }, pause ? "⏸ Pause" : "▶ Reprise"); }
+    if(b.id === "annok"){ const t = $("ann").value.trim(); if(!t) return; $("ann").value = ""; return set({ cmd: { a: "ann", txt: t } }, "📣 Affiché"); }
+    if(d.mode) return set({ set: { mode: d.mode } }, "Mode changé");
+    if(d.theme) return set({ set: { theme: d.theme } }, "Thème changé");
+    if(d.partie != null) return set({ set: { partie: d.partie } }, "Partie : " + (b.textContent));
+    if(d.t) return set({ set: { [d.t]: !E[d.t] } });
+    if(d.flt){ flt = d.flt; return draw(); }
+    if(d.v != null && d.id){ e.stopPropagation(); return set({ id: d.id, v: d.v }, d.v === "ok" ? "✓ Validée" : d.v === "ko" ? "🙈 Masquée" : "↺ Remise").then(lire); }
+    if(d.show){ const x = R.find(y => y.id === d.show); if(x && x.ko) return; return set({ cmd: { a: "msg", id: d.show } }, "📺 À l'écran"); } });
+  $("ann").addEventListener("keydown", e => { if(e.key === "Enter") $("annok").click(); });
+  (async () => {
+    if(!pw || !album){ $("ti").innerHTML = "Ouvre la télécommande depuis ton espace (bouton 📺 Écran), connecté en administrateur."; return; }
+    try{ const g = await call({ action: "guestlink", pw }); if(!g.ok) throw new Error(g.error); k = g.k;
+      $("ouvrir").href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
+      $("ti").textContent = P.get("t") || "Écran en direct"; $("app").hidden = false; await lire(); setInterval(() => { if(!document.hidden) lire(); }, 10000);
+    }catch(e){ $("ti").textContent = "Accès impossible (" + e.message + ")."; }
+  })();
+})();
+</script>
+</body></html>

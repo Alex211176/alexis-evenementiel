@@ -50,10 +50,11 @@ function handle_(req) {
     const [al, vue] = v.split('|'), d = espData_(al) || {}, p = ((d.prog || {})[vue]) || {}; return p.data ? { ok: true, vue: vue, data: p.data, le: p.le || '' } : { ok: false, error: 'lien' }; }
   if (req.action === 'unshort') { const u = props_().getProperty('L_' + String(req.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return u ? { ok: true, url: u } : { ok: false, error: 'lien' }; }
   /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
-  if (req.action === 'likes' || req.action === 'like') {
+  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties') {
     const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
     try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
     if (req.action === 'likes') return likes_(al, String(req.name || ''));
+    if (req.action === 'parties') return Object.assign({ ok: true }, partiesHeures_(al));   // 🎉 heures des grandes parties (onglet « Vos photos » rangé par partie)
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
   if ((req.action === 'urgget' || req.action === 'urgset') && !req.evt) {   // ⭐ urgences, réglage général (sans album)
@@ -89,14 +90,16 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg') {
     const k = props_().getProperty('gst_' + album);
     /* recherche par selfie depuis la vitrine (sans clé) : permise pour tout album publié (dossier « Photos »), comme les cœurs */
     const vitrine = !req.k && /^face(find|fb|erase|add)$/.test(req.action) && (() => { try { const pa = DriveApp.getFolderById(album).getParents(); return pa.hasNext() && pa.next().getName() === 'Photos'; } catch (e) { return false; } })();
     if (!vitrine && (!k || k !== String(req.k || ''))) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
     if (req.action === 'defires') return defiRes_(album);
     if (req.action === 'misres') return misRes_(album);
-    if (req.action === 'gstlist') return gstList_(album);
+    if (req.action === 'gstlist') return gstVue_(album, gstList_(album));
+    if (req.action === 'ecrget') return { ok: true, ecr: ecrEtat_(album) };
+    if (req.action === 'guestmsg') return guestMsg_(album, req);
     if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'guestdup') return { ok: true, dup: dupCheck_(album, req.h || []) };
@@ -332,6 +335,9 @@ function handle_(req) {
       case 'putfiles':  // photos ajoutées depuis la page dans un sous-dossier de l'album (ex. Photobooth)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return putFiles_(album, req);
+      case 'ecrset':    // 📺 télécommande de l'écran : réglages, commandes, modération (valider / masquer une photo)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return { ok: true, ecr: ecrSet_(album, req) };
       case 'guestlink': // lien (et QR code) à donner aux invités pour qu'ils ajoutent leurs photos ; reset = nouveau lien, l'ancien ne marche plus
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { let k = props_().getProperty('gst_' + album);
@@ -875,13 +881,14 @@ function guestVid_(album, req) {
   const mime = String(req.mime || ''), size = Math.floor(+req.size || 0);
   if (!/^video\//.test(mime) && !/^image\/(jpeg|png|heic|heif|webp|gif)$/i.test(mime)) return { ok: false, error: 'type' };   // vidéos et photos : envoi direct à Drive
   if (!(size > 0) || size > 4e9) return { ok: false, error: 'taille' };
-  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, GUEST_NAME); } finally { lk.releaseLock(); } }
-  const name = who + ' - ' + String(req.name || 'video.mp4').replace(/[\/\\]/g, '-').slice(0, 80);
+  const msg = req.msg === true || req.msg === 1;   // 💌 message vidéo pour les fêtés : rangé à part
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, msg ? MSG_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }
+  const name = (msg ? 'Message - ' : '') + who + ' - ' + String(req.name || 'video.mp4').replace(/[\/\\]/g, '-').slice(0, 80);
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
   const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
     method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size), Origin: SITE_ORIGIN },
-    payload: JSON.stringify({ name: name, parents: [folder.getId()], description: JSON.stringify(Object.assign({ invite: who, le: stamp_() }, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {})) }) });
+    payload: JSON.stringify({ name: name, parents: [folder.getId()], description: JSON.stringify(Object.assign({ invite: who, le: stamp_() }, msg ? { msg: 1, txt: String(req.txt || '').slice(0, 300) } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {})) }) });
   const loc = r.getHeaders().Location || r.getHeaders().location;
   if (r.getResponseCode() !== 200 || !loc) return { ok: false, error: 'drive ' + r.getResponseCode() };
   return { ok: true, url: loc, name: name };
@@ -1079,15 +1086,78 @@ function misRes_(album) {
   try { c.put('mr_' + album, JSON.stringify(r), 30); } catch (e) {}
   return r;
 }
+/* ---------- 📺 écran en direct piloté depuis le téléphone d'Alexis ----------
+   ecr_<album> : { mod: modération (seules les photos validées passent), mode: plein|mosaique|polaroid|pellicule, theme, son, qr,
+   partie: '' ou étape (cer, apero, repas, soiree…) pour ne montrer qu'une partie, cmd: { n, a, txt } dernière commande, ok: [ids validés], ko: [ids masqués] } */
+const MSG_NAME = 'Messages des invités';
+function ecrEtat_(album) {
+  const c = CacheService.getScriptCache(), hit = c.get('ecr_' + album); if (hit) return JSON.parse(hit);
+  let e = {}; try { e = JSON.parse(props_().getProperty('ecr_' + album) || '{}'); } catch (err) {}
+  e = Object.assign({ mod: false, mode: 'plein', theme: 'nuit', son: false, qr: true, partie: '', cmd: { n: 0 }, ok: [], ko: [] }, e);
+  try { c.put('ecr_' + album, JSON.stringify(e), 600); } catch (err) {}
+  return e;
+}
+function ecrSet_(album, req) {
+  const lk = LockService.getScriptLock(); lk.waitLock(20000);
+  try {
+    CacheService.getScriptCache().remove('ecr_' + album); const e = ecrEtat_(album), p = req.set || {};
+    if ('mod' in p) e.mod = !!p.mod; if ('son' in p) e.son = !!p.son; if ('qr' in p) e.qr = !!p.qr;
+    if (['plein', 'mosaique', 'polaroid', 'pellicule'].indexOf(p.mode) >= 0) e.mode = p.mode;
+    if (['nuit', 'or', 'blanc', 'fete'].indexOf(p.theme) >= 0) e.theme = p.theme;
+    if ('partie' in p) e.partie = String(p.partie || '').slice(0, 40);
+    if (req.cmd && /^(next|prev|pause|play|cl|pod|ann|off|msg)$/.test(req.cmd.a)) e.cmd = { n: (e.cmd.n || 0) + 1, a: req.cmd.a, txt: String(req.cmd.txt || '').slice(0, 200), id: String(req.cmd.id || '').slice(0, 80) };
+    if (req.id && /^[\w-]{10,}$/.test(req.id)) { e.ok = e.ok.filter(x => x !== req.id); e.ko = e.ko.filter(x => x !== req.id); if (req.v === 'ok') e.ok.push(req.id); if (req.v === 'ko') e.ko.push(req.id); e.ok = e.ok.slice(-800); e.ko = e.ko.slice(-800); }
+    props_().setProperty('ecr_' + album, JSON.stringify(e));
+    try { CacheService.getScriptCache().put('ecr_' + album, JSON.stringify(e), 600); } catch (err) {}
+    return e;
+  } finally { lk.releaseLock(); }
+}
+/* liste pour l'écran : masqués retirés, en attente marqués (modération), partie de la fête de chaque envoi (d'après les heures du questionnaire) */
+function gstVue_(album, r) {
+  if (!r.ok) return r; const e = ecrEtat_(album), ko = {}, okk = {}; e.ko.forEach(x => ko[x] = 1); e.ok.forEach(x => okk[x] = 1);
+  const P = partiesHeures_(album);
+  const res = r.res.filter(x => !ko[x.id]).map(x => Object.assign({}, x, e.mod && !okk[x.id] ? { att: 1 } : {}, { p: partieDe_(P, x.le) }));
+  return { ok: true, res: res, ecr: e, parties: P.liste };
+}
+/* heures de début des grandes parties (minutes depuis minuit du jour J ; « J+1 01:00 » ou avant 8 h = lendemain) */
+function partiesHeures_(album) {
+  const c = CacheService.getScriptCache(), hit = c.get('ph_' + album); if (hit) return JSON.parse(hit);
+  const d = espData_(album) || {}, R = d.rep || {}, f = d.fiche || {}, mar = /mari/i.test(f.type || '');
+  const mn = v => { const m = String(v || '').match(/^(?:J([+-]\d)\s+)?(\d{1,2})[:h](\d{2})/); if (!m) return null; let n = +m[2] * 60 + +m[3]; if (m[1] != null) return n + +m[1] * 1440; return n < 480 ? n + 1440 : n; };
+  const premier = ks => ks.map(k => mn(R[k])).filter(x => x != null).sort((a, b) => a - b)[0];
+  const L = [['cer', '⛪ Cérémonie', premier(['mairie_h', 'eglise_h', 'laique_h'])], ['apero', mar ? "🥂 Vin d'honneur" : '🥂 Apéritif', premier(['vh_deb', 'couple_h', 'groupe_h'])],
+    ['repas', '🍽 Repas', premier(['entree_h', 'table_h'])], ['soiree', '💃 Soirée', premier(['bal_h'])]].filter(x => x[2] != null).sort((a, b) => a[2] - b[2]);
+  const r = { date: f.date || '', liste: L.map(x => ({ k: x[0], l: x[1], m: x[2] })) };
+  try { c.put('ph_' + album, JSON.stringify(r), 300); } catch (e) {}
+  return r;
+}
+function partieDe_(P, le) {
+  if (!P.date || !P.liste.length || !le) return '';
+  const t = new Date(le); if (isNaN(t)) return '';
+  const j0 = new Date(P.date + 'T00:00:00'), jour = Utilities.formatDate(t, 'Europe/Paris', 'yyyy-MM-dd'), hm = Utilities.formatDate(t, 'Europe/Paris', 'HH:mm').split(':');
+  const dj = Math.round((new Date(jour + 'T00:00:00') - j0) / 864e5), m = dj * 1440 + +hm[0] * 60 + +hm[1];
+  if (dj < 0 || dj > 1) return '';
+  let k = ''; P.liste.forEach(x => { if (m >= x.m - 15) k = x.k; }); return k;   // un quart d'heure de marge avant le début
+}
+/* 💌 message écrit pour les fêtés (le message vidéo passe par guestvid avec msg) */
+function guestMsg_(album, req) {
+  const who = String(req.who || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60), txt = String(req.txt || '').trim().slice(0, 1500);
+  if (who.length < 2) return { ok: false, error: 'nom' }; if (txt.length < 2) return { ok: false, error: 'message' };
+  let fo; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { fo = subFolder_(album, MSG_NAME); } finally { lk.releaseLock(); } }
+  const f = fo.createFile('Message - ' + who + ' - ' + Utilities.formatDate(new Date(), 'Europe/Paris', "HH'h'mm") + '.txt', txt, 'text/plain');
+  f.setDescription(JSON.stringify({ invite: who, le: stamp_(), msg: 1, txt: txt.slice(0, 1500), prive: req.prive === true }));
+  CacheService.getScriptCache().remove('gl_' + album);
+  return { ok: true };
+}
 /* 📺 diaporama en direct : tout ce qui arrive des invités (photos, vidéos, défis, missions, photobooth) */
 function gstList_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('gl_' + album); if (hit) return JSON.parse(hit);
   const out = [], root = DriveApp.getFolderById(album);
-  [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], ['Photobooth', 'photobooth']].forEach(([n, k]) => { const fo = root.getFoldersByName(n); if (!fo.hasNext()) return;
+  [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], ['Photobooth', 'photobooth'], [MSG_NAME, 'message']].forEach(([n, k]) => { const fo = root.getFoldersByName(n); if (!fo.hasNext()) return;
     const it = fo.next().getFiles(); let lus = 0;
-    while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!/^(image|video)\//.test(m) || f.isTrashed()) continue;
+    while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!(/^(image|video)\//.test(m) || (k === 'message' && m === 'text/plain')) || f.isTrashed()) continue;
       let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive) continue;
-      out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, k: k, who: x.invite || '', t: x.missionT || x.defiT || '', defi: x.defi || '', table: x.table || '', le: x.le || f.getDateCreated().toISOString() }); } });
+      out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, txt: m === 'text/plain' ? 1 : 0, msg: x.txt || '', k: k, who: x.invite || '', t: x.missionT || x.defiT || '', defi: x.defi || '', table: x.table || '', le: x.le || f.getDateCreated().toISOString() }); } });
   out.sort((a, b) => String(b.le).localeCompare(String(a.le)));
   const r = { ok: true, res: out.slice(0, 400) }; try { c.put('gl_' + album, JSON.stringify(r), 20); } catch (e) {}
   return r;

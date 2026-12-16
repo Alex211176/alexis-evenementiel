@@ -129,6 +129,25 @@ function showSent(){
     im.src = x.t || ("https://drive.google.com/thumbnail?id=" + encodeURIComponent(x.id) + "&sz=w240"); d.appendChild(im); g.appendChild(d); });
 }
 
+/* ===== 💌 Un message pour les personnes fêtées : écrit ou vidéo (selfie), rangé à part et projeté à l'écran ===== */
+function messages(){
+  const box = document.createElement("section"); box.className = "moi"; box.id = "msg"; $("pr").before(box);
+  box.innerHTML = `<h2>💌 Un message pour les fêtés</h2><p>Quelques mots ou une petite vidéo face caméra : ils passeront peut-être sur l'écran pendant la soirée, et ils resteront en souvenir dans l'album.</p>
+    <textarea id="msgT" rows="3" maxlength="1500" placeholder="Votre message…" style="width:100%;margin-top:12px;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15)"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" id="msgOk" style="flex:1;width:auto;margin:0">✉️ Envoyer le message</button><button class="btn alt" type="button" id="msgV" style="flex:1;width:auto;margin:0">🎥 Message vidéo</button></div>
+    <input type="file" id="msgF" accept="video/*" capture="user" hidden><p class="note" id="msgSt"></p>`;
+  const qui = () => { const w = ($("who").value || "").trim(); if(w.length < 2){ $("who").focus(); $("msgSt").textContent = "Indiquez d'abord votre prénom et votre nom, en haut de la page."; return ""; } store.set("invite_nom", w); return w; };
+  $("msgOk").onclick = async () => { const w = qui(), t = $("msgT").value.trim(); if(!w) return; if(t.length < 2){ $("msgT").focus(); return; }
+    $("msgOk").disabled = true; $("msgSt").textContent = "Envoi…";
+    try{ const j = await call({ action: "guestmsg", who: w, txt: t }); if(!j.ok) throw new Error(j.error); $("msgT").value = ""; $("msgSt").textContent = "Merci ! Votre message est bien arrivé 💌"; }
+    catch(e){ $("msgSt").textContent = "Envoi impossible (" + e.message + "). Réessayez."; } finally{ $("msgOk").disabled = false; } };
+  $("msgV").onclick = () => { if(qui()){ $("msgF").value = ""; $("msgF").click(); } };
+  $("msgF").onchange = async () => { const f = $("msgF").files[0], w = qui(); if(!f || !w) return; const st = p => $("msgSt").textContent = "Envoi de votre vidéo… " + (typeof p === "number" ? p + " %" : p);
+    try{ st(0); const r = await direct(f, f.name || "message.mov", f.type || "video/quicktime", w, st, "", { msg: true, txt: $("msgT").value.trim() });
+      if(r === false || r === null) throw new Error("envoi"); $("msgSt").textContent = "Merci ! Votre message vidéo est bien arrivé 💌"; }
+    catch(e){ $("msgSt").textContent = "Envoi impossible (" + e.message + "). Réessayez."; } };
+}
+
 /* ===== Livre d'or : message vocal laissé depuis le téléphone (après le message d'accueil s'il y en a un) ===== */
 function vocal(acc){
   const box = document.createElement("section"); box.className = "moi"; box.id = "voc"; $("pr").before(box);
@@ -320,8 +339,8 @@ async function md5(file, st){
   for(let p = 0; p < file.size; p += CH){ h.append(await file.slice(p, p + CH).arrayBuffer()); if(st && file.size > 50e6) st(Math.round(Math.min(p + CH, file.size) / file.size * 100)); }
   return h.end();
 }
-async function direct(blob, name, mime, who, st, h){
-  const j = await call({ action: "guestvid", who, name, mime, size: blob.size, md5: h || "" });
+async function direct(blob, name, mime, who, st, h, plus){
+  const j = await call(Object.assign({ action: "guestvid", who, name, mime, size: blob.size, md5: h || "" }, plus || {}));
   if(!j.ok) return j.error === "type" ? null : false; if(j.skipped) return { skipped: true };
   const CH = 32 * 262144; let pos = 0, res = null;
   while(pos < blob.size){
@@ -374,7 +393,7 @@ async function form(){
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); vocal(chk.accueil); if(chk.faces) moi(); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
+  $("who").value = store.get("invite_nom"); showSent(); messages(); vocal(chk.accueil); if(chk.faces) moi(); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });

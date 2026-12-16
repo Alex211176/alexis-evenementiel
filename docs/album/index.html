@@ -273,7 +273,12 @@ function showValid(){
     const g = $("grid"); g.parentNode.insertBefore(n, g); }
 }
 /* Tri automatique (tri.js) : sélection enregistrée dans _apercus/_tri.json, filtre de l'onglet Négatifs */
-let TRI = null, rawFilter = "", gSort = "chrono", gWho = "";
+let TRI = null, rawFilter = "", gSort = "chrono", gWho = "", gPart = "", PARTS = null;
+/* 🎉 grandes parties de la fête (heures du déroulé de l'espace client) : pour ranger « Vos photos » par partie */
+const partsLoad = () => PARTS || (PARTS = boCall({ action: "parties" }).then(j => j.ok && j.liste && j.liste.length ? j : null).catch(() => null));
+const partieDe = (P, p, when) => { if(!P || !P.date) return ""; const w = when(p); if(!/^\d{12}/.test(w)) return "";
+  const jour = w.slice(0, 4) + "-" + w.slice(4, 6) + "-" + w.slice(6, 8), dj = Math.round((new Date(jour + "T00:00") - new Date(P.date + "T00:00")) / 864e5); if(dj < 0 || dj > 1) return "";
+  const m = dj * 1440 + +w.slice(8, 10) * 60 + +w.slice(10, 12); let k = ""; P.liste.forEach(x => { if(m >= x.m - 15) k = x.k; }); return k; };
 const TRIV = "23";
 const LOV = "10";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
@@ -382,11 +387,18 @@ function render(){
   if(s.guest && s.photos.length){
     const who = p => (p.name.match(/^(.+?) - /) || [, "Invité"])[1].trim();
     const when = p => { const t = p.imageMediaMetadata && p.imageMediaMetadata.time; if(t){ const m = t.match(/(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/); if(m) return m[1] + m[2] + m[3] + m[4] + m[5] + m[6]; }
-      const n = p.name.match(/(20\d{6})[_-]?(\d{6})/); return n ? n[1] + n[2] : (p.createdTime || "").replace(/\D/g, "").slice(0, 14); };
+      const n = p.name.match(/(20\d{6})[_-]?(\d{6})/); if(n) return n[1] + n[2]; if(!p.createdTime) return "";
+      const d = new Date(p.createdTime), f = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(d), g = t => (f.find(x => x.type === t) || {}).value || "00";
+      return g("year") + g("month") + g("day") + g("hour") + g("minute") + g("second"); };   /* heure de Paris (et non UTC) : sert aussi au rangement par partie */
+    if(PARTS === null) partsLoad().then(P => { PARTS = Promise.resolve(P); PARTS.v = P; if(P) render(); });
+    const PP = PARTS && PARTS.v;
     s.photos.sort((a, b) => gSort === "who" ? coll.compare(who(a), who(b)) || when(a).localeCompare(when(b)) : when(a).localeCompare(when(b)) || coll.compare(a.name, b.name));
     const cnt = {}; s.photos.forEach(p => cnt[who(p)] = (cnt[who(p)] || 0) + 1);
     if(gWho && !cnt[gWho]) gWho = "";
     gl = gWho ? s.photos.filter(p => who(p) === gWho) : s.photos;
+    const pcnt = {}; if(PP) s.photos.forEach(p => { const k = partieDe(PP, p, when); if(k) pcnt[k] = (pcnt[k] || 0) + 1; });
+    if(gPart && !pcnt[gPart]) gPart = "";
+    if(gPart) gl = gl.filter(p => partieDe(PP, p, when) === gPart);
     const bar = document.createElement("div"); bar.className = "tribar";
     const mk = (t, on, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = t; b.setAttribute("aria-pressed", !!on); b.onclick = fn; return b; };
     bar.append(mk("🕒 Chronologique", gSort === "chrono", () => { gSort = "chrono"; render(); }), mk("👤 Par contributeur", gSort === "who", () => { gSort = "who"; render(); }));
@@ -394,6 +406,10 @@ function render(){
     if(names.length > 1) bar.append(mk("Tous (" + s.photos.length + ")", !gWho, () => { gWho = ""; render(); }));
     names.forEach(n => bar.append(mk("👤 " + n + " (" + cnt[n] + ")", names.length === 1 || gWho === n, () => { gWho = names.length > 1 && gWho !== n ? n : ""; render(); })));   /* contributeurs toujours visibles, même s'il n'y en a qu'un */
     $("status").appendChild(bar);
+    if(PP && Object.keys(pcnt).length > 1){ const pb = document.createElement("div"); pb.className = "tribar";
+      pb.append(mk("🎉 Toute la fête", !gPart, () => { gPart = ""; render(); }));
+      PP.liste.filter(x => pcnt[x.k]).forEach(x => pb.append(mk(x.l + " (" + pcnt[x.k] + ")", gPart === x.k, () => { gPart = gPart === x.k ? "" : x.k; render(); })));
+      $("status").appendChild(pb); }
     if(gWho) $("count").textContent = gl.length + (s.video ? " vidéo" : " photo") + (gl.length > 1 ? "s" : "") + " de " + gWho;
   }
   if(!s.raw && !s.audio && s.photos.length > 1){
