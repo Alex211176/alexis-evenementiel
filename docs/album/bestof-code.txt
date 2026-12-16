@@ -57,7 +57,7 @@ function handle_(req) {
     if (req.action === 'coms') return { ok: true, counts: comCounts_(al) };
     if (req.action === 'comget') return { ok: true, list: (comData_(al).c[String(req.id || '')] || []).map((x, i) => Object.assign({ i: i }, x)) };
     if (req.action === 'com' || req.action === 'comdel') { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return req.action === 'com' ? com_(al, req) : comDel_(al, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'parties') return Object.assign({ ok: true }, partiesHeures_(al));   // 🎉 heures des grandes parties (onglet « Vos photos » rangé par partie)
+    if (req.action === 'parties') return Object.assign({ ok: true, livre: livreOn_(al) }, partiesHeures_(al));   // 🎉 heures des grandes parties (onglet « Vos photos » rangé par partie)
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
   if ((req.action === 'urgget' || req.action === 'urgset') && !req.evt) {   // ⭐ urgences, réglage général (sans album)

@@ -192,7 +192,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   </div>
   <input type="password" id="boPw" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe">
   <p id="boSt" hidden></p>
-  <details class="sec"><summary>🎙 Livre d'or audio</summary><div id="boOgm" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boOgmB">🎙 Message d'accueil du livre d'or</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Les invités l'entendent avant de laisser leur message vocal. Le nouveau remplace l'ancien, qui reste récupérable.</p><div id="boOgmR" style="margin-top:8px"></div></div></details>
+  <details class="sec" id="boLivre" hidden><summary>🎙 Livre d'or audio</summary><div id="boOgm" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boOgmB">🎙 Message d'accueil du livre d'or</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Les invités l'entendent avant de laisser leur message vocal. Le nouveau remplace l'ancien, qui reste récupérable.</p><div id="boOgmR" style="margin-top:8px"></div></div></details>
   <details class="sec"><summary>🧹 Doublons</summary><div id="boDup" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boDupB">Chercher les doublons</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Photos et vidéos en double dans l'album (copies identiques ou presque). Supprimer les range dans le dossier caché, récupérables.</p></div></details>
   <div id="boAdm" hidden style="display:grid;gap:12px">
     <details class="sec"><summary>⚙ Réglages de l'album</summary><div>
@@ -1025,7 +1025,9 @@ function boOpen(){
   $("boPw").hidden = logged; $("boGo").hidden = logged; $("boOut").hidden = !logged; $("boIn").hidden = logged; $("boH").textContent = logged ? "Gérer l'album" : "Espace organisateurs";
   $("boSt").hidden = !logged; $("boSt").className = "ok";
   $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant qu'Alexis." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
-  $("boOgm").hidden = !logged; $("boOgmR").innerHTML = ""; $("boDup").hidden = !logged;
+  $("boOgm").hidden = !logged; $("boOgmR").innerHTML = "";
+  /* 🎙 livre d'or : seulement si la prestation est prévue sur la fiche de l'événement */
+  if(logged) boCall({ action: "parties" }).then(j => { $("boLivre").hidden = !(j.ok && j.livre !== false); }).catch(() => { $("boLivre").hidden = false; }); $("boDup").hidden = !logged;
   $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
   if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe client n'est encore défini pour cet album.";
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
