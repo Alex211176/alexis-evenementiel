@@ -145,8 +145,9 @@ body.souris #aide{opacity:.95}
   let mosI = 0, mosK = 0;
   function mosaique(init){ clearTimeout(tmr); const box = $("mos"), ph = L.filter(x => !x.txt);
     if(!ph.length){ box.innerHTML = ""; $("vide").hidden = false; return; } $("vide").hidden = true;
-    if(init || box.children.length !== 6){ box.innerHTML = Array.from({ length: 6 }, (_, j) => `<div>${tuile(ph[j % ph.length])}</div>`).join(""); mosI = 6; }
-    else { let x = file.shift(); while(x && x.txt) x = file.shift(); x = x || ph[mosI++ % ph.length]; box.children[mosK++ % 6].innerHTML = tuile(x); }
+    const n = Math.min(6, ph.length), [c, r] = [[1, 1], [1, 1], [2, 1], [3, 1], [2, 2], [3, 2], [3, 2]][n];   /* peu de photos : moins de cases, jamais de doublon */
+    if(init || box.children.length !== n){ box.style.gridTemplateColumns = `repeat(${c},1fr)`; box.style.gridTemplateRows = `repeat(${r},1fr)`; box.innerHTML = ph.slice(0, n).map(x => `<div>${tuile(x)}</div>`).join(""); mosI = n; mosK = 0; }
+    else if(ph.length > n || file.length){ let x = file.shift(); while(x && x.txt) x = file.shift(); x = x || ph[mosI++ % ph.length]; box.children[mosK++ % n].innerHTML = tuile(x); }
     if(!pause) tmr = setTimeout(prochain, 3500); }
   const tuile = x => x ? `<img src="${th(x.id, 900)}" alt="">${x.who ? `<span>${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who)}</span>` : ""}` : "";
   /* pellicule : bande qui défile en continu (les 30 plus récentes, en double pour boucler) */
