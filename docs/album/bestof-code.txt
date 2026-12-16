@@ -975,6 +975,7 @@ function urgNet_(u) { const net = {}; Object.keys(u || {}).forEach(k => { const 
 function urgGlobal_() { try { return JSON.parse(props_().getProperty('URG') || '{}'); } catch (e) { return {}; } }
 function espGet_(album, role) {
   const d = espData_(album) || { fiche: {}, statut: '', hist: [] };
+  if (role === 'admin') dossierSync_(album, d.fiche, true);
   const out = { ok: true, role: role, fiche: d.fiche || {}, statut: d.statut || '', cree: d.cree || '' };
   out.jeux = d.jeux || {};
   if (role !== 'admin' && out.jeux.m12 && out.jeux.m12.secret) out.jeux = Object.assign({}, out.jeux, { m12: { secret: true } });   // 12 mois confié à un complice : surprise
@@ -996,7 +997,18 @@ function espPut_(album, role, champs, who) {
     if (JSON.stringify(av == null ? '' : av) === JSON.stringify(v)) return;
     d.hist.push({ le: le, par: par, champ: k, avant: av == null ? '' : av, apres: v }); d.fiche[k] = v; });
   d.hist = d.hist.slice(-2000); espSave_(album, d);
+  if ('titre' in champs || 'date' in champs) dossierSync_(album, d.fiche);
   return { ok: true, fiche: d.fiche };
+}
+/* le dossier Drive de l'album (et donc le titre de la vitrine) suit le nom et la date de la fiche : « AAAA-MM-JJ Titre » */
+function dossierSync_(album, f, prudent) {
+  try {
+    if (!f || !f.titre || !/^\d{4}-\d{2}-\d{2}$/.test(f.date || '')) return;
+    const fo = DriveApp.getFolderById(album), cur = fo.getName(), nom = (f.date + ' ' + f.titre).replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (cur === nom) return;
+    if (prudent && cur.slice(0, 10) !== f.date) return;   // à l'ouverture : seulement un dossier du même jour (titre changé)
+    fo.setName(nom);
+  } catch (e) {}
 }
 /* Questionnaire : réponses libres par clé (d.rep), modifiables en plusieurs fois, chaque changement entre dans l'historique.
    Le client peut modifier jusqu'au jour J inclus, sauf si Alexis rouvre. */
