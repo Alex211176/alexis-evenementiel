@@ -93,7 +93,7 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair') {
     const k = props_().getProperty('gst_' + album);
     /* recherche par selfie depuis la vitrine (sans clé) : permise pour tout album publié (dossier « Photos »), comme les cœurs */
     const vitrine = !req.k && /^face(find|fb|erase|add)$/.test(req.action) && (() => { try { const pa = DriveApp.getFolderById(album).getParents(); return pa.hasNext() && pa.next().getName() === 'Photos'; } catch (e) { return false; } })();
@@ -103,7 +103,8 @@ function handle_(req) {
     if (req.action === 'gstlist') return gstVue_(album, gstList_(album));
     if (req.action === 'ecrget') return { ok: true, ecr: ecrEtat_(album) };
     if (req.action === 'guestmsg') return guestMsg_(album, req);
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), eclairs: (ecrEtat_(album).src || {}).eclair !== false, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'guestdup') return { ok: true, dup: dupCheck_(album, req.h || []) };
     if (req.action === 'facefind') return faceFind_(album, req);
@@ -1130,7 +1131,7 @@ function ecrSet_(album, req) {
     if ('partie' in p) e.partie = String(p.partie || '').slice(0, 40);
     if (p.src && typeof p.src === 'object') { e.src = e.src || {}; Object.keys(p.src).slice(0, 20).forEach(k => { if (/^[a-z_]{2,20}$/.test(k)) { if (p.src[k] === false) e.src[k] = false; else delete e.src[k]; } }); }
     if (req.cmd && /^(next|prev|pause|play|cl|pod|ann|off|msg)$/.test(req.cmd.a)) e.cmd = { n: (e.cmd.n || 0) + 1, a: req.cmd.a, txt: String(req.cmd.txt || '').slice(0, 200), id: String(req.cmd.id || '').slice(0, 80) };
-    if (req.id && /^[\w-]{10,}$/.test(req.id)) { e.ok = e.ok.filter(x => x !== req.id); e.ko = e.ko.filter(x => x !== req.id); if (req.v === 'ok') e.ok.push(req.id); if (req.v === 'ko') e.ko.push(req.id); e.ok = e.ok.slice(-800); e.ko = e.ko.slice(-800); }
+    if (req.id && /^([\w-]{10,}|e[a-z0-9]{6,})$/.test(req.id)) { e.ok = e.ok.filter(x => x !== req.id); e.ko = e.ko.filter(x => x !== req.id); if (req.v === 'ok') e.ok.push(req.id); if (req.v === 'ko') e.ko.push(req.id); e.ok = e.ok.slice(-800); e.ko = e.ko.slice(-800); }
     props_().setProperty('ecr_' + album, JSON.stringify(e));
     try { CacheService.getScriptCache().put('ecr_' + album, JSON.stringify(e), 600); } catch (err) {}
     return e;
@@ -1143,7 +1144,8 @@ function gstVue_(album, r) {
   let C = {}; try { C = comData_(album).c; } catch (err) {}
   const res = r.res.filter(x => !ko[x.id]).map(x => { const c = C[x.id], d = c && c.length ? c[c.length - 1] : null;
     return Object.assign({}, x, e.mod && !okk[x.id] ? { att: 1 } : {}, { p: partieDe_(P, x.le) }, d ? { com: { n: d.n, t: d.t, nb: c.length } } : {}); });
-  return { ok: true, res: res, ecr: e, parties: P.liste };
+  let ecl = []; try { ecl = eclData_(album).l.filter(x => !ko[x.id]).map(x => Object.assign({}, x, e.mod && !okk[x.id] ? { att: 1 } : {})).reverse().slice(0, 100); } catch (err) {}
+  return { ok: true, res: res, ecr: e, parties: P.liste, ecl: ecl };
 }
 /* heures de début des grandes parties (minutes depuis minuit du jour J ; « J+1 01:00 » ou avant 8 h = lendemain) */
 function partiesHeures_(album) {
@@ -1182,6 +1184,19 @@ function livreOn_(album) {
   if (P.length) return P.indexOf("Livre d'or audio") >= 0;
   return ['Oui', "J'aimerais en savoir plus"].indexOf((d.rep || {}).opt_livre) >= 0;
 }
+/* ⚡ messages éclairs : un petit mot (80 caractères) qui défile par-dessus le diaporama ; _apercus/_eclairs.json { l: [{ id, n, t, le }] } */
+function eclFile_(album, create) { const a = DriveApp.getFolderById(album).getFoldersByName('_apercus'); const fo = a.hasNext() ? a.next() : (create ? subFolder_(album, '_apercus') : null); if (!fo) return null;
+  const it = fo.getFilesByName('_eclairs.json'); return it.hasNext() ? it.next() : (create ? fo.createFile('_eclairs.json', '{"l":[]}', 'application/json') : null); }
+function eclData_(album) { const c = CacheService.getScriptCache(), hit = c.get('ec_' + album); if (hit) return JSON.parse(hit);
+  let d = { l: [] }; try { const f = eclFile_(album, false); if (f) d = JSON.parse(f.getBlob().getDataAsString()); } catch (e) {} try { c.put('ec_' + album, JSON.stringify(d), 60); } catch (e) {} return d; }
+function eclair_(album, req) {
+  const n = String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60), t = String(req.txt || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (n.length < 2) return { ok: false, error: 'nom' }; if (t.length < 2) return { ok: false, error: 'message' };
+  CacheService.getScriptCache().remove('ec_' + album); const f = eclFile_(album, true), d = eclData_(album);
+  d.l.push({ id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: n, t: t, le: stamp_() }); d.l = d.l.slice(-300);
+  f.setContent(JSON.stringify(d)); CacheService.getScriptCache().remove('ec_' + album); CacheService.getScriptCache().remove('gl_' + album);
+  return { ok: true };
+}
 /* 💌 message écrit pour les fêtés (le message vidéo passe par guestvid avec msg) */
 function guestMsg_(album, req) {
   const who = String(req.who || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60), txt = String(req.txt || '').trim().slice(0, 1500);
@@ -1189,7 +1204,9 @@ function guestMsg_(album, req) {
   if (!livreOn_(album)) return { ok: false, error: "livre d'or non prévu" };
   let fo; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { fo = subFolder_(album, MSG_NAME); } finally { lk.releaseLock(); } }
   const f = fo.createFile('Message - ' + who + ' - ' + Utilities.formatDate(new Date(), 'Europe/Paris', "HH'h'mm") + '.txt', txt, 'text/plain');
-  f.setDescription(JSON.stringify({ invite: who, le: stamp_(), msg: 1, txt: txt.slice(0, 1500), prive: req.prive === true }));
+  const court = req.prive !== true && txt.length <= 80;   // ⚡ un mot court et public défile en message éclair (une seule entrée côté invités)
+  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_(), msg: 1, txt: txt.slice(0, 1500), prive: req.prive === true }, court ? { ecl: 1 } : {})));
+  if (court) { try { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { eclair_(album, { who: who, txt: txt }); } finally { lk.releaseLock(); } } catch (e) {} }
   CacheService.getScriptCache().remove('gl_' + album);
   return { ok: true };
 }
@@ -1200,7 +1217,7 @@ function gstList_(album) {
   [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], [BIN_NAME, 'binome'], ['Photobooth', 'photobooth'], [MSG_NAME, 'message']].forEach(([n, k]) => { const fo = root.getFoldersByName(n); if (!fo.hasNext()) return;
     const it = fo.next().getFiles(); let lus = 0;
     while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!(/^(image|video)\//.test(m) || (k === 'message' && m === 'text/plain')) || f.isTrashed()) continue;
-      let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive) continue;
+      let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive || x.ecl) continue;
       out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, txt: m === 'text/plain' ? 1 : 0, msg: x.txt || '', k: k, who: x.invite || '', t: x.missionT || x.defiT || (x.binome && x.binome !== 'binôme' ? x.binome : '') || '', defi: x.defi || '', table: x.table || '', le: x.le || f.getDateCreated().toISOString() }); } });
   /* 🎙 livre d'or audio : la transcription des messages publics (dossier Audio, _livredor.json) */
   try { const fo = audioFolder_(album, false); if (fo) { const li = fo.getFilesByName('_livredor.json'); const items = li.hasNext() ? (JSON.parse(li.next().getBlob().getDataAsString()).items || {}) : {};

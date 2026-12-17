@@ -43,6 +43,7 @@ a{color:var(--acc)}
     <div class="row" style="margin-top:8px"><button data-c="cl">🏆 Classement</button><button data-c="pod">🥇 Podium</button><button data-c="off">✕ Fermer</button></div></div>
   <div class="card"><b>📣 ANNONCE À L'ÉCRAN</b><div class="row" style="flex-wrap:nowrap"><input id="ann" placeholder="Ex. : Le gâteau arrive ! 🎂" maxlength="200"><button id="annok" style="flex:none">Afficher</button></div></div>
   <div class="card"><b>CE QUI PASSE À L'ÉCRAN</b><div class="chips" id="src"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Touche pour montrer ou retirer une catégorie (elle reste dans l'album).</small></div>
+  <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
   <div class="card"><b>AFFICHAGE</b><div class="chips" id="mode"></div><div class="chips" id="theme" style="margin-top:8px"></div></div>
   <div class="card" id="pcard" hidden><b>PARTIE DE LA FÊTE</b><div class="chips" id="partie"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Rangées d'après les heures du déroulé. Ex. : repasser le vin d'honneur pendant le repas.</small></div>
   <div class="card"><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
@@ -60,17 +61,20 @@ a{color:var(--acc)}
   const $ = id => document.getElementById(id), esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const call = b => fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album }, b)) }).then(r => r.json());
   const toast = t => { const e = $("st"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove("on"), 1800); };
+  let ECL = [];
   let k = "", E = {}, R = [], PARTIES = [], flt = "tout", pause = false;
   const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"]];
   const THEMES = [["nuit", "🌙 Nuit"], ["or", "✨ Or"], ["blanc", "🤍 Blanc"], ["fete", "🎉 Fête"]];
   const set = async (b, msg) => { if(b.set && !b.set.src){ Object.assign(E, b.set); draw(); }   /* affichage immédiat, confirmé par le serveur */
     if(b.id){ E.ok = (E.ok || []).filter(x => x !== b.id); E.ko = (E.ko || []).filter(x => x !== b.id); if(b.v === "ok") E.ok.push(b.id); if(b.v === "ko") E.ko.push(b.id); const x = R.find(y => y.id === b.id); if(x) x.ko = b.v === "ko"; draw(); }
     try{ const r = await call(Object.assign({ action: "ecrset", pw }, b)); if(!r.ok) throw new Error(r.error); E = r.ecr; draw(); if(msg) toast(msg); }catch(e){ toast("⚠️ " + e.message); } };
-  const SRC = [["photos", "📸 Photos"], ["videos", "🎥 Vidéos"], ["defi", "📸 Défis"], ["mission", "🎯 Missions"], ["binome", "🎭 Binômes"], ["photobooth", "🎞 Photobooth"], ["lv_ecrit", "💌 Livre d'or écrit"], ["lv_audio", "🎙 Livre d'or vocal (texte)"], ["lv_video", "📹 Livre d'or vidéo"]];
+  const SRC = [["photos", "📸 Photos"], ["videos", "🎥 Vidéos"], ["defi", "📸 Défis"], ["mission", "🎯 Missions"], ["binome", "🎭 Binômes"], ["photobooth", "🎞 Photobooth"], ["lv_ecrit", "💌 Livre d'or écrit"], ["lv_audio", "🎙 Livre d'or vocal (texte)"], ["lv_video", "📹 Livre d'or vidéo"], ["eclair", "⚡ Messages éclairs"], ["portrait", "🎨 Portraits-robots"]];
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
+  function drawEcl(){ const ko = new Set(E.ko || []), okk = new Set(E.ok || []); $("eccard").hidden = !ECL.length;
+    $("eclist").innerHTML = ECL.slice(0, 30).map(x => `<div class="sw"><div style="min-width:0"><b style="font-weight:600">${esc(x.n)}</b> <span style="color:var(--soft)">${esc(x.t)}</span>${E.mod && !okk.has(x.id) ? ' <small style="color:#e0a030">⏳ à valider</small>' : ""}</div><div style="display:flex;gap:4px;flex:none">${E.mod ? `<button data-v="ok" data-id="${esc(x.id)}" style="padding:6px 10px">✓</button>` : ""}<button data-v="${ko.has(x.id) ? "" : "ko"}" data-id="${esc(x.id)}" style="padding:6px 10px">🙈</button></div></div>`).join(""); }
   function draw(){
-    const nb = {}; R.forEach(x => { if(!x.ko){ const c = cat(x); nb[c] = (nb[c] || 0) + 1; } });
-    $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos").map(([k, l]) => { const on = (E.src || {})[k] !== false;
+    const nb = {}; R.forEach(x => { if(!x.ko){ const c = cat(x); nb[c] = (nb[c] || 0) + 1; } }); nb.eclair = ECL.length;
+    $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false;
       return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "" : "🚫 "}${l}${nb[k] ? " · " + nb[k] : ""}</button>`; }).join("");
     $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
     $("theme").innerHTML = THEMES.map(([v, l]) => `<button data-theme="${v}" class="${E.theme === v ? "on" : ""}">${l}</button>`).join("");
@@ -90,6 +94,7 @@ a{color:var(--acc)}
   async function lire(){
     try{ const r = await call({ action: "gstlist", k }); if(!r.ok) throw new Error(r.error); E = r.ecr || E; PARTIES = r.parties || [];
       /* les masquées ne reviennent pas dans gstlist : on garde leur trace pour pouvoir les remettre */
+      ECL = r.ecl || []; drawEcl();
       const ko = new Set(E.ko || []); R = r.res.map(x => Object.assign(x, { ko: false })).concat([...ko].map(id => ({ id, ko: true }))); draw();
     }catch(e){ toast("⚠️ " + e.message); }
   }

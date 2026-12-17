@@ -59,6 +59,9 @@ body.souris #aide{opacity:.95}
 #msn{position:fixed;top:3vh;left:2.5vw;max-width:34vw;background:var(--card);border-left:.5vh solid var(--acc);border-radius:1.4vh;padding:1.2vh 1.4vw;z-index:4;box-shadow:0 1vh 3vh rgba(0,0,0,.35);color:var(--fg)}
 #msn small{display:block;font-size:1.6vh;letter-spacing:.14em;text-transform:uppercase;color:var(--acc);margin-bottom:.4vh}
 #msn b{display:block;font-size:2.4vh;font-weight:600;line-height:1.25}#msn b+b{margin-top:.6vh;padding-top:.6vh;border-top:1px solid rgba(255,255,255,.15)}#msn i{display:block;font-style:normal;font-size:1.7vh;opacity:.75;margin-top:.6vh}
+#ecl{position:fixed;left:50%;bottom:14vh;transform:translateX(-50%);max-width:80vw;background:var(--card);border:.3vh solid var(--acc);border-radius:99px;padding:1.4vh 3vw;font-size:3.2vh;z-index:6;box-shadow:0 1vh 4vh rgba(0,0,0,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:eclIn .5s cubic-bezier(.2,.8,.3,1.2)}
+#ecl b{color:var(--acc);font-weight:600;margin-right:1vw}
+@keyframes eclIn{from{opacity:0;transform:translate(-50%,4vh)}to{opacity:1;transform:translate(-50%,0)}}
 #pz{position:fixed;top:3vh;left:50%;transform:translateX(-50%);font-size:2.4vh;background:var(--card);padding:.8vh 1.4vw;border-radius:99px;z-index:5}
 </style></head>
 <body class="t-nuit m-plein">
@@ -69,6 +72,7 @@ body.souris #aide{opacity:.95}
 <div id="qr" hidden></div>
 <div id="pz" hidden>⏸ Pause</div>
 <div id="msn" hidden></div>
+<div id="ecl" hidden></div>
 <div id="ann" hidden></div>
 <div id="clt" hidden></div>
 <div id="aide">F : plein écran · ← → : défiler · Espace : pause · S : son des vidéos · C : classement · P : podium · Q : QR code · M : changer de mode</div>
@@ -99,11 +103,20 @@ body.souris #aide{opacity:.95}
     $("qr").hidden = !E.qr; const v = document.querySelector("#s video"); if(v) v.muted = !E.son;
     filtrer(); if(!debut && avant !== JSON.stringify([E.mode, E.partie, E.mod, E.src || {}])){ i = -1; demarrer(); } }
   function filtrer(){ L = TOUT.filter(x => !x.att && montre(x) && (!E.partie || x.p === E.partie)); file = file.filter(montre); }
+  /* ⚡ messages éclairs : les nouveaux défilent un par un (8 s chacun) par-dessus le diaporama, puis de temps en temps un ancien */
+  let eclVus = null, eclFile = [], eclTous = [], eclOn = false, eclT = 0;
+  function eclairs(L){ L = (L || []).filter(x => !x.att); eclTous = L; if((E.src || {}).eclair === false){ eclFile = []; return; }
+    if(eclVus === null){ eclVus = new Set(L.map(x => x.id)); return; } L.slice().reverse().forEach(x => { if(!eclVus.has(x.id)){ eclVus.add(x.id); eclFile.push(x); } }); if(!eclOn) eclSuivant(); }
+  function eclSuivant(){ const el = $("ecl"); let x = eclFile.shift();
+    if(!x || (E.src || {}).eclair === false){ eclOn = false; el.hidden = true; return; }
+    eclOn = true; el.innerHTML = `⚡ <b>${esc(x.n)}</b>${esc(x.t)}`; el.hidden = false; el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
+    clearTimeout(eclT); eclT = setTimeout(() => { el.hidden = true; eclT = setTimeout(eclSuivant, 1500); }, 8000); }
+  setInterval(() => { if(!eclOn && eclTous.length && (E.src || {}).eclair !== false && Math.random() < .5){ eclFile.push(eclTous[Math.floor(Math.random() * Math.min(30, eclTous.length))]); eclSuivant(); } }, 45000);
   async function lire(){
     try{ const r = await call({ action: "gstlist" }); if(!r.ok) throw new Error(r.error);
       const R = r.res || [];
       R.forEach(x => { if(!x.att && !vus.has(x.id)){ vus.add(x.id); if(!debut && montre(x) && (!E.partie || x.p === E.partie)){ x.nouveau = 1; file.push(x); } } });   // les nouveautés passent juste après celle en cours
-      TOUT = R; if(r.ecr && !local) appliquer(r.ecr); else filtrer();
+      TOUT = R; if(r.ecr && !local) appliquer(r.ecr); else filtrer(); eclairs(r.ecl);
       if(debut){ debut = false; demarrer(); } else if(E.mode === "pellicule") pellicule(false);
       if(!cur && L.length && (E.mode === "plein" || E.mode === "polaroid")) suivant();
       R.slice(0, 4).forEach(x => { if(!x.v && !x.txt) new Image().src = th(x.id, W); });

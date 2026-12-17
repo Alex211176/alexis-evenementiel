@@ -153,7 +153,7 @@ function vocal(acc){
     <p style="margin:16px 0 4px;color:var(--ink);font-size:15px">Qui pourra l'écouter ?</p>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="public" checked> Tous les visiteurs de l'album</label>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="prive"> Seulement les organisateurs de l'événement</label>
-    <p class="note" style="margin-top:4px">Visible par tous : votre message vidéo ou écrit pourra aussi passer sur l'écran pendant la fête.</p>
+    <p class="note" style="margin-top:4px">Visible par tous : votre message passera aussi sur l'écran pendant la fête (un mot court de 80 caractères défile en ⚡ message éclair).</p>
     <textarea id="msgT" rows="3" maxlength="1500" placeholder="Votre message écrit…" style="width:100%;margin-top:14px;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15)"></textarea>
     <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" id="msgOk" style="flex:1;width:auto;margin:0">✉️ Envoyer l'écrit</button><button class="btn alt" type="button" id="msgV" style="flex:1;width:auto;margin:0">🎥 Message vidéo</button></div>
     <input type="file" id="msgF" accept="video/*" capture="user" hidden><p class="note" id="msgSt"></p>
@@ -395,7 +395,7 @@ async function form(){
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
+  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
@@ -445,6 +445,19 @@ function defis(L){
       call({ action: "like", name: w, id: b.dataset.id, on }).then(j => { if(j.ok) b.textContent = "♥ " + j.count; }).catch(() => {}); };
   }
   resultats(); setInterval(() => { if(!document.hidden && !document.querySelector(".dfov")) resultats(); }, 60000);
+}
+/* ⚡ message éclair : un petit mot qui défile sur l'écran géant */
+function eclair(){
+  const box = document.createElement("section"); box.className = "moi"; box.id = "ecx"; $("m").appendChild(box);
+  box.innerHTML = `<h2>⚡ Un petit mot sur l'écran</h2><p>Un clin d'œil, une dédicace : il défilera quelques secondes sur l'écran géant.</p>
+    <div style="display:flex;gap:8px;margin-top:12px"><input id="ecT" maxlength="80" placeholder="Votre message (80 caractères)" style="flex:1;min-width:0;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15)"><button class="btn" type="button" id="ecB" style="width:auto;margin:0;padding:0 16px">Envoyer</button></div>
+    <p class="note" id="ecSt"><span id="ecN">0</span> / 80</p>`;
+  $("ecT").oninput = () => $("ecN").textContent = $("ecT").value.length;
+  $("ecB").onclick = async () => { const t = $("ecT").value.trim(); if(t.length < 2) return $("ecT").focus();
+    let w = ($("who") && $("who").value.trim()) || store.get("invite_nom"); if(w.length < 2){ w = (prompt("Votre prénom :") || "").trim(); if(w.length < 2) return; store.set("invite_nom", w); if($("who")) $("who").value = w; }
+    $("ecB").disabled = true; $("ecSt").textContent = "Envoi…";
+    try{ const j = await call({ action: "eclair", who: w, txt: t }); if(!j.ok) throw new Error(j.error); $("ecT").value = ""; $("ecSt").textContent = "⚡ Envoyé ! Regardez l'écran."; }
+    catch(e){ $("ecSt").textContent = "Envoi impossible (" + e.message + ")."; } finally{ $("ecB").disabled = false; } };
 }
 /* 🎭 jeu des binômes : la preuve de la rencontre (photo envoyée ici, ou rendez-vous au photobooth) */
 function binome(B){
