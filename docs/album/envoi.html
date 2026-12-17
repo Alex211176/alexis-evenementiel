@@ -425,7 +425,7 @@ async function form(){
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
+  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if((chk.tpl || []).length) pbSection(chk.tpl); if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
@@ -525,6 +525,14 @@ async function portrait(PC){
   draw();
 }
 /* ⚡ message éclair : un petit mot qui défile sur l'écran géant */
+/* 🖼 Photobooth (si prévu sur la fiche et un fond est prêt) : on montre le cadre de la soirée ; chaque photo envoyée y est mise en page */
+function pbSection(T){
+  const box = document.createElement("section"); box.className = "moi"; box.id = "pbs"; $("m").appendChild(box);
+  box.innerHTML = `<h2>🖼 Photobooth</h2><p>Envoyez vos photos : elles sont mises dans le cadre de la soirée, passent sur l'écran géant, et vous pouvez les garder.</p>
+    <div style="display:flex;gap:8px;overflow-x:auto;margin:10px 0">${T.slice(0, 4).map(t => `<img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w500" alt="" style="height:120px;border-radius:10px;flex:none">`).join("")}</div>
+    <button class="btn" type="button" id="pbGo">📸 Choisir mes photos</button>`;
+  $("pbGo").onclick = () => { if($("who").value.trim().length < 2){ $("who").focus(); $("who").scrollIntoView({ behavior: "smooth", block: "center" }); return; } pick(); };
+}
 function eclair(){
   const box = document.createElement("section"); box.className = "moi"; box.id = "ecx"; $("m").appendChild(box);
   box.innerHTML = `<h2>⚡ Un petit mot sur l'écran</h2><p>Un clin d'œil, une dédicace : il défilera quelques secondes sur l'écran géant.</p>

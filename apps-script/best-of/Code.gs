@@ -104,7 +104,7 @@ function handle_(req) {
     if (req.action === 'ecrget') return { ok: true, ecr: ecrEtat_(album) };
     if (req.action === 'guestmsg') return guestMsg_(album, req);
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: tplListe_(album), eclairs: (ecrEtat_(album).src || {}).eclair !== false, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
@@ -354,8 +354,7 @@ function handle_(req) {
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { const T = tplData_(album), id = String(req.id || ''); const x = T.items.find(t => t.id === id); if (!x) return { ok: false, error: 'template' };
           T.items = T.items.filter(t => t.id !== id); tplSave_(album, T); try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} return { ok: true, tpl: T.items }; }
-      case 'tpllist':
-        if (role !== 'admin') return { ok: false, error: 'admin' };
+      case 'tpllist':   // les clients voient leurs fonds (seul Alexis les ajoute / retire)
         return { ok: true, tpl: tplData_(album).items };
       case 'portmodele': // 🎨 photo modèle du portrait-robot importée par Alexis depuis son téléphone : rangée à part (_apercus), jamais dans le diaporama ni la galerie → pas de spoiler
         if (role !== 'admin') return { ok: false, error: 'admin' };
@@ -799,6 +798,7 @@ function guestPut_(album, req) {
   if (req.binome != null && !(bin && bin.preuve === 'lien')) return { ok: false, error: 'binômes' };
   const binT = bin ? String(req.binome || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const table = String(req.table || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
+  if (req.pb && !pbOn_(album)) return { ok: false, error: 'photobooth' };   // seulement si le photobooth est prévu sur la fiche
   const pbOrig = req.pb ? String(req.orig || '').replace(/[^\w-]/g, '').slice(0, 80) || 'x' : '';   // 🖼 version « template photobooth » faite par le téléphone de l'invité
   let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, pbOrig ? 'Photobooth' : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
   const name = (pbOrig ? 'Photobooth - ' : mis ? 'Mission - ' : por ? 'Portrait de ' + por.n + ' par ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
@@ -1221,6 +1221,12 @@ function binConf_(album) {
   if (C.bin !== 'oui') return null;
   const pb = ((d.fiche || {}).prestations || []).indexOf('Photobooth') >= 0, p = (J.bin || {}).preuve || (pb ? 'photobooth' : 'lien');
   return p === 'non' ? null : { preuve: p };
+}
+/* 🖼 photobooth prévu sur la fiche de l'événement (sans espace client : toujours permis) */
+function pbOn_(album) {
+  const d = espData_(album); if (!d) return true;
+  const P = ((d.fiche || {}).prestations || []); if (P.length) return P.indexOf('Photobooth') >= 0;
+  return (d.rep || {}).pb === 'Oui';
 }
 function livreOn_(album) {
   const d = espData_(album); if (!d) return true;

@@ -143,6 +143,7 @@ window.JEUX = (() => {
           const fini = (g, suite) => C[g] === "non" || (C[g] === "oui" && suite);
           const L = [
             ["bin", fini("bin", nb && nb.length), `<a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes${badge(j, "bin")}<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>`],
+            ...(((j.fiche || {}).prestations || []).includes("Photobooth") ? [["photobooth", !!(j.jeux.pbtpl || 0), `<a class="qsec" data-g="photobooth"><span class="ic">🖼</span><div class="t">Photobooth<small>Le cadre de la soirée : les photos des invités y sont mises en page, passent à l'écran et vont dans le dossier Photobooth</small></div><span style="color:var(--soft)">›</span></a>`]] : []),
             ["portrait", fini("portrait", ((j.jeux.portrait || {}).hotes || []).length), `<a class="qsec" data-g="portrait"><span class="ic">🎨</span><div class="t">Portrait-robot${badge(j, "portrait")}<small>Les invités composent sur leur téléphone le portrait des personnes fêtées ; révélation sur l'écran</small></div><span style="color:var(--soft)">›</span></a>`],
             ["missions", fini("missions", ((j.jeux.missions || {}).liste || []).length), `<a class="qsec" data-g="missions"><span class="ic">🎯</span><div class="t">Missions photo${badge(j, "missions")}<small>Des situations à prendre en photo pendant la fête, par table ou chacun pour soi, avec classement à l'écran${((j.jeux.missions || {}).liste || []).length ? " · " + j.jeux.missions.liste.length + " missions" : ""}</small></div><span style="color:var(--soft)">›</span></a>`],
             ["defis", fini("defis", true), `<a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo${badge(j, "defis")}<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>`],
@@ -167,7 +168,7 @@ window.JEUX = (() => {
         const deja = [].concat((j.rep || {}).blind_pl || []).filter(x => !L.includes(x)); L.push(...deja);   // un choix retiré depuis reste visible
       }
       animV(E, j, an); scrollTo(0, 0); return; }
-    (g === "bin" ? binomes : g === "defis" ? defisV : g === "missions" ? missionsV : g === "portrait" ? portraitV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
+    (g === "bin" ? binomes : g === "defis" ? defisV : g === "missions" ? missionsV : g === "portrait" ? portraitV : g === "photobooth" ? photoboothV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
   }
 
   /* ---------------- complices : confier un jeu en secret à un ami (lien + code à lui envoyer) ---------------- */
@@ -305,6 +306,30 @@ window.JEUX = (() => {
   }
   /* ---------------- 🎨 Portrait-robot : les invités composent le visage des personnes fêtées (coiffure, yeux, peau, vêtements…) ----------------
      j.jeux.portrait = { hotes: [{ n: prénom, ref: id de la photo modèle (choisie par Alexis parmi les photos des invités) }] } */
+  /* 🖼 Photobooth (prestation cochée sur la fiche) : les fonds LumaBooth de la soirée ; Alexis les ajoute, les clients les voient */
+  function photoboothV(E, j){
+    const app = E.app, admin = j.role === "admin"; let T = null;
+    const draw = () => { app.innerHTML = `<button class="btn sm" id="jxback">← Animations</button><h1 style="margin-top:14px">🖼 Photobooth</h1>
+      <p class="sub">Les photos envoyées par vos invités (lien / QR code) sont mises dans le cadre de la soirée : elles passent sur l'écran géant, rejoignent le dossier « Photobooth » de l'album, et chaque invité peut garder la sienne.</p>
+      <div class="card"><h2 style="font-size:21px">Le cadre de la soirée</h2>${T === null ? "<p>Chargement…</p>" : T.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px">${T.map(t => `<figure style="margin:0"><div style="position:relative;line-height:0"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w500" alt="" style="width:100%;border-radius:8px">${admin ? t.slots.map(z => `<span style="position:absolute;left:${z[0] * 100}%;top:${z[1] * 100}%;width:${z[2] * 100}%;height:${z[3] * 100}%;border:2px dashed #fff;outline:2px dashed #e3342f"></span>`).join("") : ""}</div>
+        <figcaption style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-top:4px"><span>${t.slots.length} photo${t.slots.length > 1 ? "s" : ""}</span>${admin ? `<button class="btn sm" data-tdel="${t.id}" style="width:auto">🗑</button>` : ""}</figcaption></figure>`).join("")}</div>` : `<p style="color:var(--soft)">${admin ? "Aucun fond pour l'instant." : "Alexis prépare le cadre de votre soirée."}</p>`}</div>
+      ${admin ? `<div class="card priv"><h2 style="font-size:21px">🔒 Ajouter des fonds</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Tes fonds LumaBooth (JPG/PNG) : les cases photo (aplats de couleur) sont repérées toutes seules et entourées en pointillés.</small>
+        <label class="btn" style="display:inline-block;cursor:pointer">＋ Ajouter des fonds<input type="file" id="pbF" accept="image/jpeg,image/png" multiple hidden></label> <small id="pbSt"></small></div>` : ""}`;
+      app.querySelector("#jxback").onclick = () => view(E, j);
+      app.querySelectorAll("[data-tdel]").forEach(b => b.onclick = () => { if(!confirm("Retirer ce fond ? Les photos déjà faites restent.")) return; const id = b.dataset.tdel; T = T.filter(t => t.id !== id); draw();
+        E.call({ action: "tpldel", album: E.G, pw: E.pw, id }).then(r => { if(!r.ok) throw new Error(r.error); }).catch(err => E.toast("Non retiré (" + err.message + ")")); });
+      const F = app.querySelector("#pbF"); if(F) F.onchange = async () => { const L = [...F.files]; F.value = ""; const st = app.querySelector("#pbSt");
+        for(const f of L){ st.textContent = "⏳ " + f.name + "…";
+          try{ const u = URL.createObjectURL(f), im = new Image(); im.src = u; await im.decode(); const slots = window.TPL.zones(im);
+            if(!slots.length){ alert("« " + f.name + " » : aucune case photo trouvée (il faut un aplat de couleur unie, comme les fonds LumaBooth vert / bleu / jaune)."); continue; }
+            let blob = f; if(f.size > 12e6){ const c = document.createElement("canvas"), k = 2400 / Math.max(im.naturalWidth, im.naturalHeight); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", .92)); }
+            const b = new Uint8Array(await blob.arrayBuffer()); let bin = ""; for(let i = 0; i < b.length; i += 32768) bin += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+            const r = await E.call({ action: "tplput", album: E.G, pw: E.pw, nom: f.name.replace(/\.[^.]+$/, ""), mime: blob.type || "image/jpeg", w: im.naturalWidth, h: im.naturalHeight, slots, data: btoa(bin) }); URL.revokeObjectURL(u);
+            if(!r.ok) throw new Error(r.error); T = r.tpl; draw(); }catch(err){ alert("« " + f.name + " » n'a pas pu être ajouté (" + (err.message || err) + ")."); } }
+        const s2 = app.querySelector("#pbSt"); if(s2) s2.textContent = ""; };
+    };
+    draw(); E.call({ action: "tpllist", album: E.G, pw: E.pw }).then(r => { T = r.ok ? r.tpl || [] : []; j.jeux.pbtpl = T.length; draw(); }).catch(() => { T = []; draw(); });
+  }
   function portraitV(E, j, C, lock){
     const app = E.app, dis = lock ? " disabled" : "", admin = j.role === "admin", f = j.fiche || {};
     const J = j.jeux.portrait = j.jeux.portrait || { hotes: String(f.prenoms || "").split(/\s*(?:,|&|\bet\b)\s*/i).map(x => x.trim()).filter(Boolean).slice(0, 6).map(n => ({ n })) };
