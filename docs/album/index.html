@@ -226,13 +226,12 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <p id="boFcSt" style="font-size:13px;margin:8px 0 0"></p><div id="boFcList"></div></div>
     </details>
     <details class="sec"><summary>📲 Photos des invités et QR codes</summary><div id="boGs" hidden style="margin-top:10px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px;text-align:center"><b>Photos des invités</b><p style="font-size:13px;margin:4px 0 10px;opacity:.75">Les invités scannent ce code (ou ouvrent le lien) et ajoutent leurs photos, sans mot de passe. Elles apparaissent dans l'onglet « Vos photos », qui reste caché tant que personne n'a rien envoyé.</p><div class="gscap" style="background:radial-gradient(circle at 50% 20%,#2d2416,#0f0c07 75%);color:#f3e4bd;border-radius:14px;padding:18px 14px 14px;margin:0 auto;max-width:340px">
-      <div style="font-size:11px;letter-spacing:.3em;text-transform:uppercase;opacity:.8">L'album de la soirée</div>
       <div style="font:400 27px/1.1 'Cormorant Garamond',Georgia,serif;margin:6px 0 12px;color:#fff;text-wrap:balance">📸 Retrouvez toutes les photos&nbsp;!</div>
       <div id="boGsQr" style="background:#fff;padding:10px;border-radius:10px;width:min(220px,70%);margin:0 auto;aspect-ratio:1"></div>
-      <div style="font-size:15px;font-weight:500;margin-top:12px;color:#fff">Scannez avec l'appareil photo de votre téléphone</div>
-      <div style="font-size:13px;margin-top:4px;opacity:.85">Même sans en prendre : l'album de la soirée sur votre téléphone, et ajoutez-y les vôtres ✨</div>
+      <div style="font-size:15px;margin-top:12px;opacity:.9">Regardez l'album et ajoutez-y les vôtres ✨</div>
       <div id="boGsEv" style="font-size:10px;letter-spacing:.12em;margin-top:10px;opacity:.45"></div>
-      <p style="font-size:12px;word-break:break-all;margin:8px 0 0;opacity:.7"><a id="boGsL" target="_blank" rel="noopener" style="color:inherit"></a></p></div>
+</div>
+    <p style="font-size:12px;word-break:break-all;margin:6px 0 0;opacity:.7"><a id="boGsL" target="_blank" rel="noopener" style="color:inherit"></a></p>
     <p style="font-size:12px;opacity:.6;margin:6px 0 10px">📺 Fais une capture de ce cadre pour la projeter sur l'écran.</p>
       <div style="margin:10px 0;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--line,#ddd) 40%,transparent);text-align:left"><b>Code événement (QR du t-shirt)</b>
         <p style="font-size:12px;margin:2px 0 8px;opacity:.75">Le QR du t-shirt mène à alexisevenementiel.fr/photos : l'invité tape ce code, valable seulement pendant le créneau. Le QR ci-dessus, lui, contient déjà tout.</p>
@@ -1569,7 +1568,7 @@ function boInit(){
   function gsBig(){ const a = $("boGsBig"); if(BO.gstFull) a.href = BO.gstFull + "&ecran=1" + (BO.evt ? "&c=" + encodeURIComponent(BO.evt.code) : ""); }
   $("boGsBig").addEventListener("click", e => { gsBig(); if(!BO.gstFull) e.preventDefault(); });
   $("boGsCp").addEventListener("click", async () => { try{ await navigator.clipboard.writeText(BO.gstUrl); $("boGsSt").textContent = "Lien copié."; }catch(e){ $("boGsSt").textContent = "Copie impossible : sélectionne le lien à la main."; } });
-  $("boGsSh").addEventListener("click", () => { navigator.share({ title: "Les photos de la soirée · " + document.title, url: BO.gstUrl }).catch(() => {}); });
+  $("boGsSh").addEventListener("click", () => { navigator.share({ title: "Les photos · " + document.title, url: BO.gstUrl }).catch(() => {}); });
   $("boGsNew").addEventListener("click", () => { if(confirm("Créer un nouveau lien ? L'ancien lien et l'ancien QR code ne fonctionneront plus.")) gstShow(true); });
   /* reconnaissance des visages : analyse des photos (Alexis) et vérification des selfies des invités */
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

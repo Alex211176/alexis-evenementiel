@@ -105,12 +105,12 @@ function loadQr(){ return new Promise((ok, ko) => { if(window.qrcode) return ok(
 
 /* ===== Mode écran : le QR code en grand ===== */
 async function ecran(){
-  document.body.className = "ecran"; const n = await names(); document.title = "Les photos de la soirée · " + n.title;
+  document.body.className = "ecran"; const n = await names(); document.title = "Les photos · " + n.title;
   await loadQr(); if(!window.COURT) await new Promise(ok => { const sc = document.createElement("script"); sc.src = "/court.js?v=1"; sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
   const c = window.COURT ? await COURT(link) : { qr: link }; const q = qrcode(0, "M"); q.addData(c.qr, c.qr === link ? "Byte" : "Alphanumeric"); q.make();
   $("m").outerHTML = `<div class="scr"><div class="qr">${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}</div>
-    <div class="t"><p class="brand">Alexis Événementiel 81</p><h2>Toutes les photos de la soirée</h2><p class="who">${esc(n.title)}</p>
-    <p>Visez ce code avec l'appareil photo de votre téléphone : retrouvez toutes les photos de la soirée, même sans en prendre, et ajoutez-y les vôtres.</p>${P.get("c") ? `<p class="who" style="margin-top:3vh">Code de l'événement : <b style="font-style:normal;letter-spacing:.12em;color:#ecebe8">${esc(P.get("c"))}</b></p>` : ""}</div></div>
+    <div class="t"><p class="brand">Alexis Événementiel 81</p><h2>Retrouvez toutes les photos</h2><p class="who">${esc(n.title)}</p>
+    <p>Regardez l'album et ajoutez-y les vôtres.</p>${P.get("c") ? `<p class="who" style="margin-top:3vh">Code de l'événement : <b style="font-style:normal;letter-spacing:.12em;color:#ecebe8">${esc(P.get("c"))}</b></p>` : ""}</div></div>
     <button class="fsb" id="fs">Plein écran</button>`;
   $("fs").onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); };
   document.addEventListener("fullscreenchange", () => { $("fs").hidden = !!document.fullscreenElement; });
@@ -384,7 +384,7 @@ async function prepare(file){
   return { name: file.name.replace(/\.[^.]+$/, "") + ".jpg", mime: "image/jpeg", buf: await b.arrayBuffer() };
 }
 async function form(){
-  const n = await names(); document.title = "Les photos de la soirée · " + n.title; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(m) m.content = String(n.title || "Photos fête").slice(0, 24); }   // nom de l'icône sur l'écran d'accueil
+  const n = await names(); document.title = "Les photos · " + n.title; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(m) m.content = String(n.title || "Photos fête").slice(0, 24); }   // nom de l'icône sur l'écran d'accueil
   $("ti").textContent = n.title; $("da").textContent = n.date;
   /* ouvert depuis la vitrine (« 🙂 Où j'apparais ») : seulement la recherche par selfie, sans lien invités */
   if(P.get("moi") === "1" && !key){ document.title = "Où j'apparais · " + n.title;
@@ -528,7 +528,7 @@ async function portrait(PC){
 /* 🖼 Photobooth (si prévu sur la fiche et un fond est prêt) : on montre le cadre de la soirée ; chaque photo envoyée y est mise en page */
 function pbSection(T){
   const box = document.createElement("section"); box.className = "moi"; box.id = "pbs"; $("m").appendChild(box);
-  box.innerHTML = `<h2>🖼 Photobooth</h2><p>Entrez dans le photobooth : choisissez votre cadre, souriez, et enchaînez les photos. Elles rejoignent l'album de la soirée et vous pouvez les garder.</p>
+  box.innerHTML = `<h2>🖼 Photobooth</h2><p>Entrez dans le photobooth : choisissez votre cadre, souriez, et enchaînez les photos. Elles rejoignent l'album et vous pouvez les garder.</p>
     <div style="display:flex;gap:8px;overflow-x:auto;margin:10px 0">${T.slice(0, 4).map(t => `<img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w500" alt="" style="height:120px;border-radius:10px;flex:none">`).join("")}</div>
     <button class="btn" type="button" id="pbIn">📸 Entrer dans le photobooth</button>`;
   $("pbIn").onclick = () => { const w = $("who").value.trim(); if(w.length >= 2) store.set("invite_nom", w); pbEnter(); };
@@ -733,7 +733,7 @@ function pbFin(t, fond){
     const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
     let orig = null; for(const s of shots){ const j = await up({ action: "guestput", who, name: "booth-" + Date.now() + ".jpg", mime: "image/jpeg", data: await b64(s) }); if(j && !orig) orig = j.id; }
     const j = await up({ action: "guestput", who, name: "photobooth-" + Date.now() + ".jpg", mime: "image/jpeg", pb: 1, orig: orig || "", data: toB64(await (await bl).arrayBuffer()) });
-    const m = $("pbM"); if(m) m.textContent = j ? "✓ Dans l'album de la soirée" + ". Encore une ? Touchez 📸" : "⚠️ L'envoi n'a pas pu se faire (connexion). Touchez 📥 pour garder votre photo."; })();
+    const m = $("pbM"); if(m) m.textContent = j ? "✓ Dans l'album. Encore une ? Touchez 📸" : "⚠️ L'envoi n'a pas pu se faire (connexion). Touchez 📥 pour garder votre photo."; })();
 }
 async function send(files){
   const who = $("who").value.trim(); $("go").disabled = true; $("who").disabled = true;
