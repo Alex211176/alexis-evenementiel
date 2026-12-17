@@ -413,7 +413,10 @@ async function form(){
   /* 🧭 sommaire en haut : un toucher mène à chaque animation de la page (beaucoup ne font pas défiler) ; reste visible en haut de l'écran */
   { let t; const maj = () => { clearTimeout(t); t = setTimeout(() => { const nav = $("somm"); if(!nav) return;
       const S = [...document.querySelectorAll("section")].filter(x => x.querySelector("h2") && !x.closest("#gardeP") && x.id !== "sent" && x.offsetParent !== null);
-      const L = [["f", "📤 Mes photos"]].filter(([id]) => $(id)).concat(S.map((x, i) => { if(!x.id) x.id = "an" + i; return [x.id, x.querySelector("h2").textContent.trim().replace(/\s+/g, " ")]; }));
+      /* ordre et libellés courts fixes : ce qui attire pendant la fête d'abord ; les autres sections (s'il y en a) à la suite */
+      const NOM = { pbs: [0, "📸 Photobooth"], f: [1, "📤 Envoyer"], moi: [2, "🙂 Où j'apparais"], dfx: [3, "🎯 Défis"], msx: [3, "🎯 Missions"], ptx: [4, "🎨 Portrait-robot"], bnx: [4, "🎭 Binômes"], voc: [5, "💌 Livre d'or"], ecx: [6, "⚡ Petit mot"] };
+      const L = [["f", ""]].filter(([id]) => $(id)).concat(S.filter(x => x.id !== "pbx").map((x, i) => { if(!x.id) x.id = "an" + i; return [x.id, x.querySelector("h2").textContent.trim().replace(/\s+/g, " ")]; }))
+        .map(([id, l], i) => [id, NOM[id] ? NOM[id][1] : l, NOM[id] ? NOM[id][0] : 10 + i]).sort((a, b) => a[2] - b[2]);
       const html = L.length > 1 ? L.map(([id, l]) => `<a href="#${id}" data-go="${id}">${esc(l.length > 24 ? l.slice(0, 23) + "…" : l)}</a>`).join("") : "";
       if(nav.innerHTML !== html){ nav.innerHTML = html; nav.hidden = !html; } }, 250); };
     new MutationObserver(maj).observe(document.body, { childList: true, subtree: true }); maj();
