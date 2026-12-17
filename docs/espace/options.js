@@ -55,6 +55,21 @@ window.OPTIONS = (() => {
     if(k === "pb"){
       const tpls = () => (Array.isArray(R.pb_tpls) ? R.pb_tpls : []).map(x => { const [slug, ...n] = String(x).split("|"); return { slug, name: n.join("|") }; });
       const setTpls = L => { save("pb_tpls", L.map(t => t.slug + "|" + t.name)); save("pb_tpl", L.map(t => t.name).join(" · ")); };
+      /* 🖼 les fonds LumaBooth de la soirée (cases photo repérées toutes seules) : Alexis les importe ici ; les clients les voient */
+      let FONDS = null;
+      E.call({ action: "tpllist", album: E.G, pw: E.pw }).then(x => { FONDS = x.ok ? x.tpl || [] : []; draw(); }).catch(() => { FONDS = []; draw(); });
+      const fondsHtml = () => { if(FONDS === null) return admin ? "<p class='sub'>Chargement…</p>" : ""; if(!FONDS.length) return admin ? `<p class="sub" style="margin:0 0 8px">Aucun fond importé pour l'instant.</p>` : "";
+        return `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${FONDS.map(t => `<figure style="margin:0"><div style="position:relative;line-height:0"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w500" alt="" style="width:100%;border-radius:8px">${admin ? t.slots.map(z => `<span style="position:absolute;left:${z[0] * 100}%;top:${z[1] * 100}%;width:${z[2] * 100}%;height:${z[3] * 100}%;border:2px dashed #fff;outline:2px dashed #e3342f"></span>`).join("") : ""}</div>
+          <figcaption style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-top:4px"><span>${t.slots.length} photo${t.slots.length > 1 ? "s" : ""}</span>${admin ? `<button class="btn sm" data-fdel="${t.id}" style="width:auto">🗑</button>` : ""}</figcaption></figure>`).join("")}</div>`; };
+      const importer = async F => { const st = document.getElementById("opfst");
+        for(const f of F){ if(st) st.textContent = "⏳ " + f.name + "…";
+          try{ const u = URL.createObjectURL(f), im = new Image(); im.src = u; await im.decode(); const slots = window.TPL.zones(im);
+            if(!slots.length){ alert("« " + f.name + " » : aucune case photo trouvée (il faut un aplat de couleur unie, comme les fonds LumaBooth vert / bleu / jaune)."); continue; }
+            let blob = f; if(f.size > 12e6){ const c = document.createElement("canvas"), k = 2400 / Math.max(im.naturalWidth, im.naturalHeight); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", .92)); }
+            const b = new Uint8Array(await blob.arrayBuffer()); let bin = ""; for(let i = 0; i < b.length; i += 32768) bin += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+            const x = await E.call({ action: "tplput", album: E.G, pw: E.pw, nom: f.name.replace(/\.[^.]+$/, ""), mime: blob.type || "image/jpeg", w: im.naturalWidth, h: im.naturalHeight, slots, data: btoa(bin) }); URL.revokeObjectURL(u);
+            if(!x.ok) throw new Error(x.error); FONDS = x.tpl; draw(); }catch(err){ alert("« " + f.name + " » n'a pas pu être ajouté (" + (err.message || err) + ")."); } }
+        const s2 = document.getElementById("opfst"); if(s2) s2.textContent = ""; };
       const draw = () => { const L = tpls();
         app.innerHTML = `${back}<h1 style="margin-top:14px">📸 Photobooth</h1><p class="sub">Choisissez l'habillage de vos photos et ce qui y sera écrit. <span class="saved" id="opsv"></span></p>
           <div class="card"><h2>Votre modèle</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Un ou plusieurs coups de cœur (je vous aiderai à trancher). Les couleurs et le texte s'adaptent.</small>
@@ -63,16 +78,22 @@ window.OPTIONS = (() => {
               ${lock ? "" : `<button class="jx-mu" data-tdel="${i}" aria-label="Retirer" style="position:absolute;top:6px;right:6px;background:var(--card)">✕</button>`}</div>`).join("")}</div>`
               : R.pb_tpl ? `<p style="margin:0 0 8px">${E.esc(R.pb_tpl)}</p>` : `<p class="sub" style="margin:0 0 8px">Pas encore choisi.</p>`}
             ${lock ? "" : `<button class="btn${L.length ? "" : " pri"}" id="opgal" style="margin-top:10px">🖼 ${L.length ? "Ajouter un autre modèle" : "Parcourir les modèles"}</button>`}</div>
+          ${admin ? `<div class="card priv"><h2>🔒 Les fonds de la soirée</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Tes fonds LumaBooth (JPG/PNG) : les cases photo (aplats de couleur) sont repérées toutes seules. Les photos des invités y sont mises en page (dossier Photobooth + écran).</small>
+            ${fondsHtml()}<label class="btn" style="display:inline-block;cursor:pointer;margin-top:10px">＋ Importer des fonds<input type="file" id="opfonds" accept="image/jpeg,image/png" multiple hidden></label> <small id="opfst"></small></div>`
+            : (FONDS && FONDS.length ? `<div class="card"><h2>✓ Votre cadre est prêt</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Préparé par Alexis : les photos de vos invités y seront mises en page.</small>${fondsHtml()}</div>` : "")}
           <div class="card"><h2>Le texte sur les photos</h2><small style="display:block;color:var(--soft);margin:-4px 0 8px">Ex. : « Les 40 ans de Julie · 19.12.2026 ». Laissez vide si vous préférez sans texte.</small>
             <input id="optx" value="${E.esc(R.pb_texte || "")}" placeholder="Vos prénoms, l'occasion, la date…" maxlength="120"${dis}></div>
           <div class="card"><h2>Impression</h2>${chips("pb_impr", IMPR)}</div>
           <div class="card"><h2>Une envie particulière ?</h2><textarea id="open" rows="3" placeholder="Accessoires, thème, fond…"${dis}>${E.esc(R.pb_envie || "")}</textarea></div>`;
         fin();
         const g = document.getElementById("opgal"); g && (g.onclick = galerie);
+        const fi = document.getElementById("opfonds"); fi && (fi.onchange = () => { const F = [...fi.files]; fi.value = ""; importer(F); });
         document.getElementById("optx").oninput = e => save("pb_texte", e.target.value, 700);
         document.getElementById("open").oninput = e => save("pb_envie", e.target.value, 700);
         app.onchange = e => { const c = e.target.closest("[data-ch]"); if(!c) return; save(c.dataset.ch, e.target.value); c.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.querySelector("input").checked)); };
-        app.onclick = e => { const d = e.target.closest("[data-tdel]"); if(d){ const L2 = tpls(); L2.splice(+d.dataset.tdel, 1); setTpls(L2); draw(); } }; };
+        app.onclick = e => { const fd = e.target.closest("[data-fdel]"); if(fd){ if(!confirm("Retirer ce fond ? Les photos déjà faites restent.")) return; const id = fd.dataset.fdel; FONDS = FONDS.filter(t => t.id !== id); draw();
+            E.call({ action: "tpldel", album: E.G, pw: E.pw, id }).then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => E.toast("Non retiré (" + err.message + ")")); return; }
+          const d = e.target.closest("[data-tdel]"); if(d){ const L2 = tpls(); L2.splice(+d.dataset.tdel, 1); setTpls(L2); draw(); } }; };
       /* la galerie du site, ouverte en plein écran : « ✓ Choisir ce modèle » renvoie le modèle ici */
       const galerie = () => { const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);display:flex;flex-direction:column";
         ov.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)"><small style="color:var(--soft)">Touchez un modèle, puis « ✓ Choisir ce modèle »</small><button class="btn sm" data-x="1">Fermer</button></div>

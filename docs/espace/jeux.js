@@ -168,7 +168,7 @@ window.JEUX = (() => {
         const deja = [].concat((j.rep || {}).blind_pl || []).filter(x => !L.includes(x)); L.push(...deja);   // un choix retiré depuis reste visible
       }
       animV(E, j, an); scrollTo(0, 0); return; }
-    (g === "bin" ? binomes : g === "defis" ? defisV : g === "missions" ? missionsV : g === "portrait" ? portraitV : g === "photobooth" ? photoboothV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
+    (g === "bin" ? binomes : g === "defis" ? defisV : g === "missions" ? missionsV : g === "portrait" ? portraitV : g === "photobooth" ? ((E, j) => window.OPTIONS.view(E, j, "pb")) : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
   }
 
   /* ---------------- complices : confier un jeu en secret à un ami (lien + code à lui envoyer) ---------------- */
