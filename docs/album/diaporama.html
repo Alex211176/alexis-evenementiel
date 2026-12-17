@@ -47,6 +47,11 @@ body.t-blanc #bar{background:linear-gradient(transparent,rgba(246,242,234,.95));
 #ann{position:fixed;left:50%;top:5vh;transform:translateX(-50%);background:var(--card);border:.3vh solid var(--acc);border-radius:2vh;padding:2vh 3vw;font-size:3.6vh;text-align:center;max-width:70vw;box-shadow:0 1vh 4vh rgba(0,0,0,.6);z-index:6}
 #ann small{display:block;font-size:2.2vh;color:var(--acc);letter-spacing:.15em;text-transform:uppercase;margin-bottom:.8vh}
 #ann.grand{top:50%;transform:translate(-50%,-50%);font-size:7vh;padding:5vh 5vw}
+#spl{position:fixed;inset:0;z-index:8;background:radial-gradient(circle at 50% 40%,rgba(40,32,20,.92),rgba(0,0,0,.96));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;animation:apparait .5s ease}
+#spl .t{font-size:4.2vh;color:var(--acc,#ffd60a);letter-spacing:.08em;text-transform:uppercase;animation:pulse 1.2s ease infinite alternate}
+#spl img{max-width:86vw;max-height:72vh;border-radius:1.6vh;box-shadow:0 0 0 .5vh #ffd60a,0 3vh 8vh rgba(0,0,0,.7);animation:splpop .9s cubic-bezier(.2,.9,.3,1.25)}
+#spl .w{font-size:3vh;color:#fff;opacity:.9}
+@keyframes splpop{from{opacity:0;transform:scale(.6) rotate(-4deg)}to{opacity:1;transform:none}}@keyframes pulse{to{transform:scale(1.06)}}
 #clt{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#2a2238,#07060b);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:apparait .6s;z-index:7}
 #clt h1{font:400 8vh Georgia,serif;margin:0 0 4vh}
 #clt ol{list-style:none;margin:0;padding:0;width:min(80vw,110vh)}
@@ -77,6 +82,7 @@ body.souris #aide{opacity:.95}
 <div id="ecl" hidden></div>
 <div id="ann" hidden></div>
 <div id="clt" hidden></div>
+<div id="spl" hidden></div>
 <div id="aide">F : plein écran · ← → : défiler · Espace : pause · S : son des vidéos · C : classement · P : podium · Q : QR code · M : changer de mode</div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
@@ -119,11 +125,19 @@ body.souris #aide{opacity:.95}
     eclOn = true; el.innerHTML = `⚡ <b>${esc(x.n)}</b>${esc(x.t)}`; el.hidden = false; el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
     clearTimeout(eclT); eclT = setTimeout(() => { el.hidden = true; eclT = setTimeout(eclSuivant, 1500); }, 8000); }
   setInterval(() => { if(!eclOn && eclTous.length && (E.src || {}).eclair !== false && Math.random() < .5){ eclFile.push(eclTous[Math.floor(Math.random() * Math.min(30, eclTous.length))]); eclSuivant(); } }, 45000);
+  /* ✨ splash : chaque nouvelle photo / vidéo autorisée (catégorie cochée, modération respectée) s'affiche en grand quelques secondes, puis l'écran reprend */
+  const SPL = []; let splOn = false;
+  function splash(){ if(splOn || !SPL.length) return; const occupe = !$("clt").hidden || !$("ann").hidden || pause; if(occupe){ setTimeout(splash, 4000); return; }
+    const x = SPL.shift(); if(!montre(x) || !TOUT.some(y => y.id === x.id && !y.att)) return splash();   // masquée entre-temps : on saute
+    splOn = true; const el = $("spl"), dur = SPL.length ? 4500 : 6500;
+    el.innerHTML = `<div class="t">✨ Nouveau${x.v ? "lle vidéo" : ""} !</div><img src="${th(x.id, W)}" alt="" onerror="this.style.visibility='hidden'"><div class="w">${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who || "")}</div>`;
+    el.hidden = false; setTimeout(() => { el.hidden = true; splOn = false; setTimeout(splash, 400); }, dur); }
   async function lire(){
     try{ const r = await call({ action: "gstlist" }); if(!r.ok) throw new Error(r.error);
       const R = r.res || [];
-      R.forEach(x => { if(!x.att && !vus.has(x.id)){ vus.add(x.id); if(!debut && montre(x) && (!E.partie || x.p === E.partie)){ x.nouveau = 1; file.push(x); } } });   // les nouveautés passent juste après celle en cours
-      TOUT = R; if(r.ecr && !local) appliquer(r.ecr); else filtrer(); eclairs(r.ecl);
+      R.forEach(x => { if(!x.att && !vus.has(x.id)){ vus.add(x.id); if(!debut && montre(x) && (!E.partie || x.p === E.partie)){ x.nouveau = 1;
+        if(!x.txt && SPL.length < 6){ SPL.push(x); if(E.mode === "mosaique") file.push(x); } else file.push(x); } } });   // ✨ une nouveauté visible jaillit en plein écran ; sinon elle passe juste après celle en cours
+      TOUT = R; if(r.ecr && !local) appliquer(r.ecr); else filtrer(); eclairs(r.ecl); splash();
       if(debut){ debut = false; demarrer(); } else if(E.mode === "pellicule") pellicule(false);
       if(!cur && L.length && (E.mode === "plein" || E.mode === "polaroid")) suivant();
       R.slice(0, 4).forEach(x => { if(!x.v && !x.txt) new Image().src = th(x.id, W); });
