@@ -26,9 +26,11 @@
     z.sort((a, b) => Math.abs(a[1] - b[1]) > .08 ? a[1] - b[1] : a[0] - b[0]);
     /* bords précis : on affine chaque côté sur l'image en pleine taille (la case doit être entièrement couverte, sans liseré de couleur) */
     const FW = img.naturalWidth, FH = img.naturalHeight, f = document.createElement("canvas"); f.width = FW; f.height = FH; const fg = f.getContext("2d", { willReadFrequently: true }); fg.drawImage(img, 0, 0);
-    const D = fg.getImageData(0, 0, FW, FH).data, colle = (x, y, ref) => { if(x < 0 || y < 0 || x >= FW || y >= FH) return false; const i = (y * FW + x) * 4, a = [D[i], D[i + 1], D[i + 2]]; return dist(a, ref) < 70 || Math.max(a[0], a[1], a[2]) < 80; };
+    /* on n'avance un bord que sur la couleur de la case elle-même (≥ 2 points sur 5 : une silhouette sombre qui touche le bord ne bloque pas),
+       jamais sur du noir seul : sinon la case « déborde » sur un cadre ou un passe-partout noir autour d'elle */
+    const D = fg.getImageData(0, 0, FW, FH).data, colle = (x, y, ref) => { if(x < 0 || y < 0 || x >= FW || y >= FH) return false; const i = (y * FW + x) * 4; return dist([D[i], D[i + 1], D[i + 2]], ref) < 70; };
     return z.map(a => { const ref = a[4]; let X0 = Math.round(a[0] * FW), Y0 = Math.round(a[1] * FH), X1 = Math.round((a[0] + a[2]) * FW), Y1 = Math.round((a[1] + a[3]) * FH);
-      const maj = (pts) => pts.filter(([x, y]) => colle(x, y, ref)).length >= pts.length * .6, S = k => [.2, .35, .5, .65, .8].map(t => k(t));
+      const maj = (pts) => pts.filter(([x, y]) => colle(x, y, ref)).length >= pts.length * .4, S = k => [.2, .35, .5, .65, .8].map(t => k(t));
       while(maj(S(t => [X0 - 1, Math.round(Y0 + (Y1 - Y0) * t)]))) X0--; while(maj(S(t => [X1 + 1, Math.round(Y0 + (Y1 - Y0) * t)]))) X1++;
       while(maj(S(t => [Math.round(X0 + (X1 - X0) * t), Y0 - 1]))) Y0--; while(maj(S(t => [Math.round(X0 + (X1 - X0) * t), Y1 + 1]))) Y1++;
       X0 -= 2; Y0 -= 2; X1 += 3; Y1 += 3;   // 2-3 px de marge : l'anticrénelage du bord ne laisse pas de liseré
