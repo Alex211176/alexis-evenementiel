@@ -74,12 +74,14 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
   .pswp__top-bar{top:auto!important;bottom:0!important;height:auto!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom))!important;background:rgba(0,0,0,.82)!important;overflow:visible;flex-wrap:wrap!important;justify-content:center!important;gap:6px 4px;opacity:1!important}
   .pswp__top-bar::-webkit-scrollbar{display:none}
   .pswp__top-bar>*{flex:none!important}
-  .pswp__top-bar .pswp__button{width:52px!important;min-width:52px;height:52px!important;margin:0!important;padding:0!important;display:grid!important;place-items:center;border-radius:14px;background:rgba(255,255,255,.08)!important}
+  .pswp__top-bar .pswp__button{width:60px!important;min-width:60px;height:60px!important;margin:0!important;padding:4px 0 0!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:14px;background:rgba(255,255,255,.08)!important}
+  /* légende sous chaque icône (courte, mise à jour selon l'état : Best of ✓, Privée…) */
+  .pswp__top-bar .pswp__button[data-l]::after{content:attr(data-l);font:400 10px/1.1 Jost,system-ui,sans-serif;color:#d8d6d0;white-space:nowrap;max-width:58px;overflow:hidden;text-overflow:ellipsis}
   .pswp__top-bar .pswp__button:active{background:rgba(255,255,255,.22)!important}
-  .pswp__top-bar svg{width:27px!important;height:27px!important}
+  .pswp__top-bar svg{width:24px!important;height:24px!important}
   .pswp__top-bar .pswp__button span{font-size:20px!important}
   .pswp__top-bar .pswp__button .lbl{display:none!important}
-  .pswp__button--like,.pswp__button--com{width:auto!important;padding:0 12px!important}
+  .pswp__button--like,.pswp__button--com{width:auto!important;padding:4px 10px 0!important}
   .pswp__button--like span,.pswp__button--com span{font-size:16px!important}
   .pswp__button--close{order:-1}
   .pswp__button--zoom,.pswp__counter,.pswp__button--arrow,.pswp__button--svs{display:none!important}
@@ -855,6 +857,13 @@ async function openLb(i){
       }
     });
   });
+  /* 🏷 légendes des icônes (téléphone) : un mot sous chaque bouton, qui suit l'état de la photo */
+  const LEG = { close: "Fermer", modele: "Modèle", fav: el => /Retirer/.test(el.title) ? "Best of ✓" : "Best of", mode: "N&B/Coul.", like: el => /Retirer/.test(el.title) ? "Favori ✓" : "Favori", com: "Avis", priv: el => /Masqué au public \(/.test(el.title) ? "Privée" : "Publique", del: "Supprimer", cover: "Couverture", edit: "Retoucher", dl: "Télécharger", raw: "Original", zoom: "Zoom" };
+  const legendes = () => { const bar = pswp.element && pswp.element.querySelector(".pswp__top-bar"); if(!bar) return;
+    bar.querySelectorAll(".pswp__button").forEach(el => { const k = Object.keys(LEG).find(n => el.classList.contains("pswp__button--" + n)); if(!k) return;
+      const v = typeof LEG[k] === "function" ? LEG[k](el) : LEG[k]; if(el.dataset.l !== v) el.dataset.l = v; }); };
+  pswp.on("afterInit", () => { legendes(); const bar = pswp.element.querySelector(".pswp__top-bar"); if(bar) new MutationObserver(legendes).observe(bar, { attributes: true, subtree: true, attributeFilter: ["title"] }); });
+  pswp.on("change", () => setTimeout(legendes, 0));
   pswp.init();
 }
 
