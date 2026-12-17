@@ -13,3 +13,4 @@ data/output/
 *.bak2
 catalogue_site/
 *.rtf
+/templates-photobooth/
