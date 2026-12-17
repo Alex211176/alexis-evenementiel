@@ -69,9 +69,9 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .pswp{--pswp-bg:#0b0c0b}
 .pswp__button--raw,.pswp__button--dl{text-decoration:none;width:auto!important;padding:0 12px!important;display:flex;align-items:center;gap:6px;color:#fff;font:500 13px Jost,system-ui,sans-serif;letter-spacing:.03em}
 .pswp__button--raw svg,.pswp__button--dl svg{flex:none}
-/* 📱 téléphone : la barre d'outils passe en bas (sous le pouce), grosses icônes sans texte, défilable ; ✕ toujours en premier */
+/* 📱 téléphone : la barre d'outils passe en bas (sous le pouce), grosses icônes sans texte, sur deux lignes si besoin (tout reste visible, corbeille comprise) ; ✕ toujours en premier */
 @media (max-width:760px),(pointer:coarse){
-  .pswp__top-bar{top:auto!important;bottom:0!important;height:auto!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom))!important;background:rgba(0,0,0,.82)!important;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;justify-content:flex-start!important;gap:4px;opacity:1!important}
+  .pswp__top-bar{top:auto!important;bottom:0!important;height:auto!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom))!important;background:rgba(0,0,0,.82)!important;overflow:visible;flex-wrap:wrap!important;justify-content:center!important;gap:6px 4px;opacity:1!important}
   .pswp__top-bar::-webkit-scrollbar{display:none}
   .pswp__top-bar>*{flex:none!important}
   .pswp__top-bar .pswp__button{width:52px!important;min-width:52px;height:52px!important;margin:0!important;padding:0!important;display:grid!important;place-items:center;border-radius:14px;background:rgba(255,255,255,.08)!important}
