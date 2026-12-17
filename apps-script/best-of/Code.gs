@@ -1128,6 +1128,7 @@ function ecrSet_(album, req) {
     if (['plein', 'mosaique', 'polaroid', 'pellicule'].indexOf(p.mode) >= 0) e.mode = p.mode;
     if (['nuit', 'or', 'blanc', 'fete'].indexOf(p.theme) >= 0) e.theme = p.theme;
     if ('partie' in p) e.partie = String(p.partie || '').slice(0, 40);
+    if (p.src && typeof p.src === 'object') { e.src = e.src || {}; Object.keys(p.src).slice(0, 20).forEach(k => { if (/^[a-z_]{2,20}$/.test(k)) { if (p.src[k] === false) e.src[k] = false; else delete e.src[k]; } }); }
     if (req.cmd && /^(next|prev|pause|play|cl|pod|ann|off|msg)$/.test(req.cmd.a)) e.cmd = { n: (e.cmd.n || 0) + 1, a: req.cmd.a, txt: String(req.cmd.txt || '').slice(0, 200), id: String(req.cmd.id || '').slice(0, 80) };
     if (req.id && /^[\w-]{10,}$/.test(req.id)) { e.ok = e.ok.filter(x => x !== req.id); e.ko = e.ko.filter(x => x !== req.id); if (req.v === 'ok') e.ok.push(req.id); if (req.v === 'ko') e.ko.push(req.id); e.ok = e.ok.slice(-800); e.ko = e.ko.slice(-800); }
     props_().setProperty('ecr_' + album, JSON.stringify(e));
@@ -1201,6 +1202,12 @@ function gstList_(album) {
     while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!(/^(image|video)\//.test(m) || (k === 'message' && m === 'text/plain')) || f.isTrashed()) continue;
       let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive) continue;
       out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, txt: m === 'text/plain' ? 1 : 0, msg: x.txt || '', k: k, who: x.invite || '', t: x.missionT || x.defiT || (x.binome && x.binome !== 'binôme' ? x.binome : '') || '', defi: x.defi || '', table: x.table || '', le: x.le || f.getDateCreated().toISOString() }); } });
+  /* 🎙 livre d'or audio : la transcription des messages publics (dossier Audio, _livredor.json) */
+  try { const fo = audioFolder_(album, false); if (fo) { const li = fo.getFilesByName('_livredor.json'); const items = li.hasNext() ? (JSON.parse(li.next().getBlob().getDataAsString()).items || {}) : {};
+    const it = fo.getFiles(); let lus = 0;
+    while (it.hasNext() && lus < 400) { const f = it.next(); lus++; if (!/^audio\//.test(f.getMimeType()) || f.isTrashed()) continue;
+      const m = items[f.getId()] || {}; if (!m.t || m.hide) continue; let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive) continue;
+      out.push({ id: f.getId(), v: 0, txt: 1, msg: String(m.t).slice(0, 1500), k: 'audio', who: m.who || x.invite || '', t: '', defi: '', table: '', le: x.le || f.getDateCreated().toISOString() }); } } } catch (e) {}
   out.sort((a, b) => String(b.le).localeCompare(String(a.le)));
   const r = { ok: true, res: out.slice(0, 400) }; try { c.put('gl_' + album, JSON.stringify(r), 20); } catch (e) {}
   return r;

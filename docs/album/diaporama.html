@@ -86,20 +86,23 @@ body.souris #aide{opacity:.95}
   const call = b => fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album, k }, b)) }).then(r => r.json());
   let TOUT = [], L = [], vus = new Set(), file = [], i = -1, pause = false, tmr = 0, dur = +(P.get("s") || 8) * 1000, M = null, ouvertes = new Set(), clTmr = 0, debut = true;
   let E = { mode: P.get("mode") || "plein", theme: P.get("theme") || "nuit", son: P.get("son") === "1", qr: P.get("qr") !== "0", mod: false, partie: "" }, cmdN = null, local = false, cur = null;
-  const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", binome: "🎭 Binôme", photobooth: "🎞 Photobooth", message: "💌 Message" };
+  const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", binome: "🎭 Binôme", photobooth: "🎞 Photobooth", message: "💌 Livre d'or", audio: "🎙 Livre d'or" };
+  /* catégories réglables depuis la télécommande (E.src[cat] === false : jamais à l'écran) */
+  const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
+  const montre = x => (E.src || {})[cat(x)] !== false;
   const MODES = ["plein", "polaroid", "mosaique", "pellicule"];
   { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), q = qrcode(0, "M"); q.addData(u); q.make();
     $("qr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + "<b>📸 Envoyez vos photos !</b>"; }
   /* réglages de l'écran (venus de la télécommande) */
-  function appliquer(n){ const avant = JSON.stringify([E.mode, E.partie, E.mod]); Object.assign(E, n);
+  function appliquer(n){ const avant = JSON.stringify([E.mode, E.partie, E.mod, E.src || {}]); Object.assign(E, n);
     document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim();
     $("qr").hidden = !E.qr; const v = document.querySelector("#s video"); if(v) v.muted = !E.son;
-    filtrer(); if(!debut && avant !== JSON.stringify([E.mode, E.partie, E.mod])){ i = -1; demarrer(); } }
-  function filtrer(){ L = TOUT.filter(x => !x.att && (!E.partie || x.p === E.partie)); }
+    filtrer(); if(!debut && avant !== JSON.stringify([E.mode, E.partie, E.mod, E.src || {}])){ i = -1; demarrer(); } }
+  function filtrer(){ L = TOUT.filter(x => !x.att && montre(x) && (!E.partie || x.p === E.partie)); file = file.filter(montre); }
   async function lire(){
     try{ const r = await call({ action: "gstlist" }); if(!r.ok) throw new Error(r.error);
       const R = r.res || [];
-      R.forEach(x => { if(!x.att && !vus.has(x.id)){ vus.add(x.id); if(!debut && (!E.partie || x.p === E.partie)){ x.nouveau = 1; file.push(x); } } });   // les nouveautés passent juste après celle en cours
+      R.forEach(x => { if(!x.att && !vus.has(x.id)){ vus.add(x.id); if(!debut && montre(x) && (!E.partie || x.p === E.partie)){ x.nouveau = 1; file.push(x); } } });   // les nouveautés passent juste après celle en cours
       TOUT = R; if(r.ecr && !local) appliquer(r.ecr); else filtrer();
       if(debut){ debut = false; demarrer(); } else if(E.mode === "pellicule") pellicule(false);
       if(!cur && L.length && (E.mode === "plein" || E.mode === "polaroid")) suivant();
@@ -128,7 +131,7 @@ body.souris #aide{opacity:.95}
   function montrer(x){
     clearTimeout(tmr); cur = x; const s = $("s"); s.innerHTML = ""; $("vide").hidden = true;
     let ok = false; const fini = () => { if(!ok){ ok = true; prochain(); } };
-    if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><q>${esc(x.msg)}</q><b>— ${esc(x.who)}</b></div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
+    if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><small style="display:block;font-size:2vh;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin-bottom:2vh">${x.k === "audio" ? "🎙 Livre d'or · message vocal" : "💌 Livre d'or"}</small><q>${esc(x.msg)}</q>${x.who ? `<b>— ${esc(x.who)}</b>` : ""}</div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
     $("fond").style.backgroundImage = `url("${th(x.id, 400)}")`;
     let el;
     if(x.v){ el = document.createElement("video"); el.src = media(x.id); el.autoplay = true; el.muted = !E.son; el.playsInline = true; el.poster = th(x.id, W);

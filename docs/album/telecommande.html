@@ -42,6 +42,7 @@ a{color:var(--acc)}
     <button id="son" class="sonb">🔇 Son des vidéos coupé</button>
     <div class="row" style="margin-top:8px"><button data-c="cl">🏆 Classement</button><button data-c="pod">🥇 Podium</button><button data-c="off">✕ Fermer</button></div></div>
   <div class="card"><b>📣 ANNONCE À L'ÉCRAN</b><div class="row" style="flex-wrap:nowrap"><input id="ann" placeholder="Ex. : Le gâteau arrive ! 🎂" maxlength="200"><button id="annok" style="flex:none">Afficher</button></div></div>
+  <div class="card"><b>CE QUI PASSE À L'ÉCRAN</b><div class="chips" id="src"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Touche pour montrer ou retirer une catégorie (elle reste dans l'album).</small></div>
   <div class="card"><b>AFFICHAGE</b><div class="chips" id="mode"></div><div class="chips" id="theme" style="margin-top:8px"></div></div>
   <div class="card" id="pcard" hidden><b>PARTIE DE LA FÊTE</b><div class="chips" id="partie"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Rangées d'après les heures du déroulé. Ex. : repasser le vin d'honneur pendant le repas.</small></div>
   <div class="card"><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
@@ -62,10 +63,15 @@ a{color:var(--acc)}
   let k = "", E = {}, R = [], PARTIES = [], flt = "tout", pause = false;
   const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"]];
   const THEMES = [["nuit", "🌙 Nuit"], ["or", "✨ Or"], ["blanc", "🤍 Blanc"], ["fete", "🎉 Fête"]];
-  const set = async (b, msg) => { if(b.set){ Object.assign(E, b.set); draw(); }   /* affichage immédiat, confirmé par le serveur */
+  const set = async (b, msg) => { if(b.set && !b.set.src){ Object.assign(E, b.set); draw(); }   /* affichage immédiat, confirmé par le serveur */
     if(b.id){ E.ok = (E.ok || []).filter(x => x !== b.id); E.ko = (E.ko || []).filter(x => x !== b.id); if(b.v === "ok") E.ok.push(b.id); if(b.v === "ko") E.ko.push(b.id); const x = R.find(y => y.id === b.id); if(x) x.ko = b.v === "ko"; draw(); }
     try{ const r = await call(Object.assign({ action: "ecrset", pw }, b)); if(!r.ok) throw new Error(r.error); E = r.ecr; draw(); if(msg) toast(msg); }catch(e){ toast("⚠️ " + e.message); } };
+  const SRC = [["photos", "📸 Photos"], ["videos", "🎥 Vidéos"], ["defi", "📸 Défis"], ["mission", "🎯 Missions"], ["binome", "🎭 Binômes"], ["photobooth", "🎞 Photobooth"], ["lv_ecrit", "💌 Livre d'or écrit"], ["lv_audio", "🎙 Livre d'or vocal (texte)"], ["lv_video", "📹 Livre d'or vidéo"]];
+  const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   function draw(){
+    const nb = {}; R.forEach(x => { if(!x.ko){ const c = cat(x); nb[c] = (nb[c] || 0) + 1; } });
+    $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos").map(([k, l]) => { const on = (E.src || {})[k] !== false;
+      return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "" : "🚫 "}${l}${nb[k] ? " · " + nb[k] : ""}</button>`; }).join("");
     $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
     $("theme").innerHTML = THEMES.map(([v, l]) => `<button data-theme="${v}" class="${E.theme === v ? "on" : ""}">${l}</button>`).join("");
     $("pcard").hidden = !PARTIES.length;
@@ -78,7 +84,7 @@ a{color:var(--acc)}
       .map(([v, l]) => `<button data-flt="${v}" class="${flt === v ? "on" : ""}">${l}</button>`).join("");
     if(flt === "att" && !E.mod) flt = "tout";
     const L = flt === "att" ? att : R;
-    $("grid").innerHTML = L.slice(0, 90).map(x => `<div class="ph${x.ko ? " ko" : ""}${E.mod && !okk.has(x.id) && !x.ko ? " att" : ""}" data-show="${esc(x.id)}">${x.txt ? `<div class="tx">💌 ${esc(String(x.msg).slice(0, 80))}</div>` : `<img loading="lazy" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}
+    $("grid").innerHTML = L.slice(0, 90).map(x => `<div class="ph${x.ko ? " ko" : ""}${E.mod && !okk.has(x.id) && !x.ko ? " att" : ""}" data-show="${esc(x.id)}">${x.txt ? `<div class="tx">${x.k === "audio" ? "🎙" : "💌"} ${esc(String(x.msg).slice(0, 80))}</div>` : `<img loading="lazy" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}
       ${x.v ? '<span class="v">▶ vidéo</span>' : ""}${okk.has(x.id) ? '<span class="badge">✅</span>' : ""}<div class="bt"><button data-v="ok" data-id="${esc(x.id)}">✓</button><button data-v="${x.ko ? "" : "ko"}" data-id="${esc(x.id)}">${x.ko ? "↺" : "🙈"}</button></div></div>`).join("") || '<p style="color:var(--soft);font-size:13px;grid-column:1/-1">Rien pour l\'instant.</p>';
   }
   async function lire(){
@@ -96,6 +102,8 @@ a{color:var(--acc)}
     if(d.theme) return set({ set: { theme: d.theme } }, "Thème changé");
     if(d.partie != null) return set({ set: { partie: d.partie } }, "Partie : " + (b.textContent));
     if(d.t) return set({ set: { [d.t]: !E[d.t] } });
+    if(d.src){ const on = (E.src || {})[d.src] !== false; E.src = Object.assign({}, E.src, { [d.src]: on ? false : true }); if(!on) delete E.src[d.src]; draw();
+      return set({ set: { src: { [d.src]: on ? false : true } } }, (on ? "🚫 Retiré de l'écran : " : "✓ À l'écran : ") + b.textContent.replace(/^🚫 /, "").replace(/ · \d+$/, "")); }
     if(d.flt){ flt = d.flt; return draw(); }
     if(d.v != null && d.id){ e.stopPropagation(); return set({ id: d.id, v: d.v }, d.v === "ok" ? "✓ Validée" : d.v === "ko" ? "🙈 Masquée" : "↺ Remise").then(lire); }
     if(d.show){ const x = R.find(y => y.id === d.show); if(x && x.ko) return; return set({ cmd: { a: "msg", id: d.show } }, "📺 À l'écran"); } });
