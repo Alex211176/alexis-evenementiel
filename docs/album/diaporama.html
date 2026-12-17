@@ -204,10 +204,15 @@ body.souris #aide{opacity:.95}
   /* 🎨 révélation du portrait-robot : la vraie photo au centre, les portraits des invités autour */
   let PORT = null;
   function reveler(nom){ clearTimeout(tmr); const h = ((PORT || {}).hotes || []).find(x => x.n === nom) || { n: nom }, P = TOUT.filter(x => x.k === "portrait" && (x.por === nom || x.t === "Portrait de " + nom)).slice(0, 12);
-    const el = $("clt"); el.innerHTML = `<h1 style="margin-bottom:3vh">🎨 Le vrai visage de ${esc(h.n)} !</h1><div style="display:flex;gap:3vw;align-items:center;justify-content:center;width:92vw">
-      <div style="display:grid;grid-template-columns:repeat(${P.length > 6 ? 3 : 2},16vh);gap:1.4vh">${P.slice(0, Math.ceil(P.length / 2)).map(x => `<img src="${th(x.id, 400)}" style="width:16vh;height:16vh;object-fit:cover;border-radius:1.4vh">`).join("")}</div>
-      ${h.ref ? `<img src="${th(h.ref, 1600)}" style="height:62vh;max-width:40vw;object-fit:contain;border-radius:2vh;box-shadow:0 0 0 .6vh #ffd60a,0 2vh 6vh rgba(0,0,0,.6);animation:pose 1.2s cubic-bezier(.2,.8,.3,1.2)">` : `<div style="font-size:12vh">🎉</div>`}
-      <div style="display:grid;grid-template-columns:repeat(${P.length > 6 ? 3 : 2},16vh);gap:1.4vh">${P.slice(Math.ceil(P.length / 2)).map(x => `<img src="${th(x.id, 400)}" style="width:16vh;height:16vh;object-fit:cover;border-radius:1.4vh">`).join("")}</div></div>
+    /* toutes les cases à la même taille (carrées) : la vraie photo au milieu, cadre doré, les portraits des invités autour */
+    const T = P.map(x => ({ src: th(x.id, 600), who: x.who })), mid = Math.floor(T.length / 2); T.splice(mid, 0, { src: h.ref ? th(h.ref, 900) : "", vrai: true });
+    const n = T.length, ar = innerWidth / innerHeight; let cols = 1, best = 0;   // le nombre de colonnes qui donne les plus grandes cases
+    for(let c = 1; c <= n; c++){ const v = Math.min(62 / Math.ceil(n / c), 90 * ar / c); if(v > best + .01){ best = v; cols = c; } }
+    const rows = Math.ceil(n / cols), sz = `min(${(62 / rows).toFixed(1)}vh - 2vh, ${(90 / cols).toFixed(1)}vw - 2vw)`;
+    const el = $("clt"); el.innerHTML = `<h1 style="margin-bottom:3vh">🎨 Le vrai visage de ${esc(h.n)} !</h1>
+      <div style="display:flex;flex-wrap:wrap;gap:2vh;justify-content:center;max-width:94vw">${T.map(t => `<figure style="margin:0;position:relative;width:calc(${sz});aspect-ratio:1;border-radius:1.6vh;overflow:hidden;${t.vrai ? "box-shadow:0 0 0 .7vh #ffd60a,0 2vh 6vh rgba(0,0,0,.6);animation:pose 1.2s cubic-bezier(.2,.8,.3,1.2);z-index:1" : "opacity:.95"}">
+        ${t.src ? `<img src="${t.src}" style="width:100%;height:100%;object-fit:cover;display:block">` : `<div style="width:100%;height:100%;display:grid;place-items:center;font-size:10vh;background:rgba(255,255,255,.08)">🎉</div>`}
+        <figcaption style="position:absolute;left:0;right:0;bottom:0;padding:.8vh;font-size:1.9vh;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.vrai ? "⭐ " + esc(h.n) : esc(t.who || "")}</figcaption></figure>`).join("")}</div>
       <p style="opacity:.75;font-size:2.6vh;margin-top:3vh">${P.length} portrait${P.length > 1 ? "s" : ""}-robot${P.length > 1 ? "s" : ""} · lequel est le plus ressemblant ?</p>`;
     el.hidden = false; clearTimeout(el._t); }
   function annonce(titre, html, grand){ const a = $("ann"); a.className = grand ? "grand" : ""; a.innerHTML = grand ? esc(html) : `<small>${esc(titre)}</small>${html}`; a.hidden = false; clearTimeout(a._t); a._t = setTimeout(() => a.hidden = true, grand ? 20000 : 15000); }
