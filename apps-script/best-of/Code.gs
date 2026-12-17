@@ -404,6 +404,15 @@ function handle_(req) {
           const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
           let d = {}; try { d = JSON.parse(f.getDescription() || '{}'); } catch (e) { d = { note: f.getDescription() }; }
           if (req.win) d.win = true; else delete d.win; f.setDescription(JSON.stringify(d)); CacheService.getScriptCache().remove('dr_' + album); return { ok: true, win: !!req.win }; }
+      case 'defiretire': // ↩︎ photo envoyée au mauvais défi : on la garde, mais elle repasse dans « Vos photos » (Alexis seulement)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
+          const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
+          let d = {}; try { d = JSON.parse(f.getDescription() || '{}'); } catch (e) { d = { note: f.getDescription() }; }
+          delete d.defi; delete d.defiT; delete d.win; f.setDescription(JSON.stringify(d));
+          f.setName(f.getName().replace(/^D[ée]fi - /, ''));
+          { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { f.moveTo(subFolder_(album, GUEST_NAME)); } finally { lk.releaseLock(); } }
+          ['dr_', 'gl_'].forEach(k => CacheService.getScriptCache().remove(k + album)); return { ok: true }; }
       case 'setprive':  // masquer au public (visible seulement d'Alexis et des clients connectés) ou rendre public
         { const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
           const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };

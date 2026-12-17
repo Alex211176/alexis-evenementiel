@@ -85,7 +85,12 @@ body.souris #aide{opacity:.95}
   const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec", KEY = "AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo";
   const P = new URLSearchParams(location.search), album = P.get("g") || "", k = P.get("k") || "";
   const $ = id => document.getElementById(id), esc = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const W = Math.min(2560, Math.ceil(screen.width * (devicePixelRatio || 1) / 100) * 100);
+  const W = Math.min(1920, Math.ceil(screen.width * (devicePixelRatio || 1) / 100) * 100);   // 1920 px suffit pour un vidéoprojecteur : moins de données (4G)
+  /* 🎞 vidéos gardées en mémoire après le 1er téléchargement : une vidéo qui repasse ne coûte plus de données (plafond ~800 Mo, les plus anciennes sont oubliées) */
+  const VC = new Map(); let vcTaille = 0;
+  function vidSrc(id){ const c = VC.get(id); if(c){ VC.delete(id); VC.set(id, c); return Promise.resolve(c.url); }   // un seul téléchargement : on lit depuis la mémoire
+    return fetch(media(id)).then(r => { if(!r.ok) throw 0; return r.blob(); }).then(b => { const v = { url: URL.createObjectURL(b), n: b.size }; VC.set(id, v); vcTaille += b.size;
+      while(vcTaille > 800e6 && VC.size > 1){ const [k, o] = VC.entries().next().value; URL.revokeObjectURL(o.url); vcTaille -= o.n; VC.delete(k); } return v.url; }).catch(() => media(id)); }
   const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, media = id => `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&key=${KEY}`;
   const call = b => fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album, k }, b)) }).then(r => r.json());
   let TOUT = [], L = [], vus = new Set(), file = [], i = -1, pause = false, tmr = 0, dur = +(P.get("s") || 8) * 1000, M = null, ouvertes = new Set(), clTmr = 0, debut = true;
@@ -148,9 +153,9 @@ body.souris #aide{opacity:.95}
     if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><small style="display:block;font-size:2vh;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin-bottom:2vh">${x.k === "audio" ? "🎙 Livre d'or · message vocal" : "💌 Livre d'or"}</small><q>${esc(x.msg)}</q>${x.who ? `<b>— ${esc(x.who)}</b>` : ""}</div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
     $("fond").style.backgroundImage = `url("${th(x.id, 400)}")`;
     let el;
-    if(x.v){ el = document.createElement("video"); el.src = media(x.id); el.autoplay = true; el.muted = !E.son; el.playsInline = true; el.poster = th(x.id, W);
+    if(x.v){ el = document.createElement("video"); { const v = el; vidSrc(x.id).then(u => { if(!v.isConnected) return; v.src = u; clearTimeout(tmr); tmr = setTimeout(fini, x.k === "message" ? 120000 : 45000); v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }); } el.autoplay = true; el.muted = !E.son; el.playsInline = true; el.poster = th(x.id, W);
       el.onended = fini; el.onerror = () => { const im = new Image(); im.src = th(x.id, W); el.replaceWith(im); clearTimeout(tmr); tmr = setTimeout(fini, dur); };
-      setTimeout(() => el.play().catch(() => { el.muted = true; el.play().catch(() => {}); }), 0); tmr = setTimeout(fini, x.k === "message" ? 120000 : 45000);   // une vidéo : jusqu'à sa fin
+      tmr = setTimeout(fini, 90000);   // une vidéo : jusqu'à sa fin (le chrono repart quand elle est chargée)
     } else { el = new Image(); el.src = th(x.id, W); el.onerror = () => { clearTimeout(tmr); tmr = setTimeout(fini, 300); }; tmr = setTimeout(fini, dur); }
     if(E.mode === "polaroid"){ const f = document.createElement("figure"); f.className = "pol"; f.style.setProperty("--r", (Math.random() * 6 - 3).toFixed(1) + "deg"); f.style.margin = 0; f.appendChild(el);
       const c = document.createElement("figcaption"); c.textContent = [x.who, x.t].filter(Boolean).join(" · "); f.appendChild(c); s.appendChild(f); $("bar").hidden = true; }

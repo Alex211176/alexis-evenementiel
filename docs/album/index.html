@@ -467,7 +467,13 @@ function render(){
       if(BO.role){ const w = document.createElement("button"); w.type = "button"; w.title = dd.win ? "Retirer le titre de gagnant" : "Désigner gagnant(e)"; w.textContent = dd.win ? "🏆" : "🏅";
         w.style.cssText = "position:absolute;top:6px;right:6px;z-index:2;border:0;border-radius:99px;width:34px;height:34px;background:rgba(255,255,255,.9);cursor:pointer;font-size:16px";
         w.onclick = ev => { ev.stopPropagation(); dd.win = !dd.win; p.description = JSON.stringify(dd); render(); boSend({ action: "defiwin", fileId: p.id, win: dd.win }); };
-        setTimeout(() => b.parentNode && b.parentNode.appendChild(w), 0); } }
+        setTimeout(() => b.parentNode && b.parentNode.appendChild(w), 0);
+        if(BO.role === "admin"){ const r = document.createElement("button"); r.type = "button"; r.title = "Pas le bon défi : garder la photo, mais la retirer du défi"; r.textContent = "↩︎ Retirer du défi";
+          r.style.cssText = "position:absolute;top:46px;right:6px;z-index:2;border:0;border-radius:99px;height:30px;padding:0 10px;background:rgba(255,255,255,.92);cursor:pointer;font:500 12px/1 Jost,system-ui;color:#1b1d1c;box-shadow:0 1px 4px rgba(0,0,0,.25)";
+          r.onclick = ev => { ev.stopPropagation(); if(!confirm("Retirer cette photo du défi ?\nElle reste dans l'album, dans « Vos photos ».")) return;
+            const k = s.photos.findIndex(x => x.id === p.id); if(k >= 0) s.photos.splice(k, 1); render();
+            boSend({ action: "defiretire", fileId: p.id }).then(() => { const g = sets.find(x => x.guest); if(g && !g.photos.some(x => x.id === p.id)) g.photos.unshift(p); }).catch(e => { if(k >= 0) s.photos.splice(k, 0, p); render(); alert("Impossible (" + boErr(e) + ")"); }); };
+          setTimeout(() => b.parentNode && b.parentNode.appendChild(r), 0); } } }
     b.addEventListener("click", () => { const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
     if(BO.role) cell.appendChild(heartBtn(p.id));
