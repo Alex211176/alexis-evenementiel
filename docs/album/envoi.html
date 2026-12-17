@@ -425,7 +425,7 @@ async function form(){
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if((chk.tpl || []).length) pbSection(chk.tpl); if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
+  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if((chk.tpl || []).length){ pbSection(chk.tpl); if(store.get(PBK)) pbMode(); } if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
@@ -528,10 +528,10 @@ async function portrait(PC){
 /* 🖼 Photobooth (si prévu sur la fiche et un fond est prêt) : on montre le cadre de la soirée ; chaque photo envoyée y est mise en page */
 function pbSection(T){
   const box = document.createElement("section"); box.className = "moi"; box.id = "pbs"; $("m").appendChild(box);
-  box.innerHTML = `<h2>🖼 Photobooth</h2><p>Envoyez vos photos : elles sont mises dans le cadre de la soirée, passent sur l'écran géant, et vous pouvez les garder.</p>
+  box.innerHTML = `<h2>🖼 Photobooth</h2><p>Entrez dans le photobooth : choisissez votre cadre, souriez, et enchaînez les photos. Elles rejoignent l'album de la soirée et vous pouvez les garder.</p>
     <div style="display:flex;gap:8px;overflow-x:auto;margin:10px 0">${T.slice(0, 4).map(t => `<img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w500" alt="" style="height:120px;border-radius:10px;flex:none">`).join("")}</div>
-    <button class="btn" type="button" id="pbGo">📸 Choisir mes photos</button>`;
-  $("pbGo").onclick = () => { if($("who").value.trim().length < 2){ $("who").focus(); $("who").scrollIntoView({ behavior: "smooth", block: "center" }); return; } pick(); };
+    <button class="btn" type="button" id="pbIn">📸 Entrer dans le photobooth</button>`;
+  $("pbIn").onclick = () => { const w = $("who").value.trim(); if(w.length >= 2) store.set("invite_nom", w); pbEnter(); };
 }
 function eclair(){
   const box = document.createElement("section"); box.className = "moi"; box.id = "ecx"; $("m").appendChild(box);
@@ -626,6 +626,114 @@ async function photobooth(Q, who){
       fig.querySelector("button").onclick = async () => { if(navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f] }); return; }catch(e){ if(e.name === "AbortError") return; } } const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); };
       $("pbl").appendChild(fig); }catch(e){ console.warn("photobooth", e); } }
   $("pbst").textContent = n ? "Elles passent sur l'écran et dans l'onglet « Photobooth » de l'album. Touchez 📥 pour les garder." : "La mise en page photobooth n'a pas pu se faire.";
+}
+/* 📸 Mode photobooth : plein écran, l'invité choisit un fond, se voit en direct dans la case et enchaîne les photos.
+   On y reste (même après rechargement ou nouveau scan) jusqu'à ce qu'il touche « Quitter le photobooth ». */
+const PBK = "pbmode_" + album;
+const PB = { t: null, stream: null, front: true, raf: 0, shots: [], idle: 0, busy: false };
+function pbEnter(){ store.set(PBK, "1"); pbMode(); }
+function pbStop(){ cancelAnimationFrame(PB.raf); clearTimeout(PB.idle); if(PB.stream){ PB.stream.getTracks().forEach(t => t.stop()); PB.stream = null; } }
+function pbExit(){ pbStop(); store.set(PBK, ""); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
+const pbWho = () => (($("who") && $("who").value.trim()) || store.get("invite_nom") || "Photobooth");
+function pbMode(){
+  const T = (window.TPLG || []).filter(t => t.slots && t.slots.length); if(!T.length){ store.set(PBK, ""); return; }
+  if(!document.getElementById("pbcss")) document.head.insertAdjacentHTML("beforeend", `<style id="pbcss">
+    #pbm{position:fixed;inset:0;z-index:9999;background:#0d0e0e;color:#f1efea;display:flex;flex-direction:column;font:300 17px/1.4 Jost,system-ui,sans-serif}
+    #pbm .hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px}
+    #pbm .hd b{font:italic 400 22px/1.1 Cormorant,Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #pbm .x{flex:none;font:inherit;font-size:15px;color:#f1efea;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:10px 16px;min-height:44px}
+    #pbm .bd{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 14px max(14px,env(safe-area-inset-bottom))}
+    #pbm .ch{width:100%;max-width:1100px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,42vw),1fr));gap:16px;overflow:auto;padding:4px}
+    #pbm .ch button{background:none;border:2px solid transparent;border-radius:14px;padding:0;cursor:pointer;line-height:0}
+    #pbm .ch button:active{border-color:#d9b36c}
+    #pbm .ch img{width:100%;max-height:62vh;object-fit:contain;border-radius:12px}
+    #pbm .st{position:relative;flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+    #pbm canvas,#pbm .res{max-width:100%;max-height:100%;border-radius:10px;display:block}
+    #pbm .cd{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:500 min(34vw,34vh)/1 Jost,system-ui;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.6);pointer-events:none}
+    #pbm .fl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+    #pbm .bar{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px}
+    #pbm .b{font:inherit;font-size:17px;color:#f1efea;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:12px 20px;min-height:54px}
+    #pbm .go{width:84px;height:84px;border-radius:50%;border:5px solid #fff;background:#e3342f;font-size:34px;color:#fff;box-shadow:0 0 0 4px rgba(227,52,47,.35)}
+    #pbm .go:disabled{opacity:.4}
+    #pbm .msg{font-size:15px;color:#bdb9b0;margin:10px 0 0;text-align:center}
+  </style>`);
+  let o = $("pbm"); if(!o){ o = document.createElement("div"); o.id = "pbm"; document.body.appendChild(o); }
+  document.body.style.overflow = "hidden";
+  o.innerHTML = `<div class="hd"><b>📸 Photobooth · ${esc(($("ti") && $("ti").textContent) || "")}</b><button type="button" class="x" id="pbQ">✕ Quitter le photobooth</button></div><div class="bd" id="pbB"></div>`;
+  $("pbQ").onclick = pbExit;
+  pbChoix();
+}
+/* écran 1 : le choix du fond (on y revient après chaque série) */
+function pbChoix(){
+  pbStop(); PB.shots = [];
+  const T = (window.TPLG || []).filter(t => t.slots && t.slots.length), pays = innerWidth > innerHeight;
+  if(T.length === 1){ pbPrise(T[0]); return; }
+  /* les fonds dans le sens de l'écran d'abord (paysage sur le mobilebooth) */
+  $("pbB").innerHTML = `<p style="margin:0 0 14px;font-size:20px;text-align:center">Choisissez votre cadre</p><div class="ch">${T.map(t => `<button type="button" data-t="${esc(t.id)}"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w900" alt="Cadre"></button>`).join("")}</div>`;
+  $("pbB").querySelectorAll("[data-t]").forEach(b => { b.onclick = () => pbPrise(T.find(t => t.id === b.dataset.t));
+    const im = b.querySelector("img"); im.onload = () => { b.style.order = (im.naturalWidth > im.naturalHeight) === pays ? 0 : 1; }; });
+}
+async function pbCam(){
+  if(PB.stream) return PB.stream;
+  const v = { facingMode: PB.front ? "user" : "environment", width: { ideal: 1920 }, height: { ideal: 1080 } };
+  PB.stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }); return PB.stream;
+}
+/* écran 2 : on se voit en direct dans la case du cadre ; un toucher = décompte 3-2-1 puis photo (autant que de cases) */
+async function pbPrise(t){
+  PB.t = t; PB.shots = []; clearTimeout(PB.idle);
+  $("pbB").innerHTML = `<div class="st" id="pbS"><canvas id="pbC"></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div></div>
+    <div class="bar"><button type="button" class="b" id="pbBk">🖼 Cadres</button><button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button><button type="button" class="b" id="pbSw">🔄</button></div><p class="msg" id="pbM">⏳ Préparation…</p>`;
+  $("pbBk").onclick = pbChoix; $("pbSw").onclick = () => { PB.front = !PB.front; pbStop(); pbPrise(t); };
+  let fond; try{ fond = await tplImage(t); }catch(e){ $("pbM").textContent = "Le cadre n'a pas pu être chargé. Vérifiez la connexion."; return; }
+  const c = $("pbC"), g = c.getContext("2d"), W = fond.naturalWidth, H = fond.naturalHeight;
+  const tail = () => { const s = $("pbS"); if(!s) return; const k = Math.min(s.clientWidth / W, s.clientHeight / H), r = Math.min(2, devicePixelRatio || 1);
+    c.style.width = Math.round(W * k) + "px"; c.style.height = Math.round(H * k) + "px"; c.width = Math.round(W * k * r); c.height = Math.round(H * k * r); };
+  tail(); addEventListener("resize", tail);
+  const vid = document.createElement("video"); vid.playsInline = true; vid.muted = true;
+  let cam = true; try{ vid.srcObject = await pbCam(); await vid.play(); }catch(e){ cam = false; }
+  const ph = () => PB.shots.length;
+  /* dessin : le cadre, puis la caméra (miroir) ou les photos déjà prises dans chaque case */
+  const draw = () => { if(!c.isConnected){ removeEventListener("resize", tail); return; } const sx = c.width / W;
+    g.drawImage(fond, 0, 0, c.width, c.height);
+    t.slots.forEach((z, k) => { const X = z[0] * c.width, Y = z[1] * c.height, L = z[2] * c.width, Hh = z[3] * c.height;
+      const src = PB.shots[k] || (k === ph() && cam && vid.videoWidth ? vid : null); if(!src) return;
+      const pw = src.videoWidth || src.width, phh = src.videoHeight || src.height, s = Math.max(L / pw, Hh / phh), sw = L / s, sh = Hh / s;
+      g.save(); if(src === vid && PB.front){ g.translate(X + L, Y); g.scale(-1, 1); g.drawImage(src, (pw - sw) / 2, (phh - sh) / 2, sw, sh, 0, 0, L, Hh); } else g.drawImage(src, (pw - sw) / 2, (phh - sh) / 2, sw, sh, X, Y, L, Hh); g.restore(); });
+    PB.raf = requestAnimationFrame(draw); };
+  draw();
+  const n = t.slots.length, info = () => $("pbM").textContent = n > 1 ? "Photo " + (ph() + 1) + " sur " + n + " · touchez 📸" : "Touchez 📸 : 3, 2, 1… souriez !";
+  if(!cam){ /* pas de caméra en direct (refus, vieux téléphone) : l'appareil photo du téléphone, une photo par case */
+    $("pbM").textContent = "Touchez 📸 pour ouvrir l'appareil photo."; $("pbGo").disabled = false;
+    const fi = document.createElement("input"); fi.type = "file"; fi.accept = "image/*"; fi.capture = PB.front ? "user" : "environment";
+    fi.onchange = async () => { const f = fi.files[0]; fi.value = ""; if(!f) return; PB.shots.push(await imgDe(f)); if(ph() >= n) pbFin(t, fond); else $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n; };
+    $("pbGo").onclick = () => fi.click(); return; }
+  $("pbGo").disabled = false; info();
+  $("pbGo").onclick = async () => { if(PB.busy) return; PB.busy = true; $("pbGo").disabled = true;
+    for(const s of ["3", "2", "1"]){ $("pbD").textContent = s; await new Promise(r => setTimeout(r, 900)); } $("pbD").textContent = "";
+    const f = document.createElement("canvas"); f.width = vid.videoWidth; f.height = vid.videoHeight; f.getContext("2d").drawImage(vid, 0, 0);   // la photo enregistrée n'est pas en miroir (comme un vrai photobooth)
+    $("pbF").style.transition = "none"; $("pbF").style.opacity = 1; requestAnimationFrame(() => { $("pbF").style.transition = ""; $("pbF").style.opacity = 0; });
+    PB.shots.push(f); PB.busy = false;
+    if(ph() >= n){ setTimeout(() => pbFin(t, fond), 450); } else { $("pbGo").disabled = false; info(); } };
+}
+/* écran 3 : le résultat ; envoi en tâche de fond (original + version cadre) ; retour tout seul au choix des cadres */
+function pbFin(t, fond){
+  pbStop();
+  const c = TPL.composer(t, fond, PB.shots), u = c.toDataURL("image/jpeg", .9), shots = PB.shots.slice();
+  $("pbB").innerHTML = `<div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
+    <div class="bar"><button type="button" class="b" id="pbSv">📥 Garder</button><button type="button" class="go" id="pbAg" aria-label="Encore une">📸</button><button type="button" class="b" id="pbBk">🖼 Cadres</button></div><p class="msg" id="pbM">⏳ Envoi vers l'album…</p>`;
+  $("pbAg").onclick = () => pbPrise(t); $("pbBk").onclick = pbChoix;
+  const bl = new Promise(ok => c.toBlob(ok, "image/jpeg", .9));
+  $("pbSv").onclick = async () => { clearTimeout(PB.idle); const f = new File([await bl], "photobooth-" + Date.now() + ".jpg", { type: "image/jpeg" });
+    if(navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f] }); return; }catch(e){ if(e.name === "AbortError") return; } }
+    const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); };
+  /* sans action, retour au choix des cadres pour les suivants */
+  const relance = () => { clearTimeout(PB.idle); PB.idle = setTimeout(() => { if($("pbAg")) pbChoix(); }, 20000); }; relance();
+  $("pbB").onpointerdown = relance;
+  (async () => { const who = pbWho(), up = async body => { for(let k = 0; k < 3; k++){ try{ const j = await call(body); if(j.ok) return j; }catch(e){} await new Promise(r => setTimeout(r, 1500)); } return null; };
+    const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
+    let orig = null; for(const s of shots){ const j = await up({ action: "guestput", who, name: "booth-" + Date.now() + ".jpg", mime: "image/jpeg", data: await b64(s) }); if(j && !orig) orig = j.id; }
+    const j = await up({ action: "guestput", who, name: "photobooth-" + Date.now() + ".jpg", mime: "image/jpeg", pb: 1, orig: orig || "", data: toB64(await (await bl).arrayBuffer()) });
+    const m = $("pbM"); if(m) m.textContent = j ? "✓ Dans l'album de la soirée" + ". Encore une ? Touchez 📸" : "⚠️ L'envoi n'a pas pu se faire (connexion). Touchez 📥 pour garder votre photo."; })();
 }
 async function send(files){
   const who = $("who").value.trim(); $("go").disabled = true; $("who").disabled = true;
