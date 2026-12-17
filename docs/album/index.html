@@ -210,6 +210,10 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <details class="sec" id="boLivre" hidden><summary>🎙 Livre d'or audio</summary><div id="boOgm" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boOgmB">🎙 Message d'accueil du livre d'or</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Les invités l'entendent avant de laisser leur message vocal. Le nouveau remplace l'ancien, qui reste récupérable.</p><div id="boOgmR" style="margin-top:8px"></div></div></details>
   <details class="sec"><summary>🧹 Doublons</summary><div id="boDup" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boDupB">Chercher les doublons</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Photos et vidéos en double dans l'album (copies identiques ou presque). Supprimer les range dans le dossier caché, récupérables.</p></div></details>
   <div id="boAdm" hidden style="display:grid;gap:12px">
+    <details class="sec" id="boTpl"><summary>🖼 Templates photobooth <small style="opacity:.6">🔒 visible par toi seul</small></summary><div style="margin-top:10px">
+      <p style="font-size:13px;margin:0 0 8px;opacity:.8">Tes fonds LumaBooth (JPG/PNG). Les cases photo (aplats de couleur) sont repérées toutes seules. Chaque photo envoyée par un invité est placée dans un fond : la version photobooth va dans l'onglet « Photobooth » et passe à l'écran.</p>
+      <label class="btn" style="display:inline-block;cursor:pointer">＋ Ajouter des fonds<input type="file" id="boTplF" accept="image/jpeg,image/png" multiple hidden></label> <small id="boTplSt"></small>
+      <div id="boTplL" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px"></div></div></details>
     <details class="sec"><summary>⚙ Réglages de l'album</summary><div>
     <p>Mot de passe client pour cet album :</p>
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe client"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
@@ -897,6 +901,23 @@ const shownFav = id => {
 };
 const inBest = () => !!(sets[cur] && sets[cur].best);
 const boKey = () => "bo_" + rootId;
+/* 🖼 templates photobooth : ajout (zones repérées sur la page), aperçu des cases, suppression */
+let TPLS = [];
+function tplDessin(){ const L = $("boTplL"); if(!L) return;
+  L.innerHTML = TPLS.length ? TPLS.map(t => `<figure style="margin:0;position:relative"><div style="position:relative;line-height:0"><img src="${thumb(t.id, 400)}" alt="" style="width:100%;border-radius:8px">${t.slots.map((z, k) => `<span style="position:absolute;left:${z[0] * 100}%;top:${z[1] * 100}%;width:${z[2] * 100}%;height:${z[3] * 100}%;border:2px dashed #fff;outline:2px dashed #e3342f;display:grid;place-items:center;color:#fff;font:600 18px/1 system-ui;text-shadow:0 1px 3px #000">📷${t.slots.length > 1 ? k + 1 : ""}</span>`).join("")}</div>
+    <figcaption style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;margin-top:4px"><span>${t.slots.length} photo${t.slots.length > 1 ? "s" : ""}</span><button type="button" class="btn alt" data-tdel="${t.id}" style="padding:6px 10px;width:auto">🗑</button></figcaption></figure>`).join("") : '<small style="opacity:.7">Aucun fond pour cet album : les photos des invités restent telles quelles.</small>'; }
+function tplCharger(){ boCall({ action: "tpllist" }).then(j => { if(j.ok){ TPLS = j.tpl || []; tplDessin(); } }).catch(() => {}); }
+document.addEventListener("change", async e => { if(e.target.id !== "boTplF") return; const F = [...e.target.files]; e.target.value = ""; const st = $("boTplSt");
+  for(const f of F){ st.textContent = "⏳ " + f.name + "…";
+    try{ const u = URL.createObjectURL(f), im = new Image(); im.src = u; await im.decode(); const slots = TPL.zones(im);
+      if(!slots.length){ alert("« " + f.name + " » : aucune case photo trouvée (il faut un aplat de couleur unie, comme les fonds LumaBooth vert / bleu / jaune)."); URL.revokeObjectURL(u); continue; }
+      let blob = f; if(f.size > 12e6){ const c = document.createElement("canvas"), k = 2400 / Math.max(im.naturalWidth, im.naturalHeight); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", .92)); }
+      const b = new Uint8Array(await blob.arrayBuffer()); let bin = ""; for(let i = 0; i < b.length; i += 32768) bin += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+      const j = await boCall({ action: "tplput", nom: f.name.replace(/\.[^.]+$/, ""), mime: blob.type || "image/jpeg", w: im.naturalWidth, h: im.naturalHeight, slots, data: btoa(bin) }); URL.revokeObjectURL(u);
+      if(!j.ok) throw new Error(j.error); TPLS = j.tpl; tplDessin(); }catch(err){ alert("« " + f.name + " » n'a pas pu être ajouté (" + (err.message || err) + ")."); } }
+  st.textContent = ""; });
+document.addEventListener("click", e => { const b = e.target.closest("[data-tdel]"); if(!b) return; if(!confirm("Retirer ce fond ? Les photos déjà faites restent.")) return;
+  const id = b.dataset.tdel; TPLS = TPLS.filter(t => t.id !== id); tplDessin(); boSend({ action: "tpldel", id }); });
 async function boCall(body){
   const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album: rootId }, body)) });
   if(!r.ok) throw new Error("Erreur " + r.status);
@@ -1071,6 +1092,7 @@ function boOpen(){
   $("boOgm").hidden = !logged; $("boOgmR").innerHTML = "";
   /* 🎙 livre d'or : seulement si la prestation est prévue sur la fiche de l'événement */
   if(logged) boCall({ action: "parties" }).then(j => { $("boLivre").hidden = !(j.ok && j.livre !== false); }).catch(() => { $("boLivre").hidden = false; }); $("boDup").hidden = !logged;
+  if(BO.role === "admin") tplCharger();
   $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
   if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe client n'est encore défini pour cet album.";
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
@@ -1741,5 +1763,6 @@ async function start(){
 start();
 }
 </script>
+<script src="template.js?v=1"></script>
 </body>
 </html>

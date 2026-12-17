@@ -391,6 +391,7 @@ async function form(){
     $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}">← Retour à l'album</a>`);
     $("ld").textContent = "Les photos où vous apparaissez s'ajouteront à l'onglet « Où j'apparais » de l'album, sur ce téléphone."; $("ld").insertAdjacentHTML("afterend", '<div id="pr"></div>'); moi(); return; }
   let chk; try{ chk = await call({ action: "guestcheck" }); }catch(e){ chk = { ok: false, error: "réseau" }; }
+  window.TPLG = (chk && chk.tpl) || [];   // 🖼 fonds photobooth de l'événement
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou à Alexis, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
   store.set("mon_evt", JSON.stringify({ g: album, k: key }));   // le QR du t-shirt ramènera toujours ce téléphone ici
   /* 📖 l'album bien visible + 📌 garder cette page (écran d'accueil, partage, lien court) pour y revenir toute la soirée et après */
@@ -596,6 +597,28 @@ function attente(on){
 function pick(){ $("fi").value = ""; attente(true); $("fi").click(); }
 
 window.__again = () => { const f = window.__retry || []; if(f.length) send(f); };
+/* 🖼 version photobooth : le téléphone place les photos dans le fond de l'événement, l'envoie (onglet Photobooth + écran) et la propose à l'invité */
+const TPLIMG = new Map();
+async function tplImage(t){ if(!TPLIMG.has(t.id)) TPLIMG.set(t.id, (async () => { const j = await call({ action: "tplget", id: t.id }); if(!j.ok) throw new Error(j.error);
+  const im = new Image(); im.src = "data:" + j.mime + ";base64," + j.data; await im.decode(); return im; })()); return TPLIMG.get(t.id); }
+async function imgDe(blob){ try{ const u = URL.createObjectURL(blob), im = new Image(); im.src = u; await im.decode(); return im; }catch(e){ return await createImageBitmap(blob); } }
+window.__pbTest = (q, w) => photobooth(q, w);
+async function photobooth(Q, who){
+  let box = $("pbx"); if(!box){ box = document.createElement("section"); box.id = "pbx"; box.className = "moi"; $("pr").after(box); }
+  setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
+  box.innerHTML = `<h2>🖼 Vos photos photobooth</h2><p id="pbst">⏳ Mise en page…</p><div id="pbl" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px"></div>`;
+  const plan = TPL.repartir(window.TPLG, Q.length); let n = 0;
+  for(const g of plan){
+    try{ const tim = await tplImage(g.t), ph = []; for(let k = 0; k < g.nb; k++) ph.push(await imgDe(Q[g.de + k].blob));
+      const c = TPL.composer(g.t, tim, ph), bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9));
+      const b = new Uint8Array(await bl.arrayBuffer()); let bin = ""; for(let i = 0; i < b.length; i += 32768) bin += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+      let j = null; for(let t = 0; t < 3 && !(j && j.ok); t++){ try{ j = await call({ action: "guestput", who, name: "photobooth-" + Date.now() + ".jpg", mime: "image/jpeg", pb: 1, orig: Q[g.de].id, data: btoa(bin) }); }catch(e){ await new Promise(r => setTimeout(r, 1500)); } }
+      const u = URL.createObjectURL(bl), f = new File([bl], "photobooth-" + (++n) + ".jpg", { type: "image/jpeg" });
+      const fig = document.createElement("figure"); fig.style.margin = 0; fig.innerHTML = `<img src="${u}" alt="" style="width:100%;border-radius:10px;display:block"><button type="button" class="btn alt" style="margin-top:6px;padding:8px">📥 Enregistrer</button>`;
+      fig.querySelector("button").onclick = async () => { if(navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f] }); return; }catch(e){ if(e.name === "AbortError") return; } } const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); };
+      $("pbl").appendChild(fig); }catch(e){ console.warn("photobooth", e); } }
+  $("pbst").textContent = n ? "Elles passent sur l'écran et dans l'onglet « Photobooth » de l'album. Touchez 📥 pour les garder." : "La mise en page photobooth n'a pas pu se faire.";
+}
 async function send(files){
   const who = $("who").value.trim(); $("go").disabled = true; $("who").disabled = true;
   $("pr").innerHTML = `<div class="prog"><div class="pbar"><i id="pb"></i></div><p class="pst" id="ps"></p><div class="thumbs" id="th"></div></div>`;
@@ -605,7 +628,7 @@ async function send(files){
     const im = document.createElement("img"); im.alt = ""; d.appendChild(im);
     if(f.size < 40e6) { const u = URL.createObjectURL(f); im.src = u; im.onload = () => URL.revokeObjectURL(u); } return d; });
   /* 3 envois en parallèle : plusieurs photos partent en même temps */
-  let ok = 0, ko = 0, next = 0, fin = 0;
+  let ok = 0, ko = 0, next = 0, fin = 0; const PBQ = [];
   const one = async i => {
     let done = false;
     if(isV(files[i])){ const nv = vi.indexOf(i) + 1; done = await video(files[i], who, t => { const sm = cells[i].querySelector("small"); if(sm) sm.textContent = t; if(t) $("ps").textContent = "Vidéo " + nv + " sur " + vi.length + " : " + t + "… Gardez cette page ouverte."; }); cells[i].className = "vd " + (done ? "ok" : "ko"); done ? ok++ : ko++; fin++;
@@ -614,7 +637,7 @@ async function send(files){
       try{ const p = await prepare(files[i]); let j = null;
         if(DIRECT !== false){ const r = await direct(new Blob([p.buf], { type: p.mime }), p.name, p.mime, who, null, HASH.get(files[i])); if(r === null) DIRECT = false; else if(r) j = { ok: true, id: r.id, name: r.name || p.name, skipped: r.skipped }; }
         if(!j) j = await call({ action: "guestput", who, name: p.name, mime: p.mime, md5: HASH.get(files[i]) || "", data: toB64(p.buf) });
-        if(j.ok){ done = true; if(!j.skipped) sentAdd({ id: j.id, n: j.name, t: await miniature(files[i]), le: Date.now() }); }
+        if(j.ok){ done = true; if(!j.skipped){ sentAdd({ id: j.id, n: j.name, t: await miniature(files[i]), le: Date.now() }); if((window.TPLG || []).length) PBQ.push({ i, id: j.id, blob: new Blob([p.buf], { type: p.mime }) }); } }
         else if(j.error === "lien" || j.error === "type") break; }catch(e){ await new Promise(r => setTimeout(r, 1500 * (t + 1))); }
     }
     cells[i].className = done ? "ok" : "ko"; done ? ok++ : ko++; fin++;
@@ -636,6 +659,7 @@ async function send(files){
   const ph = files.map((f, i) => i).filter(i => !isV(files[i]) && !dejaLa.has(i)), vi = files.map((f, i) => i).filter(i => isV(files[i]) && !dejaLa.has(i));
   await Promise.all([0, 1, 2].map(async () => { while(next < ph.length) await one(ph[next++]); }));
   for(const i of vi) await one(i);
+  if(PBQ.length) await photobooth(PBQ.sort((a, b) => a.i - b.i), who);
   window.__retry = files.filter((f, i) => cells[i].classList.contains("ko"));
   $("ps").innerHTML = ko ? `<span class="err">${ko} fichier${ko > 1 ? "s n'ont" : " n'a"} pas pu être envoyé${ko > 1 ? "s" : ""}.</span> <button class="btn alt" type="button" onclick="window.__again()">Réessayer ${ko > 1 ? "les " + ko + " envois" : "l'envoi"}</button>` : "";
   $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : dup ? "" : "Rien n'a été envoyé."}${dup ? " " + dup + (dup > 1 ? " étaient déjà dans l'album : elles n'ont pas été renvoyées." : " était déjà dans l'album : elle n'a pas été renvoyée.") : ""}</p>
@@ -649,5 +673,6 @@ if(!/^[\w-]{10,}$/.test(album) || (!key && P.get("moi") !== "1")){ $("ld").textC
 else if(P.get("ecran")) ecran(); else form();
 }
 </script>
+<script src="template.js?v=1"></script>
 </body>
 </html>

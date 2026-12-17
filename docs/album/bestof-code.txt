@@ -104,7 +104,9 @@ function handle_(req) {
     if (req.action === 'ecrget') return { ok: true, ecr: ecrEtat_(album) };
     if (req.action === 'guestmsg') return guestMsg_(album, req);
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), eclairs: (ecrEtat_(album).src || {}).eclair !== false, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: tplListe_(album), eclairs: (ecrEtat_(album).src || {}).eclair !== false, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
+      const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'guestdup') return { ok: true, dup: dupCheck_(album, req.h || []) };
     if (req.action === 'facefind') return faceFind_(album, req);
@@ -339,6 +341,22 @@ function handle_(req) {
       case 'putfiles':  // photos ajoutées depuis la page dans un sous-dossier de l'album (ex. Photobooth)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return putFiles_(album, req);
+      case 'tplput':  // 🖼 template photobooth (fond LumaBooth) : image + zones photo détectées sur la page
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const mime = String(req.mime || 'image/jpeg'); if (!/^image\/(jpeg|png)$/i.test(mime)) return { ok: false, error: 'type' };
+          const bytes = Utilities.base64Decode(String(req.data || '')); if (!bytes.length || bytes.length > 25e6) return { ok: false, error: 'taille' };
+          const slots = (req.slots || []).slice(0, 8).map(z => (z || []).slice(0, 4).map(v => Math.max(0, Math.min(1, +v || 0)))).filter(z => z.length === 4 && z[2] > .03 && z[3] > .03);
+          if (!slots.length) return { ok: false, error: 'zones' };
+          const f = subFolder_(album, '_apercus').createFile(Utilities.newBlob(bytes, mime, 'Template photobooth - ' + String(req.nom || 'fond').replace(/[\/\\]/g, ' ').slice(0, 60) + (mime === 'image/png' ? '.png' : '.jpg')));
+          const T = tplData_(album); T.items.push({ id: f.getId(), nom: String(req.nom || 'Fond').slice(0, 60), w: +req.w || 0, h: +req.h || 0, slots: slots }); tplSave_(album, T);
+          return { ok: true, tpl: T.items }; }
+      case 'tpldel':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const T = tplData_(album), id = String(req.id || ''); const x = T.items.find(t => t.id === id); if (!x) return { ok: false, error: 'template' };
+          T.items = T.items.filter(t => t.id !== id); tplSave_(album, T); try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} return { ok: true, tpl: T.items }; }
+      case 'tpllist':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return { ok: true, tpl: tplData_(album).items };
       case 'portmodele': // 🎨 photo modèle du portrait-robot importée par Alexis depuis son téléphone : rangée à part (_apercus), jamais dans le diaporama ni la galerie → pas de spoiler
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { const mime = String(req.mime || 'image/jpeg'); if (!/^image\/(jpeg|png|heic|heif|webp)$/i.test(mime)) return { ok: false, error: 'type' };
@@ -781,11 +799,12 @@ function guestPut_(album, req) {
   if (req.binome != null && !(bin && bin.preuve === 'lien')) return { ok: false, error: 'binômes' };
   const binT = bin ? String(req.binome || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const table = String(req.table || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
-  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
-  const name = (mis ? 'Mission - ' : por ? 'Portrait de ' + por.n + ' par ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
+  const pbOrig = req.pb ? String(req.orig || '').replace(/[^\w-]/g, '').slice(0, 80) || 'x' : '';   // 🖼 version « template photobooth » faite par le téléphone de l'invité
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, pbOrig ? 'Photobooth' : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
+  const name = (pbOrig ? 'Photobooth - ' : mis ? 'Mission - ' : por ? 'Portrait de ' + por.n + ' par ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
-  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
+  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, pbOrig ? { pb: 1, orig: pbOrig } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
   if (defi) CacheService.getScriptCache().remove('dr_' + album);
   if (mis) CacheService.getScriptCache().remove('mr_' + album);
   CacheService.getScriptCache().remove('gl_' + album);
@@ -1235,6 +1254,11 @@ function guestMsg_(album, req) {
   CacheService.getScriptCache().remove('gl_' + album);
   return { ok: true };
 }
+/* 🖼 templates photobooth (fonds LumaBooth) : _apercus/_templates.json = { items:[{id, nom, w, h, slots:[[x,y,l,h] en fractions]}] } */
+function tplFile_(album, creer) { const fo = subFolder_(album, '_apercus'), it = fo.getFilesByName('_templates.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_templates.json', '{"items":[]}', 'application/json') : null; }
+function tplData_(album) { const f = tplFile_(album, false); try { const d = f ? JSON.parse(f.getBlob().getDataAsString()) : {}; return { items: Array.isArray(d.items) ? d.items : [] }; } catch (e) { return { items: [] }; } }
+function tplSave_(album, d) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { tplFile_(album, true).setContent(JSON.stringify(d)); } finally { lk.releaseLock(); } CacheService.getScriptCache().remove('tp_' + album); }
+function tplListe_(album) { const c = CacheService.getScriptCache(), h = c.get('tp_' + album); if (h) return JSON.parse(h); const l = tplData_(album).items; try { c.put('tp_' + album, JSON.stringify(l), 300); } catch (e) {} return l; }
 /* 📺 diaporama en direct : tout ce qui arrive des invités (photos, vidéos, défis, missions, photobooth) */
 function gstList_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('gl_' + album); if (hit) return JSON.parse(hit);
@@ -1243,7 +1267,8 @@ function gstList_(album) {
     const it = fo.next().getFiles(); let lus = 0;
     while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!(/^(image|video)\//.test(m) || (k === 'message' && m === 'text/plain')) || f.isTrashed()) continue;
       let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive || x.ecl) continue;
-      out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, txt: m === 'text/plain' ? 1 : 0, msg: x.txt || '', k: k, who: x.invite || '', t: x.missionT || x.defiT || (x.portrait ? 'Portrait de ' + x.portrait : '') || (x.binome && x.binome !== 'binôme' ? x.binome : '') || '', por: x.portrait || '', defi: x.defi || '', table: x.table || '', le: x.le || f.getDateCreated().toISOString() }); } });
+      out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, txt: m === 'text/plain' ? 1 : 0, msg: x.txt || '', k: k, who: x.invite || '', t: x.missionT || x.defiT || (x.portrait ? 'Portrait de ' + x.portrait : '') || (x.binome && x.binome !== 'binôme' ? x.binome : '') || '', por: x.portrait || '', defi: x.defi || '', table: x.table || '', orig: x.orig || '', le: x.le || f.getDateCreated().toISOString() }); } });
+  { const pbo = {}; out.forEach(x => { if (x.orig) pbo[x.orig] = 1; }); for (let i = out.length - 1; i >= 0; i--) if (pbo[out[i].id]) out.splice(i, 1); }   // l'écran montre la version template, pas l'original en double
   /* 🎙 livre d'or audio : la transcription des messages publics (dossier Audio, _livredor.json) */
   try { const fo = audioFolder_(album, false); if (fo) { const li = fo.getFilesByName('_livredor.json'); const items = li.hasNext() ? (JSON.parse(li.next().getBlob().getDataAsString()).items || {}) : {};
     const it = fo.getFiles(); let lus = 0;
