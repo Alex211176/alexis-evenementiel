@@ -40,6 +40,7 @@ window.LIENS_MUS = (() => {
     { id: "prepa", si: r => photoQ(r, "Préparatifs"), l: "Photos des préparatifs", re: /pr[ée]paratifs/i },
     { id: "defis", si: (r, j) => ch(j).defis === "oui", l: "Défis photo", re: /d[ée]fis? photo/i },
     { id: "missions", si: (r, j) => ch(j).missions === "oui", l: "Missions photo", re: /missions? photo/i },
+    { id: "portrait", si: (r, j) => ch(j).portrait === "oui", l: "Portrait-robot (révélation)", re: /portrait/i },
     { id: "enf", si: (r) => r.enfants === "Oui", l: "Animations enfants", re: /animations? enfants/i, m: "enf_moment" } ]
     /* jeux secrets (jeu des différences…) : un moment dès que le client dit oui */
     .concat(Object.keys(window.SECRETS || {}).map(g => ({ id: "s_" + g, si: (r, j) => ch(j)[g] === "oui", l: window.SECRETS[g].t, re: new RegExp(window.SECRETS[g].t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") })));

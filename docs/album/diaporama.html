@@ -90,7 +90,7 @@ body.souris #aide{opacity:.95}
   const call = b => fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album, k }, b)) }).then(r => r.json());
   let TOUT = [], L = [], vus = new Set(), file = [], i = -1, pause = false, tmr = 0, dur = +(P.get("s") || 8) * 1000, M = null, ouvertes = new Set(), clTmr = 0, debut = true;
   let E = { mode: P.get("mode") || "plein", theme: P.get("theme") || "nuit", son: P.get("son") === "1", qr: P.get("qr") !== "0", mod: false, partie: "" }, cmdN = null, local = false, cur = null;
-  const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", binome: "🎭 Binôme", photobooth: "🎞 Photobooth", message: "💌 Livre d'or", audio: "🎙 Livre d'or" };
+  const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", binome: "🎭 Binôme", portrait: "🎨 Portrait-robot", photobooth: "🎞 Photobooth", message: "💌 Livre d'or", audio: "🎙 Livre d'or" };
   /* catégories réglables depuis la télécommande (E.src[cat] === false : jamais à l'écran) */
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   const montre = x => (E.src || {})[cat(x)] !== false;
@@ -133,6 +133,7 @@ body.souris #aide{opacity:.95}
     else if(c.a === "pause"){ pause = true; clearTimeout(tmr); $("pz").hidden = false; } else if(c.a === "play"){ pause = false; $("pz").hidden = true; suivant(); }
     else if(c.a === "cl") classement(false, suivant); else if(c.a === "pod") classement(true);
     else if(c.a === "ann") annonce("", c.txt, true); else if(c.a === "off") fermer();
+    else if(c.a === "rev") reveler(c.txt);
     else if(c.a === "msg" && c.id){ const x = TOUT.find(y => y.id === c.id); if(x){ fermer(); montrer(x); } }
   }
   function fermer(){ $("clt").hidden = true; clearTimeout($("clt")._t); $("ann").hidden = true; }
@@ -178,7 +179,7 @@ body.souris #aide{opacity:.95}
     $("pelr").innerHTML = ph.concat(ph).map(x => `<img src="${th(x.id, 700)}" alt="">`).join(""); }
   /* 🎯 missions : nouvelles missions annoncées, classement / podium */
   async function missions(){
-    try{ const c = await call({ action: "guestcheck" }); M = c.missions || null; if(!M || !M.lance){ $("msn").hidden = true; return; }
+    try{ const c = await call({ action: "guestcheck" }); PORT = c.portrait || null; M = c.missions || null; if(!M || !M.lance){ $("msn").hidden = true; return; }
       /* encart discret en haut à gauche : les missions ouvertes pas encore relevées (3 au plus, les plus récentes d'abord) et l'heure de la suivante */
       let faites = new Set(); try{ const r = await call({ action: "misres" }); (r.res || []).forEach(x => faites.add(x.mission)); }catch(e){}
       const ouv = M.liste.filter(x => x.ouverte && !faites.has(x.id)).reverse(), proch = M.liste.find(x => !x.ouverte);
@@ -191,6 +192,15 @@ body.souris #aide{opacity:.95}
       else if(premier && neuves.length === 1) annonce("🎯 Première mission", esc(neuves[0].t) + pied);
     }catch(e){}
   }
+  /* 🎨 révélation du portrait-robot : la vraie photo au centre, les portraits des invités autour */
+  let PORT = null;
+  function reveler(nom){ clearTimeout(tmr); const h = ((PORT || {}).hotes || []).find(x => x.n === nom) || { n: nom }, P = TOUT.filter(x => x.k === "portrait" && (x.por === nom || x.t === "Portrait de " + nom)).slice(0, 12);
+    const el = $("clt"); el.innerHTML = `<h1 style="margin-bottom:3vh">🎨 Le vrai visage de ${esc(h.n)} !</h1><div style="display:flex;gap:3vw;align-items:center;justify-content:center;width:92vw">
+      <div style="display:grid;grid-template-columns:repeat(${P.length > 6 ? 3 : 2},16vh);gap:1.4vh">${P.slice(0, Math.ceil(P.length / 2)).map(x => `<img src="${th(x.id, 400)}" style="width:16vh;height:16vh;object-fit:cover;border-radius:1.4vh">`).join("")}</div>
+      ${h.ref ? `<img src="${th(h.ref, 1600)}" style="height:62vh;max-width:40vw;object-fit:contain;border-radius:2vh;box-shadow:0 0 0 .6vh #ffd60a,0 2vh 6vh rgba(0,0,0,.6);animation:pose 1.2s cubic-bezier(.2,.8,.3,1.2)">` : `<div style="font-size:12vh">🎉</div>`}
+      <div style="display:grid;grid-template-columns:repeat(${P.length > 6 ? 3 : 2},16vh);gap:1.4vh">${P.slice(Math.ceil(P.length / 2)).map(x => `<img src="${th(x.id, 400)}" style="width:16vh;height:16vh;object-fit:cover;border-radius:1.4vh">`).join("")}</div></div>
+      <p style="opacity:.75;font-size:2.6vh;margin-top:3vh">${P.length} portrait${P.length > 1 ? "s" : ""}-robot${P.length > 1 ? "s" : ""} · lequel est le plus ressemblant ?</p>`;
+    el.hidden = false; clearTimeout(el._t); }
   function annonce(titre, html, grand){ const a = $("ann"); a.className = grand ? "grand" : ""; a.innerHTML = grand ? esc(html) : `<small>${esc(titre)}</small>${html}`; a.hidden = false; clearTimeout(a._t); a._t = setTimeout(() => a.hidden = true, grand ? 20000 : 15000); }
   async function classement(podium, ensuite){
     clearTimeout(tmr); let r; try{ r = await call({ action: "misres" }); }catch(e){ return ensuite && ensuite(); }

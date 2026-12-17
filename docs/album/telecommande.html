@@ -43,6 +43,7 @@ a{color:var(--acc)}
     <div class="row" style="margin-top:8px"><button data-c="cl">🏆 Classement</button><button data-c="pod">🥇 Podium</button><button data-c="off">✕ Fermer</button></div></div>
   <div class="card"><b>📣 ANNONCE À L'ÉCRAN</b><div class="row" style="flex-wrap:nowrap"><input id="ann" placeholder="Ex. : Le gâteau arrive ! 🎂" maxlength="200"><button id="annok" style="flex:none">Afficher</button></div></div>
   <div class="card"><b>CE QUI PASSE À L'ÉCRAN</b><div class="chips" id="src"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Touche pour montrer ou retirer une catégorie (elle reste dans l'album).</small></div>
+  <div class="card" id="ptcard" hidden><b>🎨 PORTRAIT-ROBOT</b><div class="row" id="ptbtn"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Affiche la vraie photo au milieu des portraits des invités. « ✕ Fermer » pour revenir au diaporama.</small></div>
   <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
   <div class="card"><b>AFFICHAGE</b><div class="chips" id="mode"></div><div class="chips" id="theme" style="margin-top:8px"></div></div>
   <div class="card" id="pcard" hidden><b>PARTIE DE LA FÊTE</b><div class="chips" id="partie"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Rangées d'après les heures du déroulé. Ex. : repasser le vin d'honneur pendant le repas.</small></div>
@@ -99,6 +100,7 @@ a{color:var(--acc)}
     }catch(e){ toast("⚠️ " + e.message); }
   }
   document.body.addEventListener("click", e => { const b = e.target.closest("button,[data-show]"); if(!b) return; const d = b.dataset;
+    if(d.rev) return set({ cmd: { a: "rev", txt: d.rev } }, "🎨 Révélation : " + d.rev);
     if(d.c) return set({ cmd: { a: d.c } }, { prev: "⏮", next: "⏭", cl: "🏆 Classement", pod: "🥇 Podium", off: "✕ Fermé" }[d.c]);
     if(b.id === "son") return set({ set: { son: !E.son } }, E.son ? "🔇 Son coupé" : "🔊 Son activé");
     if(b.id === "pp"){ pause = !pause; return set({ cmd: { a: pause ? "pause" : "play" } }, pause ? "⏸ Pause" : "▶ Reprise"); }
@@ -117,7 +119,9 @@ a{color:var(--acc)}
     if(!pw || !album){ $("ti").innerHTML = "Ouvre la télécommande depuis ton espace (bouton 📺 Écran), connecté en administrateur."; return; }
     try{ const g = await call({ action: "guestlink", pw }); if(!g.ok) throw new Error(g.error); k = g.k;
       $("ouvrir").href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
-      $("ti").textContent = P.get("t") || "Écran en direct"; $("app").hidden = false; await lire(); setInterval(() => { if(!document.hidden) lire(); }, 10000);
+      $("ti").textContent = P.get("t") || "Écran en direct"; $("app").hidden = false;
+      try{ const c = await call({ action: "guestcheck", k }); const H = (c.portrait || {}).hotes || []; $("ptcard").hidden = !H.length;
+        $("ptbtn").innerHTML = H.map(h => `<button data-rev="${esc(h.n)}">🎨 Révéler ${esc(h.n)}</button>`).join(""); }catch(e){} await lire(); setInterval(() => { if(!document.hidden) lire(); }, 10000);
     }catch(e){ $("ti").textContent = "Accès impossible (" + e.message + ")."; }
   })();
 })();

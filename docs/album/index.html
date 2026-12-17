@@ -1680,7 +1680,7 @@ async function start(){
         webs.filter(w => !orig.some(v => v.web === w)).forEach(w => orig.push(w));
         sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
       else if(/^vos\s+photos$/i.test(f.name.trim())){ if(ph.length) sets.push({id:f.id, name:"Vos photos", photos:ph, guest:true}); if(vi.length) sets.push({id:f.id, name:"Vos vidéos", photos:vi, video:true, guest:true}); }   /* envois des invités : onglet visible seulement s'il y a des photos */
-      else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim()), ecran:/^(d[ée]fis\s+photo|missions\s+photo|bin[oô]mes|messages\s+des\s+invit|photobooth)/i.test(f.name.trim())}); }
+      else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim()), ecran:/^(d[ée]fis\s+photo|missions\s+photo|bin[oô]mes|portraits|messages\s+des\s+invit|photobooth)/i.test(f.name.trim())}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     sets.sort((a,b) => rank(a) - rank(b));

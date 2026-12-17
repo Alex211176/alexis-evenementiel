@@ -26,8 +26,8 @@ window.URG = (() => {
     return f ? st(0) + OK : st(n); };
   /* même présentation pour toute chose (ex. une animation « a:bin ») dont l'appelant sait si elle est réglée */
   /* un jeu a une seule note : celle de l'animation (« a:<jeu> »), reprise par son moment du déroulé */
-  const JEU = { binomes: "bin", m12: "m12", defis: "defis", missions: "missions", blind: "blind", karaoke: "kara", bingo: "bingo", enf: "enf" };
-  const NOMJEU = { bin: "Jeu des binômes", m12: "Jeu des 12 mois", defis: "Défis photo", missions: "Missions photo", blind: "Blind test", kara: "Karaoké", bingo: "Bingo Disco", enf: "Animations enfants" };
+  const JEU = { binomes: "bin", m12: "m12", defis: "defis", missions: "missions", portrait: "portrait", blind: "blind", karaoke: "kara", bingo: "bingo", enf: "enf" };
+  const NOMJEU = { bin: "Jeu des binômes", m12: "Jeu des 12 mois", defis: "Défis photo", missions: "Missions photo", portrait: "Portrait-robot", blind: "Blind test", kara: "Karaoké", bingo: "Bingo Disco", enf: "Animations enfants" };
   const cleMoment = m => { const l = String(m.lien || ""); return JEU[l] ? "a:" + JEU[l] : /^s_/.test(l) ? "a:" + l.slice(2) : "mo:" + m.id; };
   const etoiles = (j, id, f) => { f = (f || niveau(j, id) === 0) && !force(j, id);   /* 0 étoile = Alexis juge que ce n'est pas gênant : ✓ */ return f ? (edit(j) ? ed(id, 0, 1) : st(0)) + OK : edit(j) ? ed(id, niveau(j, id)) : st(niveau(j, id)); };
   let CUR = null, tmrE = 0;   /* événement affiché + de quoi enregistrer : URG.bind(j, { call, G, pw, toast }) */
@@ -67,7 +67,7 @@ window.URG = (() => {
       if(rep.photos === "Oui" && [].concat(rep.photos_quoi || []).some(x => String(x).startsWith("Photos de groupe")) && window.LIENS_MUS){ const G = LIENS_MUS.groupesPhoto(j);
         L.push({ id: "photogrp", ic: "📷", t: "Groupes pour les photos", info: G.length ? G.length + " groupes : " + G.map(g => g[0]).slice(0, 4).join(", ") + (G.length > 4 ? "…" : "") : "classez vos invités par groupe (famille, amis…)", fait: G.length > 0, go: "q", sec: "inv" }); }
       if(OPTIONS.aAnimations(j)){   /* fait = le client a dit oui ou non à chaque animation proposée (« à voir » ne compte pas) */
-        const ch = (j.jeux || {}).choix || {}, jx = ["bin", "defis", "missions", "m12"].concat(Object.keys(window.SECRETS || {})), rk = ["blind", "karaoke", "bingo"];
+        const ch = (j.jeux || {}).choix || {}, jx = ["bin", "defis", "missions", "portrait", "m12"].concat(Object.keys(window.SECRETS || {})), rk = ["blind", "karaoke", "bingo"];
         const n = jx.length + rk.length, k = jx.filter(g => ch[g] === "oui" || ch[g] === "non").length + rk.filter(x => rep[x] === "Oui" || rep[x] === "Non").length;
         L.push({ id: "anim", ic: "🎲", t: "Vos animations", info: k + " / " + n + " animations répondues (oui ou non)", fait: k >= n, go: "jopen" }); }
       if(OPTIONS.aPhotobooth(j)){ const ok = (rep.pb_tpls || []).length > 0 || H.ANS(rep.pb_tpl), tx = H.ANS(rep.pb_texte);

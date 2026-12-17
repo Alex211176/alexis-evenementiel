@@ -104,7 +104,7 @@ function handle_(req) {
     if (req.action === 'ecrget') return { ok: true, ecr: ecrEtat_(album) };
     if (req.action === 'guestmsg') return guestMsg_(album, req);
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), eclairs: (ecrEtat_(album).src || {}).eclair !== false, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), eclairs: (ecrEtat_(album).src || {}).eclair !== false, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'guestdup') return { ok: true, dup: dupCheck_(album, req.h || []) };
     if (req.action === 'facefind') return faceFind_(album, req);
@@ -759,15 +759,17 @@ function guestPut_(album, req) {
   /* 🎯 mission relevée : seulement une mission ouverte de la liste des clients ; la table (lien QR de la table) est gardée */
   const mc = req.mission ? misConf_(album) : null, mis = mc && (mc.liste || []).find(x => x.id === String(req.mission) && x.ouverte);
   if (req.mission && !mis) return { ok: false, error: 'mission fermée' };
+  const pc = req.portrait != null ? portConf_(album) : null, por = pc && pc.hotes.find(h => h.n === String(req.portrait));
+  if (req.portrait != null && !por) return { ok: false, error: 'portrait' };
   const bin = req.binome != null ? binConf_(album) : null;
   if (req.binome != null && !(bin && bin.preuve === 'lien')) return { ok: false, error: 'binômes' };
   const binT = bin ? String(req.binome || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const table = String(req.table || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
-  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, mis ? MIS_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
-  const name = (mis ? 'Mission - ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
+  const name = (mis ? 'Mission - ' : por ? 'Portrait de ' + por.n + ' par ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
-  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, table ? { table: table } : {})));
+  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
   if (defi) CacheService.getScriptCache().remove('dr_' + album);
   if (mis) CacheService.getScriptCache().remove('mr_' + album);
   CacheService.getScriptCache().remove('gl_' + album);
@@ -1130,7 +1132,7 @@ function ecrSet_(album, req) {
     if (['nuit', 'or', 'blanc', 'fete'].indexOf(p.theme) >= 0) e.theme = p.theme;
     if ('partie' in p) e.partie = String(p.partie || '').slice(0, 40);
     if (p.src && typeof p.src === 'object') { e.src = e.src || {}; Object.keys(p.src).slice(0, 20).forEach(k => { if (/^[a-z_]{2,20}$/.test(k)) { if (p.src[k] === false) e.src[k] = false; else delete e.src[k]; } }); }
-    if (req.cmd && /^(next|prev|pause|play|cl|pod|ann|off|msg)$/.test(req.cmd.a)) e.cmd = { n: (e.cmd.n || 0) + 1, a: req.cmd.a, txt: String(req.cmd.txt || '').slice(0, 200), id: String(req.cmd.id || '').slice(0, 80) };
+    if (req.cmd && /^(next|prev|pause|play|cl|pod|ann|off|msg|rev)$/.test(req.cmd.a)) e.cmd = { n: (e.cmd.n || 0) + 1, a: req.cmd.a, txt: String(req.cmd.txt || '').slice(0, 200), id: String(req.cmd.id || '').slice(0, 80) };
     if (req.id && /^([\w-]{10,}|e[a-z0-9]{6,})$/.test(req.id)) { e.ok = e.ok.filter(x => x !== req.id); e.ko = e.ko.filter(x => x !== req.id); if (req.v === 'ok') e.ok.push(req.id); if (req.v === 'ko') e.ko.push(req.id); e.ok = e.ok.slice(-800); e.ko = e.ko.slice(-800); }
     props_().setProperty('ecr_' + album, JSON.stringify(e));
     try { CacheService.getScriptCache().put('ecr_' + album, JSON.stringify(e), 600); } catch (err) {}
@@ -1171,7 +1173,14 @@ function partieDe_(P, le) {
 /* 💌 livre d'or (écrit, vocal, vidéo) sur le lien invités : seulement si l'option est prévue (prestation « Livre d'or audio » de la fiche,
    sinon réponse du questionnaire) ; album sans espace client : proposé comme avant */
 /* 🎭 jeu des binômes retenu par les clients : la preuve de la rencontre (photo par le lien invités, ou rendez-vous au photobooth) */
-const BIN_NAME = 'Binômes';
+const BIN_NAME = 'Binômes', PORT_NAME = 'Portraits-robots';
+/* 🎨 portrait-robot retenu par les clients : les personnes à dessiner (et la photo modèle choisie par Alexis) */
+function portConf_(album) {
+  const d = espData_(album); if (!d) return null; const J = d.jeux || {};
+  if ((J.choix || {}).portrait !== 'oui') return null;
+  const H = ((J.portrait || {}).hotes || []).filter(h => h && h.n).slice(0, 6).map(h => Object.assign({ n: String(h.n).slice(0, 40) }, /^[\w-]{10,}$/.test(h.ref || '') ? { ref: h.ref } : {}));
+  return H.length ? { hotes: H } : null;
+}
 function binConf_(album) {
   const d = espData_(album); if (!d) return null; const J = (d.jeux || {}), C = J.choix || {};
   if (C.bin !== 'oui') return null;
@@ -1214,11 +1223,11 @@ function guestMsg_(album, req) {
 function gstList_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('gl_' + album); if (hit) return JSON.parse(hit);
   const out = [], root = DriveApp.getFolderById(album);
-  [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], [BIN_NAME, 'binome'], ['Photobooth', 'photobooth'], [MSG_NAME, 'message']].forEach(([n, k]) => { const fo = root.getFoldersByName(n); if (!fo.hasNext()) return;
+  [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], [BIN_NAME, 'binome'], [PORT_NAME, 'portrait'], ['Photobooth', 'photobooth'], [MSG_NAME, 'message']].forEach(([n, k]) => { const fo = root.getFoldersByName(n); if (!fo.hasNext()) return;
     const it = fo.next().getFiles(); let lus = 0;
     while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!(/^(image|video)\//.test(m) || (k === 'message' && m === 'text/plain')) || f.isTrashed()) continue;
       let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive || x.ecl) continue;
-      out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, txt: m === 'text/plain' ? 1 : 0, msg: x.txt || '', k: k, who: x.invite || '', t: x.missionT || x.defiT || (x.binome && x.binome !== 'binôme' ? x.binome : '') || '', defi: x.defi || '', table: x.table || '', le: x.le || f.getDateCreated().toISOString() }); } });
+      out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, txt: m === 'text/plain' ? 1 : 0, msg: x.txt || '', k: k, who: x.invite || '', t: x.missionT || x.defiT || (x.portrait ? 'Portrait de ' + x.portrait : '') || (x.binome && x.binome !== 'binôme' ? x.binome : '') || '', por: x.portrait || '', defi: x.defi || '', table: x.table || '', le: x.le || f.getDateCreated().toISOString() }); } });
   /* 🎙 livre d'or audio : la transcription des messages publics (dossier Audio, _livredor.json) */
   try { const fo = audioFolder_(album, false); if (fo) { const li = fo.getFilesByName('_livredor.json'); const items = li.hasNext() ? (JSON.parse(li.next().getBlob().getDataAsString()).items || {}) : {};
     const it = fo.getFiles(); let lus = 0;
@@ -1294,7 +1303,7 @@ function trameAdd_(cat, membres, pub, nomDonne) {
   return { ok: true, id: String(maxId + 1), ligne: last + 1 };
 }
 function espJeu_(album, role, g, data, resume, who) {
-  if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique', 'missions'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
+  if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique', 'missions', 'portrait'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
   if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
   const txt = JSON.stringify(data); if (txt.length > 90000) return { ok: false, error: 'trop long' };

@@ -143,6 +143,7 @@ window.JEUX = (() => {
           const fini = (g, suite) => C[g] === "non" || (C[g] === "oui" && suite);
           const L = [
             ["bin", fini("bin", nb && nb.length), `<a class="qsec" data-g="bin"><span class="ic">🎭</span><div class="t">Jeu des binômes${badge(j, "bin")}<small>Chacun reçoit un personnage et retrouve son ou ses partenaires${nb ? ` · ${nb.length} groupes choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>`],
+            ["portrait", fini("portrait", ((j.jeux.portrait || {}).hotes || []).length), `<a class="qsec" data-g="portrait"><span class="ic">🎨</span><div class="t">Portrait-robot${badge(j, "portrait")}<small>Les invités composent sur leur téléphone le portrait des personnes fêtées ; révélation sur l'écran</small></div><span style="color:var(--soft)">›</span></a>`],
             ["missions", fini("missions", ((j.jeux.missions || {}).liste || []).length), `<a class="qsec" data-g="missions"><span class="ic">🎯</span><div class="t">Missions photo${badge(j, "missions")}<small>Des situations à prendre en photo pendant la fête, par table ou chacun pour soi, avec classement à l'écran${((j.jeux.missions || {}).liste || []).length ? " · " + j.jeux.missions.liste.length + " missions" : ""}</small></div><span style="color:var(--soft)">›</span></a>`],
             ["defis", fini("defis", true), `<a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo${badge(j, "defis")}<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>`],
             ...Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices || []).filter(x => x.jeu === k); return [k, fini(k, cp.length), `<a class="qsec" data-g="${k}"><span class="ic">${S.ic}</span><div class="t">${S.t}${badge(j, k)}<small>Une surprise préparée en secret par un ami${cp.length ? " · confié à " + E.esc(cp.map(x => x.nom).join(", ")) : ""}</small></div><span style="color:var(--soft)">›</span></a>`]; }),
@@ -166,7 +167,7 @@ window.JEUX = (() => {
         const deja = [].concat((j.rep || {}).blind_pl || []).filter(x => !L.includes(x)); L.push(...deja);   // un choix retiré depuis reste visible
       }
       animV(E, j, an); scrollTo(0, 0); return; }
-    (g === "bin" ? binomes : g === "defis" ? defisV : g === "missions" ? missionsV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
+    (g === "bin" ? binomes : g === "defis" ? defisV : g === "missions" ? missionsV : g === "portrait" ? portraitV : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
   }
 
   /* ---------------- complices : confier un jeu en secret à un ami (lien + code à lui envoyer) ---------------- */
@@ -302,6 +303,40 @@ window.JEUX = (() => {
       else return; sv.later(); const y = scrollY; draw(); scrollTo(0, y); };
     draw(); sv.later();   // la liste ordonnée (envoyée au lien invités) est enregistrée dès la 1re ouverture
   }
+  /* ---------------- 🎨 Portrait-robot : les invités composent le visage des personnes fêtées (coiffure, yeux, peau, vêtements…) ----------------
+     j.jeux.portrait = { hotes: [{ n: prénom, ref: id de la photo modèle (choisie par Alexis parmi les photos des invités) }] } */
+  function portraitV(E, j, C, lock){
+    const app = E.app, dis = lock ? " disabled" : "", admin = j.role === "admin", f = j.fiche || {};
+    const J = j.jeux.portrait = j.jeux.portrait || { hotes: String(f.prenoms || "").split(/\s*(?:,|&|\bet\b)\s*/i).map(x => x.trim()).filter(Boolean).slice(0, 6).map(n => ({ n })) };
+    J.hotes = J.hotes || [];
+    const sv = saver(E, j, "portrait", (a, b) => JSON.stringify(a.hotes) !== JSON.stringify(b.hotes) ? "personnes : " + b.hotes.map(x => x.n + (x.ref ? " (photo choisie)" : "")).join(", ") : "");
+    let photos = null;
+    const draw = () => {
+      app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">🎨 Portrait-robot</h1>
+      <p class="sub">Sur leur téléphone, vos invités composent le portrait de la ou des personnes fêtées : coiffure, couleur des cheveux et de la peau, yeux, sourcils, bouche, barbe, lunettes, vêtements… Les portraits passent sur l'écran, puis on révèle la vraie photo ! <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "portrait", lock)}
+      <div class="card"><b style="font-weight:400">Les personnes à dessiner</b>
+        ${J.hotes.map((h, i) => `<div class="row" style="gap:8px;margin-top:8px;flex-wrap:nowrap;align-items:center">
+          ${h.ref ? `<img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(h.ref)}=w160" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:10px;flex:none">` : '<span style="width:44px;height:44px;border-radius:10px;background:var(--line);display:inline-flex;align-items:center;justify-content:center;flex:none">🙂</span>'}
+          <input data-hn="${i}" value="${E.esc(h.n)}" placeholder="Prénom" maxlength="40"${dis} style="flex:1;min-width:0">
+          ${lock ? "" : `<button class="btn sm" data-hdel="${i}" title="Retirer">✕</button>`}</div>`).join("")}
+        ${lock || J.hotes.length >= 6 ? "" : '<button class="btn sm" id="jxhadd" style="margin-top:10px">＋ Ajouter une personne</button>'}</div>
+      ${admin ? `<div class="card priv"><b style="font-weight:400">🔒 Les photos modèles</b><small style="display:block;color:var(--soft);margin:2px 0 8px">Choisis pour chaque personne la photo à reproduire, parmi les photos envoyées par les invités : elle est montrée aux invités pendant qu'ils composent, et dévoilée à l'écran à la fin.</small>
+        ${J.hotes.length ? `<div class="chips" id="jxhsel">${J.hotes.map((h, i) => `<span class="chip${i === (J._sel || 0) ? " on" : ""}" data-hs="${i}">${E.esc(h.n || "Personne " + (i + 1))}</span>`).join("")}</div>
+        <div id="jxph" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;margin-top:10px">${photos === null ? '<small style="color:var(--soft)">Chargement des photos…</small>' : photos.length ? photos.map(p => `<img data-ref="${E.esc(p)}" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(p)}=w200" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;${(J.hotes[J._sel || 0] || {}).ref === p ? "outline:3px solid var(--acc,#b08d4a)" : ""}">`).join("") : '<small style="color:var(--soft)">Pas encore de photo envoyée par les invités : ajoutes-en une depuis le lien invités (ou le jour J).</small>'}</div>` : ""}</div>` : ""}`;
+      wireChoix(E, j, "portrait");
+      document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
+      const ad = document.getElementById("jxhadd"); ad && (ad.onclick = () => { J.hotes.push({ n: "" }); sv.later(); draw(); });
+      app.querySelectorAll("[data-hdel]").forEach(b => b.onclick = () => { J.hotes.splice(+b.dataset.hdel, 1); J._sel = 0; sv.later(); draw(); });
+      app.querySelectorAll("[data-hs]").forEach(b => b.onclick = () => { J._sel = +b.dataset.hs; draw(); });
+      app.querySelectorAll("[data-ref]").forEach(im => im.onclick = () => { const h = J.hotes[J._sel || 0]; if(!h) return; h.ref = h.ref === im.dataset.ref ? "" : im.dataset.ref; if(!h.ref) delete h.ref; sv.later(); sv.flush(); E.toast(h.ref ? "📸 Photo modèle choisie pour " + (h.n || "cette personne") : "Photo retirée"); draw(); });
+    };
+    app.oninput = e => { const t = e.target; if(t.dataset.hn == null) return; J.hotes[+t.dataset.hn].n = t.value.trim().slice(0, 40); sv.later(); };
+    draw(); sv.later();
+    if(admin) (async () => { try{ const g = await E.call({ action: "guestlink", album: E.G, pw: E.pw }); if(!g.ok) throw 0;
+      const l = await E.call({ action: "gstlist", album: E.G, k: g.k });
+      photos = (l.res || []).filter(x => !x.v && !x.txt).map(x => x.id).slice(0, 120); }catch(e){ photos = []; } draw(); })();
+  }
+
   /* 📺 diaporama en direct de tout ce qu'envoient les invités (photos, vidéos, défis, missions, photobooth), avec le lien invités */
   async function diapo(E){ const w = window.open("", "_blank");
     try{ const r = await E.call({ action: "guestlink", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);

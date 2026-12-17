@@ -395,7 +395,7 @@ async function form(){
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
+  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
@@ -445,6 +445,50 @@ function defis(L){
       call({ action: "like", name: w, id: b.dataset.id, on }).then(j => { if(j.ok) b.textContent = "♥ " + j.count; }).catch(() => {}); };
   }
   resultats(); setInterval(() => { if(!document.hidden && !document.querySelector(".dfov")) resultats(); }, 60000);
+}
+/* 🎨 portrait-robot : l'invité compose le visage d'une personne fêtée (dessins « Avataaars » de Pablo Stanley, libres d'usage, via DiceBear) */
+async function portrait(PC){
+  const box = document.createElement("section"); box.className = "moi"; box.id = "ptx"; $("m").appendChild(box);
+  box.innerHTML = `<h2>🎨 Portrait-robot</h2><p>Composez le portrait ${PC.hotes.length > 1 ? "des personnes fêtées" : "de " + esc(PC.hotes[0].n)} : il passera sur l'écran !</p><p class="note">Chargement…</p>`;
+  let core, col; try{ core = await import("https://cdn.jsdelivr.net/npm/@dicebear/core@9/+esm"); col = await import("https://cdn.jsdelivr.net/npm/@dicebear/collection@9/+esm"); }
+  catch(e){ box.querySelector(".note").textContent = "Le portrait-robot ne peut pas se charger ici."; return; }
+  const HAIR = ["2c1b18", "4a312c", "724133", "a55728", "b58143", "d6b370", "ecdcbf", "e8e1e1", "c93305", "f59797"], SKIN = ["ffdbb4", "edb98a", "fd9841", "d08b5b", "ae5d29", "614335"];
+  const CLOTH = ["262e33", "3c4f5c", "929598", "e6e6e6", "ffffff", "25557c", "5199e4", "65c9ff", "a7ffc4", "ff5c5c", "ff488e", "ffafb9", "ffffb1"];
+  const TOPS = ["shortFlat", "shortRound", "shortWaved", "shortCurly", "theCaesar", "theCaesarAndSidePart", "sides", "shavedSides", "frizzle", "shaggy", "shaggyMullet", "fro", "froBand", "dreads", "dreads01", "dreads02", "curly", "curvy", "bob", "bun", "bigHair", "longButNotTooLong", "miaWallace", "straight01", "straight02", "straightAndStrand", "frida", "hat", "winterHat1", "winterHat02", "winterHat03", "winterHat04", "hijab", "turban"];
+  const P = { top: ["", ...TOPS], eyes: ["default", "happy", "wink", "squint", "side", "surprised", "closed", "hearts", "eyeRoll", "winkWacky", "cry", "xDizzy"],
+    eyebrows: ["defaultNatural", "default", "raisedExcitedNatural", "raisedExcited", "flatNatural", "upDownNatural", "upDown", "angryNatural", "angry", "sadConcernedNatural", "frownNatural", "unibrowNatural"],
+    mouth: ["smile", "default", "twinkle", "serious", "tongue", "eating", "disbelief", "concerned", "grimace", "screamOpen", "sad", "vomit"],
+    facialHair: ["", "beardLight", "beardMedium", "beardMajestic", "moustacheFancy", "moustacheMagnum"], accessories: ["", "prescription01", "prescription02", "round", "kurt", "wayfarers", "sunglasses", "eyepatch"],
+    clothing: ["shirtCrewNeck", "shirtVNeck", "shirtScoopNeck", "collarAndSweater", "hoodie", "blazerAndShirt", "blazerAndSweater", "overall", "graphicShirt"] };
+  const TABS = [["top", "💇 Coiffure"], ["hairColor", "🎨 Cheveux"], ["skinColor", "✋ Peau"], ["eyes", "👀 Yeux"], ["eyebrows", "〰️ Sourcils"], ["mouth", "👄 Bouche"], ["facialHair", "🧔 Barbe"], ["accessories", "👓 Lunettes"], ["clothing", "👕 Habits"], ["clothesColor", "🎨 Couleur habits"]];
+  const S = { top: "shortFlat", hairColor: "4a312c", skinColor: "edb98a", eyes: "default", eyebrows: "defaultNatural", mouth: "smile", facialHair: "", accessories: "", clothing: "shirtCrewNeck", clothesColor: "5199e4" };
+  let hote = PC.hotes[0], tab = "top";
+  const svg = (o, taille) => core.createAvatar(col.avataaars, { seed: "x", size: taille || 240, backgroundColor: ["transparent"], top: o.top ? [o.top] : ["shortFlat"], topProbability: o.top ? 100 : 0,
+    hairColor: [o.hairColor], hatColor: [o.clothesColor], skinColor: [o.skinColor], eyes: [o.eyes], eyebrows: [o.eyebrows], mouth: [o.mouth], nose: ["default"],
+    facialHair: o.facialHair ? [o.facialHair] : ["beardLight"], facialHairProbability: o.facialHair ? 100 : 0, facialHairColor: [o.hairColor],
+    accessories: o.accessories ? [o.accessories] : ["round"], accessoriesProbability: o.accessories ? 100 : 0, accessoriesColor: ["262e33"],
+    clothing: [o.clothing], clothesColor: [o.clothesColor], clothingGraphic: ["bear"] }).toString();
+  const choix = () => { if(P[tab]) return P[tab].map(v => `<button type="button" class="ptc${S[tab] === v ? " on" : ""}" data-pv="${v}" title="${v || "aucun"}">${v === "" && tab !== "top" ? '<span style="font-size:22px">🚫</span>' : svg(Object.assign({}, S, { [tab]: v }), 64)}</button>`).join("");
+    const pal = tab === "skinColor" ? SKIN : tab === "hairColor" ? HAIR : CLOTH; return pal.map(c => `<button type="button" class="ptc${S[tab] === c ? " on" : ""}" data-pv="${c}" style="background:#${c}"></button>`).join(""); };
+  const draw = () => { box.innerHTML = `<h2>🎨 Portrait-robot</h2><p>Composez le portrait ${PC.hotes.length > 1 ? "d'une des personnes fêtées" : "de " + esc(hote.n)} : il passera sur l'écran !</p>
+    ${PC.hotes.length > 1 ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${PC.hotes.map((h, i) => `<button type="button" class="btn ${h === hote ? "" : "alt"}" data-ph="${i}" style="width:auto;margin:0;padding:6px 14px">${esc(h.n)}</button>`).join("")}</div>` : ""}
+    <div style="display:flex;gap:12px;align-items:center;margin-top:12px">${hote.ref ? `<figure style="margin:0;text-align:center;flex:none"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(hote.ref)}=w300" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px"><figcaption class="note" style="margin:2px 0 0">Le modèle</figcaption></figure>` : ""}
+      <div id="ptv" style="flex:1;display:flex;justify-content:center;background:rgba(0,0,0,.04);border-radius:16px">${svg(S, 200)}</div></div>
+    <div style="display:flex;gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:4px">${TABS.map(([k, l]) => `<button type="button" class="btn ${tab === k ? "" : "alt"}" data-pt="${k}" style="width:auto;margin:0;padding:6px 12px;white-space:nowrap;flex:none">${l}</button>`).join("")}</div>
+    <div class="ptg">${choix()}</div>
+    <button class="btn" type="button" id="ptOk" style="margin-top:12px">📸 Envoyer mon portrait de ${esc(hote.n)}</button><p class="note" id="ptSt"></p>`; };
+  if(!document.getElementById("ptcss")){ const st = document.createElement("style"); st.id = "ptcss"; st.textContent = ".ptg{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px;margin-top:8px;max-height:260px;overflow:auto}.ptc{aspect-ratio:1;border:2px solid transparent;border-radius:12px;background:rgba(0,0,0,.05);padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden}.ptc svg{width:100%;height:100%}.ptc.on{border-color:currentColor}"; document.head.appendChild(st); }
+  box.onclick = async e => { const b = e.target.closest("button"); if(!b) return; const d = b.dataset;
+    if(d.ph != null){ hote = PC.hotes[+d.ph]; return draw(); } if(d.pt){ tab = d.pt; return draw(); } if(d.pv != null){ S[tab] = d.pv; return draw(); }
+    if(b.id === "ptOk"){ let w = ($("who") && $("who").value.trim()) || store.get("invite_nom"); if(w.length < 2){ w = (prompt("Votre prénom et votre nom :") || "").trim(); if(w.length < 2) return; store.set("invite_nom", w); if($("who")) $("who").value = w; }
+      const st = $("ptSt"); b.disabled = true; st.textContent = "Envoi de votre portrait…";
+      try{ const im = new Image(); im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg(S, 900)); await im.decode();
+        const c = document.createElement("canvas"); c.width = c.height = 1000; const x = c.getContext("2d"); x.fillStyle = "#" + (["f3e9d8", "e3eef7", "f6e3ea", "e6f2e6"][Math.floor(Math.random() * 4)]); x.fillRect(0, 0, 1000, 1000); x.drawImage(im, 50, 50, 900, 900);
+        const bl = await new Promise(r => c.toBlob(r, "image/jpeg", .92));
+        const j = await call({ action: "guestput", who: w, name: "portrait-" + Date.now() + ".jpg", mime: "image/jpeg", portrait: hote.n, data: toB64(await bl.arrayBuffer()) });
+        if(!j.ok) throw new Error(j.error); st.textContent = "🎉 Bravo ! Votre portrait de " + hote.n + " est envoyé."; }
+      catch(err){ st.textContent = "Envoi impossible (" + (err.message || err) + "). Réessayez."; } finally{ b.disabled = false; } } };
+  draw();
 }
 /* ⚡ message éclair : un petit mot qui défile sur l'écran géant */
 function eclair(){
