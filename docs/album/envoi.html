@@ -7,6 +7,7 @@
 <title>Vos photos</title>
 <link rel="apple-touch-icon" href="/espace/icone-180.png">
 <meta name="apple-mobile-web-app-title" content="Photos fête">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
@@ -665,20 +666,21 @@ function pbMode(){
     #pbm .go:disabled{opacity:.4}
     #pbm .msg{font-size:15px;color:#bdb9b0;margin:8px 0 0;text-align:center;min-height:1.2em}
     #pbm .sd{display:none}
-    /* 📱 paysage (mobilebooth) : pas de bandeau, les boutons en colonne sur le côté, le cadre prend toute la hauteur */
-    @media (orientation:landscape) and (max-height:700px){
-      #pbm .hd{position:absolute;top:0;left:0;right:0;padding:6px 10px;pointer-events:none;z-index:2}
-      #pbm .hd b{display:none} #pbm .hd .x{pointer-events:auto;margin-left:auto;padding:6px 12px;min-height:38px;font-size:14px;background:rgba(0,0,0,.45)}
-      #pbm.gauche .hd .x{margin-left:0;margin-right:auto}
-      #pbm .bd{padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left))}
-      #pbm .vue{flex-direction:row;gap:12px;height:100%}
+    #pbm .chq{display:none;justify-content:flex-end;width:100%;margin-bottom:6px}
+    /* 📱 paysage (mobilebooth) : pas de bandeau, les boutons en colonne compacte sur le côté (Quitter compris), le cadre prend toute la hauteur */
+    @media (orientation:landscape){
+      #pbm .hd{display:none}
+      #pbm .bd{padding:max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+      #pbm .vue{flex-direction:row;gap:10px;height:100%}
       #pbm.gauche .vue{flex-direction:row-reverse}
-      #pbm .st{height:100%;padding:6px 0}
-      #pbm .bar{flex-direction:column;flex-wrap:nowrap;margin:0;gap:10px;width:110px;flex:none;justify-content:center;padding-top:44px}
-      #pbm .bar .b{width:100%;padding:8px 6px;font-size:15px}
+      #pbm .st{height:100%}
+      #pbm .bar{flex-direction:column;flex-wrap:nowrap;margin:0;gap:8px;width:104px;flex:none;justify-content:center;height:100%;overflow:auto}
+      #pbm .bar .b{width:100%;padding:6px;font-size:14px;min-height:42px}
+      #pbm .bar .go{width:72px;height:72px;font-size:28px}
       #pbm .msg{display:none}
       #pbm .sd{display:block}
-      #pbm .ch{max-height:100%;padding-top:46px} #pbm .ch img{max-height:78vh}
+      #pbm .ch{max-height:100%} #pbm .ch img{max-height:86vh}
+      #pbm .chq{display:flex}
     }
   </style>`);
   let o = $("pbm"); if(!o){ o = document.createElement("div"); o.id = "pbm"; document.body.appendChild(o); }
@@ -686,8 +688,12 @@ function pbMode(){
   document.body.style.overflow = "hidden";
   o.innerHTML = `<div class="hd"><b>📸 Photobooth · ${esc(($("ti") && $("ti").textContent) || "")}</b><button type="button" class="x" id="pbQ">✕ Quitter</button></div><div class="bd" id="pbB"></div>`;
   $("pbQ").onclick = pbExit;
+  o.onclick = e => { if(e.target.closest("[data-q]")) pbExit(); };
+  pbPlein(); o.addEventListener("pointerdown", pbPlein);
   pbChoix();
 }
+/* plein écran quand le navigateur le permet (iPad, Android) ; sur iPhone : « Sur l'écran d'accueil » ouvre la page sans barres */
+function pbPlein(){ const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if(!f || document.fullscreenElement || document.webkitFullscreenElement) return; try{ const r = f.call(d); if(r && r.catch) r.catch(() => {}); }catch(e){} }
 /* ⇄ boutons à gauche ou à droite (paysage), mémorisé sur ce téléphone */
 const pbCote = () => { const o = $("pbm"), g = !o.classList.contains("gauche"); o.classList.toggle("gauche", g); store.set("pb_cote", g ? "g" : "d"); };
 /* écran 1 : le choix du cadre (on y revient après chaque série) */
@@ -695,7 +701,7 @@ function pbChoix(){
   pbValide(); pbStop(); PB.shots = [];
   const T = (window.TPLG || []).filter(t => t.slots && t.slots.length), pays = innerWidth > innerHeight;
   if(T.length === 1){ pbPrise(T[0]); return; }
-  $("pbB").innerHTML = `<div class="ch">${T.map(t => `<button type="button" data-t="${esc(t.id)}"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w900" alt="Cadre"></button>`).join("")}</div>`;
+  $("pbB").innerHTML = `<div class="chq"><button type="button" class="b" data-q>✕ Quitter</button></div><div class="ch">${T.map(t => `<button type="button" data-t="${esc(t.id)}"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w900" alt="Cadre"></button>`).join("")}</div>`;
   $("pbB").querySelectorAll("[data-t]").forEach(b => { b.onclick = () => pbPrise(T.find(t => t.id === b.dataset.t));
     const im = b.querySelector("img"); im.onload = () => { b.style.order = (im.naturalWidth > im.naturalHeight) === pays ? 0 : 1; }; });
 }
@@ -705,7 +711,7 @@ async function pbCam(){
     .then(s => { PB.stream = s; return s; }).finally(() => { PB.camP = null; });
   return PB.camP;
 }
-const pbBar = (html) => `<div class="bar">${html}<button type="button" class="b sd" id="pbCt" title="Boutons de l'autre côté">⇄</button></div>`;
+const pbBar = (html) => `<div class="bar">${html}<button type="button" class="b sd" id="pbCt" title="Boutons de l'autre côté">⇄</button><button type="button" class="b sd" data-q>✕ Quitter</button></div>`;
 /* écran 2 : on se voit en direct dans la case du cadre ; un toucher = décompte 3-2-1 puis photo (autant que de cases) */
 async function pbPrise(t){
   pbValide(); pbStop(); PB.t = t; PB.shots = [];
@@ -744,21 +750,21 @@ async function pbPrise(t){
     PB.shots.push(f); PB.busy = false;
     if(ph() >= n){ setTimeout(() => pbFin(t, fond), 450); } else { $("pbGo").disabled = false; info(); } };
 }
-/* écran 3 : le résultat. « Refaire » la jette ; toute autre suite (encore une, cadres, garder, quitter, 20 s sans rien) la valide et l'envoie en douce */
+/* écran 3 : le résultat, 3 secondes seulement, puis retour direct en live (photo validée et envoyée en douce).
+   « Refaire » pendant ces 3 s : la photo est jetée ; « Garder » : on la partage, puis retour en live. */
 function pbFin(t, fond){
   pbStop();
   const c = TPL.composer(t, fond, PB.shots), u = c.toDataURL("image/jpeg", .9);
   PB.attente = { c, shots: PB.shots.slice() };
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
-    ${pbBar(`<button type="button" class="go" id="pbAg" aria-label="Encore une">📸</button><button type="button" class="b" id="pbRe">↺ Refaire</button><button type="button" class="b" id="pbSv">📥 Garder</button><button type="button" class="b" id="pbBk">🖼 Cadres</button>`)}</div><p class="msg" id="pbM">Encore une ? Touchez 📸</p>`;
-  $("pbAg").onclick = () => pbPrise(t); $("pbBk").onclick = pbChoix; $("pbCt").onclick = pbCote;
+    ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button><button type="button" class="b" id="pbSv">📥 Garder</button>`)}</div><p class="msg" id="pbM"></p>`;
+  $("pbCt").onclick = pbCote;
+  PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, 3000);
   $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
   $("pbSv").onclick = async () => { clearTimeout(PB.idle); const bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + Date.now() + ".jpg", { type: "image/jpeg" });
     pbValide();
-    if(navigator.canShare && navigator.canShare({ files: [f] })){ try{ await navigator.share({ files: [f] }); return; }catch(e){ if(e.name === "AbortError") return; } }
-    const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); };
-  const relance = () => { clearTimeout(PB.idle); PB.idle = setTimeout(() => { if($("pbAg")) pbChoix(); }, 20000); }; relance();
-  $("pbB").onpointerdown = relance;
+    try{ if(navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else { const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); } }catch(e){}
+    pbPrise(t); };
 }
 /* la photo acceptée rejoint la file d'envoi (invisible pour l'invité) */
 function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.file.push({ who: pbWho(), c: a.c, shots: a.shots }); pbEnvoi(); }
