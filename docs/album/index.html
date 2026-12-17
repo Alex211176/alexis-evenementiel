@@ -69,6 +69,21 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .pswp{--pswp-bg:#0b0c0b}
 .pswp__button--raw,.pswp__button--dl{text-decoration:none;width:auto!important;padding:0 12px!important;display:flex;align-items:center;gap:6px;color:#fff;font:500 13px Jost,system-ui,sans-serif;letter-spacing:.03em}
 .pswp__button--raw svg,.pswp__button--dl svg{flex:none}
+/* 📱 téléphone : la barre d'outils passe en bas (sous le pouce), grosses icônes sans texte, défilable ; ✕ toujours en premier */
+@media (max-width:760px),(pointer:coarse){
+  .pswp__top-bar{top:auto!important;bottom:0!important;height:auto!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom))!important;background:rgba(0,0,0,.82)!important;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;justify-content:flex-start!important;gap:4px;opacity:1!important}
+  .pswp__top-bar::-webkit-scrollbar{display:none}
+  .pswp__top-bar>*{flex:none!important}
+  .pswp__top-bar .pswp__button{width:52px!important;min-width:52px;height:52px!important;margin:0!important;padding:0!important;display:grid!important;place-items:center;border-radius:14px;background:rgba(255,255,255,.08)!important}
+  .pswp__top-bar .pswp__button:active{background:rgba(255,255,255,.22)!important}
+  .pswp__top-bar svg{width:27px!important;height:27px!important}
+  .pswp__top-bar .pswp__button span{font-size:20px!important}
+  .pswp__top-bar .pswp__button .lbl{display:none!important}
+  .pswp__button--like,.pswp__button--com{width:auto!important;padding:0 12px!important}
+  .pswp__button--like span,.pswp__button--com span{font-size:16px!important}
+  .pswp__button--close{order:-1}
+  .pswp__button--zoom,.pswp__counter,.pswp__button--arrow,.pswp__button--svs{display:none!important}
+}
 .rawpop{position:absolute;top:58px;right:12px;z-index:20;max-width:min(360px,calc(100vw - 24px));background:rgba(28,30,29,.97);border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:10px;color:#eee;font:14px Jost,system-ui,sans-serif}
 .rawpop p{margin:2px 4px 8px;font-size:13px;opacity:.8}
 .rawpop a{display:flex;justify-content:space-between;gap:12px;padding:9px 8px;border-radius:6px;color:#fff;text-decoration:none}
@@ -687,7 +702,7 @@ async function openLb(i){
     dataSource: ph.map(p => { const [w,h] = dims(p); const sc = Math.min(1, 2560 / Math.max(w,h)); return { src: big(p.id), msrc: p.gsrc, width: Math.round(w*sc), height: Math.round(h*sc), dl: dl(p.id), raws: p.raws || [], fid: p.id, rawp: isRawName(p.name), bw: !!sets[cur].best && BO.bw.has(p.id), alt: "" }; }),
     index: i, loop: true, bgOpacity: 1, showHideAnimationType: "fade", preload: [1,2],
     wheelToZoom: true, secondaryZoomLevel: 2.5, maxZoomLevel: 5,
-    padding: { top: 48, bottom: 24, left: 0, right: 0 },
+    padding: matchMedia("(max-width:760px),(pointer:coarse)").matches ? { top: 10, bottom: 80, left: 0, right: 0 } : { top: 48, bottom: 24, left: 0, right: 0 },   // téléphone : barre en bas
     closeTitle: "Fermer", zoomTitle: "Zoom", arrowPrevTitle: "Précédente", arrowNextTitle: "Suivante",
     errorMsg: "Cette photo n'a pas pu être chargée."
   });
@@ -698,7 +713,7 @@ async function openLb(i){
   pswp.on("uiRegister", () => {
     pswp.ui.registerElement({
       name: "modele", order: 7, isButton: true, tagName: "button", title: "Voir le modèle",
-      html: '<span style="font-size:13px;color:#fff;white-space:nowrap;padding:0 8px">🖼 Voir le modèle</span>',
+      html: '<span style="font-size:13px;color:#fff;white-space:nowrap;padding:0 8px">🖼<span class="lbl"> Voir le modèle</span></span>',
       onInit: (el, ps) => { el.style.width = "auto";
         const cur0 = () => { const f = ps.currSlide && ps.currSlide.data.fid, p = f && (sets[cur].photos.find(x => x.id === f) || PH.get(f)); let d = {}; try{ d = JSON.parse((p && p.description) || "{}"); }catch(e){} return d; };
         const upd = () => { el.style.display = cur0().defi ? "" : "none"; };
@@ -790,7 +805,7 @@ async function openLb(i){
     });
     pswp.ui.registerElement({
       name: "edit", order: 5, isButton: true, tagName: "button", title: "Modifier la photo",
-      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span>Modifier</span>',
+      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span class="lbl">Modifier</span>',
       onInit: (el, ps) => {
         const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = canEdit() && f && PH.get(f) ? "" : "none"; };
         el.addEventListener("click", async e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; const p = f && PH.get(f); if(!p) return;
@@ -800,13 +815,13 @@ async function openLb(i){
     });
     pswp.ui.registerElement({
       name: "dl", order: 8, isButton: true, tagName: "a", title: "Télécharger cette photo",
-      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Photo</span>',
+      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span class="lbl">Photo</span>',
       onInit: (el, ps) => { el.target = "_blank"; el.rel = "noopener"; el.setAttribute("aria-label","Télécharger cette photo");
         const upd = () => { if(ps.currSlide) el.href = ps.currSlide.data.dl; }; ps.on("change", upd); upd(); }
     });
     pswp.ui.registerElement({
       name: "raw", order: 7, isButton: true, tagName: "button", title: "Télécharger le négatif (fichier d'origine de l'appareil)",
-      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span>Négatif</span>',
+      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span class="lbl">Négatif</span>',
       onInit: (el, ps) => {
         const pop = document.createElement("div"); pop.className = "rawpop"; pop.hidden = true; ps.element.appendChild(pop);
         const close = () => { pop.hidden = true; };
