@@ -399,7 +399,7 @@ function render(){
   $("dMinus").disabled = cols <= 1; $("dPlus").disabled = cols >= maxCols();
   const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = ""; document.querySelectorAll(".boaudio").forEach(x => x.remove());
   document.querySelectorAll(".defbar").forEach(x => x.remove());
-  if(s.defis){ const bar = document.createElement("label"); bar.className = "defbar"; bar.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;margin:0 0 12px;color:var(--soft)";
+  if(s.defis || s.portraits){ const bar = document.createElement("label"); bar.className = "defbar"; bar.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;margin:0 0 12px;color:var(--soft)";
     bar.innerHTML = `<input type="checkbox" ${DEFMOD ? "checked" : ""} style="width:18px;height:18px"> Afficher le modèle dans un coin`; g.before(bar);
     bar.querySelector("input").onchange = e => { DEFMOD = e.target.checked; try{ localStorage.setItem("defmod", DEFMOD ? "1" : "0"); }catch(x){} document.querySelectorAll(".defmod").forEach(i => i.hidden = !DEFMOD); }; }
   if(s.best && s.audioFavs && s.audioFavs.length){ const host = document.createElement("div"); host.className = "boaudio"; host.style.cssText = "margin-top:30px"; const h = document.createElement("h3"); h.textContent = "Livre d'or audio"; h.style.cssText = "text-align:center;font-weight:400;margin:0 0 12px";
@@ -457,7 +457,7 @@ function render(){
       bar.append(mk("Toutes " + s.photos.length, ""), mk("Gardées " + nk, "ok"), mk("Rejetées " + nr, "no"));
       if(rawFilter === "ok") list = s.photos.filter(p => keep.has(p.id)); else if(rawFilter === "no") list = s.photos.filter(p => rej[p.id]); }
     $("status").appendChild(bar); }
-  if(s.defis && !s.raw){ renderDefis(s, list); return; }
+  if((s.defis || s.portraits) && !s.raw){ renderDefis(s, list); return; }
   g.style.setProperty("--cols", cols);
   const tw = Math.min(1600, Math.ceil(Math.min(innerWidth, 1400) / cols * (devicePixelRatio || 1) / 100) * 100);
   const colEls = [], hs = [];
@@ -503,10 +503,16 @@ function render(){
 
 const escD = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /* 📸 Défis : regroupés par défi (le modèle en tête, puis toutes ses reproductions) */
+let PORTR = null;
 function renderDefis(s, list){
   const g = $("grid"); g.style.setProperty("--cols", 1);
   const dd = p => { try{ return JSON.parse(p.description || "{}"); }catch(e){ return {}; } };
-  const G = new Map(); list.forEach(p => { const d = dd(p), k = d.defi || "?"; if(!G.has(k)) G.set(k, { id: d.defi, t: d.defiT || "Défi", ph: [] }); G.get(k).ph.push(p); });
+  /* 🎨 portraits-robots : même présentation, groupés par personne, comparés à la photo modèle choisie par Alexis */
+  const PR = s.portraits ? ((PARTS && PARTS.v && PARTS.v.portraits) || PORTR || []) : [];
+  if(s.portraits && !PORTR){ PORTR = []; boCall({ action: "parties" }).then(j => { PORTR = (j.ok && j.portraits) || []; if(PORTR.some(h => h.ref) && sets[cur] === s) render(); }).catch(() => {}); }
+  const refOf = d => d.portrait ? ((PR.find(h => h.n === d.portrait) || {}).ref || "") : d.defi;
+  const G = new Map(); list.forEach(p => { const d = dd(p), k = s.portraits ? (d.portrait || "?") : (d.defi || "?");
+    if(!G.has(k)) G.set(k, s.portraits ? { id: refOf(d), t: "Portrait de " + (d.portrait || "?"), ph: [] } : { id: d.defi, t: d.defiT || "Défi", ph: [] }); G.get(k).ph.push(p); });
   const groupes = [...G.values()].sort((a, b) => String(dd(b.ph[0]).le || "").localeCompare(String(dd(a.ph[0]).le || "")));
   const tw = Math.min(900, Math.ceil(Math.min(innerWidth, 1400) / Math.max(2, cols) * (devicePixelRatio || 1) / 100) * 100);
   groupes.forEach(gr => {
@@ -514,13 +520,13 @@ function renderDefis(s, list){
     const h = document.createElement("div"); h.style.cssText = "display:flex;gap:14px;align-items:center;margin:0 0 10px";
     if(gr.id){ const m = document.createElement("img"); m.src = thumb(gr.id, 400); m.alt = ""; m.loading = "lazy"; m.style.cssText = "width:min(34%,190px);aspect-ratio:1;object-fit:cover;border-radius:10px;flex:none;cursor:zoom-in;border:3px solid var(--line)";
       m.onclick = () => voirModele(gr.id, gr.t); h.appendChild(m); }
-    const tt = document.createElement("div"); tt.innerHTML = `<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft)">Le modèle</div><div style="font-size:21px;line-height:1.25;margin:2px 0 4px">${escD(gr.t)}</div><div style="font-size:14px;color:var(--soft)">${gr.ph.length} photo${gr.ph.length > 1 ? "s" : ""} relevée${gr.ph.length > 1 ? "s" : ""}</div>`; h.appendChild(tt);
+    const tt = document.createElement("div"); tt.innerHTML = `<div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft)">Le modèle</div><div style="font-size:21px;line-height:1.25;margin:2px 0 4px">${escD(gr.t)}</div><div style="font-size:14px;color:var(--soft)">${s.portraits ? `${gr.ph.length} portrait${gr.ph.length > 1 ? "s" : ""}${gr.id ? "" : " · photo modèle pas encore choisie"}` : `${gr.ph.length} photo${gr.ph.length > 1 ? "s" : ""} relevée${gr.ph.length > 1 ? "s" : ""}`}</div>`; h.appendChild(tt);
     sec.appendChild(h);
     const grid = document.createElement("div"); grid.style.cssText = `display:grid;grid-template-columns:repeat(${Math.max(2, cols)},minmax(0,1fr));gap:8px`;
     gr.ph.sort((a, b) => (dd(b).win ? 1 : 0) - (dd(a).win ? 1 : 0) || (LK.counts[b.id] || 0) - (LK.counts[a.id] || 0)).forEach(p => { const d = dd(p);
       const b = document.createElement("button"); b.className = "ph"; b.style.cssText = "position:relative;aspect-ratio:3/4;padding:0;border:0;background:var(--line);border-radius:8px;overflow:hidden;cursor:zoom-in";
       const img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; img.style.cssText = "width:100%;height:100%;object-fit:cover;display:block"; p.gsrc = thumb(p.id, tw); setImg(img, p.id, tw); b.appendChild(img);
-      if(d.defi){ const m = document.createElement("img"); m.className = "defmod"; m.alt = ""; m.loading = "lazy"; m.src = thumb(d.defi, 300); m.hidden = !DEFMOD;
+      if(refOf(d)){ const m = document.createElement("img"); m.className = "defmod"; m.alt = ""; m.loading = "lazy"; m.src = thumb(refOf(d), 300); m.hidden = !DEFMOD;
         m.style.cssText = "position:absolute;left:6px;bottom:6px;width:32%;border:3px solid #fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none"; b.appendChild(m); }
       if(d.win) b.insertAdjacentHTML("beforeend", '<span style="position:absolute;top:6px;left:6px;background:#ffd60a;color:#1b1d1c;border-radius:99px;padding:2px 9px;font-size:12px">🏆 Gagnant</span>');
       if(d.invite) b.insertAdjacentHTML("beforeend", `<span style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;border-radius:99px;padding:2px 8px;font-size:11.5px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escD(d.invite)}</span>`);
@@ -529,9 +535,17 @@ function renderDefis(s, list){
       if(BO.role){ const w = document.createElement("button"); w.type = "button"; w.title = d.win ? "Retirer le titre de gagnant" : "Désigner gagnant(e)"; w.textContent = d.win ? "🏆" : "🏅";
         w.style.cssText = "position:absolute;top:6px;right:6px;z-index:2;border:0;border-radius:99px;width:34px;height:34px;background:rgba(255,255,255,.9);cursor:pointer;font-size:16px";
         w.onclick = ev => { ev.stopPropagation(); d.win = !d.win; p.description = JSON.stringify(d); render(); boSend({ action: "defiwin", fileId: p.id, win: d.win }); }; cell.appendChild(w); }
+      if(BO.role === "admin"){ const pill = "position:absolute;right:6px;z-index:2;border:0;border-radius:99px;width:34px;height:34px;background:rgba(255,255,255,.9);cursor:pointer;font-size:15px";
+        const x = document.createElement("button"); x.type = "button"; x.title = "Supprimer"; x.textContent = "🗑"; x.style.cssText = pill + ";top:46px";
+        x.onclick = ev => { ev.stopPropagation(); askDelete(p.id); }; cell.appendChild(x);
+        if(d.defi){ const rt = document.createElement("button"); rt.type = "button"; rt.title = "Pas le bon défi : la garder, mais la retirer du défi (elle passe dans « Vos photos »)"; rt.textContent = "↩︎"; rt.style.cssText = pill + ";top:86px";
+          rt.onclick = ev => { ev.stopPropagation(); if(!confirm("Retirer cette photo du défi ?\nElle reste dans l'album, dans « Vos photos ».")) return;
+            const k = s.photos.findIndex(q => q.id === p.id); if(k >= 0) s.photos.splice(k, 1); render();
+            boSend({ action: "defiretire", fileId: p.id }).then(() => { const gs = sets.find(q => q.guest); if(gs && !gs.photos.some(q => q.id === p.id)){ delete d.defi; p.description = JSON.stringify(d); gs.photos.unshift(p); } }).catch(e => { if(k >= 0) s.photos.splice(k, 0, p); render(); alert("Impossible (" + boErr(e) + ")"); }); };
+          cell.appendChild(rt); } }
       cell.appendChild(likeBtn(p.id)); grid.appendChild(cell); });
     sec.appendChild(grid); g.appendChild(sec); });
-  if(BO.role === "admin"){ const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.textContent = "📺 Écran géant (projection automatique)"; b.style.cssText = "display:block;margin:0 auto 16px";
+  if(BO.role === "admin" && s.defis){ const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.textContent = "📺 Écran géant (projection automatique)"; b.style.cssText = "display:block;margin:0 auto 16px";
     b.onclick = async () => { const w = window.open("", "_blank"); try{ const j = await boCall({ action: "guestlink", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
       w.location.href = location.origin + location.pathname.replace(/[^/]*$/, "") + "defis-ecran.html?g=" + encodeURIComponent(rootId) + "&k=" + encodeURIComponent(j.k); }catch(e){ w && w.close(); alert("Lien impossible (" + (e.message || e) + ")"); } };
     g.prepend(b);
@@ -1703,7 +1717,7 @@ async function start(){
         webs.filter(w => !orig.some(v => v.web === w)).forEach(w => orig.push(w));
         sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
       else if(/^vos\s+photos$/i.test(f.name.trim())){ if(ph.length) sets.push({id:f.id, name:"Vos photos", photos:ph, guest:true}); if(vi.length) sets.push({id:f.id, name:"Vos vidéos", photos:vi, video:true, guest:true}); }   /* envois des invités : onglet visible seulement s'il y a des photos */
-      else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim()), ecran:/^(d[ée]fis\s+photo|missions\s+photo|bin[oô]mes|portraits|messages\s+des\s+invit|photobooth)/i.test(f.name.trim())}); }
+      else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim()), portraits:/^portraits/i.test(f.name.trim()), ecran:/^(d[ée]fis\s+photo|missions\s+photo|bin[oô]mes|portraits|messages\s+des\s+invit|photobooth)/i.test(f.name.trim())}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     sets.sort((a,b) => rank(a) - rank(b));
