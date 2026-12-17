@@ -126,12 +126,20 @@ body.souris #aide{opacity:.95}
     clearTimeout(eclT); eclT = setTimeout(() => { el.hidden = true; eclT = setTimeout(eclSuivant, 1500); }, 8000); }
   setInterval(() => { if(!eclOn && eclTous.length && (E.src || {}).eclair !== false && Math.random() < .5){ eclFile.push(eclTous[Math.floor(Math.random() * Math.min(30, eclTous.length))]); eclSuivant(); } }, 45000);
   /* ✨ splash : chaque nouvelle photo / vidéo autorisée (catégorie cochée, modération respectée) s'affiche en grand quelques secondes, puis l'écran reprend */
+  /* ⏳ préchargement : une photo ne s'affiche qu'une fois entièrement chargée (sinon elle passe plus tard, jamais à moitié) */
+  const PRE = new Map();   // id → "load" | "ok" | "ko"
+  function pre(x, w){ w = w || W; if(!x || x.txt) return Promise.resolve(true); const key = x.id + "@" + w, e = PRE.get(key); if(e && e.p && (e.st !== "ko" || Date.now() - e.t < 120000)) return e.p;
+    const o = { st: "load", t: Date.now() }; o.p = new Promise(ok => { const im = new Image(); let fin = false; const done = v => { if(fin) return; fin = true; o.st = v ? "ok" : "ko"; o.t = Date.now(); ok(v); };
+      im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => done(true)); im.onerror = () => done(false); setTimeout(() => done(false), 30000); im.src = th(x.id, w); });
+    PRE.set(key, o); return o.p; }
+  const pret = (x, w) => !!x && (x.txt || (PRE.get(x.id + "@" + (w || W)) || {}).st === "ok");
   const SPL = []; let splOn = false;
   function splash(){ if(splOn || !SPL.length) return; const occupe = !$("clt").hidden || !$("ann").hidden || pause; if(occupe){ setTimeout(splash, 4000); return; }
     const x = SPL.shift(); if(!montre(x) || !TOUT.some(y => y.id === x.id && !y.att)) return splash();   // masquée entre-temps : on saute
-    splOn = true; const el = $("spl"), dur = SPL.length ? 4500 : 6500;
+    splOn = true; pre(x).then(bon => { if(!bon){ splOn = false; return splash(); }   // pas chargée : on ne la montre pas à moitié
+    const el = $("spl"), dur = SPL.length ? 4500 : 6500;
     el.innerHTML = `<div class="t">✨ Nouveau${x.v ? "lle vidéo" : ""} !</div><img src="${th(x.id, W)}" alt="" onerror="this.style.visibility='hidden'"><div class="w">${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who || "")}</div>`;
-    el.hidden = false; setTimeout(() => { el.hidden = true; splOn = false; setTimeout(splash, 400); }, dur); }
+    el.hidden = false; setTimeout(() => { el.hidden = true; splOn = false; setTimeout(splash, 400); }, dur); }); }
   async function lire(){
     try{ const r = await call({ action: "gstlist" }); if(!r.ok) throw new Error(r.error);
       const R = r.res || [];
@@ -140,7 +148,7 @@ body.souris #aide{opacity:.95}
       TOUT = R; if(r.ecr && !local) appliquer(r.ecr); else filtrer(); eclairs(r.ecl); splash();
       if(debut){ debut = false; demarrer(); } else if(E.mode === "pellicule") pellicule(false);
       if(!cur && L.length && (E.mode === "plein" || E.mode === "polaroid")) suivant();
-      R.slice(0, 4).forEach(x => { if(!x.v && !x.txt) new Image().src = th(x.id, W); });
+      R.slice(0, 4).forEach(x => pre(x, E.mode === "mosaique" ? 900 : W));
     }catch(e){ $("vide").hidden = false; $("vide").textContent = "Lien de projection non valable : ouvre-le depuis ton espace (bouton 📺 Écran)."; }
   }
   /* commandes de la télécommande (lues toutes les 3 s) */
@@ -182,16 +190,25 @@ body.souris #aide{opacity:.95}
     if(M && M.lance && clTmr && Date.now() > clTmr){ clTmr = Date.now() + 4 * 60000; return classement(false, prochain); }   // classement toutes les 4 min
     suivant(); }
   function suivant(){ if(E.mode === "mosaique") return mosaique(false); if(E.mode === "pellicule") return;
-    if(file.length) return montrer(file.shift()); if(!L.length){ cur = null; $("s").innerHTML = ""; $("bar").hidden = true; $("vide").hidden = false; return; } i = (i + 1) % L.length; montrer(L[i]); }
+    if(!L.length && !file.length){ cur = null; $("s").innerHTML = ""; $("bar").hidden = true; $("vide").hidden = false; return; }
+    file.slice(0, 3).forEach(pre); for(let k = 1; k <= Math.min(4, L.length); k++) pre(L[(i + k) % L.length]);   // on charge d'avance les suivantes
+    const f = file.findIndex(pret); if(f >= 0) return montrer(file.splice(f, 1)[0]);
+    for(let k = 1; k <= L.length; k++){ const j = (i + k) % L.length; if(pret(L[j])){ i = j; return montrer(L[j]); } if(k > 8) break; }
+    clearTimeout(tmr); tmr = setTimeout(suivant, 800); }   // rien de prêt : la photo en cours reste, on réessaie
   function precedent(){ if(!L.length || E.mode === "mosaique" || E.mode === "pellicule") return; i = (i - 1 + L.length) % L.length; montrer(L[i]); }
   /* mosaïque : 6 cases, une case change toutes les 3,5 s (les nouveautés d'abord) */
-  let mosI = 0, mosK = 0;
+  let mosI = 0, mosK = 0, mosAtt = 0;
   function mosaique(init){ clearTimeout(tmr); const box = $("mos"), ph = L.filter(x => !x.txt);
     if(!ph.length){ box.innerHTML = ""; $("vide").hidden = false; return; } $("vide").hidden = true;
     const q = !!E.qr, n = Math.min(q ? 5 : 6, ph.length), tot = n + (q ? 1 : 0), [c, r] = [[1, 1], [1, 1], [2, 1], [3, 1], [2, 2], [3, 2], [3, 2]][tot];   /* peu de photos : moins de cases, jamais de doublon ; QR affiché = une case à lui */
-    if(init || box.children.length !== tot || box.dataset.q !== String(q)){ box.dataset.q = q; box.style.gridTemplateColumns = `repeat(${c},1fr)`; box.style.gridTemplateRows = `repeat(${r},1fr)`;
+    if(init || box.children.length !== tot || box.dataset.q !== String(q)){
+      ph.slice(0, n).forEach(y => pre(y, 900)); if(ph.slice(0, n).some(y => !pret(y, 900)) && (mosAtt = (mosAtt || 0) + 1) < 20){ tmr = setTimeout(() => mosaique(true), 700); return; } mosAtt = 0;   // on attend que les photos soient chargées (14 s max)
+      box.dataset.q = q; box.style.gridTemplateColumns = `repeat(${c},1fr)`; box.style.gridTemplateRows = `repeat(${r},1fr)`;
       box.innerHTML = ph.slice(0, n).map(x => `<div>${tuile(x)}</div>`).join("") + (q ? `<div class="mqr" style="grid-column:${c > 1 ? 2 : 1};grid-row:${r}">${$("qr").innerHTML}</div>` : ""); mosI = n; mosK = 0; }
-    else if(ph.length > n || file.length){ let x = file.shift(); while(x && x.txt) x = file.shift(); x = x || ph[mosI++ % ph.length]; box.children[mosK++ % n].innerHTML = tuile(x); }
+    else if(ph.length > n || file.length){ file.filter(y => !y.txt).slice(0, 3).forEach(y => pre(y, 900)); for(let k = 0; k < 3; k++) pre(ph[(mosI + k) % ph.length], 900);
+      const f = file.findIndex(y => !y.txt && pret(y, 900)); let x = f >= 0 ? file.splice(f, 1)[0] : null;
+      if(!x){ for(let k = 0; k < Math.min(8, ph.length); k++){ const y = ph[mosI++ % ph.length]; if(pret(y, 900)){ x = y; break; } } }
+      if(x) box.children[mosK++ % n].innerHTML = tuile(x); }   // pas encore chargée : la case attend le tour suivant
     if(!pause) tmr = setTimeout(prochain, 3500); }
   const qrVu = () => { $("qr").hidden = !E.qr || E.mode === "mosaique"; };   // en mosaïque, le QR a sa propre case
   const tuile = x => x ? `<img src="${th(x.id, 900)}" alt="">${x.who ? `<span>${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who)}</span>` : ""}` : "";
