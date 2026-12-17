@@ -666,6 +666,7 @@ function pbMode(){
     #pbm .go:disabled{opacity:.4}
     #pbm .msg{font-size:15px;color:#bdb9b0;margin:8px 0 0;text-align:center;min-height:1.2em}
     #pbm .sd{display:none}
+    #pbm #pbBk{order:-1} #pbm .go{order:0} #pbm #pbSw{order:1} #pbm #pbCt{order:2} #pbm .bar [data-q]{order:3}   /* 📸 toujours au centre */
     #pbm .chq{display:none;justify-content:flex-end;width:100%;margin-bottom:6px}
     /* 📱 paysage (mobilebooth) : pas de bandeau, les boutons en colonne compacte sur le côté (Quitter compris), le cadre prend toute la hauteur */
     @media (orientation:landscape){
@@ -677,6 +678,7 @@ function pbMode(){
       #pbm .bar{flex-direction:column;flex-wrap:nowrap;margin:0;gap:8px;width:104px;flex:none;justify-content:center;height:100%;overflow:auto}
       #pbm .bar .b{width:100%;padding:6px;font-size:14px;min-height:42px}
       #pbm .bar .go{width:72px;height:72px;font-size:28px}
+      #pbm #pbBk{order:-2} #pbm #pbSw{order:-1}   /* colonne : 2 boutons au-dessus, 📸 au milieu, 2 en dessous */
       #pbm .msg{display:none}
       #pbm .sd{display:block}
       #pbm .ch{max-height:100%} #pbm .ch img{max-height:86vh}
