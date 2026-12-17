@@ -1017,6 +1017,8 @@ function espGet_(album, role) {
   const out = { ok: true, role: role, fiche: d.fiche || {}, statut: d.statut || '', cree: d.cree || '' };
   out.jeux = d.jeux || {};
   if (role !== 'admin' && out.jeux.m12 && out.jeux.m12.secret) out.jeux = Object.assign({}, out.jeux, { m12: { secret: true } });   // 12 mois confié à un complice : surprise
+  { const cad = out.jeux.cadenas || {}, K = Object.keys(cad).filter(k => cad[k] === true);   // 🔒 animations gardées secrètes : invisibles pour les clients, même cochées
+    if (role !== 'admin'){ out.jeux = Object.assign({}, out.jeux); delete out.jeux.cadenas; out.jeux.choix = Object.assign({}, out.jeux.choix || {}); K.forEach(k => { delete out.jeux[k]; delete out.jeux.choix[k]; }); out.masq = K; } }
   out.complices = (d.complices || []).map(x => ({ code: x.code, nom: x.nom, tel: x.tel, jeu: x.jeu, le: x.le, pret: x.jeu === 'm12' ? !!(((d.jeux || {}).m12 || {}).par) : !!((d.secretJeux || {})[x.jeu] || {}).maj }));   // sans le contenu : c'est une surprise
   if (role === 'admin') out.secretJeux = d.secretJeux || {};
   out.urgG = urgGlobal_(); out.urgE = d.urg || {};
@@ -1350,13 +1352,17 @@ function trameAdd_(cat, membres, pub, nomDonne) {
   return { ok: true, id: String(maxId + 1), ligne: last + 1 };
 }
 function espJeu_(album, role, g, data, resume, who) {
-  if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique', 'missions', 'portrait'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
+  if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique', 'missions', 'portrait', 'cadenas'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
+  if (g === 'cadenas' && role !== 'admin') return { ok: false, error: 'admin' };   // 🔒 animations gardées secrètes pour les clients : Alexis seul
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
   if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
   const txt = JSON.stringify(data); if (txt.length > 90000) return { ok: false, error: 'trop long' };
   d.jeux = d.jeux || {}; const prev = d.jeux[g] || {};
   if (g === 'm12' && prev.secret && role !== 'admin') return { ok: false, error: 'secret' };
-  const nv = JSON.parse(txt); nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_(); if (prev.pdfs) nv.pdfs = prev.pdfs;   // versions PDF : écrites par le serveur seulement
+  const nv = JSON.parse(txt);
+  const cad = (d.jeux.cadenas || {}); if (g === 'choix' && role !== 'admin') Object.keys(cad).forEach(k => { if (cad[k]) { if (k in prev) nv[k] = prev[k]; else delete nv[k]; } });   // le client ne voit pas (donc n'écrase pas) les animations sous cadenas
+  if (role !== 'admin' && cad[g]) return { ok: false, error: 'jeu' };
+  nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_(); if (prev.pdfs) nv.pdfs = prev.pdfs;   // versions PDF : écrites par le serveur seulement
   if (g === 'm12' && !('secret' in nv) && prev.secret) nv.secret = true;
   if (g === 'missions' && role !== 'admin') { if (prev.debut) nv.debut = prev.debut; else delete nv.debut; }   // seul Alexis lance les missions le jour J   // seul Alexis lève le secret (secret: false)
   d.jeux[g] = nv;

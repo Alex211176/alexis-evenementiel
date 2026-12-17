@@ -59,7 +59,7 @@ window.URG = (() => {
       { const MO = (((j.jeux || {}).musique || {}).moments) || [], LM = window.LIENS_MUS, k = MO.filter(m => LM && LM.cle(m, rep) != null).length;   /* déroulé : chaque moment a son heure */
         L.push({ id: "deroule", ic: "🗓", t: "Votre déroulé", info: MO.length ? k + " / " + MO.length + " moments avec une heure" : "pas encore commencé", fait: MO.length > 0 && k >= MO.length, go: "dropen" }); }
       /* chaque animation notée par Alexis (étoiles posées à la main) : sa propre ligne */
-      if(OPTIONS.aAnimations(j)) Object.keys(NOMJEU).concat(Object.keys(window.SECRETS || {})).forEach(g => { const id = "a:" + g, v = (j.urgE || {})[id];
+      if(OPTIONS.aAnimations(j)) Object.keys(NOMJEU).concat(Object.keys(window.SECRETS || {})).filter(g => !(j.masq || []).includes(g)).forEach(g => { const id = "a:" + g, v = (j.urgE || {})[id];
         if(!(v > 0 || force(j, id))) return; L.push({ id, ic: "🎲", t: NOMJEU[g] || (window.SECRETS[g] || {}).t || g, info: "animation à finaliser", fait: false, go: "jopen", g }); });
       ((((j.jeux || {}).musique || {}).moments) || []).forEach(m => { const id = cleMoment(m); if(!m.id || id.startsWith("a:") || !(niveau(j, id) > 0 || force(j, id))) return;   /* moment noté par Alexis */
         L.push({ id, ic: "🗓", t: m.l, info: (m.t || []).length ? "musique choisie" : "musique à choisir", fait: (m.t || []).length > 0, go: "dropen", mid: m.id }); });

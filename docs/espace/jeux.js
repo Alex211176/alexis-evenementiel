@@ -151,7 +151,9 @@ window.JEUX = (() => {
             ...ANIMS.filter(a => !a.si || a.si(R)).map(a => [a.g, R[a.k] === "Non" || (R[a.k] === "Oui" && a.q.every(k => !Q[k] || (a.opt || []).includes(k) || (Q[k].vis && !Q[k].vis(R)) || (Array.isArray(R[k]) ? R[k].length : R[k] != null && String(R[k]).trim() !== ""))), `<a class="qsec" data-g="${a.g}"><span class="ic">${a.ic}</span><div class="t">${a.t}${repBadge(j, a.k)}<small>${a.d}</small></div><span style="color:var(--soft)">›</span></a>`]),
             ["m12", fini("m12", m12.secret || ((m12.cal || []).filter(c => c && c.o).length >= 12)), `<a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois${badge(j, "m12")}<small>13 joueurs, un objet à rapporter par mois, des gages${m12.secret ? " · 🤫 préparé en secret" + ((j.complices || []).some(x => x.jeu === "m12") ? " par " + E.esc((j.complices || []).filter(x => x.jeu === "m12").map(x => x.nom).join(", ")) : "") : m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>`] ];
           const U = window.URG, niv = g => U ? U.niveau(j, "a:" + g) : 1;
-          return L.map((x, i) => [x[0], x[1] && !(U && U.force && U.force(j, "a:" + x[0])), x[2], i]).sort((a, b) => !!a[1] - !!b[1] || (a[1] ? 0 : niv(b[0]) - niv(a[0])) || a[3] - b[3])
+          const CAD = (j.jeux.cadenas || {}), MQ = j.masq || [];   // 🔒 gardées secrètes : absentes pour les clients, signalées pour Alexis
+          return L.filter(x => !MQ.includes(x[0])).map(x => CAD[x[0]] && j.role === "admin" ? [x[0], x[1], x[2].replace('<small>', '<span class="jx-tag" style="color:var(--warn)">🔒 secret</span><small>')] : x)
+            .map((x, i) => [x[0], x[1] && !(U && U.force && U.force(j, "a:" + x[0])), x[2], i]).sort((a, b) => !!a[1] - !!b[1] || (a[1] ? 0 : niv(b[0]) - niv(a[0])) || a[3] - b[3])
             .map(([g, f, h]) => U ? h.replace('<small>', U.etoiles(j, "a:" + g, !!f) + '<small>') : h).join(""); })()}
         </div>`;
       if(j.role === "admin") app.insertAdjacentHTML("beforeend", `<div class="card priv"><h2 style="font-size:23px">Tes trames</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Ce que tu coches dans les trames devient la présélection proposée à tous les clients.</small>
@@ -159,6 +161,15 @@ window.JEUX = (() => {
       document.getElementById("jxback").onclick = E.back;
       app.querySelectorAll("[data-g]").forEach(a => a.onclick = () => view(E, j, a.dataset.g));
       app.querySelectorAll("[data-diapo]").forEach(b => b.onclick = () => diapo(E));
+      if(j.role === "admin"){   /* 🔒 un cadenas par animation : même cochée, elle reste invisible pour les clients (surprise) ; elle fonctionne normalement pour les invités et l'écran */
+        const CAD = j.jeux.cadenas = j.jeux.cadenas || {};
+        app.querySelectorAll("a.qsec[data-g]").forEach(a => { const g = a.dataset.g, b = document.createElement("button"); b.type = "button"; b.className = "jx-mu"; b.textContent = CAD[g] ? "🔒" : "🔓";
+          b.title = CAD[g] ? "Secret : invisible pour les clients (toucher pour la montrer)" : "Visible par les clients (toucher pour la garder secrète)"; b.style.cssText = "flex:none;margin-left:6px;font-size:18px;width:40px;height:40px" + (CAD[g] ? ";background:var(--warn);color:#fff" : "");
+          b.onclick = ev => { ev.stopPropagation(); ev.preventDefault(); if(CAD[g]) delete CAD[g]; else CAD[g] = true;
+            E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "cadenas", data: CAD, resume: g + (CAD[g] ? " : secrète pour les clients" : " : visible par les clients"), who: "Alexis" }).then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => E.toast("Non enregistré (" + err.message + ")"));
+            view(E, j); };
+          a.appendChild(b); });
+        app.insertAdjacentHTML("beforeend", `<small style="display:block;color:var(--soft);margin:8px 2px">🔒 / 🔓 : une animation sous cadenas reste prévue pour les invités et l'écran, mais tes clients ne la voient pas (surprise).</small>`); }
       scrollTo(0, 0); return;
     }
     const an = ANIMS.find(a => a.g === g); if(an){
