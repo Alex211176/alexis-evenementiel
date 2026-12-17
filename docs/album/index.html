@@ -212,6 +212,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <div id="boGsQr" style="background:#fff;padding:10px;border-radius:10px;width:min(220px,70%);margin:0 auto;aspect-ratio:1"></div>
       <div style="font-size:15px;font-weight:500;margin-top:12px;color:#fff">Scannez avec l'appareil photo de votre téléphone</div>
       <div style="font-size:13px;margin-top:4px;opacity:.85">Vos photos et vidéos s'affichent sur l'écran géant ✨</div>
+      <div id="boGsEv" style="font-size:10px;letter-spacing:.12em;margin-top:10px;opacity:.45"></div>
       <p id="boGsL" style="font-size:12px;word-break:break-all;margin:8px 0 0;opacity:.7"></p></div>
     <p style="font-size:12px;opacity:.6;margin:6px 0 10px">📺 Fais une capture de ce cadre pour la projeter sur l'écran.</p>
       <div style="margin:10px 0;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--line,#ddd) 40%,transparent);text-align:left"><b>Code événement (QR du t-shirt)</b>
@@ -1655,6 +1656,7 @@ async function start(){
       const MO = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"], fr = (date || "").toLowerCase().match(/(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})/), fm = fr ? MO.indexOf(fr[2]) : -1;
       VALID = m ? new Date(+m[1], m[2] - 1, +m[3]) : iso ? new Date(+iso[1] + 1, +iso[2] - 1, +iso[3]) : fm >= 0 ? new Date(+fr[3] + 1, fm, +fr[1]) : null; showValid(); }
     document.title = title + (CONFIG.brand ? " · " + CONFIG.brand : "");
+    { const ev = document.getElementById("boGsEv"); if(ev) ev.textContent = title + (date ? " · " + date : ""); }   // discret, en bas du cadre à capturer : on vérifie qu'on projette le bon événement
     const items = await list(rootId);
     const isImg = f => (f.mimeType || "").startsWith("image/");
     const folders = items.filter(f => f.mimeType === "application/vnd.google-apps.folder" && !f.name.startsWith("_") && !/^best\s*of$/i.test(f.name.trim()));
