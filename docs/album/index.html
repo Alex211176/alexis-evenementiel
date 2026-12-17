@@ -71,20 +71,22 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .pswp__button--raw svg,.pswp__button--dl svg{flex:none}
 /* 📱 téléphone : la barre d'outils passe en bas (sous le pouce), grosses icônes sans texte, sur deux lignes si besoin (tout reste visible, corbeille comprise) ; ✕ toujours en premier */
 @media (max-width:760px),(pointer:coarse){
-  .pswp__top-bar{top:auto!important;bottom:0!important;height:auto!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom))!important;background:rgba(0,0,0,.82)!important;overflow:visible;flex-wrap:wrap!important;justify-content:center!important;gap:6px 4px;opacity:1!important}
+  /* grille régulière : colonnes égales (6 sur un iPhone), toutes les cases de même taille, rien ne déborde sur la photo */
+  .pswp__top-bar{top:auto!important;bottom:0!important;left:0!important;right:0!important;width:auto!important;height:auto!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom))!important;background:rgba(0,0,0,.88)!important;overflow:visible;display:grid!important;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:5px;opacity:1!important}
   .pswp__top-bar::-webkit-scrollbar{display:none}
-  .pswp__top-bar>*{flex:none!important}
-  .pswp__top-bar .pswp__button{width:60px!important;min-width:60px;height:60px!important;margin:0!important;padding:4px 0 0!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:14px;background:rgba(255,255,255,.08)!important}
+  .pswp__top-bar>*{flex:none!important;margin:0!important}
+  .pswp__top-bar .pswp__preloader{position:absolute!important;top:-34px;right:8px;width:24px!important;height:24px!important}
+  .pswp__top-bar .pswp__button{position:relative!important;width:auto!important;min-width:0!important;height:58px!important;margin:0!important;padding:0 1px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px;background:rgba(255,255,255,.08)!important;overflow:hidden}
+  .pswp__top-bar .pswp__button>*{position:static!important;margin:0!important;flex:none}
+  .pswp__top-bar .pswp__button .pswp__icn,.pswp__top-bar .pswp__button svg{position:static!important;width:24px!important;height:24px!important;top:auto!important;left:auto!important}
   /* légende sous chaque icône (courte, mise à jour selon l'état : Best of ✓, Privée…) */
-  .pswp__top-bar .pswp__button[data-l]::after{content:attr(data-l);font:400 10px/1.1 Jost,system-ui,sans-serif;color:#d8d6d0;white-space:nowrap;max-width:58px;overflow:hidden;text-overflow:ellipsis}
+  .pswp__top-bar .pswp__button[data-l]::after{content:attr(data-l);font:400 10px/1.1 Jost,system-ui,sans-serif;letter-spacing:-.025em;color:#d8d6d0;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .pswp__top-bar .pswp__button:active{background:rgba(255,255,255,.22)!important}
-  .pswp__top-bar svg{width:24px!important;height:24px!important}
-  .pswp__top-bar .pswp__button span{font-size:20px!important}
+  .pswp__top-bar .pswp__button span{font-size:20px!important;line-height:24px!important;height:24px;padding:0!important}
   .pswp__top-bar .pswp__button .lbl{display:none!important}
-  .pswp__button--like,.pswp__button--com{width:auto!important;padding:4px 10px 0!important}
-  .pswp__button--like span,.pswp__button--com span{font-size:16px!important}
-  .pswp__button--close{order:-1}
-  .pswp__button--zoom,.pswp__counter,.pswp__button--arrow,.pswp__button--svs{display:none!important}
+  .pswp__top-bar .pswp__button--like span,.pswp__top-bar .pswp__button--com span{font-size:15px!important}
+  .pswp__top-bar .pswp__button--close{order:-1}
+  .pswp__top-bar .pswp__button--zoom,.pswp__top-bar .pswp__counter,.pswp__button--arrow,.pswp__top-bar .pswp__button--svs{display:none!important}
 }
 .rawpop{position:absolute;top:58px;right:12px;z-index:20;max-width:min(360px,calc(100vw - 24px));background:rgba(28,30,29,.97);border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:10px;color:#eee;font:14px Jost,system-ui,sans-serif}
 .rawpop p{margin:2px 4px 8px;font-size:13px;opacity:.8}
@@ -720,7 +722,8 @@ async function openLb(i){
     dataSource: ph.map(p => { const [w,h] = dims(p); const sc = Math.min(1, 2560 / Math.max(w,h)); return { src: big(p.id), msrc: p.gsrc, width: Math.round(w*sc), height: Math.round(h*sc), dl: dl(p.id), raws: p.raws || [], fid: p.id, rawp: isRawName(p.name), bw: !!sets[cur].best && BO.bw.has(p.id), alt: "" }; }),
     index: i, loop: true, bgOpacity: 1, showHideAnimationType: "fade", preload: [1,2],
     wheelToZoom: true, secondaryZoomLevel: 2.5, maxZoomLevel: 5,
-    padding: matchMedia("(max-width:760px),(pointer:coarse)").matches ? { top: 10, bottom: 80, left: 0, right: 0 } : { top: 48, bottom: 24, left: 0, right: 0 },   // téléphone : barre en bas
+    paddingFn: () => { if(!matchMedia("(max-width:760px),(pointer:coarse)").matches) return { top: 48, bottom: 24, left: 0, right: 0 };   // téléphone : barre en bas, la photo s'arrête au-dessus
+      const bar = LBX && LBX.element && LBX.element.querySelector(".pswp__top-bar"); return { top: 10, bottom: (bar && bar.offsetHeight || 140) + 6, left: 0, right: 0 }; },
     closeTitle: "Fermer", zoomTitle: "Zoom", arrowPrevTitle: "Précédente", arrowNextTitle: "Suivante",
     errorMsg: "Cette photo n'a pas pu être chargée."
   });
@@ -863,7 +866,10 @@ async function openLb(i){
     bar.querySelectorAll(".pswp__button").forEach(el => { const k = Object.keys(LEG).find(n => el.classList.contains("pswp__button--" + n)); if(!k) return;
       const v = typeof LEG[k] === "function" ? LEG[k](el) : LEG[k]; if(el.dataset.l !== v) el.dataset.l = v; }); };
   pswp.on("afterInit", () => { legendes(); const bar = pswp.element.querySelector(".pswp__top-bar"); if(bar) new MutationObserver(legendes).observe(bar, { attributes: true, subtree: true, attributeFilter: ["title"] }); });
-  pswp.on("change", () => setTimeout(legendes, 0));
+  /* la hauteur de la barre change selon les boutons visibles : la photo se recale au-dessus */
+  let barH = 0; const recale = () => { const bar = pswp.element && pswp.element.querySelector(".pswp__top-bar"); const h = bar ? bar.offsetHeight : 0; if(h && h !== barH){ barH = h; try{ pswp.updateSize(true); }catch(e){} } };
+  pswp.on("change", () => setTimeout(() => { legendes(); recale(); }, 0));
+  pswp.on("afterInit", () => setTimeout(recale, 0));
   pswp.init();
 }
 
