@@ -509,7 +509,7 @@ function renderDefis(s, list){
   const dd = p => { try{ return JSON.parse(p.description || "{}"); }catch(e){ return {}; } };
   /* 🎨 portraits-robots : même présentation, groupés par personne, comparés à la photo modèle choisie par Alexis */
   const PR = s.portraits ? ((PARTS && PARTS.v && PARTS.v.portraits) || PORTR || []) : [];
-  if(s.portraits && !PORTR){ PORTR = []; boCall({ action: "parties" }).then(j => { PORTR = (j.ok && j.portraits) || []; if(PORTR.some(h => h.ref) && sets[cur] === s) render(); }).catch(() => {}); }
+  if(s.portraits && !PORTR){ PORTR = []; boCall({ action: "parties" }).then(j => { PORTR = (j.ok && j.portraits) || []; if(PORTR.some(h => h.ref) && sets[cur] && sets[cur].portraits) render(); }).catch(() => {}); }
   const refOf = d => d.portrait ? ((PR.find(h => h.n === d.portrait) || {}).ref || "") : d.defi;
   const G = new Map(); list.forEach(p => { const d = dd(p), k = s.portraits ? (d.portrait || "?") : (d.defi || "?");
     if(!G.has(k)) G.set(k, s.portraits ? { id: refOf(d), t: "Portrait de " + (d.portrait || "?"), ph: [] } : { id: d.defi, t: d.defiT || "Défi", ph: [] }); G.get(k).ph.push(p); });
