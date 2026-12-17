@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Vos photos</title>
+<link rel="apple-touch-icon" href="/espace/icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Photos fête">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
@@ -380,7 +382,7 @@ async function prepare(file){
   return { name: file.name.replace(/\.[^.]+$/, "") + ".jpg", mime: "image/jpeg", buf: await b.arrayBuffer() };
 }
 async function form(){
-  const n = await names(); document.title = "Vos photos · " + n.title;
+  const n = await names(); document.title = "Vos photos · " + n.title; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(m) m.content = String(n.title || "Photos fête").slice(0, 24); }   // nom de l'icône sur l'écran d'accueil
   $("ti").textContent = n.title; $("da").textContent = n.date;
   /* ouvert depuis la vitrine (« 🙂 Où j'apparais ») : seulement la recherche par selfie, sans lien invités */
   if(P.get("moi") === "1" && !key){ document.title = "Où j'apparais · " + n.title;
@@ -389,7 +391,24 @@ async function form(){
   let chk; try{ chk = await call({ action: "guestcheck" }); }catch(e){ chk = { ok: false, error: "réseau" }; }
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou à Alexis, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
   store.set("mon_evt", JSON.stringify({ g: album, k: key }));   // le QR du t-shirt ramènera toujours ce téléphone ici
-  $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}">Voir l'album →</a>`);
+  /* 📖 l'album bien visible + 📌 garder cette page (écran d'accueil, partage, lien court) pour y revenir toute la soirée et après */
+  $("da").insertAdjacentHTML("afterend", `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px">
+    <a class="btn alt" href="./?g=${encodeURIComponent(album)}" style="width:auto;margin:0;padding:10px 18px">📖 Voir l'album</a>
+    <button type="button" class="btn alt" id="garde" style="width:auto;margin:0;padding:10px 18px">📌 Garder ce lien</button></div><div id="gardeP" hidden></div>`);
+  (async () => { if(!window.COURT) await new Promise(ok => { const sc = document.createElement("script"); sc.src = "/court.js?v=1"; sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
+    const C = window.COURT || (async u => ({ texte: u.replace(/^https:\/\//, ""), url: u }));
+    const [ici, alb] = await Promise.all([C(location.href.split("#")[0]), C(location.origin + "/album/?g=" + encodeURIComponent(album))]);
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent), copie = u => navigator.clipboard && navigator.clipboard.writeText(u).then(() => alert("Lien copié ✓"));
+    $("gardeP").innerHTML = `<section class="moi" style="margin-top:18px"><h2>📌 Gardez ce lien</h2>
+      <p>Revenez ici toute la soirée pour envoyer vos photos, puis retrouvez l'album après la fête.</p>
+      ${ios ? `<p class="rg">📲 Sur iPhone : touchez <b style="font-weight:500">Partager</b> <span style="font-size:18px">⎋</span> en bas de Safari, puis <b style="font-weight:500">« Sur l'écran d'accueil »</b> : une icône vous ramène ici en un geste.</p>` : `<p class="rg">📲 Menu du navigateur ⋮ → <b style="font-weight:500">« Ajouter à l'écran d'accueil »</b> : une icône vous ramène ici en un geste.</p>`}
+      <p style="margin:14px 0 4px;font-size:13px;color:var(--soft)">📸 Cette page (pendant la fête)</p><div style="display:flex;gap:8px;align-items:center"><b style="flex:1;min-width:0;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:all">${esc(ici.texte)}</b><button type="button" class="btn alt" data-cp="${esc(ici.url)}" style="width:auto;margin:0;padding:6px 12px">Copier</button></div>
+      <p style="margin:12px 0 4px;font-size:13px;color:var(--soft)">📖 L'album (après la fête)</p><div style="display:flex;gap:8px;align-items:center"><b style="flex:1;min-width:0;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:all">${esc(alb.texte)}</b><button type="button" class="btn alt" data-cp="${esc(alb.url)}" style="width:auto;margin:0;padding:6px 12px">Copier</button></div>
+      ${navigator.share ? `<button type="button" class="btn" id="gardeS" style="margin-top:14px">✉️ M'envoyer les liens (SMS, mail…)</button>` : ""}</section>`;
+    $("gardeP").onclick = e => { const b = e.target.closest("[data-cp]"); if(b) copie(b.dataset.cp);
+      if(e.target.id === "gardeS") navigator.share({ title: document.title, text: "📸 Envoyer mes photos : " + ici.url + "\n📖 L'album : " + alb.url }).catch(() => {}); };
+  })();
+  $("garde").onclick = () => { const g = $("gardeP"); g.hidden = !g.hidden; if(!g.hidden) g.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
   document.body.insertAdjacentHTML("beforeend", `<p style="text-align:center;font-size:13px;margin:0 0 40px"><a href="/photos/?code=1" style="color:var(--soft)">Un autre événement ? Saisir un code</a></p>`);
   $("ld").textContent = "Ajoutez vos photos et vidéos de la journée : elles rejoindront l'album de l'événement, dans l'onglet « Vos photos ».";
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
