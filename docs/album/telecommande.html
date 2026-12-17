@@ -44,6 +44,8 @@ a{color:var(--acc)}
   <div class="card"><b>📣 ANNONCE À L'ÉCRAN</b><div class="row" style="flex-wrap:nowrap"><input id="ann" placeholder="Ex. : Le gâteau arrive ! 🎂" maxlength="200"><button id="annok" style="flex:none">Afficher</button></div></div>
   <div class="card"><b>CE QUI PASSE À L'ÉCRAN</b><div class="chips" id="src"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Touche pour montrer ou retirer une catégorie (elle reste dans l'album).</small></div>
   <div class="card" id="ptcard" hidden><b>🎨 PORTRAIT-ROBOT</b><div class="row" id="ptbtn"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Affiche la vraie photo au milieu des portraits des invités. Retouche le bouton pour la retirer de l'écran.</small></div>
+  <div class="card" id="chcard" hidden><b>💬 CHAT DES INVITÉS</b><div class="row" style="flex-wrap:nowrap;margin-bottom:8px"><input id="chT" placeholder="Écrire en tant qu'Alexis…" maxlength="300"><button id="chB" style="flex:none">Envoyer</button></div>
+    <div class="chips" id="chOn" style="margin-bottom:8px"></div><div id="chL" style="max-height:50vh;overflow-y:auto"></div><div id="chBl"></div></div>
   <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
   <div class="card"><b>AFFICHAGE</b><div class="chips" id="mode"></div><div class="chips" id="theme" style="margin-top:8px"></div></div>
   <div class="card" id="pcard" hidden><b>PARTIE DE LA FÊTE</b><div class="chips" id="partie"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Rangées d'après les heures du déroulé. Ex. : repasser le vin d'honneur pendant le repas.</small></div>
@@ -118,6 +120,24 @@ a{color:var(--acc)}
     if(d.flt){ flt = d.flt; return draw(); }
     if(d.v != null && d.id){ e.stopPropagation(); return set({ id: d.id, v: d.v }, d.v === "ok" ? "✓ Validée" : d.v === "ko" ? "🙈 Masquée" : "↺ Remise").then(lire); }
     if(d.show){ const x = R.find(y => y.id === d.show); if(x && x.ko) return; return set({ cmd: { a: "msg", id: d.show } }, "📺 À l'écran"); } });
+  /* 💬 modération du chat : supprimer un message, bloquer / débloquer un invité, ouvrir / fermer le chat, écrire en tant qu'Alexis */
+  let CH = { l: [], bl: {}, off: false };
+  const chDraw = () => { const h = iso => { try{ return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }catch(e){ return ""; } };
+    $("chOn").innerHTML = `<button data-ch="${CH.off ? "on" : "off"}" class="${CH.off ? "" : "on"}">${CH.off ? "🚫 Chat fermé · toucher pour l'ouvrir" : "✓ Chat ouvert · toucher pour le fermer"}</button>`;
+    $("chL").innerHTML = CH.l.length ? CH.l.slice().reverse().slice(0, 80).map(m => { const bl = CH.bl[m.u];
+      return `<div class="sw"${bl ? ' style="opacity:.45"' : ""}><div style="min-width:0"><b style="font-weight:600">${esc(m.a ? "🎧 Alexis" : m.n)}</b> <small style="display:inline">${h(m.le)}${bl ? " · bloqué" : ""}</small><div style="overflow-wrap:anywhere">${esc(m.t)}</div>${Object.entries(m.r || {}).map(([e, a]) => `<small style="display:inline;margin-right:6px">${e} ${a.length}</small>`).join("")}</div>
+        <div style="display:flex;gap:6px;flex:none"><button data-chdel="${esc(m.id)}" title="Supprimer">🗑</button>${m.a ? "" : `<button data-chbl="${esc(m.u)}" title="${bl ? "Débloquer" : "Bloquer cet invité"}">${bl ? "↺" : "⛔"}</button>`}</div></div>`; }).join("") : '<small style="color:var(--soft)">Aucun message pour l\'instant.</small>';
+    const B = Object.entries(CH.bl || {}); $("chBl").innerHTML = B.length ? `<small style="display:block;color:var(--soft);margin-top:8px">Bloqués : ${B.map(([u, n]) => `<button data-chbl="${esc(u)}" style="padding:4px 10px;font-size:13px">↺ ${esc(n)}</button>`).join(" ")}</small>` : ""; };
+  const chCall = async (b, msg) => { try{ const r = await call(Object.assign({ action: "chatadm", pw }, b)); if(!r.ok) throw new Error(r.error); CH = r; chDraw(); if(msg) toast(msg); }catch(e){ toast("⚠️ " + e.message); } };
+  document.body.addEventListener("click", e => { const b = e.target.closest("[data-ch],[data-chdel],[data-chbl]"); if(!b) return; e.stopPropagation(); const d = b.dataset;
+    if(d.ch) return chCall({ op: d.ch }, d.ch === "off" ? "🚫 Chat fermé" : "✓ Chat ouvert");
+    if(d.chdel){ if(!confirm("Supprimer ce message pour tout le monde ?")) return; CH.l = CH.l.filter(m => m.id !== d.chdel); chDraw(); return chCall({ op: "del", id: d.chdel }, "🗑 Supprimé"); }
+    if(d.chbl){ const bl = !!CH.bl[d.chbl], m = CH.l.find(x => x.u === d.chbl), n = (m && m.n) || CH.bl[d.chbl] || "cet invité";
+      if(!bl && !confirm("Bloquer " + n + " ? Ses messages disparaissent du chat et il ne peut plus écrire.")) return;
+      return chCall({ op: bl ? "debloc" : "bloc", u: d.chbl }, bl ? "↺ " + n + " débloqué" : "⛔ " + n + " bloqué"); } }, true);
+  $("chB").onclick = () => { const t = $("chT").value.trim(); if(!t) return; $("chT").value = ""; chCall({ op: "post", txt: t }, "💬 Envoyé"); };
+  $("chT").addEventListener("keydown", e => { if(e.key === "Enter") $("chB").click(); });
+  const chLire = async () => { try{ const r = await call({ action: "chatadm", pw }); if(!r.ok) throw 0; CH = r; chDraw(); $("chcard").hidden = false; }catch(e){ $("chcard").hidden = true; } };
   $("ann").addEventListener("keydown", e => { if(e.key === "Enter") $("annok").click(); });
   (async () => {
     if(!pw || !album){ $("ti").innerHTML = "Ouvre la télécommande depuis ton espace (bouton 📺 Écran), connecté en administrateur."; return; }
@@ -125,7 +145,7 @@ a{color:var(--acc)}
       $("ouvrir").href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
       $("ti").textContent = P.get("t") || "Écran en direct"; $("app").hidden = false;
       try{ const c = await call({ action: "guestcheck", k }); const H = (c.portrait || {}).hotes || []; $("ptcard").hidden = !H.length;
-        window.PTH = H; ptDraw(); }catch(e){} await lire(); setInterval(() => { if(!document.hidden) lire(); }, 10000);
+        window.PTH = H; ptDraw(); }catch(e){} await lire(); chLire(); setInterval(() => { if(!document.hidden){ lire(); chLire(); } }, 10000);
     }catch(e){ $("ti").textContent = "Accès impossible (" + e.message + ")."; }
   })();
 })();

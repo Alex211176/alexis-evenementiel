@@ -93,7 +93,7 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair' || req.action === 'tplget') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair' || req.action === 'tplget' || req.action === 'chatget' || req.action === 'chatpost' || req.action === 'chatdel' || req.action === 'chatreac') {
     const k = props_().getProperty('gst_' + album);
     /* recherche par selfie depuis la vitrine (sans clé) : permise pour tout album publié (dossier « Photos »), comme les cœurs */
     const vitrine = !req.k && /^face(find|fb|erase|add)$/.test(req.action) && (() => { try { const pa = DriveApp.getFolderById(album).getParents(); return pa.hasNext() && pa.next().getName() === 'Photos'; } catch (e) { return false; } })();
@@ -103,8 +103,10 @@ function handle_(req) {
     if (req.action === 'gstlist') return gstVue_(album, gstList_(album));
     if (req.action === 'ecrget') return { ok: true, ecr: ecrEtat_(album) };
     if (req.action === 'guestmsg') return guestMsg_(album, req);
+    if (req.action === 'chatget') return chatGet_(album, req, false);
+    if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, chat: !chatData_(album).off, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
@@ -363,6 +365,10 @@ function handle_(req) {
           const nom = 'Modèle portrait - ' + String(req.hote || 'personne').replace(/[\/\\:*?"<>|]/g, ' ').slice(0, 40) + ' - ' + stamp_() + '.jpg';
           const f = subFolder_(album, '_apercus').createFile(Utilities.newBlob(bytes, mime, nom));
           return { ok: true, id: f.getId() }; }
+      case 'chatadm':   // 💬 modération du chat depuis la télécommande : op = del / bloc / debloc / off / on / post (sans op : lecture complète)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        if (!req.op) return chatGet_(album, req, true);
+        { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, true); } finally { lk.releaseLock(); } }
       case 'ecrset':    // 📺 télécommande de l'écran : réglages, commandes, modération (valider / masquer une photo)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return { ok: true, ecr: ecrSet_(album, req) };
@@ -1235,6 +1241,46 @@ function livreOn_(album) {
   const P = ((d.fiche || {}).prestations || []);
   if (P.length) return P.indexOf("Livre d'or audio") >= 0;
   return ['Oui', "J'aimerais en savoir plus"].indexOf((d.rep || {}).opt_livre) >= 0;
+}
+/* 💬 chat de l'événement (page invités) : _apercus/_chat.json = { v, l:[{ id, n, u, t, le, a?, r:{ emoji:[u] } }], bl:{ u: nom }, off }
+   u = empreinte du téléphone (secret local « sec » haché) : sert à supprimer ses propres messages et à bloquer un invité */
+const CHAT_EMO = ['❤️', '😂', '👏', '🔥', '😮'];
+function chatFile_(album) { const fo = subFolder_(album, '_apercus'), it = fo.getFilesByName('_chat.json'); return it.hasNext() ? it.next() : fo.createFile('_chat.json', '{"v":0,"l":[],"bl":{}}', 'application/json'); }
+function chatData_(album) { const c = CacheService.getScriptCache(), hit = c.get('ch_' + album); if (hit) return JSON.parse(hit);
+  let d = { v: 0, l: [], bl: {} }; try { const it = DriveApp.getFolderById(album).getFoldersByName('_apercus'); if (it.hasNext()) { const f = it.next().getFilesByName('_chat.json'); if (f.hasNext()) d = JSON.parse(f.next().getBlob().getDataAsString()); } } catch (e) {}
+  d.bl = d.bl || {}; try { c.put('ch_' + album, JSON.stringify(d), 300); } catch (e) {} return d; }
+function chatU_(album, sec) { sec = String(sec || ''); if (sec.length < 12) return '';
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, album + '|' + sec).slice(0, 6).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join(''); }
+function chatGet_(album, req, admin, dd) {
+  const d = dd || chatData_(album), u = chatU_(album, req.sec);
+  if (!admin && +req.v === d.v && d.v) return { ok: true, same: true, v: d.v, moi: u, off: !!d.off, bloque: !!(u && d.bl[u]) };
+  const l = (admin ? d.l : d.l.filter(m => !d.bl[m.u])).slice(-200).map(m => Object.assign({ id: m.id, n: m.n, t: m.t, le: m.le, r: m.r || {} }, m.a ? { a: 1 } : {}, (admin || m.u === u) ? { u: m.u } : {}));
+  return Object.assign({ ok: true, v: d.v, l: l, moi: u, off: !!d.off, bloque: !!(u && d.bl[u]), emo: CHAT_EMO }, admin ? { bl: d.bl } : {});
+}
+function chatEcrit_(album, req, admin) {
+  CacheService.getScriptCache().remove('ch_' + album);
+  const f = chatFile_(album); let d; try { d = JSON.parse(f.getBlob().getDataAsString()); } catch (e) { d = { v: 0, l: [] }; } d.bl = d.bl || {}; d.l = d.l || [];
+  const u = chatU_(album, req.sec), op = admin ? String(req.op || '') : req.action.slice(4), id = String(req.id || '');
+  if (!admin && !u) return { ok: false, error: 'appareil' };
+  if (!admin && d.bl[u]) return { ok: false, error: 'bloque' };
+  if (!admin && d.off && op === 'post') return { ok: false, error: 'ferme' };
+  if (op === 'post') {
+    const n = admin ? 'Alexis' : String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 40), t = String(req.txt || '').replace(/[ \t]+/g, ' ').trim().slice(0, 300);
+    if (n.length < 2) return { ok: false, error: 'nom' }; if (!t) return { ok: false, error: 'message' };
+    d.l.push(Object.assign({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n: n, u: admin ? 'alexis' : u, t: t, le: new Date().toISOString(), r: {} }, admin ? { a: 1 } : {}));
+    d.l = d.l.slice(-500);
+  } else if (op === 'del') {
+    const i = d.l.findIndex(m => m.id === id); if (i < 0) return { ok: true };
+    if (!admin && d.l[i].u !== u) return { ok: false, error: 'pas votre message' }; d.l.splice(i, 1);
+  } else if (op === 'reac') {
+    const m = d.l.find(x => x.id === id), e = String(req.e || ''); if (!m || CHAT_EMO.indexOf(e) < 0) return { ok: false, error: 'réaction' };
+    m.r = m.r || {}; const a = m.r[e] = m.r[e] || [], j = a.indexOf(u); if (j >= 0) a.splice(j, 1); else a.push(u); if (!a.length) delete m.r[e];
+  } else if (admin && op === 'bloc') { const v = String(req.u || ''); if (!v || v === 'alexis') return { ok: false, error: 'invité' }; const m = d.l.find(x => x.u === v); d.bl[v] = (m && m.n) || String(req.n || '?');
+  } else if (admin && op === 'debloc') { delete d.bl[String(req.u || '')];
+  } else if (admin && (op === 'off' || op === 'on')) { d.off = op === 'off';
+  } else return { ok: false, error: 'action' };
+  d.v = (d.v || 0) + 1; const txt = JSON.stringify(d); f.setContent(txt); try { CacheService.getScriptCache().put('ch_' + album, txt, 300); } catch (e) {}
+  return chatGet_(album, Object.assign({}, req, { v: -1 }), admin, d);
 }
 /* ⚡ messages éclairs : un petit mot (80 caractères) qui défile par-dessus le diaporama ; _apercus/_eclairs.json { l: [{ id, n, t, le }] } */
 function eclFile_(album, create) { const a = DriveApp.getFolderById(album).getFoldersByName('_apercus'); const fo = a.hasNext() ? a.next() : (create ? subFolder_(album, '_apercus') : null); if (!fo) return null;

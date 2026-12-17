@@ -61,6 +61,16 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 .moi .rg{font-size:13px;color:var(--soft);background:color-mix(in srgb,var(--line) 45%,transparent);border-radius:10px;padding:10px 12px;margin:14px 0 0}
 .moi label.ck{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:14px;margin:14px 0 0}.moi label.ck input{margin-top:4px;width:20px;height:20px;flex:none}
 .moi .thumbs img{opacity:1;cursor:zoom-in}
+.chat{margin-top:12px;max-height:55vh;min-height:140px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+.chat .cm{align-self:flex-start;max-width:86%;background:color-mix(in srgb,var(--line) 45%,transparent);border-radius:16px 16px 16px 4px;padding:8px 12px;font-size:15px;line-height:1.35;word-wrap:break-word;cursor:pointer;-webkit-user-select:none;user-select:none}
+.chat .cm.mien{align-self:flex-end;background:#1f2a24;color:#fff;border-radius:16px 16px 4px 16px}
+.chat .cm.alx{border:1.5px solid #c9a24a}
+.chat .cm b{display:block;font-size:12px;font-weight:600;opacity:.75;margin-bottom:2px}.chat .cm b i{font-style:normal;font-weight:400;opacity:.8;margin-left:6px}
+.chat .rx{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}.chat .rx span{font-size:13px;background:rgba(255,255,255,.75);color:#222;border-radius:10px;padding:1px 7px}.chat .rx span.moi{outline:1.5px solid #c9a24a}
+.chat .pk{display:flex;gap:6px;align-items:center;margin-top:7px}.chat .pk button{font-size:22px;background:rgba(255,255,255,.85);border:0;border-radius:50%;width:38px;height:38px;padding:0;cursor:pointer}
+.chat .pk .sup{font-size:13px;width:auto;border-radius:12px;padding:0 10px;color:#a3262a}
+.chat .vide{text-align:center;color:var(--soft);font-size:14px;margin:auto}
+
 .lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:grid;grid-template-rows:1fr auto;padding:12px}
 .lb img{max-width:100%;max-height:100%;margin:auto;object-fit:contain;align-self:center}
 .lb .r{display:flex;gap:10px;justify-content:center;padding:10px}.lb .btn{width:auto;margin:0;background:#fff;color:#111;border-color:#fff}.lb .btn.alt{background:transparent;color:#fff;border-color:#666}
@@ -414,7 +424,7 @@ async function form(){
   { let t; const maj = () => { clearTimeout(t); t = setTimeout(() => { const nav = $("somm"); if(!nav) return;
       const S = [...document.querySelectorAll("section")].filter(x => x.querySelector("h2") && !x.closest("#gardeP") && x.id !== "sent" && x.offsetParent !== null);
       /* ordre et libellés courts fixes : ce qui attire pendant la fête d'abord ; les autres sections (s'il y en a) à la suite */
-      const NOM = { pbs: [0, "📸 Photobooth"], f: [1, "📤 Envoyer"], moi: [2, "🙂 Où j'apparais"], dfx: [3, "🎯 Défis"], msx: [3, "🎯 Missions"], ptx: [4, "🎨 Portrait-robot"], bnx: [4, "🎭 Binômes"], voc: [5, "💌 Livre d'or"], ecx: [6, "⚡ Petit mot"] };
+      const NOM = { pbs: [0, "📸 Photobooth"], f: [1, "📤 Envoyer"], moi: [2, "🙂 Où j'apparais"], dfx: [3, "🎯 Défis"], msx: [3, "🎯 Missions"], ptx: [4, "🎨 Portrait-robot"], bnx: [4, "🎭 Binômes"], chx: [2.5, "💬 Chat"], voc: [5, "💌 Livre d'or"], ecx: [6, "⚡ Petit mot"] };
       const L = [["f", ""]].filter(([id]) => $(id)).concat(S.filter(x => x.id !== "pbx").map((x, i) => { if(!x.id) x.id = "an" + i; return [x.id, x.querySelector("h2").textContent.trim().replace(/\s+/g, " ")]; }))
         .map(([id, l], i) => [id, NOM[id] ? NOM[id][1] : l, NOM[id] ? NOM[id][0] : 10 + i]).sort((a, b) => a[2] - b[2]);
       const html = L.length > 1 ? L.map(([id, l]) => `<a href="#${id}" data-go="${id}">${esc(l.length > 24 ? l.slice(0, 23) + "…" : l)}</a>`).join("") : "";
@@ -440,7 +450,7 @@ async function form(){
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if((chk.tpl || []).length){ pbSection(chk.tpl); if(store.get(PBK)) pbMode(); else chk.tpl.forEach(t => tplImage(t).catch(() => {})); } if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
+  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if((chk.tpl || []).length){ pbSection(chk.tpl); if(store.get(PBK)) pbMode(); else chk.tpl.forEach(t => tplImage(t).catch(() => {})); } if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.chat) chat(); if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
@@ -547,6 +557,49 @@ function pbSection(T){
     <div style="display:flex;gap:8px;overflow-x:auto;margin:10px 0">${T.slice(0, 4).map(t => `<img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w500" alt="" style="height:120px;border-radius:10px;flex:none">`).join("")}</div>
     <button class="btn" type="button" id="pbIn">📸 Entrer dans le photobooth</button>`;
   $("pbIn").onclick = () => { const w = $("who").value.trim(); if(w.length >= 2) store.set("invite_nom", w); pbEnter(); };
+}
+/* 💬 chat de l'événement : messages publiés aussitôt (texte seul), réactions en émoticônes, chacun supprime les siens ; Alexis modère depuis la télécommande */
+function chat(){
+  const box = document.createElement("section"); box.className = "moi"; box.id = "chx"; $("m").appendChild(box);
+  box.innerHTML = `<h2>💬 Le chat</h2><p>Discutez avec tous les invités. Touchez un message pour réagir.</p>
+    <div class="chat" id="chL"><p class="vide">Chargement…</p></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><textarea id="chT" rows="1" maxlength="300" placeholder="Votre message…" style="flex:1;min-width:0;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15);resize:none"></textarea><button class="btn" type="button" id="chB" style="width:auto;margin:0;padding:0 18px">Envoyer</button></div>
+    <p class="note" id="chSt"></p>`;
+  let sec = store.get("chat_sec"); if(sec.length < 12){ sec = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); store.set("chat_sec", sec); }
+  const S = { v: 0, l: [], moi: "", emo: ["❤️", "😂", "👏", "🔥", "😮"], ouvert: "", bloque: false, off: false };
+  const L = $("chL"), heure = iso => { try{ return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }catch(e){ return ""; } };
+  const draw = (bas) => {
+    const enBas = bas || L.scrollHeight - L.scrollTop - L.clientHeight < 60;
+    if(S.off){ L.innerHTML = '<p class="vide">Le chat est fermé pour le moment.</p>'; }
+    else if(!S.l.length) L.innerHTML = '<p class="vide">Aucun message pour l\'instant. Lancez la conversation !</p>';
+    else L.innerHTML = S.l.map(m => { const mien = m.u && m.u === S.moi, R = Object.entries(m.r || {});
+      return `<div class="cm${mien ? " mien" : ""}${m.a ? " alx" : ""}" data-id="${esc(m.id)}"><b>${esc(m.a ? "🎧 Alexis" : m.n)}<i>${heure(m.le)}</i></b>${esc(m.t).replace(/\n/g, "<br>")}`
+        + (R.length ? `<div class="rx">${R.map(([e, a]) => `<span class="${a.includes(S.moi) ? "moi" : ""}">${e} ${a.length}</span>`).join("")}</div>` : "")
+        + (S.ouvert === m.id ? `<div class="pk">${S.emo.map(e => `<button type="button" data-e="${e}">${e}</button>`).join("")}${mien ? '<button type="button" class="sup" data-sup="1">Supprimer</button>' : ""}</div>` : "") + `</div>`; }).join("");
+    $("chB").disabled = $("chT").disabled = S.off || S.bloque;
+    if(S.bloque) $("chSt").textContent = "Vous ne pouvez plus écrire dans ce chat.";
+    if(enBas) L.scrollTop = L.scrollHeight; };
+  const prend = (r, bas) => { if(!r || !r.ok) return; S.moi = r.moi || S.moi; S.off = !!r.off; S.bloque = !!r.bloque; if(r.emo) S.emo = r.emo; if(!r.same){ S.v = r.v; S.l = r.l || []; } draw(bas); };
+  const lire = async bas => { try{ prend(await call({ action: "chatget", sec, v: S.v }), bas); }catch(e){} };
+  const envoi = async (b, bas) => { try{ const r = await call(Object.assign({ sec }, b)); if(!r.ok) throw new Error(r.error === "bloque" ? "vous ne pouvez plus écrire ici" : r.error === "ferme" ? "le chat est fermé" : r.error); prend(r, bas); return true; }
+    catch(e){ $("chSt").textContent = "⚠️ " + e.message; return false; } };
+  $("chT").oninput = () => { const t = $("chT"); t.style.height = "auto"; t.style.height = Math.min(120, t.scrollHeight) + "px"; };
+  $("chT").onkeydown = e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); $("chB").click(); } };
+  $("chB").onclick = async () => { const t = $("chT").value.trim(); if(!t) return $("chT").focus();
+    let w = ($("who") && $("who").value.trim()) || store.get("invite_nom"); if(w.length < 2){ w = (prompt("Votre prénom :") || "").trim(); if(w.length < 2) return; store.set("invite_nom", w); if($("who")) $("who").value = w; }
+    /* affiché aussitôt, enregistré en tâche de fond */
+    const tmp = { id: "tmp" + Date.now(), n: w, u: S.moi, t, le: new Date().toISOString(), r: {} }; S.l.push(tmp); $("chT").value = ""; $("chT").oninput(); $("chSt").textContent = ""; draw(true);
+    if(!await envoi({ action: "chatpost", who: w, txt: t }, true)){ S.l = S.l.filter(m => m !== tmp); $("chT").value = t; draw(); } };
+  L.addEventListener("click", async e => { const cm = e.target.closest(".cm"); if(!cm || cm.dataset.id.startsWith("tmp")) return; const id = cm.dataset.id, m = S.l.find(x => x.id === id);
+    const be = e.target.closest("[data-e]"), sup = e.target.closest("[data-sup]");
+    if(be){ const em = be.dataset.e, a = (m.r[em] = m.r[em] || []), i = a.indexOf(S.moi); i >= 0 ? a.splice(i, 1) : a.push(S.moi); if(!a.length) delete m.r[em]; S.ouvert = ""; draw(); envoi({ action: "chatreac", id, e: em }); return; }
+    if(sup){ if(!confirm("Supprimer votre message ?")) return; S.l = S.l.filter(x => x.id !== id); S.ouvert = ""; draw(); envoi({ action: "chatdel", id }); return; }
+    S.ouvert = S.ouvert === id ? "" : id; draw(); });
+  /* rafraîchi toutes les 5 s quand le chat est à l'écran, toutes les 30 s sinon */
+  let vu = false; try{ new IntersectionObserver(es => { vu = es[0].isIntersecting; if(vu) lire(); }).observe(box); }catch(e){ vu = true; }
+  let n = 0; setInterval(() => { n++; if(!document.hidden && !S.ouvert && (vu || n % 6 === 0)) lire(); }, 5000);
+  document.addEventListener("visibilitychange", () => { if(!document.hidden) lire(); });
+  lire(true);
 }
 function eclair(){
   const box = document.createElement("section"); box.className = "moi"; box.id = "ecx"; $("m").appendChild(box);
