@@ -36,6 +36,19 @@
       X0 -= 2; Y0 -= 2; X1 += 3; Y1 += 3;   // 2-3 px de marge : l'anticrénelage du bord ne laisse pas de liseré
       return [X0 / FW, Y0 / FH, (X1 - X0) / FW, (Y1 - Y0) / FH].map(v => +v.toFixed(4)); });
   }
+  /* « premier plan » (fonds marqués pp) : dans chaque case, ce qui n'est pas vert (ex. le haut d'un cercle qui mord sur la photo) repasse par-dessus la photo.
+     Incrustation douce sur le vert pur ; calculée une fois par image. */
+  const DESSUS = new WeakMap();
+  function dessus(tpl, img){
+    if(!tpl || !tpl.pp) return null; if(DESSUS.has(img)) return DESSUS.get(img);
+    const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d", { willReadFrequently: true });
+    tpl.slots.forEach(z => { const X = Math.max(0, Math.floor(z[0] * W)), Y = Math.max(0, Math.floor(z[1] * H)), L = Math.min(W - X, Math.ceil(z[2] * W)), Hh = Math.min(H - Y, Math.ceil(z[3] * H)); if(L < 1 || Hh < 1) return;
+      g.drawImage(img, X, Y, L, Hh, X, Y, L, Hh); const im = g.getImageData(X, Y, L, Hh), d = im.data;
+      for(let i = 0; i < d.length; i += 4){ const v = d[i + 1] - Math.max(d[i], d[i + 2]);   // « verdeur »
+        const a = v >= 110 ? 0 : v <= 50 ? 255 : Math.round((110 - v) / 60 * 255); d[i + 3] = a; if(a && a < 255) d[i + 1] = Math.max(d[i], d[i + 2]); }   // bord : on retire le reflet vert
+      g.putImageData(im, X, Y); });
+    DESSUS.set(img, c); return c;
+  }
   function composer(tpl, img, photos){
     const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const g = c.getContext("2d");
     g.drawImage(img, 0, 0);
@@ -43,6 +56,7 @@
       const X = z[0] * c.width, Y = z[1] * c.height, L = z[2] * c.width, Hh = z[3] * c.height, pw = p.naturalWidth || p.width, ph = p.naturalHeight || p.height;
       const s = Math.max(L / pw, Hh / ph), sw = L / s, sh = Hh / s;   // remplir la case, centré
       g.drawImage(p, (pw - sw) / 2, (ph - sh) / 2, sw, sh, X, Y, L, Hh); });
+    const dz = dessus(tpl, img); if(dz) g.drawImage(dz, 0, 0);
     return c;
   }
   /* choix des fonds pour un lot de photos : les fonds à plusieurs cases quand il reste assez de photos, sinon un fond à 1 case */
@@ -52,5 +66,5 @@
       const t = pool[(tour++) % pool.length], k = Math.min(t.slots.length, reste); res.push({ t, de: i, nb: k }); i += k; }
     return res;
   }
-  window.TPL = { zones, composer, repartir };
+  window.TPL = { zones, composer, repartir, dessus };
 })();

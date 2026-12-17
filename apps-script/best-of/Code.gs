@@ -350,7 +350,7 @@ function handle_(req) {
           const slots = (req.slots || []).slice(0, 8).map(z => (z || []).slice(0, 4).map(v => Math.max(0, Math.min(1, +v || 0)))).filter(z => z.length === 4 && z[2] > .03 && z[3] > .03);
           if (!slots.length) return { ok: false, error: 'zones' };
           const f = subFolder_(album, '_apercus').createFile(Utilities.newBlob(bytes, mime, 'Template photobooth - ' + String(req.nom || 'fond').replace(/[\/\\]/g, ' ').slice(0, 60) + (mime === 'image/png' ? '.png' : '.jpg')));
-          const T = tplData_(album); T.items.push({ id: f.getId(), nom: String(req.nom || 'Fond').slice(0, 60), w: +req.w || 0, h: +req.h || 0, slots: slots }); tplSave_(album, T);
+          const T = tplData_(album); T.items.push(Object.assign({ id: f.getId(), nom: String(req.nom || 'Fond').slice(0, 60), w: +req.w || 0, h: +req.h || 0, slots: slots }, req.pp ? { pp: 1 } : {}));   // pp : ce qui n'est pas vert dans la case passe par-dessus la photo tplSave_(album, T);
           return { ok: true, tpl: T.items }; }
       case 'tpldel':
         if (role !== 'admin') return { ok: false, error: 'admin' };

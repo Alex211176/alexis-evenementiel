@@ -804,7 +804,7 @@ async function pbPrise(t){
   const tail = () => { const s = $("pbS"); if(!s) return; const k = Math.min(s.clientWidth / W, s.clientHeight / H), r = Math.min(2, devicePixelRatio || 1);
     c.style.width = Math.round(W * k) + "px"; c.style.height = Math.round(H * k) + "px"; c.width = Math.round(W * k * r); c.height = Math.round(H * k * r); };
   tail(); addEventListener("resize", tail);
-  const ph = () => PB.shots.length;
+  const ph = () => PB.shots.length, dz = TPL.dessus ? TPL.dessus(t, fond) : null;   // premier plan du cadre (ex. cercle qui mord sur la photo)
   /* dessin : le cadre, puis la caméra (miroir) ou les photos déjà prises dans chaque case */
   const draw = () => { if(!c.isConnected){ removeEventListener("resize", tail); return; }
     g.drawImage(fond, 0, 0, c.width, c.height);
@@ -812,6 +812,7 @@ async function pbPrise(t){
       const src = PB.shots[k] || (k === ph() && cam && vid.videoWidth ? vid : null); if(!src) return;
       const pw = src.videoWidth || src.width, phh = src.videoHeight || src.height, s = Math.max(L / pw, Hh / phh), sw = L / s, sh = Hh / s;
       g.save(); if(src === vid && PB.front){ g.translate(X + L, Y); g.scale(-1, 1); g.drawImage(src, (pw - sw) / 2, (phh - sh) / 2, sw, sh, 0, 0, L, Hh); } else g.drawImage(src, (pw - sw) / 2, (phh - sh) / 2, sw, sh, X, Y, L, Hh); g.restore(); });
+    if(dz) g.drawImage(dz, 0, 0, c.width, c.height);
     PB.raf = requestAnimationFrame(draw); };
   draw();
   const n = t.slots.length, info = () => $("pbM").textContent = n > 1 ? "Photo " + (ph() + 1) + " sur " + n + " · touchez 📸" : "Touchez 📸 : 3, 2, 1… souriez !";
@@ -944,6 +945,6 @@ if(!/^[\w-]{10,}$/.test(album) || (!key && P.get("moi") !== "1")){ $("ld").textC
 else if(P.get("ecran")) ecran(); else form();
 }
 </script>
-<script src="template.js?v=2"></script>
+<script src="template.js?v=3"></script>
 </body>
 </html>
