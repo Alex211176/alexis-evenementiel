@@ -85,8 +85,8 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
     a5: "Papier A5, marges aucune, échelle 100 %.", a4: "Papier A4, marges aucune, échelle 100 %.", chev: "A4 à plier en deux dans la largeur : la face du haut est retournée pour se lire des deux côtés.", mini: "A4 à découper en 4 cartes A6 (traits pointillés)." };
   const THM = [["blanc", "🤍 Ivoire"], ["or", "✨ Noir & or"], ["nuit", "🌙 Nuit"], ["fete", "🎉 Fête"]];
   const cle = "affiche_" + (modeT ? "tb_" : "") + P.get("g");
-  const S = { f: modeT ? "dnp" : "a5", t: "blanc", k: modeT ? "Missions photo" : "Partagez vos photos", ti: P.get("p") || P.get("t") || "Notre fête", d: date, m: "📸 Scannez-moi !",
-    s: modeT ? "Envoyez vos photos et relevez les missions avec votre table : le classement passe sur l'écran !" : "Vos photos et vidéos, les défis et les missions : tout arrive sur l'écran et dans l'album souvenir." };
+  const S = { f: modeT ? "dnp" : "a5", t: "blanc", k: modeT ? "Missions photo" : "L'album de la soirée", ti: P.get("p") || P.get("t") || "Notre fête", d: date, m: "📸 Scannez-moi !",
+    s: modeT ? "Envoyez vos photos et relevez les missions avec votre table : le classement passe sur l'écran !" : "Toutes les photos de la soirée sur votre téléphone, même sans en prendre. Et ajoutez-y les vôtres !" };
   try{ Object.assign(S, JSON.parse(localStorage.getItem(cle) || "{}")); }catch(e){}
   if(!FMT.some(x => x[0] === S.f)) S.f = "dnp";
   $("ev").textContent = (P.get("t") || "") + (date ? " · " + date : "") + (modeT ? " · " + TB.length + " table" + (TB.length > 1 ? "s" : "") : "");

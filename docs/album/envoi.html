@@ -105,12 +105,12 @@ function loadQr(){ return new Promise((ok, ko) => { if(window.qrcode) return ok(
 
 /* ===== Mode écran : le QR code en grand ===== */
 async function ecran(){
-  document.body.className = "ecran"; const n = await names(); document.title = "Vos photos · " + n.title;
+  document.body.className = "ecran"; const n = await names(); document.title = "Les photos de la soirée · " + n.title;
   await loadQr(); if(!window.COURT) await new Promise(ok => { const sc = document.createElement("script"); sc.src = "/court.js?v=1"; sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
   const c = window.COURT ? await COURT(link) : { qr: link }; const q = qrcode(0, "M"); q.addData(c.qr, c.qr === link ? "Byte" : "Alphanumeric"); q.make();
   $("m").outerHTML = `<div class="scr"><div class="qr">${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}</div>
-    <div class="t"><p class="brand">Alexis Événementiel 81</p><h2>Partagez vos photos</h2><p class="who">${esc(n.title)}</p>
-    <p>Visez ce code avec l'appareil photo de votre téléphone, puis ajoutez vos photos à l'album de l'événement.</p>${P.get("c") ? `<p class="who" style="margin-top:3vh">Code de l'événement : <b style="font-style:normal;letter-spacing:.12em;color:#ecebe8">${esc(P.get("c"))}</b></p>` : ""}</div></div>
+    <div class="t"><p class="brand">Alexis Événementiel 81</p><h2>Toutes les photos de la soirée</h2><p class="who">${esc(n.title)}</p>
+    <p>Visez ce code avec l'appareil photo de votre téléphone : retrouvez toutes les photos de la soirée, même sans en prendre, et ajoutez-y les vôtres.</p>${P.get("c") ? `<p class="who" style="margin-top:3vh">Code de l'événement : <b style="font-style:normal;letter-spacing:.12em;color:#ecebe8">${esc(P.get("c"))}</b></p>` : ""}</div></div>
     <button class="fsb" id="fs">Plein écran</button>`;
   $("fs").onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); };
   document.addEventListener("fullscreenchange", () => { $("fs").hidden = !!document.fullscreenElement; });
@@ -384,7 +384,7 @@ async function prepare(file){
   return { name: file.name.replace(/\.[^.]+$/, "") + ".jpg", mime: "image/jpeg", buf: await b.arrayBuffer() };
 }
 async function form(){
-  const n = await names(); document.title = "Vos photos · " + n.title; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(m) m.content = String(n.title || "Photos fête").slice(0, 24); }   // nom de l'icône sur l'écran d'accueil
+  const n = await names(); document.title = "Les photos de la soirée · " + n.title; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(m) m.content = String(n.title || "Photos fête").slice(0, 24); }   // nom de l'icône sur l'écran d'accueil
   $("ti").textContent = n.title; $("da").textContent = n.date;
   /* ouvert depuis la vitrine (« 🙂 Où j'apparais ») : seulement la recherche par selfie, sans lien invités */
   if(P.get("moi") === "1" && !key){ document.title = "Où j'apparais · " + n.title;
