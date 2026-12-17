@@ -60,7 +60,9 @@ body.t-blanc #bar{background:linear-gradient(transparent,rgba(246,242,234,.95));
 .pod{display:flex;align-items:flex-end;justify-content:center;gap:3vw;margin-top:2vh}
 .pod div{text-align:center;width:22vw}
 .pod .c{background:linear-gradient(#ffd60a,#b8860b);color:#111;border-radius:1.4vh 1.4vh 0 0;display:flex;align-items:flex-start;justify-content:center;font-size:9vh;font-weight:800;padding-top:2vh}
-.pod .n{font-size:4.4vh;margin-bottom:1.4vh}.pod .p{font-size:2.8vh;opacity:.8;margin-bottom:1vh}
+.pod .n{font-size:4.4vh;margin-bottom:1.4vh}
+.pod img{width:17vw;height:17vw;max-height:26vh;object-fit:cover;background:#fff;padding:.8vh .8vh 3.2vh;border-radius:.6vh;box-shadow:0 1.2vh 3vh rgba(0,0,0,.45);margin-bottom:1.6vh}
+.pod div:nth-child(1) img{transform:rotate(-4deg)}.pod div:nth-child(3) img{transform:rotate(4deg)}.pod div:nth-child(2) img{width:19vw;height:19vw;max-height:30vh}.pod .p{font-size:2.8vh;opacity:.8;margin-bottom:1vh}
 #aide{position:fixed;bottom:2vh;left:50%;transform:translateX(-50%);font-size:1.8vh;opacity:0;transition:opacity .4s;background:rgba(128,128,128,.25);padding:1vh 1.4vw;border-radius:1vh;z-index:9}
 body.souris #aide{opacity:.95}
 #msn{position:fixed;top:3vh;left:2.5vw;max-width:34vw;background:var(--card);border-left:.5vh solid var(--acc);border-radius:1.4vh;padding:1.2vh 1.4vw;z-index:4;box-shadow:0 1vh 3vh rgba(0,0,0,.35);color:var(--fg)}
@@ -252,7 +254,11 @@ body.souris #aide{opacity:.95}
     const C = (r.classement || []); if(!C.length){ return ensuite && ensuite(); }
     const el = $("clt"), qui = r.mode === "tables" ? "table" : "joueur", nom = x => r.mode === "tables" && /^\d+$/.test(x.n) ? "Table " + x.n : x.n;
     if(podium){ const T = [C[1], C[0], C[2]];
-      el.innerHTML = `<h1>🏆 Le podium</h1><div class="pod">${T.map((x, j) => x ? `<div><div class="n">${esc(nom(x))}</div><div class="p">${x.p} mission${x.p > 1 ? "s" : ""}</div><div class="c" style="height:${[22, 32, 15][j]}vh">${[2, 1, 3][j]}</div></div>` : "").join("")}</div>`; }
+      /* 📸 une photo par équipe : sa dernière mission gagnante en photo (sinon sa dernière photo), chargée entièrement avant d'afficher le podium */
+      const qx = x => r.mode === "tables" ? (x.table || "Sans table") : x.who, ph = {};
+      (r.res || []).filter(x => !x.v).sort((a, b) => (b.win ? 1 : 0) - (a.win ? 1 : 0)).forEach(x => { const q = qx(x); if(!ph[q]) ph[q] = x.id; });
+      await Promise.all(T.filter(x => x && ph[x.n]).map(x => new Promise(ok => { const im = new Image(); im.onload = im.onerror = ok; im.src = th(ph[x.n], 700); setTimeout(ok, 5000); })));
+      el.innerHTML = `<h1>🏆 Le podium</h1><div class="pod">${T.map((x, j) => x ? `<div>${ph[x.n] ? `<img src="${th(ph[x.n], 700)}" alt="">` : ""}<div class="n">${esc(nom(x))}</div><div class="p">${x.p} mission${x.p > 1 ? "s" : ""}</div><div class="c" style="height:${[22, 32, 15][j]}vh">${[2, 1, 3][j]}</div></div>` : "").join("")}</div>`; }
     else el.innerHTML = `<h1>🎯 Missions photo · classement</h1><ol>${C.slice(0, 8).map((x, j) => `<li><span>${["🥇", "🥈", "🥉"][j] || (j + 1) + "."} ${esc(nom(x))}</span><b>${x.p} pt${x.p > 1 ? "s" : ""}</b></li>`).join("")}</ol><p style="opacity:.7;font-size:2.4vh;margin-top:3vh">1 point par mission relevée · par ${qui}</p>`;
     el.hidden = false; clearTimeout(el._t);
     if(!podium) el._t = setTimeout(() => { el.hidden = true; ensuite && ensuite(); }, 14000);
