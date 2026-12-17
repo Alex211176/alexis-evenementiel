@@ -339,6 +339,13 @@ function handle_(req) {
       case 'putfiles':  // photos ajoutées depuis la page dans un sous-dossier de l'album (ex. Photobooth)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return putFiles_(album, req);
+      case 'portmodele': // 🎨 photo modèle du portrait-robot importée par Alexis depuis son téléphone : rangée à part (_apercus), jamais dans le diaporama ni la galerie → pas de spoiler
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const mime = String(req.mime || 'image/jpeg'); if (!/^image\/(jpeg|png|heic|heif|webp)$/i.test(mime)) return { ok: false, error: 'type' };
+          const bytes = Utilities.base64Decode(String(req.data || '')); if (!bytes.length || bytes.length > 30e6) return { ok: false, error: 'taille' };
+          const nom = 'Modèle portrait - ' + String(req.hote || 'personne').replace(/[\/\\:*?"<>|]/g, ' ').slice(0, 40) + ' - ' + stamp_() + '.jpg';
+          const f = subFolder_(album, '_apercus').createFile(Utilities.newBlob(bytes, mime, nom));
+          return { ok: true, id: f.getId() }; }
       case 'ecrset':    // 📺 télécommande de l'écran : réglages, commandes, modération (valider / masquer une photo)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return { ok: true, ecr: ecrSet_(album, req) };
