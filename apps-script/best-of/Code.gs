@@ -365,7 +365,7 @@ function handle_(req) {
           const nom = 'Modèle portrait - ' + String(req.hote || 'personne').replace(/[\/\\:*?"<>|]/g, ' ').slice(0, 40) + ' - ' + stamp_() + '.jpg';
           const f = subFolder_(album, '_apercus').createFile(Utilities.newBlob(bytes, mime, nom));
           return { ok: true, id: f.getId() }; }
-      case 'chatadm':   // 💬 modération du chat depuis la télécommande : op = del / bloc / debloc / off / on / post (sans op : lecture complète)
+      case 'chatadm':   // 💬 modération du chat depuis la télécommande : op = del / bloc / debloc / off / on / vider / post (sans op : lecture complète)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         if (!req.op) return chatGet_(album, req, true);
         { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, true); } finally { lk.releaseLock(); } }
@@ -1278,6 +1278,7 @@ function chatEcrit_(album, req, admin) {
   } else if (admin && op === 'bloc') { const v = String(req.u || ''); if (!v || v === 'alexis') return { ok: false, error: 'invité' }; const m = d.l.find(x => x.u === v); d.bl[v] = (m && m.n) || String(req.n || '?');
   } else if (admin && op === 'debloc') { delete d.bl[String(req.u || '')];
   } else if (admin && (op === 'off' || op === 'on')) { d.off = op === 'off';
+  } else if (admin && op === 'vider') { d.l = [];   // 🧹 réinitialiser : tous les messages effacés (les invités bloqués le restent)
   } else return { ok: false, error: 'action' };
   d.v = (d.v || 0) + 1; const txt = JSON.stringify(d); f.setContent(txt); try { CacheService.getScriptCache().put('ch_' + album, txt, 300); } catch (e) {}
   return chatGet_(album, Object.assign({}, req, { v: -1 }), admin, d);
