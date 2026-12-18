@@ -8,7 +8,8 @@ Il garde aussi une copie locale de toutes les photos photobooth des albums où l
 ~/Pictures/Photobooth/<album>/
 
 Lancement : double-clic sur « Impression photobooth.command » (ou python3 impression.py).
-Options : --config (refaire le réglage), --essai photo.jpg (imprimer un fichier local pour tester).
+Options : --config (refaire le réglage), --essai photo.jpg (imprimer un fichier local pour tester),
+          --retourner (tirages tête en bas : la photo est tournée de 180°, réglage gardé ; --retourner non pour annuler).
 Python 3 seul, aucune bibliothèque à installer.
 """
 import base64, getpass, json, os, re, subprocess, sys, time
@@ -72,6 +73,25 @@ def etat_imprimante(q):
     return s
 
 
+def format_10x15(q):
+    """Le format 10x15 (4x6) de la file : w288h432 avec Gutenprint (comme sur la borne Raspberry), sinon le nom du pilote DNP."""
+    r = subprocess.run(["lpoptions", "-p", q, "-l"], capture_output=True, text=True).stdout
+    for l in r.splitlines():
+        if l.split("/")[0] in ("PageSize", "media"):
+            vals = [v.lstrip("*") for v in l.split(":", 1)[-1].split()]
+            if "w288h432" in vals:
+                return "w288h432"
+            for v in vals:
+                if re.search(r"4x6|w288h432", v, re.I) and not re.search(r"div|2x6", v, re.I):
+                    return v
+    return ""
+
+
+def relancer_file(q):
+    """Comme le watchdog de la borne Raspberry : après un changement de ruban / papier, la file repart seule (sans « Reprendre »)."""
+    subprocess.run(["cupsenable", q], capture_output=True); subprocess.run(["cupsaccept", q], capture_output=True)
+
+
 def regler(force=False):
     c = lire_json(CONF, {})
     if c.get("pw") and c.get("imprimante") and not force:
@@ -95,13 +115,20 @@ def regler(force=False):
         print(f"  {i}. {p}{'   ← proposée' if p == defaut else ''}")
     ch = input(f"Numéro de l'imprimante (Entrée = {defaut}) : ").strip()
     imp = L[int(ch) - 1] if ch.isdigit() and 1 <= int(ch) <= len(L) else defaut
-    c = {"pw": pw, "imprimante": imp, "options": c.get("options", ["fit-to-page"])}
+    fmt = format_10x15(imp)
+    opts = (["PageSize=" + fmt] if fmt else []) + ["fit-to-page"]
+    c = {"pw": pw, "imprimante": imp, "options": c.get("options", opts) if not force else opts, "retourner": c.get("retourner", False)}
     ecrire_json(CONF, c); os.chmod(CONF, 0o600)
     print(f"\nC'est réglé : {imp}. (Réglages gardés dans {CONF})\n")
     return c
 
 
 def imprimer(c, fichier, n):
+    if c.get("retourner"):   # sur la borne Raspberry, la DS620 sortait le 10x15 tête en bas : on tourne la photo de 180°
+        t = Path(str(fichier) + ".180.jpg")
+        subprocess.run(["sips", "-r", "180", str(fichier), "--out", str(t)], capture_output=True)
+        if t.exists():
+            fichier = t
     cmd = ["lp", "-d", c["imprimante"], "-n", str(max(1, int(n)))]
     for o in c.get("options", []):
         cmd += ["-o", o]
@@ -153,10 +180,12 @@ def synchro(albums):
 
 def boucle(c):
     fait = lire_json(JOURNAL, {})
-    derniere_synchro, erreurs = 0, {}
+    derniere_synchro, derniere_relance, erreurs = 0, 0, {}
     dit(f"En route. Imprimante : {c['imprimante']}. Laisse cette fenêtre ouverte (Ctrl+C pour arrêter).")
     while True:
         etat = etat_imprimante(c["imprimante"])
+        if etat.startswith("⏸") and time.time() - derniere_relance > 60:
+            derniere_relance = time.time(); relancer_file(c["imprimante"])
         try:
             r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": c["imprimante"]}, delai=60)
         except Exception as e:
@@ -187,6 +216,9 @@ def boucle(c):
 
 if __name__ == "__main__":
     CONFIG = regler(force="--config" in sys.argv)
+    if "--retourner" in sys.argv:
+        i = sys.argv.index("--retourner"); CONFIG["retourner"] = not (len(sys.argv) > i + 1 and sys.argv[i + 1] == "non")
+        ecrire_json(CONF, CONFIG); print("Retourner les tirages :", "oui" if CONFIG["retourner"] else "non")
     if "--essai" in sys.argv:
         f = sys.argv[sys.argv.index("--essai") + 1]
         print(imprimer(CONFIG, f, 1)); sys.exit(0)

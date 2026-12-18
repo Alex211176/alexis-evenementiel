@@ -20,6 +20,11 @@ les photos photobooth : `~/Pictures/Photobooth/<album>/` (les tirages dans `Impr
 - Si l'imprimante se met en pause (ruban ou papier fini) : les tirages attendent et repartent tout seuls
   quand elle est relancée (Imprimantes → Reprendre).
 
+## Repris de la borne Raspberry (« Borne impression diaporama »)
+- Format 10x15 : `PageSize=w288h432` (nom Gutenprint) choisi tout seul si le pilote le propose, sinon le 4x6 du pilote DNP.
+- Après un changement de ruban / papier, la file se met en pause : le programme la relance tout seul (cupsenable) chaque minute.
+- Sur la borne, le 10x15 sortait tête en bas : si c'est le cas sur le Mac, `python3 impression.py --retourner` (la photo est tournée de 180°).
+
 ## Options
 - `python3 impression.py --config` : refaire le réglage (autre imprimante, nouveau mot de passe).
 - `python3 impression.py --essai photo.jpg` : imprimer un fichier du Mac.
