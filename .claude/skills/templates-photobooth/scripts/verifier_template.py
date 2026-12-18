@@ -93,10 +93,14 @@ def zones_web(img):
     return res
 
 
-def mire(w, h):
-    """Mire de test : dégradé de peau, grille, damier fin (netteté), cercle (déformation)."""
+TEINTES = [(200, 160, 140), (150, 175, 210), (170, 205, 160), (215, 185, 120)]
+
+
+def mire(w, h, num=1):
+    """Mire de test numérotée : dégradé, grille, damier fin (netteté), cercle (déformation)."""
     y, x = np.mgrid[0:h, 0:w].astype(float)
-    im = np.dstack([200 + 40 * x / w, 160 + 30 * y / h, 140 + 20 * (1 - x / w)]).astype("uint8")
+    t = TEINTES[(num - 1) % len(TEINTES)]
+    im = np.dstack([t[0] + 40 * x / w, t[1] + 30 * y / h, t[2] + 20 * (1 - x / w)]).clip(0, 255).astype("uint8")
     m = Image.fromarray(im).convert("RGBA")
     d = ImageDraw.Draw(m)
     for k in range(0, w, w // 8):
@@ -109,14 +113,21 @@ def mire(w, h):
         for j in range(0, 120, 4):
             if (i + j) // 4 % 2:
                 d.rectangle([20 + i, 20 + j, 23 + i, 23 + j], fill=(0, 0, 0, 255))
+    from PIL import ImageFont
+    try:
+        f = ImageFont.truetype(str(Path(__file__).resolve().parent.parent / "fonts" / "Montserrat.ttf"), h // 4)
+        d.text((w / 2, h / 2), f"TEST {num}", font=f, fill=(40, 40, 40, 255), anchor="mm")
+    except OSError:
+        pass
     return m
 
 
-def composer_vert(img, slots, pp, photo):
+def composer_vert(img, slots, pp, photos):
     """Équivalent de TPL.composer + TPL.dessus (photo en « remplir », premier plan si pp)."""
     W, H = img.size
     c = img.convert("RGBA").copy()
-    for z in slots:
+    for k, z in enumerate(slots):
+        photo = photos[k % len(photos)]
         X, Y, L, Hh = round(z[0] * W), round(z[1] * H), round(z[2] * W), round(z[3] * H)
         s = max(L / photo.width, Hh / photo.height)
         p = photo.resize((max(L, round(photo.width * s)), max(Hh, round(photo.height * s))), Image.LANCZOS)
@@ -145,8 +156,8 @@ def main():
     p.add_argument("--out", required=True)
     a = p.parse_args()
     info = json.loads(Path(a.cadres).read_text(encoding="utf-8"))["formats"][a.format]
-    c = info["case_px"]
-    x, y, w, h = c["x"], c["y"], c["largeur"], c["hauteur"]
+    cases = [(c["x"], c["y"], c["largeur"], c["hauteur"]) for c in info.get("cases_px", [info["case_px"]])]
+    atts = info.get("cases_fractions", [info["case_fractions"]])
     R = {}
     V, O = Image.open(a.vert), Image.open(a.overlay)
     W, H = V.size
@@ -156,25 +167,29 @@ def main():
     R["impression_mm"] = [round(W / MM, 1), round(H / MM, 1)]
 
     z = zones_web(V)
-    att = info["case_fractions"]
-    ecart = [round(abs(z[0][k] - att[k]) * (W if k % 2 == 0 else H), 1) for k in range(4)] if z else None
-    R["zones_web"] = {"trouvees": z, "attendue": att, "ecart_px": ecart,
-                      "ok": len(z) == 1 and max(ecart) <= 6}
+    ecarts = []
+    for att in atts:  # pour chaque case attendue, la zone trouvée la plus proche
+        best = min(z, key=lambda q: sum(abs(q[k] - att[k]) for k in range(4))) if z else None
+        ecarts.append(max(abs(best[k] - att[k]) * (W if k % 2 == 0 else H) for k in range(4)) if best else None)
+    R["zones_web"] = {"trouvees": z, "attendues": atts, "ecart_max_px": [round(e, 1) if e is not None else None for e in ecarts],
+                      "ok": len(z) == len(atts) and all(e is not None and e <= 6 for e in ecarts)}
 
     oa = np.array(O.convert("RGBA")).astype(int)
-    case = oa[y:y + h, x:x + w]
-    transp = (case[..., 3] == 0).mean()
-    P_mask = case[..., 3] > 0  # premier plan dans la case (badge)
     hors = np.ones(oa.shape[:2], bool)
-    hors[y:y + h, x:x + w] = False
+    transp, P_tot = [], 0
+    for (x, y, w, h) in cases:
+        case = oa[y:y + h, x:x + w]
+        transp.append(round(float((case[..., 3] == 0).mean()), 4))
+        P_tot += int((case[..., 3] > 0).sum())  # premier plan dans la case (badge)
+        hors[y:y + h, x:x + w] = False
     vert_residuel = ((oa[..., 1] - np.maximum(oa[..., 0], oa[..., 2]) > 60) & (oa[..., 3] > 0)).sum()
-    R["overlay"] = {"part_case_transparente": round(float(transp), 4),
-                    "premier_plan_dans_case_px": int(P_mask.sum()),
+    R["overlay"] = {"part_transparente_par_case": transp,
+                    "premier_plan_dans_cases_px": P_tot,
                     "pp_declare": info["premier_plan_pp"],
-                    "pixels_non_opaques_hors_case": int((oa[..., 3][hors] < 255).sum()),
+                    "pixels_non_opaques_hors_cases": int((oa[..., 3][hors] < 255).sum()),
                     "pixels_verts_residuels": int(vert_residuel),
-                    "ok": transp > .9 and (oa[..., 3][hors] < 255).sum() == 0 and vert_residuel == 0
-                          and (P_mask.sum() > 0) == info["premier_plan_pp"]}
+                    "ok": min(transp) > .9 and (oa[..., 3][hors] < 255).sum() == 0 and vert_residuel == 0
+                          and (P_tot > 0) == info["premier_plan_pp"]}
 
     # marges : boîte des textes / du badge enregistrée par le générateur (zone de sécurité ≥ 3 mm)
     bb = info.get("premier_plan_px")
@@ -182,26 +197,30 @@ def main():
         m_ = {"haut": bb[1] / MM, "gauche": bb[0] / MM, "droite": (W - bb[2]) / MM, "bas": (H - bb[3]) / MM}
         R["textes_badge"] = {"boite_px": bb, **{f"marge_{k}_mm": round(val, 1) for k, val in m_.items()},
                              "ok_zone_securite_3mm": min(m_.values()) >= 3}
-    R["case_mm"] = {"marge_gauche": round(x / MM, 1), "marge_haut": round(y / MM, 1),
-                    "marge_droite": round((W - x - w) / MM, 1), "largeur": round(w / MM, 1), "hauteur": round(h / MM, 1)}
+    R["cases_mm"] = [{"photo": i, "x": round(x / MM, 1), "y": round(y / MM, 1), "largeur": round(w / MM, 1),
+                      "hauteur": round(h / MM, 1)} for i, (x, y, w, h) in enumerate(cases, 1)]
+    R["marges_cases_mm"] = {"gauche": round(min(c[0] for c in cases) / MM, 1), "haut": round(min(c[1] for c in cases) / MM, 1),
+                            "droite": round((W - max(c[0] + c[2] for c in cases)) / MM, 1),
+                            "bas": round((H - max(c[1] + c[3] for c in cases)) / MM, 1)}
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    m = mire(1500, 1000)  # ratio 3:2 comme un capteur d'appareil photo
-    cv = composer_vert(V, z or [att], info["premier_plan_pp"], m)
+    ms = [mire(1500, 1000, k + 1) for k in range(len(cases))]  # ratio 3:2 comme un capteur d'appareil photo
+    cv = composer_vert(V, z if len(z) == len(cases) else atts, info["premier_plan_pp"], ms)
     cv.convert("RGB").save(out / f"test_{a.format}_vert_composite.jpg", quality=92, dpi=(300, 300))
     co = Image.new("RGBA", O.size)
-    s = max(w / m.width, h / m.height)
-    mm_ = m.resize((round(m.width * s) + 1, round(m.height * s) + 1), Image.LANCZOS)
-    mm_ = mm_.crop(((mm_.width - w) // 2, (mm_.height - h) // 2, (mm_.width - w) // 2 + w, (mm_.height - h) // 2 + h))
-    co.paste(mm_, (x, y))
+    for m, (x, y, w, h) in zip(ms, cases):
+        s = max(w / m.width, h / m.height)
+        mm_ = m.resize((round(m.width * s) + 1, round(m.height * s) + 1), Image.LANCZOS)
+        mm_ = mm_.crop(((mm_.width - w) // 2, (mm_.height - h) // 2, (mm_.width - w) // 2 + w, (mm_.height - h) // 2 + h))
+        co.paste(mm_, (x, y))
     co.alpha_composite(O.convert("RGBA"))
     co.convert("RGB").save(out / f"test_{a.format}_overlay_composite.jpg", quality=92, dpi=(300, 300))
     cva = np.array(cv.convert("RGB")).astype(int)
     vert_vis = ((cva[..., 1] > 200) & (cva[..., 0] < 80) & (cva[..., 2] < 80)).sum()
     R["composite_vert"] = {"vert_encore_visible_px": int(vert_vis), "ok": vert_vis == 0}
     if bb:
-        R["nettete_textes"] = nettete(V, (bb[0], max(bb[1], y + h), bb[2], bb[3]))
+        R["nettete_textes"] = nettete(V, tuple(bb))
     print(json.dumps(R, ensure_ascii=False, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
 
 

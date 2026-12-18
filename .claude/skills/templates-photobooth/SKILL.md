@@ -54,6 +54,7 @@ ou les déposer dans Dropbox si demandé.
 Fond pailleté généré (aucune image externe), cadre noir à reflet argent, prénom en
 script (Great Vibes), âge en italique (Playfair Display), date en capitales (Montserrat).
 Portrait : badge rond étoilé qui mord sur le bas de la photo. Paysage : titre sur une ligne.
+`--format paysage-3` : 3 photos 3:2 en grille 2x2 (cases 758x505 en 117,70 / 925,70 / 117,625), badge rond dans la 4e case.
 Géométrie identique au template « Audrey 40 ans » (déc. 2026).
 
 ```bash
@@ -71,7 +72,7 @@ boîte des textes, entrées prêtes au format `_templates.json`). `--graine` cha
 ```bash
 python3 .claude/skills/templates-photobooth/scripts/verifier_template.py \
   --vert X_portrait_vert.png --overlay X_portrait_overlay.png \
-  --cadres X_cadres.json --format portrait --out dossier-tests
+  --cadres X_cadres.json --format portrait --out dossier-tests   # ou paysage, paysage-3
 ```
 
 Contrôle dimensions/300 dpi, transparence de la case, vert résiduel, zone détectée comme

@@ -5,7 +5,10 @@ Fond pailleté généré (aucune image externe), cadre noir à reflet argenté, 
 écriture manuscrite, âge en italique, date en capitales. En portrait, un badge rond
 étoilé porte le texte et mord sur le bas de la photo (passe PAR-DESSUS la photo).
 
-Sorties par format (portrait 1200x1800, paysage 1800x1200, 300 dpi) :
+Formats : portrait 1200x1800 (1 photo), paysage 1800x1200 (1 photo),
+paysage-3 1800x1200 (3 photos 3:2 en grille 2x2, badge rond dans la 4e case). 300 dpi.
+
+Sorties par format :
   <nom>_<format>_vert.png     case photo vert pur #00FF00 : convention du photobooth web
                                du projet (Gérer l'album > Templates, zones détectées seules ;
                                flag « pp » = premier plan, mis automatiquement si le badge mord)
@@ -31,11 +34,14 @@ ROSE = (214, 140, 150)
 ROSE_CL = (245, 200, 205)
 VERT = (0, 255, 0, 255)
 
-# géométrie : (taille, case photo x,y,l,h, épaisseur du cadre)
+# géométrie : (taille, [cases photo x,y,l,h], épaisseur du cadre)
+# paysage-3 : grille 2x2, cases 3:2 (758x505), la 4e case (bas droite) porte le badge rond
 GEOM = {
-    "portrait": ((1200, 1800), (120, 116, 958, 958), 52),
-    "paysage": ((1800, 1200), (233, 95, 1330, 860), 46),
+    "portrait": ((1200, 1800), [(120, 116, 958, 958)], 52),
+    "paysage": ((1800, 1200), [(233, 95, 1330, 860)], 46),
+    "paysage-3": ((1800, 1200), [(117, 70, 758, 505), (925, 70, 758, 505), (117, 625, 758, 505)], 24),
 }
+BADGE_P3 = (1304, 877, 232)  # centre x, y, rayon : au centre de la 4e case
 
 
 def police(nom, t, poids=None):
@@ -137,6 +143,15 @@ def premier_plan(fmt, W, H, a, rng):
         lueur(P, (cx, 1455), a.age, fb, (246, 200, 210), (120, 40, 60))
         fc = ajuster(date, "Montserrat.ttf", 29, R * 1.5, 500)
         ImageDraw.Draw(P).text((cx, 1517), date, font=fc, fill=(245, 225, 230, 255), anchor="ms")
+    elif fmt == "paysage-3":
+        cx, cy, R = BADGE_P3
+        badge(P, (cx, cy), R, rng)
+        fa = ajuster(a.prenom, "GreatVibes-Regular.ttf", 132, R * 1.6)
+        lueur(P, (cx, cy - 22), a.prenom, fa, (255, 255, 255))
+        fb = ajuster(a.age, "PlayfairDisplay-Italic.ttf", 62, R * 1.3, 700)
+        lueur(P, (cx, cy + 62), a.age, fb, (246, 200, 210), (120, 40, 60))
+        fc = ajuster(date, "Montserrat.ttf", 30, R * 1.62, 500)
+        ImageDraw.Draw(P).text((cx, cy + 122), date, font=fc, fill=(245, 225, 230, 255), anchor="ms")
     else:
         d = ImageDraw.Draw(P)
         fa = police("GreatVibes-Regular.ttf", 124)
@@ -165,37 +180,40 @@ def generer(a):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     info = {"evenement": f"{a.prenom} {a.age} - {a.date}", "formats": {}, "_templates_json": []}
-    for fmt in (["portrait", "paysage"] if a.format == "les-deux" else [a.format]):
+    for fmt in (["portrait", "paysage"] if a.format == "les-deux" else [a.format]):  # paysage-3 : à demander explicitement
         rng = np.random.default_rng(a.graine)
-        (W, H), (x, y, w, h), ep = GEOM[fmt]
+        (W, H), cases, ep = GEOM[fmt]
         fond = paillettes(W, H, rng)
-        cadre(fond, (x, y, w, h), ep)
+        for c in cases:
+            cadre(fond, c, ep)
         P = premier_plan(fmt, W, H, a, rng)
-        pp = bool(np.array(P.crop((x, y, x + w, y + h)))[..., 3].max() > 0)  # le badge mord-il sur la case ?
+        PA = np.array(P)[..., 3]
+        pp = any(PA[y:y + h, x:x + w].max() > 0 for (x, y, w, h) in cases)  # le badge mord-il sur une case ?
 
         vert = fond.copy()
-        vert.paste(Image.new("RGBA", (w, h), VERT), (x, y))
-        vert.alpha_composite(P)
-        vert.convert("RGB").save(out / f"{a.nom}_{fmt}_vert.png", dpi=(DPI, DPI))
-
         ov = fond.copy()
-        ov.paste(Image.new("RGBA", (w, h), (0, 0, 0, 0)), (x, y))
-        ov.alpha_composite(P)
-        ov.save(out / f"{a.nom}_{fmt}_overlay.png", dpi=(DPI, DPI))
-
         ap = Image.new("RGBA", (W, H))
-        ap.paste(photo_factice(w, h), (x, y))
+        for (x, y, w, h) in cases:
+            vert.paste(Image.new("RGBA", (w, h), VERT), (x, y))
+            ov.paste(Image.new("RGBA", (w, h), (0, 0, 0, 0)), (x, y))
+            ap.paste(photo_factice(w, h), (x, y))
+        vert.alpha_composite(P)
+        ov.alpha_composite(P)
         ap.alpha_composite(ov)
+        vert.convert("RGB").save(out / f"{a.nom}_{fmt}_vert.png", dpi=(DPI, DPI))
+        ov.save(out / f"{a.nom}_{fmt}_overlay.png", dpi=(DPI, DPI))
         ap.convert("RGB").save(out / f"{a.nom}_{fmt}_apercu.jpg", quality=92, dpi=(DPI, DPI))
 
-        frac = [round(x / W, 4), round(y / H, 4), round(w / W, 4), round(h / H, 4)]
+        fracs = [[round(x / W, 4), round(y / H, 4), round(w / W, 4), round(h / H, 4)] for (x, y, w, h) in cases]
+        px = [{"photo": i, "x": x, "y": y, "largeur": w, "hauteur": h, "ratio": round(w / h, 3)}
+              for i, (x, y, w, h) in enumerate(cases, 1)]
         info["formats"][fmt] = {"taille_px": [W, H], "dpi": DPI,
-                                "case_px": {"x": x, "y": y, "largeur": w, "hauteur": h},
-                                "case_fractions": frac, "ratio_case": round(w / h, 3),
+                                "cases_px": px, "cases_fractions": fracs,
+                                "case_px": px[0], "case_fractions": fracs[0],  # compatibilité 1 photo
                                 "premier_plan_pp": pp,
                                 # boîte des textes/badge (hors lueur diffuse) : sert au contrôle des marges
                                 "premier_plan_px": list(P.point(lambda v: 255 if v > 128 else 0).getchannel("A").getbbox() or [])}
-        e = {"nom": f"{a.nom.replace('-', ' ')} - {fmt}", "w": W, "h": H, "slots": [frac]}
+        e = {"nom": f"{a.nom.replace('-', ' ')} - {fmt}", "w": W, "h": H, "slots": fracs}
         if pp:
             e["pp"] = 1
         info["_templates_json"].append(e)
@@ -208,7 +226,7 @@ def main():
     p.add_argument("--prenom", required=True)
     p.add_argument("--age", default="", help="ex. « 40 ans »")
     p.add_argument("--date", default="", help="ex. « 19 décembre 2026 »")
-    p.add_argument("--format", choices=["portrait", "paysage", "les-deux"], default="les-deux")
+    p.add_argument("--format", choices=["portrait", "paysage", "paysage-3", "les-deux"], default="les-deux")
     p.add_argument("--nom", help="préfixe des fichiers (défaut : prénom)")
     p.add_argument("--graine", type=int, default=40, help="tirage des paillettes (change le motif)")
     p.add_argument("--out", default="templates-photobooth")
