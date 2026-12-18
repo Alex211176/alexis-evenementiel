@@ -29,3 +29,9 @@ les photos photobooth : `~/Pictures/Photobooth/<album>/` (les tirages dans `Impr
 - `python3 impression.py --config` : refaire le réglage (autre imprimante, nouveau mot de passe).
 - `python3 impression.py --essai photo.jpg` : imprimer un fichier du Mac.
 - Options d'impression `lp` dans `~/.impression-photobooth.json` → `"options"` (par défaut `fit-to-page`).
+
+## Sur le Raspberry de la borne (prestation photo seule, modem 4G)
+Le même programme tourne sur le Raspberry (Python 3, curl, CUPS et ImageMagick y sont déjà) :
+`python3 impression.py --config` puis choisir la file `DS620_direct` (celle qui imprime sans passer par le backend LumaBooth).
+Pour qu'il démarre tout seul : un service systemd `ExecStart=/usr/bin/python3 /home/alex1121/impression-photobooth/impression.py`, `Restart=always`, `User=alex1121`.
+Sans Internet du tout, le photobooth web ne peut rien envoyer : on garde alors la borne actuelle (LumaBooth → CUPS du Raspberry).

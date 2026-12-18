@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Impression photobooth : le Mac fait le pont entre le web et l'imprimante branchée en USB (DNP DS620).
+"""Impression photobooth : le Mac (ou le Raspberry de la borne) fait le pont entre le web et l'imprimante branchée en USB (DNP DS620).
 
 Toutes les 4 secondes, le programme demande au service « Best of » (Apps Script) les tirages à faire,
 télécharge chaque photo, l'envoie à l'imprimante (commande lp de macOS, sans aucune fenêtre) et
@@ -126,7 +126,11 @@ def regler(force=False):
 def imprimer(c, fichier, n):
     if c.get("retourner"):   # sur la borne Raspberry, la DS620 sortait le 10x15 tête en bas : on tourne la photo de 180°
         t = Path(str(fichier) + ".180.jpg")
-        subprocess.run(["sips", "-r", "180", str(fichier), "--out", str(t)], capture_output=True)
+        import shutil
+        if shutil.which("sips"):   # Mac
+            subprocess.run(["sips", "-r", "180", str(fichier), "--out", str(t)], capture_output=True)
+        else:                      # Raspberry (ImageMagick, déjà sur la borne)
+            subprocess.run(["convert", str(fichier) + "[0]", "-auto-orient", "-rotate", "180", "-quality", "92", str(t)], capture_output=True)
         if t.exists():
             fichier = t
     cmd = ["lp", "-d", c["imprimante"], "-n", str(max(1, int(n)))]
