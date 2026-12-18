@@ -49,6 +49,48 @@ rien qui déborde, contraste suffisant. Ajuster style/texte et régénérer si b
 Pour livrer au client ou à soi-même, envoyer l'aperçu et l'overlay (SendUserFile),
 ou les déposer dans Dropbox si demandé.
 
+## 2 bis. Style « paillettes rose gold + badge rond » (anniversaires)
+
+Fond pailleté généré (aucune image externe), cadre noir à reflet argent, prénom en
+script (Great Vibes), âge en italique (Playfair Display), date en capitales (Montserrat).
+Portrait : badge rond étoilé qui mord sur le bas de la photo. Paysage : titre sur une ligne.
+Géométrie identique au template « Audrey 40 ans » (déc. 2026).
+
+```bash
+python3 .claude/skills/templates-photobooth/scripts/generer_paillettes.py \
+  --prenom Audrey --age "40 ans" --date "19 décembre 2026" \
+  --nom Audrey-40-ans --out templates-photobooth/audrey
+```
+
+Sorties par format : `_vert.png` (case vert pur), `_overlay.png` (case transparente,
+badge conservé par-dessus), `_apercu.jpg`, et `_cadres.json` (px, fractions, flag `pp`,
+boîte des textes, entrées prêtes au format `_templates.json`). `--graine` change le motif.
+
+## 2 ter. Vérifier avant livraison (obligatoire)
+
+```bash
+python3 .claude/skills/templates-photobooth/scripts/verifier_template.py \
+  --vert X_portrait_vert.png --overlay X_portrait_overlay.png \
+  --cadres X_cadres.json --format portrait --out dossier-tests
+```
+
+Contrôle dimensions/300 dpi, transparence de la case, vert résiduel, zone détectée comme
+le fait le photobooth web (portage Python de `TPL.zones`, `docs/album/template.js` sur `main`,
+validé sur les originaux Audrey : zones identiques au `_templates.json`), cohérence du flag `pp`,
+zone de sécurité ≥ 3 mm pour textes et badge, netteté ; produit des montages avec une mire.
+Regarder les montages avant d'envoyer.
+
+## Deux circuits d'utilisation
+
+- **Photobooth web du projet** (album, `apps-script/best-of/Code.gs` sur `main`) : il attend un
+  fond à **case vert pur** (ou bleu/jaune unis). On l'ajoute par « Gérer l'album » > Templates :
+  la page repère la case seule (`TPL.zones`), puis l'action `tplput` enregistre l'image dans
+  `<album>/_apercus/` et une entrée dans `_apercus/_templates.json`
+  (`{id, nom, w, h, slots:[[x,y,l,h] en fractions], pp?}`). `pp: 1` = ce qui n'est pas vert dans
+  la case (badge) repasse par-dessus la photo. **Ne pas modifier `_templates.json` à la main** et
+  ne pas ajouter de fond sans accord : les invités de l'album voient la liste des fonds.
+- **App LumaBooth** : utiliser `_overlay.png` (transparent) comme calque de premier plan.
+
 ## 3. Importer dans LumaBooth
 
 1. Copier `*_overlay.png` sur l'iPad (AirDrop, Fichiers, Dropbox).
@@ -63,7 +105,7 @@ dimensions et à la logique « overlay au-dessus des photos ».
 
 ## Notes
 
-- Polices embarquées : Cormorant Garamond (titres) et Jost (textes), celles du site, sous licence OFL (`fonts/`).
+- Polices embarquées (licence OFL, `fonts/`) : Cormorant Garamond et Jost (celles du site), Great Vibes, Playfair Display, Montserrat (style paillettes).
 - Couleurs `or-noir` = charte du site (`#0a0a0c`, `#c9a55c`, `#f4efe6`).
 - Pour un nouveau style, ajouter une entrée au dictionnaire `STYLES` du script.
 - Ne pas reprendre de visuels protégés (logos de marques, personnages) sans accord du client qui les fournit.
