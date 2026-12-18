@@ -23,8 +23,8 @@ body:not(.m-plein) #fond{opacity:.25}
 #mos{position:fixed;inset:3vh 3vw 12vh;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:1.6vh}
 #mos div{position:relative;overflow:hidden;border-radius:1.4vh;background:rgba(255,255,255,.06)}
 #mos img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:apparait .9s ease}
-#mos .mqr{background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.6vh;padding:2vh}
-#mos .mqr svg{position:static;height:68%;width:auto;aspect-ratio:1}#mos .mqr b{font-size:3.4vh;font-weight:600;text-align:center}
+#mos .mqr{background:radial-gradient(circle at 50% 20%,#2d2416,#0f0c07 75%);color:#f3e4bd;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.8vh;padding:2vh;text-align:center}
+#mos .mqr div{background:none;border-radius:0;overflow:visible}#mos .mqr .qq{background:#fff;border-radius:1.2vh;padding:1.4vh}#mos .mqr .qt{font:400 3.6vh/1.1 Georgia,serif;color:#fff;text-wrap:balance}#mos .mqr .qq{height:60%;aspect-ratio:1}#mos .mqr .qs{font-size:2.2vh;opacity:.9}
 #mos span{position:absolute;left:0;right:0;bottom:0;padding:1vh 1.2vw;font-size:2vh;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff}
 #pel{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);height:52vh;background:#111;border-top:3.4vh solid #111;border-bottom:3.4vh solid #111;overflow:hidden;box-shadow:0 2vh 6vh rgba(0,0,0,.6)}
 #pel:before,#pel:after{content:"";position:absolute;left:0;right:0;height:1.6vh;background:repeating-linear-gradient(90deg,transparent 0 1.2vh,#eee 1.2vh 3vh,transparent 3vh 4.4vh);opacity:.85;z-index:2}
@@ -40,8 +40,10 @@ body.t-blanc #bar{background:linear-gradient(transparent,rgba(246,242,234,.95));
 #t{font-size:3.6vh;font-weight:600}#cm{font-size:2.5vh;margin-top:1vh;opacity:.95;max-width:70vw}#cm:empty{display:none}#w{font-size:2.6vh;opacity:.85;margin-top:.6vh}
 .tag{display:inline-block;background:var(--acc);color:var(--accfg);border-radius:99px;padding:.4vh 1.4vw;font-size:2.2vh;font-weight:700;margin-right:1vw;vertical-align:middle}
 .tag.new{background:#ff375f;color:#fff}
-#qr{position:fixed;top:3vh;right:2.5vw;background:#fff;color:#111;border-radius:1.6vh;padding:1.4vh;text-align:center;width:17vh;box-shadow:0 1vh 3vh rgba(0,0,0,.5);z-index:5}
-#qr svg{width:100%;height:auto;display:block}#qr b{display:block;font-size:1.7vh;margin-top:.8vh;line-height:1.25}
+/* carte QR « fond noir » : la même que dans l'espace (Photos des invités et QR codes), dans le coin et en mosaïque */
+#qr{position:fixed;top:3vh;right:2.5vw;background:radial-gradient(circle at 50% 20%,#2d2416,#0f0c07 75%);color:#f3e4bd;border-radius:1.8vh;padding:1.6vh 1.4vh 1.4vh;text-align:center;width:21vh;box-shadow:0 1vh 3vh rgba(0,0,0,.5);z-index:5}
+#qr .qt{font:400 2.3vh/1.1 Georgia,serif;color:#fff;margin-bottom:1.1vh;text-wrap:balance}#qr .qq{width:82%;margin:0 auto}#qr .qs{font-size:1.45vh;margin-top:1vh;opacity:.9;line-height:1.25}
+.qq{background:#fff;padding:1vh;border-radius:1vh;box-sizing:border-box}.qq svg{width:100%;height:100%;display:block}
 #vb{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #vide{font-size:4vh;opacity:.85;text-align:center;padding:0 10vw}
 #ann{position:fixed;left:50%;top:5vh;transform:translateX(-50%);background:var(--card);border:.3vh solid var(--acc);border-radius:2vh;padding:2vh 3vw;font-size:3.6vh;text-align:center;max-width:70vw;box-shadow:0 1vh 4vh rgba(0,0,0,.6);z-index:6}
@@ -110,8 +112,14 @@ body.souris #aide{opacity:.95}
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   const montre = x => (E.src || {})[cat(x)] !== false;
   const MODES = ["plein", "polaroid", "mosaique", "pellicule"];
-  { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), q = qrcode(0, "M"); q.addData(u); q.make();
-    $("qr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + "<b>📸 Envoyez vos photos !</b>"; }
+  /* QR invités : la même carte « fond noir » que dans l'espace, avec le lien court (QR moins dense, lisible de loin) */
+  { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
+    const carte = (d, mode) => { const q = qrcode(0, "M"); q.addData(d, mode); q.make();
+      $("qr").innerHTML = '<div class="qt">📸 Retrouvez toutes les photos&nbsp;!</div><div class="qq">' + q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + "</div><div class=\"qs\">Regardez l'album et ajoutez-y les vôtres ✨</div>";
+      const m = document.querySelector("#mos .mqr"); if(m) m.innerHTML = $("qr").innerHTML; };
+    carte(u);   // lien long tout de suite, remplacé par le lien court dès qu'il arrive
+    const sc = document.createElement("script"); sc.src = "/court.js?v=1";
+    sc.onload = async () => { const c = await COURT(u); if(c.qr !== u) carte(c.qr, "Alphanumeric"); }; document.head.appendChild(sc); }
   /* réglages de l'écran (venus de la télécommande) */
   function appliquer(n){ const avant = JSON.stringify([E.mode, E.partie, E.mod, E.src || {}]); Object.assign(E, n);
     document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim();
