@@ -65,6 +65,13 @@ function handle_(req) {
     if (req.action === 'urgget') return { ok: true, urg: urgGlobal_() };
     const net = urgNet_(req.urg); props_().setProperty('URG', JSON.stringify(net)); return { ok: true, urg: net };
   }
+  /* 🖨 programme d'impression du Mac (imprimante DNP reliée par câble) : file d'attente de tous les albums, mot de passe Alexis */
+  if (req.action === 'impnext' || req.action === 'impfait' || req.action === 'impliste') {
+    if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
+    if (req.action === 'impnext') return impNext_(req);
+    if (req.action === 'impliste') return impListe_(String(req.album || ''));
+    const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return impFait_(req); } finally { lk.releaseLock(); }
+  }
   /* Espace clients : tableau de bord et création d'un événement (Alexis seulement, sans album précis) */
   if (req.action === 'evlist' || req.action === 'evcreate' || req.action === 'evdelete' || req.action === 'defiadd' || req.action === 'defiimport' || req.action === 'defiren') {
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
@@ -106,7 +113,7 @@ function handle_(req) {
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, chat: !chatData_(album).off, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, chat: !chatData_(album).off, imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
@@ -372,6 +379,19 @@ function handle_(req) {
       case 'ecrset':    // 📺 télécommande de l'écran : réglages, commandes, modération (valider / masquer une photo)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return { ok: true, ecr: ecrSet_(album, req) };
+      case 'impget':    // 🖨 impression : réglage, file d'attente, derniers tirages, état du Mac (télécommande)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return impEtat_(album);
+      case 'impset':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        impSet_(album, req.set || {}); return impEtat_(album);
+      case 'impadd':    // 🖨 Alexis imprime (ou réimprime) une photo de l'album depuis la télécommande
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const id = String(req.id || ''); if (!/^[\w-]{10,}$/.test(id) || !inAlbum_(id, album)) return { ok: false, error: 'photo' };
+          const r = impAdd_(album, id, Math.max(1, Math.min(10, +req.n || 1)), 'Alexis'); return r.ok ? impEtat_(album) : r; }
+      case 'impannule': // retire un tirage pas encore imprimé (ou toute la file de l'album : tout = true)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const q = impQ_().filter(x => x.a !== album || (!req.tout && x.j !== String(req.j || ''))); impQSave_(q); return impEtat_(album); }
       case 'guestlink': // lien (et QR code) à donner aux invités pour qu'ils ajoutent leurs photos ; reset = nouveau lien, l'ancien ne marche plus
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { let k = props_().getProperty('gst_' + album);
@@ -811,6 +831,8 @@ function guestPut_(album, req) {
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
   f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, pbOrig ? { pb: 1, orig: pbOrig } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
+  if (pbOrig) try { const c = impConf_(album), dem = Math.floor(+req.imp || 0);   // 🖨 automatique, ou demandé par l'invité sur l'écran du résultat
+    if (c.mode === 'auto' || (c.mode === 'demande' && dem > 0)) impAdd_(album, f.getId(), c.libre && dem > 0 ? Math.min(dem, c.max) : c.nb, who); } catch (e) { console.warn('impression', e); }
   if (defi) CacheService.getScriptCache().remove('dr_' + album);
   if (mis) CacheService.getScriptCache().remove('mr_' + album);
   CacheService.getScriptCache().remove('gl_' + album);
@@ -1308,6 +1330,64 @@ function guestMsg_(album, req) {
   if (court) { try { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { eclair_(album, { who: who, txt: txt }); } finally { lk.releaseLock(); } } catch (e) {} }
   CacheService.getScriptCache().remove('gl_' + album);
   return { ok: true };
+}
+/* ------------------------------------------------------------------ */
+/* 🖨 Impression sur l'imprimante du Mac (DNP DS620 reliée par câble ; programme imprimante/impression.py du dépôt).
+   imp_<album> : { mode: off | auto (chaque photo photobooth) | demande (bouton 🖨 de l'invité), nb: tirages si nombre fixe,
+                   libre: l'invité choisit le nombre (1 à max) }
+   IMPQ : file d'attente de tous les albums [{ j, a: album, id, n, who, le }] ; le Mac la lit toutes les quelques secondes,
+   télécharge la photo (action file), l'imprime et répond impfait. imph_<album> : les 40 derniers tirages (pour la télécommande). */
+const IMP_MAXQ = 80;
+function impConf_(album) { let c = {}; try { c = JSON.parse(props_().getProperty('imp_' + album) || '{}'); } catch (e) {}
+  return Object.assign({ mode: 'off', nb: 1, libre: false, max: 2 }, c); }
+function impPub_(album) { const c = impConf_(album); return c.mode === 'off' ? null : { mode: c.mode, nb: c.nb, libre: c.libre, max: c.max }; }
+function impSet_(album, p) {
+  const c = impConf_(album);
+  if (['off', 'auto', 'demande'].indexOf(p.mode) >= 0) c.mode = p.mode;
+  if ('libre' in p) c.libre = !!p.libre;
+  if ('nb' in p) c.nb = Math.max(1, Math.min(5, Math.floor(+p.nb || 1)));
+  if ('max' in p) c.max = Math.max(1, Math.min(5, Math.floor(+p.max || 1)));
+  props_().setProperty('imp_' + album, JSON.stringify(c));
+  let A = {}; try { A = JSON.parse(props_().getProperty('IMP_ALB') || '{}'); } catch (e) {}   // albums dont le Mac range aussi les photos photobooth en local
+  if (c.mode === 'off') delete A[album]; else A[album] = DriveApp.getFolderById(album).getName().slice(0, 80);
+  props_().setProperty('IMP_ALB', JSON.stringify(A));
+  return c;
+}
+function impQ_() { try { return JSON.parse(props_().getProperty('IMPQ') || '[]'); } catch (e) { return []; } }
+function impQSave_(q) { props_().setProperty('IMPQ', JSON.stringify(q)); CacheService.getScriptCache().put('impn', String(q.length), 21600); }
+function impHist_(album) { try { return JSON.parse(props_().getProperty('imph_' + album) || '[]'); } catch (e) { return []; } }
+function impAdd_(album, id, n, who) {
+  const lk = LockService.getScriptLock(); lk.waitLock(20000);
+  try { const q = impQ_(); if (q.length >= IMP_MAXQ) return { ok: false, error: 'file pleine' };
+    const x = { j: Utilities.getUuid().replace(/-/g, '').slice(0, 10), a: album, id: id, n: Math.max(1, Math.min(10, n || 1)), who: String(who || '').slice(0, 40), le: stamp_() };
+    q.push(x); impQSave_(q); return { ok: true, j: x.j };
+  } finally { lk.releaseLock(); }
+}
+/* le Mac : « je suis là » (état de l'imprimante) + les tirages à faire, et les albums dont il garde une copie locale */
+function impNext_(req) {
+  const c = CacheService.getScriptCache();
+  c.put('imp_vu', JSON.stringify({ le: Date.now(), etat: String(req.etat || '').slice(0, 200), imp: String(req.imprimante || '').slice(0, 80) }), 21600);
+  let A = {}; try { A = JSON.parse(props_().getProperty('IMP_ALB') || '{}'); } catch (e) {}
+  if (c.get('impn') === '0') return { ok: true, q: [], albums: A };
+  return { ok: true, q: impQ_().slice(0, 10), albums: A };
+}
+function impFait_(req) {
+  const j = String(req.j || ''), q = impQ_(), x = q.find(y => y.j === j); if (!x) return { ok: true, absent: true };
+  impQSave_(q.filter(y => y.j !== j));
+  const h = impHist_(x.a); h.unshift({ j: x.j, id: x.id, n: x.n, who: x.who, le: x.le, fin: stamp_(), ok: !!req.ok, err: String(req.err || '').slice(0, 120) });
+  props_().setProperty('imph_' + x.a, JSON.stringify(h.slice(0, 40)));
+  return { ok: true };
+}
+/* photos photobooth d'un album, pour la copie locale sur le Mac */
+function impListe_(album) {
+  if (!/^[\w-]{10,}$/.test(album)) return { ok: false, error: 'album' };
+  const fo = DriveApp.getFolderById(album).getFoldersByName('Photobooth'), out = []; if (!fo.hasNext()) return { ok: true, files: [] };
+  const it = fo.next().getFiles(); while (it.hasNext() && out.length < 2000) { const f = it.next(); if (/^image\//.test(f.getMimeType()) && !f.isTrashed()) out.push({ id: f.getId(), name: f.getName() }); }
+  return { ok: true, files: out };
+}
+function impEtat_(album) {
+  let vu = null; try { vu = JSON.parse(CacheService.getScriptCache().get('imp_vu') || 'null'); } catch (e) {}
+  return { ok: true, conf: impConf_(album), q: impQ_().filter(x => x.a === album), hist: impHist_(album), mac: vu ? { s: Math.round((Date.now() - vu.le) / 1000), etat: vu.etat, imp: vu.imp } : null };
 }
 /* 🖼 templates photobooth (fonds LumaBooth) : _apercus/_templates.json = { items:[{id, nom, w, h, slots:[[x,y,l,h] en fractions]}] } */
 function tplFile_(album, creer) { const fo = subFolder_(album, '_apercus'), it = fo.getFilesByName('_templates.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_templates.json', '{"items":[]}', 'application/json') : null; }
