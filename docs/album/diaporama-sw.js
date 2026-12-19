@@ -3,7 +3,7 @@
    les nouvelles photos reviennent toutes seules au retour du réseau.
    Ne s'applique qu'à diaporama.html (portée limitée à la page). */
 const QR = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js";
-const PAGE = "diapo-page-v1", IMG = "diapo-img-v1", MAX_IMG = 2000;   // ~2000 photos gardées, les plus anciennes sont oubliées
+const PAGE = "diapo-page-v2", IMG = "diapo-img-v1", MAX_IMG = 2000;   // ~2000 photos gardées, les plus anciennes sont oubliées
 
 self.addEventListener("install", e => { self.skipWaiting();
   e.waitUntil(caches.open(PAGE).then(c => Promise.all(["./diaporama.html", "/court.js?v=1", QR].map(u => c.add(u).catch(() => {}))))); });
@@ -22,9 +22,9 @@ async function rogner(){ const c = await caches.open(IMG), k = await c.keys(); f
 async function photo(req){
   const c = await caches.open(IMG), url = req.url, deja = await c.match(url); if(deja) return deja;
   let r; try{ r = await fetch(url, { mode: "cors", credentials: "omit" }); }catch(e){ r = null; }
-  if(!r || r.type === "opaque") try{ r = await fetch(req); }catch(e){ return Response.error(); }
-  if(r.ok){ c.put(url, r.clone()).then(() => { if(++nAjouts % 50 === 0) rogner(); }).catch(() => {}); }
-  return r; }
+  if(r && r.ok){ c.put(url, r.clone()).then(() => { if(++nAjouts % 50 === 0) rogner(); }).catch(() => {}); return r; }
+  /* refusée sans compte Google (photo non publique) ou réponse illisible : la demande d'origine, telle quelle (avec la session Google du navigateur) */
+  try{ return await fetch(req); }catch(e){ return Response.error(); } }
 
 /* page et scripts : Internet d'abord (toujours la dernière version), la copie gardée si le réseau ne répond pas */
 async function page(req){
