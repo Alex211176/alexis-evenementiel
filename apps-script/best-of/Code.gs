@@ -50,10 +50,12 @@ function handle_(req) {
     const [al, vue] = v.split('|'), d = espData_(al) || {}, p = ((d.prog || {})[vue]) || {}; return p.data ? { ok: true, vue: vue, data: p.data, le: p.le || '' } : { ok: false, error: 'lien' }; }
   if (req.action === 'unshort') { const u = props_().getProperty('L_' + String(req.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return u ? { ok: true, url: u } : { ok: false, error: 'lien' }; }
   /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
-  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel') {
+  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel' || req.action === 'impgal' || req.action === 'impdemg') {
     const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
     try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
     if (req.action === 'likes') return likes_(al, String(req.name || ''));
+    if (req.action === 'impgal') { const c = impConf_(al); return { ok: true, on: !!c.galerie, nb: c.nb, libre: c.libre, max: c.max }; }   // 🖨 bouton Imprimer de la galerie
+    if (req.action === 'impdemg') return impDemG_(al, req);
     if (req.action === 'coms') return { ok: true, counts: comCounts_(al) };
     if (req.action === 'comget') return { ok: true, list: (comData_(al).c[String(req.id || '')] || []).map((x, i) => Object.assign({ i: i }, x)) };
     if (req.action === 'com' || req.action === 'comdel') { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return req.action === 'com' ? com_(al, req) : comDel_(al, req); } finally { lk.releaseLock(); } }
@@ -1339,17 +1341,18 @@ function guestMsg_(album, req) {
    télécharge la photo (action file), l'imprime et répond impfait. imph_<album> : les 40 derniers tirages (pour la télécommande). */
 const IMP_MAXQ = 80;
 function impConf_(album) { let c = {}; try { c = JSON.parse(props_().getProperty('imp_' + album) || '{}'); } catch (e) {}
-  return Object.assign({ mode: 'off', nb: 1, libre: false, max: 2 }, c); }
+  return Object.assign({ mode: 'off', nb: 1, libre: false, max: 2, galerie: false }, c); }
 function impPub_(album) { const c = impConf_(album); return c.mode === 'off' ? null : { mode: c.mode, nb: c.nb, libre: c.libre, max: c.max }; }
 function impSet_(album, p) {
   const c = impConf_(album);
   if (['off', 'auto', 'demande'].indexOf(p.mode) >= 0) c.mode = p.mode;
   if ('libre' in p) c.libre = !!p.libre;
+  if ('galerie' in p) c.galerie = !!p.galerie;
   if ('nb' in p) c.nb = Math.max(1, Math.min(5, Math.floor(+p.nb || 1)));
   if ('max' in p) c.max = Math.max(1, Math.min(5, Math.floor(+p.max || 1)));
   props_().setProperty('imp_' + album, JSON.stringify(c));
   let A = {}; try { A = JSON.parse(props_().getProperty('IMP_ALB') || '{}'); } catch (e) {}   // albums dont le Mac range aussi les photos photobooth en local
-  if (c.mode === 'off') delete A[album]; else A[album] = DriveApp.getFolderById(album).getName().slice(0, 80);
+  if (c.mode === 'off' && !c.galerie) delete A[album]; else A[album] = DriveApp.getFolderById(album).getName().slice(0, 80);
   props_().setProperty('IMP_ALB', JSON.stringify(A));
   return c;
 }
@@ -1362,6 +1365,18 @@ function impAdd_(album, id, n, who) {
     const x = { j: Utilities.getUuid().replace(/-/g, '').slice(0, 10), a: album, id: id, n: Math.max(1, Math.min(10, n || 1)), who: String(who || '').slice(0, 40), le: stamp_() };
     q.push(x); impQSave_(q); return { ok: true, j: x.j };
   } finally { lk.releaseLock(); }
+}
+/* 🖨 « Imprimer » depuis la galerie (menu de la photo) : tout le monde si Alexis l'a permis sur la télécommande, Alexis toujours.
+   Une même photo n'entre qu'une fois à la fois dans la file (pas de rafale de tirages). */
+function impDemG_(album, req) {
+  const c = impConf_(album), admin = req.pw && String(req.pw) === props_().getProperty('ADMIN_PW');
+  if (!admin && !c.galerie) return { ok: false, error: 'impression fermée' };
+  const id = String(req.id || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'photo' };
+  const f = inAlbum_(id, album); if (!f || !/^image\/(jpeg|png|webp)$/i.test(f.getMimeType())) return { ok: false, error: 'photo' };
+  if (impQ_().some(x => x.a === album && x.id === id)) return { ok: false, error: 'déjà en cours' };
+  const who = String(req.name || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Galerie';
+  const n = admin ? Math.max(1, Math.min(10, Math.floor(+req.n || 1))) : c.libre ? Math.max(1, Math.min(c.max, Math.floor(+req.n || 1))) : c.nb;
+  const r = impAdd_(album, id, n, (admin ? 'Alexis' : who) + ' (galerie)'); return r.ok ? { ok: true, n: n } : r;
 }
 /* le Mac : « je suis là » (état de l'imprimante) + les tirages à faire, et les albums dont il garde une copie locale */
 function impNext_(req) {

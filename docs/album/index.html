@@ -788,6 +788,32 @@ async function openLb(i){
         ps.on("change", upd); CM.upd = upd; upd(); comLoad();
       }
     });
+    /* 🖨 Imprimer : tout le monde si Alexis l'a ouvert sur la télécommande (« Depuis la galerie »), Alexis toujours.
+       Le tirage part vers le Mac (ou la borne) relié à la DNP ; nombre fixe, ou au choix si Alexis l'a laissé libre. */
+    pswp.ui.registerElement({
+      name: "imp", order: 6, isButton: true, tagName: "button", title: "Imprimer cette photo",
+      html: '<span style="font-size:17px;line-height:1">🖨</span>',
+      onInit: (el, ps) => {
+        const pop = document.createElement("div"); pop.className = "rawpop"; pop.hidden = true; ps.element.appendChild(pop);
+        const cur = () => { const d = ps.currSlide && ps.currSlide.data; return d && d.fid; };
+        const ok = f => { const p = f && PH.get(f); return !!(p && (IMPG.on || BO.role === "admin") && !isRawName(p.name) && /^image\/(jpeg|png|webp)$/i.test(p.mimeType || "")); };
+        const upd = () => { pop.hidden = true; el.style.display = ok(cur()) ? "" : "none"; };
+        const envoi = async (f, n) => { pop.hidden = false; pop.innerHTML = "<p>⏳ Envoi à l'imprimante…</p>";
+          try{ const j = await boCall(Object.assign({ action: "impdemg", id: f, n, name: LK.name || "" }, BO.role === "admin" ? { pw: BO.pw } : {}));
+            pop.innerHTML = j.ok ? `<p style="opacity:1">🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"} au photobooth.</p>`
+              : `<p style="opacity:1">${j.error === "déjà en cours" ? "Cette photo est déjà en cours d'impression." : j.error === "impression fermée" ? "L'impression n'est plus ouverte." : "Impression impossible pour l'instant."}</p>`;
+          }catch(e){ pop.innerHTML = "<p style=\"opacity:1\">Pas de connexion : réessayez dans un instant.</p>"; }
+          setTimeout(() => { pop.hidden = true; }, 3500); };
+        el.addEventListener("click", async e => { e.stopPropagation(); const f = cur(); if(!ok(f)) return; if(!pop.hidden){ pop.hidden = true; return; }
+          if(BO.role !== "admin" && !LK.name){ LK.name = await askName(); if(!LK.name) return; }
+          const max = BO.role === "admin" ? 5 : IMPG.libre ? Math.max(1, Math.min(5, IMPG.max || 1)) : 0;
+          if(!max) return envoi(f, IMPG.nb || 1);
+          pop.innerHTML = "<p>Combien de tirages ?</p>" + Array.from({ length: max }, (_, i) => `<a href="#" data-n="${i + 1}">🖨 ${i + 1}</a>`).join(""); pop.hidden = false;
+          pop.querySelectorAll("[data-n]").forEach(a => a.onclick = ev => { ev.preventDefault(); envoi(f, +a.dataset.n); }); });
+        pop.addEventListener("click", e => e.stopPropagation());
+        ps.on("change", upd); ps.on("pointerDown", () => { pop.hidden = true; }); IMPG.upd = upd; upd(); impgLoad();
+      }
+    });
     pswp.ui.registerElement({
       name: "priv", order: 7, isButton: true, tagName: "button", title: "Masquer au public",
       html: '<span style="font-size:17px;line-height:1">🔓</span>',
@@ -861,7 +887,7 @@ async function openLb(i){
     });
   });
   /* 🏷 légendes des icônes (téléphone) : un mot sous chaque bouton, qui suit l'état de la photo */
-  const LEG = { close: "Fermer", modele: "Modèle", fav: el => /Retirer/.test(el.title) ? "Best of ✓" : "Best of", mode: "N&B/Coul.", like: el => /Retirer/.test(el.title) ? "Favori ✓" : "Favori", com: "Avis", priv: el => /Masqué au public \(/.test(el.title) ? "Privée" : "Publique", del: "Supprimer", cover: "Couverture", edit: "Retoucher", dl: "Télécharger", raw: "Original", zoom: "Zoom" };
+  const LEG = { close: "Fermer", modele: "Modèle", fav: el => /Retirer/.test(el.title) ? "Best of ✓" : "Best of", mode: "N&B/Coul.", like: el => /Retirer/.test(el.title) ? "Favori ✓" : "Favori", com: "Avis", priv: el => /Masqué au public \(/.test(el.title) ? "Privée" : "Publique", del: "Supprimer", cover: "Couverture", imp: "Imprimer", edit: "Retoucher", dl: "Télécharger", raw: "Original", zoom: "Zoom" };
   const legendes = () => { const bar = pswp.element && pswp.element.querySelector(".pswp__top-bar"); if(!bar) return;
     bar.querySelectorAll(".pswp__button").forEach(el => { const k = Object.keys(LEG).find(n => el.classList.contains("pswp__button--" + n)); if(!k) return;
       const v = typeof LEG[k] === "function" ? LEG[k](el) : LEG[k]; if(el.dataset.l !== v) el.dataset.l = v; }); };
@@ -1382,6 +1408,10 @@ function askName(){ return new Promise(res => {
   const inp = d.querySelector("input"); d.querySelector("button").onclick = () => { d.remove(); res(""); };
   d.querySelector("form").onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if(v.length < 2){ inp.focus(); return; } try{ localStorage.setItem("invite_nom", v); }catch(x){} d.remove(); res(v); };
   document.body.appendChild(d); setTimeout(() => inp.focus(), 50); }); }
+/* 🖨 impression depuis la galerie : réglage relu à chaque ouverture de la visionneuse (au plus une fois par minute) */
+const IMPG = { on: false, at: 0, upd: null };
+function impgLoad(){ if(Date.now() - IMPG.at < 60e3) return; IMPG.at = Date.now();
+  boCall({ action: "impgal" }).then(j => { if(j.ok){ Object.assign(IMPG, j); if(IMPG.upd) IMPG.upd(); } }).catch(() => {}); }
 async function toggleLike(id){
   if(!LK.name){ LK.name = await askName(); if(!LK.name) return false; await likesLoad(); }
   const on = !LK.mine.has(id); on ? LK.mine.add(id) : LK.mine.delete(id); LK.counts[id] = Math.max(0, (LK.counts[id] || 0) + (on ? 1 : -1));
