@@ -61,7 +61,7 @@ function handle_(req) {
     if (req.action === 'coms') return { ok: true, counts: comCounts_(al) };
     if (req.action === 'comget') return { ok: true, list: (comData_(al).c[String(req.id || '')] || []).map((x, i) => Object.assign({ i: i }, x)) };
     if (req.action === 'com' || req.action === 'comdel') { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return req.action === 'com' ? com_(al, req) : comDel_(al, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'parties') return Object.assign({ ok: true, livre: livreOn_(al), portraits: (portConf_(al) || {}).hotes || [] }, partiesHeures_(al));   // 🎉 heures des grandes parties (onglet « Vos photos » rangé par partie)
+    if (req.action === 'parties') return Object.assign({ ok: true, livre: livreOn_(al), fetes: ogmQui_(al), portraits: (portConf_(al) || {}).hotes || [] }, partiesHeures_(al));   // 🎉 heures des grandes parties (onglet « Vos photos » rangé par partie)
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
   }
   if ((req.action === 'urgget' || req.action === 'urgset') && !req.evt) {   // ⭐ urgences, réglage général (sans album)
@@ -120,7 +120,7 @@ function handle_(req) {
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, chat: !chatData_(album).off, imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, chat: !chatData_(album).off, imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
@@ -1429,7 +1429,7 @@ function gstList_(album) {
     const it = fo.getFiles(); let lus = 0;
     while (it.hasNext() && lus < 400) { const f = it.next(); lus++; if (!/^audio\//.test(f.getMimeType()) || f.isTrashed()) continue;
       const m = items[f.getId()] || {}; if (!m.t || m.hide) continue; let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive) continue;
-      out.push({ id: f.getId(), v: 0, txt: 1, msg: String(m.t).slice(0, 1500), k: 'audio', who: m.who || x.invite || '', t: '', defi: '', table: '', le: x.le || f.getDateCreated().toISOString() }); } } } catch (e) {}
+      out.push({ id: f.getId(), v: 0, txt: 1, msg: String(m.t).slice(0, 1500), k: 'audio', who: m.who || x.invite || (OGM_RX.test(f.getName()) ? ogmQui_(album) : ''), t: '', defi: '', table: '', le: x.le || f.getDateCreated().toISOString() }); } } } catch (e) {}
   out.sort((a, b) => String(b.le).localeCompare(String(a.le)));
   const r = { ok: true, res: out.slice(0, 400) }; try { c.put('gl_' + album, JSON.stringify(r), 20); } catch (e) {}
   return r;
@@ -1648,6 +1648,8 @@ function loText_(album, id) {
   try { const fo = audioFolder_(album, false); if (!fo) return ''; const it = fo.getFilesByName('_livredor.json'); if (!it.hasNext()) return '';
     const d = JSON.parse(it.next().getBlob().getDataAsString()); return String(((d.items || {})[id] || {}).t || ''); } catch (e) { return ''; }
 }
+/* 💌 le message d'accueil (OGM) est celui des personnes fêtées : signé de leurs prénoms (champ « Prénoms » de la fiche, sinon le titre) */
+function ogmQui_(album) { const f = (espData_(album) || {}).fiche || {}; return String(f.prenoms || f.titre || '').replace(/\s+/g, ' ').trim().slice(0, 80); }
 function ogmFile_(album) {
   const fo = audioFolder_(album, false); if (!fo) return null;
   const it = fo.getFiles(); while (it.hasNext()) { const f = it.next(); if (OGM_RX.test(f.getName())) return f; } return null;

@@ -309,7 +309,7 @@ const partieDe = (P, p, when) => { if(!P || !P.date) return ""; const w = when(p
   const jour = w.slice(0, 4) + "-" + w.slice(4, 6) + "-" + w.slice(6, 8), dj = Math.round((new Date(jour + "T00:00") - new Date(P.date + "T00:00")) / 864e5); if(dj < 0 || dj > 1) return "";
   const m = dj * 1440 + +w.slice(8, 10) * 60 + +w.slice(10, 12); let k = ""; P.liste.forEach(x => { if(m >= x.m - 15) k = x.k; }); return k; };
 const TRIV = "23";
-const LOV = "10";
+const LOV = "11";
 async function openTri(){ try{ const m = await import("./tri.js?v=" + TRIV); $("bom").hidden = true; m.openTri(); }catch(e){ console.error(e); alert("Le tri automatique n'a pas pu s'ouvrir."); } }
 const isRawName = n => /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i.test(n || "");
 const rawThumb = (id, w) => { const t = RAWTH.get(id); if(t) return `https://lh3.googleusercontent.com/d/${encodeURIComponent(t.tid)}=w${w}`; const b = RAWBLOB.get(id); return b ? (w > 700 && b.l ? b.l : b.s) : ""; };

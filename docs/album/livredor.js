@@ -73,8 +73,13 @@ async function loadData(s){
 const canEdit = () => !!A().BO.role;           /* Alexis et clients connectés */
 const autoHidden = (f, it) => it.hide === true || (it.hide === undefined && ((it.dur != null && it.dur < 2.5) || /\b(vide|bruit|fragment|silence|cri)\b/i.test(nice(f.name)) || /^\s*\[.*\]\s*$/.test(it.t || "")));
 
+/* 💌 prénoms des personnes fêtées (fiche de l'événement) : signent le message d'accueil (OGM) */
+async function fetes(s){ if(s.fetes === undefined){ try{ const j = await A().boCall({ action: "parties" }); s.fetes = (j && j.fetes) || ""; }catch(e){ s.fetes = ""; } } return s.fetes; }
+const ogmHead = (s, it) => (it.who || s.fetes) ? (it.who || s.fetes) + " · message d'accueil" : "Annonce d'accueil";
+
 export async function renderAudio(s, host, opts = {}){
   ensureCss(); const a = A(), d = await loadData(s);
+  if(s.photos.some(isOGM)) await fetes(s);
   const files = s.photos.slice().sort((x, y) => (isOGM(y) - isOGM(x)) || x.name.localeCompare(y.name, "fr", { numeric: true }));
   const showHidden = !!s.loShowHidden, admin = a.BO.role === "admin";
   const wrap = document.createElement("div"); wrap.className = "lo"; host.appendChild(wrap);
@@ -98,7 +103,7 @@ function card(s, f, d){
   const a = A(), it = d.items[f.id] || {}, hid = autoHidden(f, it), ogm = isOGM(f);
   const c = document.createElement("article"); c.className = "card" + (ogm ? " ogm" : "") + (hid ? " hid" : ""); c.dataset.id = f.id;
   const who = it.who || nice(f.name);
-  c.innerHTML = `<div class="hd"><b>${esc(ogm ? "Annonce d'accueil" : who)}</b><small>${num(f.name) ? "n° " + num(f.name) : ""}${it.dur ? " · " + mmss(it.dur) : ""}</small></div>
+  c.innerHTML = `<div class="hd"><b>${esc(ogm ? ogmHead(s, it) : who)}</b><small>${num(f.name) ? "n° " + num(f.name) : ""}${it.dur ? " · " + mmss(it.dur) : ""}</small></div>
     <audio controls preload="none"></audio>
     <div class="tx${it.t ? "" : " none"}">${it.t ? esc(it.t) : "Transcription à venir."}</div>
     <div class="meta"></div>`;
@@ -135,7 +140,7 @@ async function put(s, d, items, who){
 
 function edit(s, f, d, c){
   const it = d.items[f.id] || {}, box = document.createElement("div"); box.className = "ed";
-  box.innerHTML = `<label>Signé par<input type="text" maxlength="80" value="${esc(it.who || nice(f.name))}"></label>
+  box.innerHTML = `<label>Signé par<input type="text" maxlength="80" value="${esc(it.who || (isOGM(f) && s.fetes) || nice(f.name))}"></label>
     <label>Transcription<textarea maxlength="5000">${esc(it.t || "")}</textarea></label>
     <div class="acts"><button type="button" data-x>Annuler</button><button type="button" class="ok" data-ok>Enregistrer</button></div>`;
   const tx = c.querySelector(".tx"), meta = c.querySelector(".meta"); tx.hidden = true; meta.hidden = true; c.appendChild(box);
@@ -234,7 +239,7 @@ async function downloadAll(s, files, d, st){
     const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: "mm", format: "a4" }), W = 170, title = document.getElementById("title").textContent || "Livre d'or audio";
     const clean = t => String(t || "").replace(/[^\u0000-ÿ«»’…–—œŒ€]/g, "");
     let y = 22; pdf.setFont("helvetica", "bold"); pdf.setFontSize(18); pdf.text(clean(title) + " — Livre d'or audio", 20, y); y += 12;
-    files.forEach(f => { const it = d.items[f.id] || {}; const head = (isOGM(f) ? "Annonce d'accueil" : clean(it.who || nice(f.name))) + (it.dur ? "  (" + mmss(it.dur) + ")" : "");
+    files.forEach(f => { const it = d.items[f.id] || {}; const head = (isOGM(f) ? clean(ogmHead(s, it)) : clean(it.who || nice(f.name))) + (it.dur ? "  (" + mmss(it.dur) + ")" : "");
       const body = pdf.splitTextToSize(clean(it.t || "(sans transcription)"), W);
       if(y + 8 + body.length * 5.2 > 280){ pdf.addPage(); y = 20; }
       pdf.setFont("helvetica", "bold"); pdf.setFontSize(12); pdf.text(head, 20, y); y += 6;
@@ -243,7 +248,8 @@ async function downloadAll(s, files, d, st){
     st("Téléchargement des messages…");
     const { downloadZip } = await import("https://cdn.jsdelivr.net/npm/client-zip@2.4.5/index.js");
     const items = [{ name: "Livre d'or - transcriptions.pdf", input: pdfBlob }];
-    let k = 0; for(const f of files){ k++; st(`Préparation des messages ${k}/${files.length}…`); try{ const p = await playable(f); items.push({ name: p.name, input: p.blob }); }catch(e){ console.warn(f.name, e); } }
+    const it0 = f => d.items[f.id] || {};   // le fichier du téléphone garde son nom OGM.MP3 dans Drive ; seule la copie du ZIP porte les prénoms
+    let k = 0; for(const f of files){ k++; st(`Préparation des messages ${k}/${files.length}…`); try{ const p = await playable(f); items.push({ name: isOGM(f) && (it0(f).who || s.fetes) ? "000 - " + (it0(f).who || s.fetes).replace(/[\\/:*?"<>|]/g, " ") + " (message d'accueil)." + (p.name.split(".").pop() || "mp3").toLowerCase() : p.name, input: p.blob }); }catch(e){ console.warn(f.name, e); } }
     st("Création du fichier ZIP…");
     const blob = await downloadZip(items).blob();
     const zip = new Blob([blob], { type: "application/zip" }), zn = (title + " - Livre d'or audio.zip").replace(/[\\/:*?"<>|]/g, "-");

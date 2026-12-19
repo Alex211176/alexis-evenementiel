@@ -173,7 +173,7 @@ function messages(box){
 function vocal(acc){
   const box = document.createElement("section"); box.className = "moi"; box.id = "voc"; $("pr").before(box);
   box.innerHTML = `<h2>💌 Le livre d'or</h2><p>Un mot, un souvenir, une chanson : par écrit, en vocal ou en vidéo, votre message rejoindra le livre d'or de l'album.</p>
-    ${acc ? `<p style="margin-top:14px;color:var(--ink)">Écoutez d'abord le message d'accueil :</p><audio controls preload="none" style="width:100%;margin-top:6px" id="vocAcc"></audio>${acc.t ? `<p class="note" style="margin:6px 0 0;font-style:italic;text-align:left">${esc(acc.t)}</p>` : ""}` : ""}
+    ${acc ? `<p style="margin-top:14px;color:var(--ink)">Écoutez d'abord le message ${acc.who ? (/^[aeiouyhéèêàâîôû]/i.test(acc.who) ? "d'" : "de ") + esc(acc.who) : "d'accueil"} :</p><audio controls preload="none" style="width:100%;margin-top:6px" id="vocAcc"></audio>${acc.t ? `<p class="note" style="margin:6px 0 0;font-style:italic;text-align:left">${esc(acc.t)}</p>` : ""}` : ""}
     <p style="margin:16px 0 4px;color:var(--ink);font-size:15px">Qui pourra l'écouter ?</p>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="public" checked> Tous les visiteurs de l'album</label>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="prive"> Seulement les organisateurs de l'événement</label>
