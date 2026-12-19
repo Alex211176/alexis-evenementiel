@@ -54,7 +54,7 @@ body.t-blanc #bar{background:linear-gradient(transparent,rgba(246,242,234,.95));
 #spl img{max-width:86vw;max-height:72vh;border-radius:1.6vh;box-shadow:0 0 0 .5vh #ffd60a,0 3vh 8vh rgba(0,0,0,.7);animation:splpop .9s cubic-bezier(.2,.9,.3,1.25)}
 #spl .w{font-size:3vh;color:#fff;opacity:.9}
 @keyframes splpop{from{opacity:0;transform:scale(.6) rotate(-4deg)}to{opacity:1;transform:none}}@keyframes pulse{to{transform:scale(1.06)}}
-#clt{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#2a2238,#07060b);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:apparait .6s;z-index:7}
+#clt{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#2a2238,#07060b);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:apparait .6s;z-index:10}
 #clt h1{font:400 8vh Georgia,serif;margin:0 0 4vh}
 #clt ol{list-style:none;margin:0;padding:0;width:min(80vw,110vh)}
 #clt li{display:flex;justify-content:space-between;font-size:4.4vh;padding:1.4vh 2vw;border-bottom:1px solid rgba(255,255,255,.12)}
@@ -151,7 +151,8 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
   let eclVus = null, eclFile = [], eclTous = [], eclOn = false, eclT = 0;
   function eclairs(L){ L = (L || []).filter(x => !x.att); eclTous = L; if((E.src || {}).eclair === false){ eclFile = []; return; }
     if(eclVus === null){ eclVus = new Set(L.map(x => x.id)); return; } L.slice().reverse().forEach(x => { if(!eclVus.has(x.id)){ eclVus.add(x.id); eclFile.push(x); } }); if(!eclOn) eclSuivant(); }
-  function eclSuivant(){ const el = $("ecl"); let x = eclFile.shift();
+  function eclSuivant(){ const el = $("ecl"); if(prioOn || !$("clt").hidden){ el.hidden = true; eclOn = false; clearTimeout(eclT); eclT = setTimeout(eclSuivant, 5000); return; }   // ⭐ priorité à l'écran : les messages éclairs attendent
+    let x = eclFile.shift();
     if(!x || (E.src || {}).eclair === false){ eclOn = false; el.hidden = true; return; }
     eclOn = true; el.innerHTML = `⚡ <b>${esc(x.n)}</b>${esc(x.t)}`; el.hidden = false; el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
     clearTimeout(eclT); eclT = setTimeout(() => { el.hidden = true; eclT = setTimeout(eclSuivant, 1500); }, 8000); }
@@ -166,9 +167,10 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
   const ko = (x, w) => !!x && !x.txt && (PRE.get(x.id + "@" + (w || W)) || {}).st === "ko";
   const pret = (x, w) => !!x && (x.txt || (PRE.get(x.id + "@" + (w || W)) || {}).st === "ok");
   const SPL = []; let splOn = false;
-  function splash(){ if(splOn || !SPL.length) return; const occupe = !$("clt").hidden || !$("ann").hidden || pause; if(occupe){ setTimeout(splash, 4000); return; }
+  function splash(){ if(splOn || !SPL.length) return; const occupe = !$("clt").hidden || !$("ann").hidden || pause || prioOn; if(occupe){ setTimeout(splash, 4000); return; }
     const x = SPL.shift(); if(!montre(x) || !TOUT.some(y => y.id === x.id && !y.att)) return splash();   // masquée entre-temps : on saute
-    splOn = true; pre(x).then(bon => { if(!bon){ splOn = false; return splash(); }   // pas chargée : on ne la montre pas à moitié
+    splOn = true; pre(x).then(bon => { if(!bon){ splOn = false; return splash(); }
+    if(prioOn || !$("clt").hidden){ SPL.unshift(x); splOn = false; return setTimeout(splash, 4000); }   // ⭐ priorité lancée entre-temps : la nouveauté attend   // pas chargée : on ne la montre pas à moitié
     const el = $("spl"), dur = SPL.length ? 4500 : 6500;
     el.innerHTML = `<div class="t">✨ Nouveau${x.v ? "lle vidéo" : ""} !</div><img src="${th(x.id, W)}" alt="" onerror="this.style.visibility='hidden'"><div class="w">${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who || "")}</div>`;
     el.hidden = false; setTimeout(() => { el.hidden = true; splOn = false; setTimeout(splash, 400); }, dur); }); }
@@ -214,14 +216,21 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
       if(!local) appliquer(e); }catch(e){ if(e.reseau) horsLigne(true); }
   }
   function commande(c){
-    if(c.a === "next"){ fermer(); pause = false; $("pz").hidden = true; suivant(); } else if(c.a === "prev"){ fermer(); precedent(); }
+    if(c.a === "next"){ fermer(); pause = false; $("pz").hidden = true; if(!finPrio()) suivant(); } else if(c.a === "prev"){ fermer(); precedent(); }
     else if(c.a === "pause"){ pause = true; clearTimeout(tmr); $("pz").hidden = false; } else if(c.a === "play"){ pause = false; $("pz").hidden = true; suivant(); }
     else if(c.a === "cl") classement(false, suivant); else if(c.a === "pod") classement(true);
-    else if(c.a === "ann") annonce("", c.txt, true); else if(c.a === "off") fermer();
-    else if(c.a === "rev") reveler(c.txt);
-    else if(c.a === "msg" && c.id){ const x = TOUT.find(y => y.id === c.id); if(x){ fermer(); montrer(x); } }
+    else if(c.a === "ann") annonce("", c.txt, true); else if(c.a === "off"){ fermer(); finPrio(); }
+    else if(c.a === "rev"){ devant(); reveler(c.txt); }
+    else if(c.a === "msg" && c.id){ const x = TOUT.find(y => y.id === c.id); if(x) prioritaire(x); }
   }
   function fermer(){ $("clt").hidden = true; clearTimeout($("clt")._t); $("ann").hidden = true; }
+  /* ⭐ priorité : ce qu'Alexis lance depuis la télécommande (élément choisi, révélation) passe tout de suite, devant tout le reste
+     (nouveautés en grand, messages éclairs, classement automatique), même en mode mosaïque ou pellicule ; ensuite l'écran reprend son cours */
+  let prioOn = false, prioFin = 0;
+  function devant(){ $("spl").hidden = true; splOn = false; $("ecl").hidden = true; clearTimeout(eclT); eclOn = false; }
+  function prioritaire(x){ fermer(); devant(); clearTimeout(tmr); prioOn = true; prioFin = x.v ? 0 : Date.now() + Math.max(dur, 20000);   // une photo reste au moins 20 s, une vidéo jusqu'à sa fin
+    $("mos").hidden = true; $("pel").hidden = true; $("s").hidden = false; montrer(x); }
+  function finPrio(){ if(!prioOn) return false; prioOn = false; prioFin = 0; demarrer(); return true; }
   function demarrer(){ clearTimeout(tmr); cur = null; qrVu(); $("mos").hidden = E.mode !== "mosaique"; $("pel").hidden = E.mode !== "pellicule"; $("s").hidden = E.mode === "mosaique" || E.mode === "pellicule";
     $("s").innerHTML = ""; $("bar").hidden = true; if(E.mode === "mosaique") return mosaique(true); if(E.mode === "pellicule") return pellicule(true); suivant(); }
   function legende(x){ const tag = (x.nouveau ? '<span class="tag new">Nouveau</span>' : "") + (libelle[x.k] ? `<span class="tag">${libelle[x.k]}</span>` : "");
@@ -243,6 +252,8 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
     x.nouveau = 0;
   }
   function prochain(){ if(pause) return;
+    if(prioOn){ if(Date.now() < prioFin){ clearTimeout(tmr); tmr = setTimeout(prochain, prioFin - Date.now()); return; } if(finPrio()) return; }
+    if(!$("clt").hidden){ clearTimeout(tmr); tmr = setTimeout(prochain, 3000); return; }   // révélation / podium à l'écran : rien ne passe devant
     if(M && M.lance && clTmr && Date.now() > clTmr){ clTmr = Date.now() + 4 * 60000; return classement(false, prochain); }   // classement toutes les 4 min
     suivant(); }
   function suivant(){ if(E.mode === "mosaique") return mosaique(false); if(E.mode === "pellicule") return;
