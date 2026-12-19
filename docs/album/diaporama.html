@@ -215,7 +215,7 @@ body.souris #hl{opacity:.95}
   function montrer(x){
     clearTimeout(tmr); cur = x; const s = $("s"); s.innerHTML = ""; $("vide").hidden = true;
     let ok = false; const fini = () => { if(!ok){ ok = true; prochain(); } };
-    if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><small style="display:block;font-size:2vh;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin-bottom:2vh">${x.k === "audio" ? "🎙 Livre d'or · message vocal" : "💌 Livre d'or"}</small><q>${esc(x.msg)}</q>${x.who ? `<b>— ${esc(x.who)}</b>` : ""}</div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
+    if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><small style="display:block;font-size:2vh;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin-bottom:2vh">${x.k === "audio" ? "🎙 Livre d'or · message vocal" : "💌 Livre d'or"}</small><q>${esc(String(x.msg).trim().replace(/^[«"“\s]+|[»"”\s]+$/g, ""))}</q>${x.who ? `<b>— ${esc(x.who)}</b>` : ""}</div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
     $("fond").style.backgroundImage = `url("${th(x.id, 400)}")`;
     let el;
     if(x.v){ el = document.createElement("video"); { const v = el; vidSrc(x.id).then(u => { if(!v.isConnected) return; v.src = u; clearTimeout(tmr); tmr = setTimeout(fini, x.k === "message" ? 120000 : 45000); v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }); } el.autoplay = true; el.muted = !E.son; el.playsInline = true; el.poster = th(x.id, W);

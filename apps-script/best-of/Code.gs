@@ -1429,7 +1429,7 @@ function gstList_(album) {
     const it = fo.getFiles(); let lus = 0;
     while (it.hasNext() && lus < 400) { const f = it.next(); lus++; if (!/^audio\//.test(f.getMimeType()) || f.isTrashed()) continue;
       const m = items[f.getId()] || {}; if (!m.t || m.hide) continue; let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive) continue;
-      out.push({ id: f.getId(), v: 0, txt: 1, msg: String(m.t).slice(0, 1500), k: 'audio', who: m.who || x.invite || (OGM_RX.test(f.getName()) ? ogmQui_(album) : ''), t: '', defi: '', table: '', le: x.le || f.getDateCreated().toISOString() }); } } } catch (e) {}
+      out.push({ id: f.getId(), v: 0, txt: 1, msg: String(m.t).slice(0, 1500), k: 'audio', who: OGM_RX.test(f.getName()) ? ((m.who && !OGM_RX.test(m.who) ? m.who : '') || ogmQui_(album)) : (m.who || x.invite || ''), t: '', defi: '', table: '', le: x.le || f.getDateCreated().toISOString() }); } } } catch (e) {}
   out.sort((a, b) => String(b.le).localeCompare(String(a.le)));
   const r = { ok: true, res: out.slice(0, 400) }; try { c.put('gl_' + album, JSON.stringify(r), 20); } catch (e) {}
   return r;

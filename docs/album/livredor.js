@@ -75,7 +75,8 @@ const autoHidden = (f, it) => it.hide === true || (it.hide === undefined && ((it
 
 /* 💌 prénoms des personnes fêtées (fiche de l'événement) : signent le message d'accueil (OGM) */
 async function fetes(s){ if(s.fetes === undefined){ try{ const j = await A().boCall({ action: "parties" }); s.fetes = (j && j.fetes) || ""; }catch(e){ s.fetes = ""; } } return s.fetes; }
-const ogmHead = (s, it) => (it.who || s.fetes) ? (it.who || s.fetes) + " · message d'accueil" : "Annonce d'accueil";
+const ogmWho = (s, it) => (it.who && !/\bOGM\b|annonce|accueil/i.test(it.who) ? it.who : "") || s.fetes || "";   // « OGM » (nom du fichier) ne compte pas comme signature
+const ogmHead = (s, it) => ogmWho(s, it) ? ogmWho(s, it) + " · message d'accueil" : "Annonce d'accueil";
 
 export async function renderAudio(s, host, opts = {}){
   ensureCss(); const a = A(), d = await loadData(s);
@@ -140,7 +141,7 @@ async function put(s, d, items, who){
 
 function edit(s, f, d, c){
   const it = d.items[f.id] || {}, box = document.createElement("div"); box.className = "ed";
-  box.innerHTML = `<label>Signé par<input type="text" maxlength="80" value="${esc(it.who || (isOGM(f) && s.fetes) || nice(f.name))}"></label>
+  box.innerHTML = `<label>Signé par<input type="text" maxlength="80" value="${esc((isOGM(f) && ogmWho(s, it)) || it.who || nice(f.name))}"></label>
     <label>Transcription<textarea maxlength="5000">${esc(it.t || "")}</textarea></label>
     <div class="acts"><button type="button" data-x>Annuler</button><button type="button" class="ok" data-ok>Enregistrer</button></div>`;
   const tx = c.querySelector(".tx"), meta = c.querySelector(".meta"); tx.hidden = true; meta.hidden = true; c.appendChild(box);
@@ -249,7 +250,7 @@ async function downloadAll(s, files, d, st){
     const { downloadZip } = await import("https://cdn.jsdelivr.net/npm/client-zip@2.4.5/index.js");
     const items = [{ name: "Livre d'or - transcriptions.pdf", input: pdfBlob }];
     const it0 = f => d.items[f.id] || {};   // le fichier du téléphone garde son nom OGM.MP3 dans Drive ; seule la copie du ZIP porte les prénoms
-    let k = 0; for(const f of files){ k++; st(`Préparation des messages ${k}/${files.length}…`); try{ const p = await playable(f); items.push({ name: isOGM(f) && (it0(f).who || s.fetes) ? "000 - " + (it0(f).who || s.fetes).replace(/[\\/:*?"<>|]/g, " ") + " (message d'accueil)." + (p.name.split(".").pop() || "mp3").toLowerCase() : p.name, input: p.blob }); }catch(e){ console.warn(f.name, e); } }
+    let k = 0; for(const f of files){ k++; st(`Préparation des messages ${k}/${files.length}…`); try{ const p = await playable(f); items.push({ name: isOGM(f) && ogmWho(s, it0(f)) ? "000 - " + ogmWho(s, it0(f)).replace(/[\\/:*?"<>|]/g, " ") + " (message d'accueil)." + (p.name.split(".").pop() || "mp3").toLowerCase() : p.name, input: p.blob }); }catch(e){ console.warn(f.name, e); } }
     st("Création du fichier ZIP…");
     const blob = await downloadZip(items).blob();
     const zip = new Blob([blob], { type: "application/zip" }), zn = (title + " - Livre d'or audio.zip").replace(/[\\/:*?"<>|]/g, "-");
