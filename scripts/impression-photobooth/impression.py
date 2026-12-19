@@ -200,7 +200,8 @@ def propre(nom):
 
 
 def synchro(albums):
-    """Copie locale de toutes les photos photobooth des albums où l'impression est active."""
+    """Copie locale des photos photobooth des albums où l'impression est active : une photo par passage, pour ne jamais
+    retarder les tirages quand le débit est faible. Renvoie True s'il en reste à copier."""
     for a in albums:
         try:
             r = appel({"action": "impliste", "pw": CONFIG["pw"], "album": a})
@@ -208,14 +209,17 @@ def synchro(albums):
                 continue
             d = nom_dossier(albums, a); vus = lire_json(d / ".ids.json", {})
             neufs = [f for f in r["files"] if f["id"] not in vus]
-            for f in neufs:
+            for f in neufs[:1]:
                 p = d / propre(f["name"])
                 telecharger(a, f["id"], p); vus[f["id"]] = p.name
                 ecrire_json(d / ".ids.json", vus)
             if neufs:
-                dit(f"💾 {len(neufs)} photo(s) copiée(s) dans {d}")
+                dit(f"💾 photo copiée dans {d}" + (f" (encore {len(neufs) - 1})" if len(neufs) > 1 else ""))
+            if len(neufs) > 1:
+                return True
         except Exception as e:
             dit(f"⚠️ copie locale : {e}")
+    return False
 
 
 def boucle(c):
@@ -236,7 +240,11 @@ def boucle(c):
         albums = r.get("albums") or {}
         for j in r.get("q", []):
             if j["j"] in fait:   # déjà imprimé : la réponse s'était perdue
-                appel({"action": "impfait", "pw": c["pw"], "j": j["j"], "ok": True}); continue
+                try:
+                    appel({"action": "impfait", "pw": c["pw"], "j": j["j"], "ok": True})
+                except Exception as e:
+                    dit(f"⚠️ {e} (tirage déjà sorti, réponse renvoyée plus tard)")
+                continue
             if time.time() < erreurs.get(j["j"], 0):
                 continue
             try:
@@ -251,7 +259,9 @@ def boucle(c):
                 dit(f"⚠️ tirage en attente ({e}) · nouvel essai dans 30 s")
                 erreurs[j["j"]] = time.time() + 30   # reste dans la file : repart tout seul quand l'imprimante revient
         if time.time() - derniere_synchro > SYNC and albums:
-            derniere_synchro = time.time(); synchro(albums)
+            derniere_synchro = time.time()
+            if synchro(albums):
+                derniere_synchro = 0   # il en reste : la suivante au prochain tour, après les tirages
         time.sleep(PAUSE)
 
 
@@ -263,7 +273,10 @@ if __name__ == "__main__":
     if "--essai" in sys.argv:
         f = sys.argv[sys.argv.index("--essai") + 1]
         print(imprimer(CONFIG, f, 1)); sys.exit(0)
-    try:
-        boucle(CONFIG)
-    except KeyboardInterrupt:
-        print("\nArrêté.")
+    while True:
+        try:
+            boucle(CONFIG)
+        except KeyboardInterrupt:
+            print("\nArrêté."); break
+        except Exception as e:   # une erreur imprévue n'arrête jamais la soirée
+            dit(f"⚠️ erreur imprévue ({e}) : reprise dans 10 s"); time.sleep(10)
