@@ -735,7 +735,8 @@ async function photobooth(Q, who){
    Rapide : cadres et caméra préparés dès l'entrée ; la caméra reste allumée tant qu'on est dans le photobooth.
    Envoi invisible : une photo part quand l'invité passe à la suite (« Refaire » la jette), en tâche de fond, avec reprises. */
 const PBK = "pbmode_" + album;
-const PB = { t: null, stream: null, front: true, raf: 0, shots: [], idle: 0, busy: false, conv: 0 };
+const PB = { t: null, stream: null, front: true, raf: 0, shots: [], idle: 0, busy: false, conv: 0, hist: [] };
+const PBID = {};   // 🕘 identifiant dans l'album de chaque photo envoyée (pour la réimprimer depuis les miniatures)
 function pbEnter(){ store.set(PBK, "1"); pbMode(); }
 /* pb=1 dans l'adresse tant qu'on est dans le photobooth : « Partager › Sur l'écran d'accueil » crée une icône qui s'ouvre en plein écran, droit dans le photobooth */
 function pbUrl(on){ try{ const u = new URL(location.href); if(on) u.searchParams.set("pb", "1"); else u.searchParams.delete("pb"); if(u.href !== location.href) history.replaceState(history.state, "", u.href); }catch(e){} }
@@ -800,6 +801,9 @@ function pbMode(){
     #pbA{position:absolute;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:3;width:max-content;max-width:min(92vw,520px);background:rgba(255,255,255,.95);color:#1b1d1c;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.4);cursor:pointer}
     #pbm.verrou #pbQ,#pbm.verrou [data-q]{display:none!important}
     #pbV{position:absolute;left:0;top:0;width:70px;height:70px;z-index:4;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+    #pbm .dn{padding:3px;line-height:0;overflow:hidden;order:4} #pbm .dn img{height:54px;width:auto;max-width:100%;border-radius:6px;object-fit:cover}
+    #pbm .hg{width:100%;max-width:1100px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;overflow:auto;padding:4px;align-content:start;flex:1;min-height:0}
+    #pbm .hg button{background:none;border:0;padding:0;line-height:0;cursor:pointer} #pbm .hg img{width:100%;border-radius:8px}
     #pbA b{font-weight:500} #pbA span{margin-left:6px;opacity:.6}
   </style>`);
   let o = $("pbm"); if(!o){ o = document.createElement("div"); o.id = "pbm"; document.body.appendChild(o); }
@@ -840,7 +844,8 @@ const pbBar = (html) => `<div class="bar">${html}<button type="button" class="b 
 async function pbPrise(t){
   pbValide(); pbStop(); PB.t = t; PB.shots = [];
   $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div></div>
-    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button><button type="button" class="b" id="pbBk">🖼 Cadres</button><button type="button" class="b" id="pbSw">🔄 Caméra</button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
+    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button><button type="button" class="b" id="pbBk">🖼 Cadres</button><button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
+  $("pbLa").onclick = () => { if(!PB.busy) pbHist(t); }; pbDern();
   $("pbBk").onclick = pbChoix; $("pbCt").onclick = pbCote; $("pbSw").onclick = () => { PB.front = !PB.front; pbCamOff(); pbPrise(t); };
   const vid = document.createElement("video"); vid.playsInline = true; vid.muted = true;
   const [fond, cam] = await Promise.all([tplImage(t).catch(() => null), pbCam().then(async s => { vid.srcObject = s; await vid.play(); return true; }).catch(() => false)]);
@@ -884,13 +889,41 @@ function pbFin(t, fond){
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
     ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button><button type="button" class="b" id="pbSv">📥 Garder</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
-  PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, 3000);
+  PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, window.IMP && !(window.IMP.mode === "auto" && !window.IMP.libre) ? 7000 : 3000);   // 🖨 le temps de choisir d'imprimer
   $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
   pbImp(t);
   $("pbSv").onclick = async () => { clearTimeout(PB.idle); const bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + Date.now() + ".jpg", { type: "image/jpeg" });
     pbValide();
     try{ if(navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else { const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); } }catch(e){}
     pbPrise(t); };
+}
+/* 🕘 miniature de la dernière photo (dans la barre) : un toucher ouvre les photos précédentes, pour les revoir, imprimer ou garder */
+function pbDern(){ const b = $("pbLa"); if(!b) return; const h = PB.hist[0]; b.hidden = !h; if(h) b.innerHTML = `<img src="${h.u}" alt="Photos précédentes">`; }
+function pbHist(t){
+  pbValide(); pbStop(); clearTimeout(PB.idle);
+  const retour = () => { clearTimeout(PB.idle); pbPrise(t); }, veille = () => { clearTimeout(PB.idle); PB.idle = setTimeout(() => { if($("pbHg") || $("pbHv")) pbPrise(t); }, 25000); };   // sans toucher : retour en live
+  $("pbB").innerHTML = `<div class="vue"><div class="hg" id="pbHg">${PB.hist.map((h, i) => `<button type="button" data-h="${i}"><img src="${h.u}" alt=""></button>`).join("")}</div>
+    ${pbBar(`<button type="button" class="b" id="pbBa">📸 Retour</button>`)}</div><p class="msg">Touchez une photo pour la revoir${window.IMP ? " ou l'imprimer" : ""}.</p>`;
+  $("pbCt").onclick = pbCote; $("pbBa").onclick = retour; veille();
+  $("pbHg").onclick = e => { const b = e.target.closest("[data-h]"); if(b) vue(PB.hist[+b.dataset.h]); };
+  function vue(h){ veille();
+    $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbHv"><img class="res" src="${h.c.toDataURL("image/jpeg", .85)}" alt=""></div>
+      ${pbBar(`<button type="button" class="b" id="pbBa">← Photos</button>${window.IMP ? `<button type="button" class="b" id="pbHi">🖨 Imprimer</button>` : ""}<button type="button" class="b" id="pbHs">📥 Garder</button>`)}</div><p class="msg" id="pbM"></p>`;
+    $("pbCt").onclick = pbCote; $("pbBa").onclick = () => pbHist(t); $("pbHv").onclick = veille;
+    $("pbHs").onclick = async () => { veille(); const bl = await new Promise(ok => h.c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + Date.now() + ".jpg", { type: "image/jpeg" });
+      try{ if(navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(bl); a.download = f.name; a.click(); } }catch(e){} };
+    const msg = m => { const st = $("pbHv"); if(!st) return; const o = st.querySelector(".hm") || st.appendChild(Object.assign(document.createElement("div"), { className: "hm" }));
+      o.style.cssText = "position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.78);color:#fff;border-radius:99px;padding:12px 22px;font-size:18px;max-width:90%;text-align:center"; o.textContent = m; };
+    const imp = async n => { veille(); const id = PBID[h.tk]; if(!id){ msg("⏳ Photo encore en cours d'envoi, réessayez dans un instant."); return; }
+      const bar = $("pbHi").parentNode; bar.querySelectorAll("button").forEach(x => x.disabled = true); msg("⏳ Envoi à l'imprimante…");
+      try{ const j = await call({ action: "impdemg", id, n, name: pbWho() });
+        msg(j.ok ? `🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"}` : j.error === "déjà en cours" ? "Cette photo est déjà en cours d'impression." : j.error === "impression fermée" ? "Impression des photos précédentes fermée (télécommande › 🖨 › « Depuis la galerie »)." : "Impression impossible pour l'instant."); }
+      catch(e){ msg("Pas de connexion : réessayez dans un instant."); }
+      bar.querySelectorAll("button").forEach(x => x.disabled = false); };
+    if($("pbHi")) $("pbHi").onclick = () => { const I = window.IMP || {}; if(!I.libre) return imp(I.nb || 1);
+      const bar = $("pbHi").parentNode, n = Math.max(1, Math.min(5, I.max || 1)); $("pbHi").style.display = "none";
+      for(let i = n; i >= 1; i--){ const q = document.createElement("button"); q.type = "button"; q.className = "b"; q.textContent = "🖨 " + i; q.onclick = () => imp(i); bar.insertBefore(q, bar.firstChild); } };
+  }
 }
 /* 🖨 impression (réglée par Alexis sur la télécommande) :
    auto + nombre fixe → rien à toucher, chaque photo sort ; à la demande → bouton « 🖨 Imprimer » ;
@@ -913,8 +946,11 @@ function pbImp(t){
 setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok) window.IMP = f.imp || null; }).catch(() => {}); }, 60000);
 /* la photo acceptée rejoint la file d'envoi (invisible pour l'invité) */
 function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.conv++;
+  const tk = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  try{ const k = 260 / Math.max(a.c.width, a.c.height), m = document.createElement("canvas"); m.width = Math.round(a.c.width * k); m.height = Math.round(a.c.height * k); m.getContext("2d").drawImage(a.c, 0, 0, m.width, m.height);
+    PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0 }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
   (async () => { const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
-    try{ await outAdd({ pb: { who: pbWho(), shots: await Promise.all(a.shots.map(b64)), c: await b64(a.c), orig: "", imp: a.imp || 0 } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
+    try{ await outAdd({ pb: { who: pbWho(), shots: await Promise.all(a.shots.map(b64)), c: await b64(a.c), orig: "", imp: a.imp || 0, tk } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
 addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul
    dès que la connexion revient, ou à la prochaine ouverture de la page (même le lendemain). Repli en mémoire si IndexedDB est indisponible. */
@@ -935,7 +971,8 @@ async function outRun(){
         if(it.b){ await go(it.b); }
         else if(it.pb){ const x = it.pb;
           while(x.shots.length){ const j = await go({ action: "guestput", who: x.who, name: "booth-" + Date.now() + ".jpg", mime: "image/jpeg", data: x.shots[0] }); if(j === null) break; if(!x.orig) x.orig = j.id; x.shots.shift(); await outSet(it); }
-          await go({ action: "guestput", who: x.who, name: "photobooth-" + Date.now() + ".jpg", mime: "image/jpeg", pb: 1, orig: x.orig || "", imp: x.imp || 0, data: x.c }); }
+          const jf = await go({ action: "guestput", who: x.who, name: "photobooth-" + Date.now() + ".jpg", mime: "image/jpeg", pb: 1, orig: x.orig || "", imp: x.imp || 0, data: x.c });
+          if(jf && jf.id && x.tk) PBID[x.tk] = jf.id; }
         await outDel(it);
       }catch(e){ console.warn("envoi reporté", e); break; } }   // pas de réseau : on réessaiera plus tard, dans l'ordre
   }finally{ OUT.busy = false; outMaj(); }
