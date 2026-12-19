@@ -1443,6 +1443,7 @@ function albumPhotos_(album, root) {
   const deja = [GUEST_NAME, DEFI_NAME, MIS_NAME, BIN_NAME, PORT_NAME, 'Photobooth', MSG_NAME, BEST_NAME, HIST_NAME, REJ_NAME];
   const out = [], prend = (f, lim) => { const it = f.getFiles(); let lus = 0;
     while (it.hasNext() && lus < lim) { const x = it.next(); lus++; if (!/^image\//.test(x.getMimeType()) || /couverture|cover/i.test(x.getName())) continue;
+      let d = {}; try { d = JSON.parse(x.getDescription() || '{}'); } catch (e) {} if (d.prive) continue;   // 🔒 photo masquée au public : jamais à l'écran
       out.push({ id: x.getId(), v: 0, txt: 0, msg: '', k: 'alexis', who: '', t: '', por: '', defi: '', table: '', orig: '', le: x.getDateCreated().toISOString() }); } };
   try { prend(root, 200);
     const fs = root.getFolders();
