@@ -889,7 +889,7 @@ function pbFin(t, fond){
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
     ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button><button type="button" class="b" id="pbSv">📥 Garder</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
-  PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, window.IMP && !(window.IMP.mode === "auto" && !window.IMP.libre) ? 7000 : 3000);   // 🖨 le temps de choisir d'imprimer
+  PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, pbDelai() * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
   $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
   pbImp(t);
   $("pbSv").onclick = async () => { clearTimeout(PB.idle); const bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + Date.now() + ".jpg", { type: "image/jpeg" });
@@ -928,9 +928,15 @@ function pbHist(t){
 /* 🖨 impression (réglée par Alexis sur la télécommande) :
    auto + nombre fixe → rien à toucher, chaque photo sort ; à la demande → bouton « 🖨 Imprimer » ;
    nombre au choix de l'invité → le bouton ouvre 1, 2, 3… (sans choix en mode auto : le nombre prévu). Le tirage part avec la photo. */
+/* ⏱ durée de l'écran du résultat (la photo part, et s'imprime en auto, à la fin) : &delai=N dans l'adresse (secondes, gardé sur ce téléphone pour l'album),
+   sinon 5 s en impression auto, 7 s à la demande, 3 s sans impression */
+const pbDelai = () => { const v = +P.get("delai") || +store.get("pbdelai_" + album); if(v >= 1) return Math.min(60, v); const I = window.IMP; return !I ? 3 : I.mode === "auto" && !I.libre ? 5 : I.mode === "auto" ? 8 : 7; };
+if(+P.get("delai") >= 1) store.set("pbdelai_" + album, String(+P.get("delai")));
 function pbImp(t){
   const I = window.IMP; if(!I || !$("pbRe")) return;
-  if(I.mode === "auto" && !I.libre){ $("pbM").textContent = "🖨 Votre photo s'imprime !"; return; }
+  if(I.mode === "auto" && !I.libre){ const st = document.querySelector("#pbm .st"); if(!st) return;
+    st.insertAdjacentHTML("beforeend", `<div id="pbAu" style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:99px;padding:10px 20px;font-size:18px;max-width:92%;width:max-content;text-align:center"></div>`);
+    let n = pbDelai(); const tic = () => { const e = $("pbAu"); if(!e) return; e.textContent = "🖨 Impression dans " + n + " s · ↺ Refaire pour recommencer"; if(n-- > 1) setTimeout(tic, 1000); }; tic(); return; }
   const bar = $("pbSv").parentNode, b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbIm"; b.textContent = I.mode === "auto" ? "🖨 Combien ?" : "🖨 Imprimer"; bar.insertBefore(b, $("pbSv"));
   if(I.mode === "auto") $("pbM").textContent = "🖨 Votre photo s'imprime (" + I.nb + ")";
   const go = n => { clearTimeout(PB.idle); if(PB.attente) PB.attente.imp = n;
