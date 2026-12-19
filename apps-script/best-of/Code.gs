@@ -1418,13 +1418,12 @@ function tplListe_(album) { const c = CacheService.getScriptCache(), h = c.get('
 function gstList_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('gl_' + album); if (hit) return JSON.parse(hit);
   const out = [], root = DriveApp.getFolderById(album);
-  /* 📷 les photos d'Alexis (dossier « Photos Alexis » de l'album) passent aussi à l'écran (catégorie « alexis », réglable sur la télécommande) */
-  const alx = (() => { const fs = root.getFolders(); while (fs.hasNext()) { const f = fs.next(); if (/^photos\s+alexis\b/i.test(f.getName())) return f; } return null; })();
-  [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], [BIN_NAME, 'binome'], [PORT_NAME, 'portrait'], ['Photobooth', 'photobooth'], [MSG_NAME, 'message'], [alx, 'alexis']].forEach(([n, k]) => { const fo = typeof n === 'string' ? root.getFoldersByName(n) : (n ? { hasNext: () => true, next: () => n } : { hasNext: () => false }); if (!fo.hasNext()) return;
+  [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], [BIN_NAME, 'binome'], [PORT_NAME, 'portrait'], ['Photobooth', 'photobooth'], [MSG_NAME, 'message']].forEach(([n, k]) => { const fo = root.getFoldersByName(n); if (!fo.hasNext()) return;
     const it = fo.next().getFiles(); let lus = 0;
     while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!(/^(image|video)\//.test(m) || (k === 'message' && m === 'text/plain')) || f.isTrashed()) continue;
       let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive || x.ecl) continue;
       out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, txt: m === 'text/plain' ? 1 : 0, msg: x.txt || '', k: k, who: x.invite || '', t: x.missionT || x.defiT || (x.portrait ? 'Portrait de ' + x.portrait : '') || (x.binome && x.binome !== 'binôme' ? x.binome : '') || '', por: x.portrait || '', defi: x.defi || '', table: x.table || '', orig: x.orig || '', le: x.le || f.getDateCreated().toISOString() }); } });
+  albumPhotos_(album, root).forEach(x => out.push(x));   // 📷 toutes les photos de l'album (onglets d'Alexis)
   { const pbo = {}; out.forEach(x => { if (x.orig) pbo[x.orig] = 1; }); for (let i = out.length - 1; i >= 0; i--) if (pbo[out[i].id]) out.splice(i, 1); }   // l'écran montre la version template, pas l'original en double
   /* 🎙 livre d'or audio : la transcription des messages publics (dossier Audio, _livredor.json) */
   try { const fo = audioFolder_(album, false); if (fo) { const li = fo.getFilesByName('_livredor.json'); const items = li.hasNext() ? (JSON.parse(li.next().getBlob().getDataAsString()).items || {}) : {};
@@ -1434,6 +1433,24 @@ function gstList_(album) {
       out.push({ id: f.getId(), v: 0, txt: 1, msg: String(m.t).slice(0, 1500), k: 'audio', who: OGM_RX.test(f.getName()) ? ((m.who && !OGM_RX.test(m.who) ? m.who : '') || ogmQui_(album)) : (m.who || x.invite || ''), t: '', defi: '', table: '', le: x.le || f.getDateCreated().toISOString() }); } } } catch (e) {}
   out.sort((a, b) => String(b.le).localeCompare(String(a.le)));
   const r = { ok: true, res: out.slice(0, 400) }; try { c.put('gl_' + album, JSON.stringify(r), 20); } catch (e) {}
+  return r;
+}
+/* 📷 écran en direct : les photos des onglets de l'album (ceux d'Alexis), catégorie « alexis » réglable sur la télécommande.
+   Mêmes onglets que l'album, sauf : dossiers des invités (déjà lus), cachés « _… », Best of, Noir & blanc (double de la couleur),
+   négatifs / RAW, livre d'or audio, vidéos. Gardé 2 min en cache (lecture plus longue). */
+function albumPhotos_(album, root) {
+  const c = CacheService.getScriptCache(), hit = c.get('ga_' + album); if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  const deja = [GUEST_NAME, DEFI_NAME, MIS_NAME, BIN_NAME, PORT_NAME, 'Photobooth', MSG_NAME, BEST_NAME, HIST_NAME, REJ_NAME];
+  const out = [], prend = (f, lim) => { const it = f.getFiles(); let lus = 0;
+    while (it.hasNext() && lus < lim) { const x = it.next(); lus++; if (!/^image\//.test(x.getMimeType()) || /couverture|cover/i.test(x.getName())) continue;
+      out.push({ id: x.getId(), v: 0, txt: 0, msg: '', k: 'alexis', who: '', t: '', por: '', defi: '', table: '', orig: '', le: x.getDateCreated().toISOString() }); } };
+  try { prend(root, 200);
+    const fs = root.getFolders();
+    while (fs.hasNext()) { const f = fs.next(), n = f.getName().trim();
+      if (n.charAt(0) === '_' || deja.some(d => d.toLowerCase() === n.toLowerCase()) || /^best\s*of$/i.test(n) || /\bn(oir)?\s*&?\s*b(lanc)?\b|\(n&b\)/i.test(n) || /n[ée]gatif|raw|cr[23w]?\b/i.test(n) || /^(audio|sons?|messages?|livre d.or|vid[ée]os?)\b/i.test(n)) continue;
+      prend(f, 600); } } catch (e) {}
+  out.sort((a, b) => String(b.le).localeCompare(String(a.le)));
+  const r = out.slice(0, 300); try { c.put('ga_' + album, JSON.stringify(r), 120); } catch (e) {}
   return r;
 }
 function defiRes_(album) {

@@ -119,7 +119,7 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
       .then(r => r.json(), e => { const x = new Error("reseau"); x.reseau = true; throw x; }).finally(() => clearTimeout(t)); };
   let TOUT = [], L = [], vus = new Set(), file = [], i = -1, pause = false, tmr = 0, dur = +(P.get("s") || 8) * 1000, M = null, ouvertes = new Set(), clTmr = 0, debut = true;
   let E = { mode: P.get("mode") || "plein", theme: P.get("theme") || "nuit", son: P.get("son") === "1", qr: P.get("qr") !== "0", mod: false, partie: "" }, cmdN = null, local = false, cur = null;
-  const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", binome: "🎭 Binôme", portrait: "🎨 Portrait-robot", photobooth: "🎞 Photobooth", alexis: "📷 Photos Alexis", message: "💌 Livre d'or", audio: "🎙 Livre d'or" };
+  const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", binome: "🎭 Binôme", portrait: "🎨 Portrait-robot", photobooth: "🎞 Photobooth", alexis: "📷 Album", message: "💌 Livre d'or", audio: "🎙 Livre d'or" };
   /* catégories réglables depuis la télécommande (E.src[cat] === false : jamais à l'écran) */
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   const montre = x => (E.src || {})[cat(x)] !== false;
