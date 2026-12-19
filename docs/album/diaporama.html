@@ -73,6 +73,8 @@ body.souris #aide{opacity:.95}
 #ecl{position:fixed;left:50%;bottom:14vh;transform:translateX(-50%);max-width:80vw;background:var(--card);border:.3vh solid var(--acc);border-radius:99px;padding:1.4vh 3vw;font-size:3.2vh;z-index:6;box-shadow:0 1vh 4vh rgba(0,0,0,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:eclIn .5s cubic-bezier(.2,.8,.3,1.2)}
 #ecl b{color:var(--acc);font-weight:600;margin-right:1vw}
 @keyframes eclIn{from{opacity:0;transform:translate(-50%,4vh)}to{opacity:1;transform:translate(-50%,0)}}
+#hl{position:fixed;bottom:2vh;right:2vw;font-size:1.6vh;background:rgba(128,128,128,.3);color:#fff;padding:.6vh 1vw;border-radius:99px;z-index:9;opacity:0;transition:opacity .4s}
+body.souris #hl{opacity:.95}
 #pz{position:fixed;top:3vh;left:50%;transform:translateX(-50%);font-size:2.4vh;background:var(--card);padding:.8vh 1.4vw;border-radius:99px;z-index:5}
 </style></head>
 <body class="t-nuit m-plein">
@@ -81,6 +83,7 @@ body.souris #aide{opacity:.95}
 <div id="vb"><p id="vide">📸 Les photos de vos invités arrivent ici dès qu'ils les envoient…</p></div>
 <div id="bar" hidden><div><div id="t"></div><div id="w"></div><div id="cm"></div></div></div>
 <div id="qr" hidden></div>
+<div id="hl" hidden>📡 Hors ligne · le diaporama continue avec les photos déjà chargées</div>
 <div id="pz" hidden>⏸ Pause</div>
 <div id="msn" hidden></div>
 <div id="ecl" hidden></div>
@@ -104,7 +107,10 @@ body.souris #aide{opacity:.95}
     return fetch(media(id)).then(r => { if(!r.ok) throw 0; return r.blob(); }).then(b => { const v = { url: URL.createObjectURL(b), n: b.size }; VC.set(id, v); vcTaille += b.size;
       while(vcTaille > 800e6 && VC.size > 1){ const [k, o] = VC.entries().next().value; URL.revokeObjectURL(o.url); vcTaille -= o.n; VC.delete(k); } return v.url; }).catch(() => media(id)); }
   const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, media = id => `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&key=${KEY}`;
-  const call = b => fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album, k }, b)) }).then(r => r.json());
+  /* 📡 coupure réseau : une requête sans réponse au bout de 20 s est abandonnée ; l'erreur est marquée « reseau » (≠ lien non valable) */
+  const call = b => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
+    return fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album, k }, b)), signal: ac.signal })
+      .then(r => r.json(), e => { const x = new Error("reseau"); x.reseau = true; throw x; }).finally(() => clearTimeout(t)); };
   let TOUT = [], L = [], vus = new Set(), file = [], i = -1, pause = false, tmr = 0, dur = +(P.get("s") || 8) * 1000, M = null, ouvertes = new Set(), clTmr = 0, debut = true;
   let E = { mode: P.get("mode") || "plein", theme: P.get("theme") || "nuit", son: P.get("son") === "1", qr: P.get("qr") !== "0", mod: false, partie: "" }, cmdN = null, local = false, cur = null;
   const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", binome: "🎭 Binôme", portrait: "🎨 Portrait-robot", photobooth: "🎞 Photobooth", message: "💌 Livre d'or", audio: "🎙 Livre d'or" };
@@ -114,7 +120,8 @@ body.souris #aide{opacity:.95}
   const MODES = ["plein", "polaroid", "mosaique", "pellicule"];
   /* QR invités : la même carte « fond noir » que dans l'espace, avec le lien court (QR moins dense, lisible de loin) */
   { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
-    const carte = (d, mode) => { const q = qrcode(0, "M"); q.addData(d, mode); q.make();
+    const carte = (d, mode) => { if(typeof qrcode === "undefined") return;   // hors ligne sans copie de la bibliothèque : pas de QR, mais le diaporama tourne
+      const q = qrcode(0, "M"); q.addData(d, mode); q.make();
       $("qr").innerHTML = '<div class="qt">📸 Retrouvez toutes les photos&nbsp;!</div><div class="qq">' + q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + "</div><div class=\"qs\">Regardez l'album et ajoutez-y les vôtres ✨</div>";
       const m = document.querySelector("#mos .mqr"); if(m) m.innerHTML = $("qr").innerHTML; };
     carte(u);   // lien long tout de suite, remplacé par le lien court dès qu'il arrive
@@ -140,8 +147,9 @@ body.souris #aide{opacity:.95}
   const PRE = new Map();   // id → "load" | "ok" | "ko"
   function pre(x, w){ w = w || W; if(!x || x.txt) return Promise.resolve(true); const key = x.id + "@" + w, e = PRE.get(key); if(e && e.p && (e.st !== "ko" || Date.now() - e.t < 120000)) return e.p;
     const o = { st: "load", t: Date.now() }; o.p = new Promise(ok => { const im = new Image(); let fin = false; const done = v => { if(fin) return; fin = true; o.st = v ? "ok" : "ko"; o.t = Date.now(); ok(v); };
-      im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => done(true)); im.onerror = () => done(false); setTimeout(() => done(false), 30000); im.src = th(x.id, w); });
+      im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { garde(im.src); done(true); }); im.onerror = () => done(false); setTimeout(() => done(false), 30000); im.src = th(x.id, w); });
     PRE.set(key, o); return o.p; }
+  const ko = (x, w) => !!x && !x.txt && (PRE.get(x.id + "@" + (w || W)) || {}).st === "ko";
   const pret = (x, w) => !!x && (x.txt || (PRE.get(x.id + "@" + (w || W)) || {}).st === "ok");
   const SPL = []; let splOn = false;
   function splash(){ if(splOn || !SPL.length) return; const occupe = !$("clt").hidden || !$("ann").hidden || pause; if(occupe){ setTimeout(splash, 4000); return; }
@@ -150,22 +158,45 @@ body.souris #aide{opacity:.95}
     const el = $("spl"), dur = SPL.length ? 4500 : 6500;
     el.innerHTML = `<div class="t">✨ Nouveau${x.v ? "lle vidéo" : ""} !</div><img src="${th(x.id, W)}" alt="" onerror="this.style.visibility='hidden'"><div class="w">${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who || "")}</div>`;
     el.hidden = false; setTimeout(() => { el.hidden = true; splOn = false; setTimeout(splash, 400); }, dur); }); }
-  async function lire(){
-    try{ const r = await call({ action: "gstlist" }); if(!r.ok) throw new Error(r.error);
-      const R = r.res || [];
+  /* 📡 hors ligne : la dernière liste reçue est gardée sur l'ordinateur ; si Internet coupe, l'écran continue avec les photos déjà chargées
+     (même après un rechargement de la page), sans message d'erreur, et reprend les nouvelles photos dès que le réseau revient */
+  const MEMO = "diapo:" + album + ":" + k, VIDE = $("vide").textContent;
+  function memoriser(r){ try{ localStorage.setItem(MEMO, JSON.stringify({ res: r.res || [], ecr: r.ecr || null, ecl: r.ecl || [], t: Date.now() })); }catch(e){} }
+  function horsLigne(v){ $("hl").hidden = !v; }
+  let enLecture = false;
+  async function lire(){ if(enLecture) return; enLecture = true;
+    try{ let r; try{ r = await call({ action: "gstlist" }); }
+      catch(e){ if(!e.reseau) throw e; horsLigne(true);
+        if(!debut) return;   // déjà lancé : on continue avec ce qu'on a
+        let m = null; try{ m = JSON.parse(localStorage.getItem(MEMO) || "null"); }catch(err){}
+        if(!m){ $("vide").textContent = "📡 Pas de connexion pour l'instant… l'écran démarrera dès que le réseau sera là."; return; }
+        r = Object.assign({ ok: true }, m); }
+      if(!r.ok) throw new Error(r.error);
+      if(!r.t){ horsLigne(false); memoriser(r); }
+      traiter(r);
+    }catch(e){ if(debut){ $("vide").hidden = false; $("vide").textContent = "Lien de projection non valable : ouvre-le depuis ton espace (bouton 📺 Écran)."; } }
+    finally{ enLecture = false; }
+  }
+  function traiter(r){
+      const R = r.res || []; if(debut) $("vide").textContent = VIDE;
       R.forEach(x => { if(!x.att && !vus.has(x.id)){ vus.add(x.id); if(!debut && montre(x) && (!E.partie || x.p === E.partie)){ x.nouveau = 1;
         if(!x.txt && SPL.length < 6){ SPL.push(x); if(E.mode === "mosaique") file.push(x); } else file.push(x); } } });   // ✨ une nouveauté visible jaillit en plein écran ; sinon elle passe juste après celle en cours
       TOUT = R; if(r.ecr && !local) appliquer(r.ecr); else filtrer(); eclairs(r.ecl); splash();
       if(debut){ debut = false; demarrer(); } else if(E.mode === "pellicule") pellicule(false);
       if(!cur && L.length && (E.mode === "plein" || E.mode === "polaroid")) suivant();
       R.slice(0, 4).forEach(x => pre(x, E.mode === "mosaique" ? 900 : W));
-    }catch(e){ $("vide").hidden = false; $("vide").textContent = "Lien de projection non valable : ouvre-le depuis ton espace (bouton 📺 Écran)."; }
   }
+  /* gardien hors ligne (diaporama-sw.js) : garde la page et chaque photo chargée sur l'ordinateur */
+  let SW = null; const aGarder = new Set();
+  function garde(u){ if(!/^https:\/\/lh3\./.test(u)) return; if(SW) SW.postMessage({ garde: 1, urls: [u] }); else aGarder.add(u); }
+  if("serviceWorker" in navigator) navigator.serviceWorker.register("diaporama-sw.js", { scope: "./diaporama" }).then(() => navigator.serviceWorker.ready).then(reg => {
+    SW = reg.active; if(SW && aGarder.size){ SW.postMessage({ garde: 1, urls: [...aGarder] }); aGarder.clear(); } }).catch(() => {});
+  addEventListener("online", () => { PRE.forEach((o, key) => { if(o.st === "ko") PRE.delete(key); }); lire(); ecoute(); });
   /* commandes de la télécommande (lues toutes les 3 s) */
   async function ecoute(){
-    try{ const r = await call({ action: "ecrget" }); if(!r.ok) return; const e = r.ecr;
+    try{ const r = await call({ action: "ecrget" }); if(!r.ok) return; const e = r.ecr; horsLigne(false);
       if(cmdN === null) cmdN = e.cmd.n || 0; else if((e.cmd.n || 0) > cmdN){ cmdN = e.cmd.n; commande(e.cmd); }
-      if(!local) appliquer(e); }catch(e){}
+      if(!local) appliquer(e); }catch(e){ if(e.reseau) horsLigne(true); }
   }
   function commande(c){
     if(c.a === "next"){ fermer(); pause = false; $("pz").hidden = true; suivant(); } else if(c.a === "prev"){ fermer(); precedent(); }
@@ -190,7 +221,7 @@ body.souris #aide{opacity:.95}
     if(x.v){ el = document.createElement("video"); { const v = el; vidSrc(x.id).then(u => { if(!v.isConnected) return; v.src = u; clearTimeout(tmr); tmr = setTimeout(fini, x.k === "message" ? 120000 : 45000); v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }); } el.autoplay = true; el.muted = !E.son; el.playsInline = true; el.poster = th(x.id, W);
       el.onended = fini; el.onerror = () => { const im = new Image(); im.src = th(x.id, W); el.replaceWith(im); clearTimeout(tmr); tmr = setTimeout(fini, dur); };
       tmr = setTimeout(fini, 90000);   // une vidéo : jusqu'à sa fin (le chrono repart quand elle est chargée)
-    } else { el = new Image(); el.src = th(x.id, W); el.onerror = () => { clearTimeout(tmr); tmr = setTimeout(fini, 300); }; tmr = setTimeout(fini, dur); }
+    } else { el = new Image(); el.src = th(x.id, W); el.onerror = () => { const o = PRE.get(x.id + "@" + W); if(o){ o.st = "ko"; o.t = Date.now(); } clearTimeout(tmr); tmr = setTimeout(fini, 300); }; tmr = setTimeout(fini, dur); }
     if(E.mode === "polaroid"){ const f = document.createElement("figure"); f.className = "pol"; f.style.setProperty("--r", (Math.random() * 6 - 3).toFixed(1) + "deg"); f.style.margin = 0; f.appendChild(el);
       const c = document.createElement("figcaption"); c.textContent = [x.who, x.t].filter(Boolean).join(" · "); f.appendChild(c); s.appendChild(f); $("bar").hidden = true; }
     else { s.appendChild(el); legende(x); }
@@ -203,7 +234,7 @@ body.souris #aide{opacity:.95}
     if(!L.length && !file.length){ cur = null; $("s").innerHTML = ""; $("bar").hidden = true; $("vide").hidden = false; return; }
     file.slice(0, 3).forEach(pre); for(let k = 1; k <= Math.min(4, L.length); k++) pre(L[(i + k) % L.length]);   // on charge d'avance les suivantes
     const f = file.findIndex(pret); if(f >= 0) return montrer(file.splice(f, 1)[0]);
-    for(let k = 1; k <= L.length; k++){ const j = (i + k) % L.length; if(pret(L[j])){ i = j; return montrer(L[j]); } if(k > 8) break; }
+    for(let k = 1, n = 0; k <= L.length; k++){ const j = (i + k) % L.length; if(pret(L[j])){ i = j; return montrer(L[j]); } if(!ko(L[j]) && ++n > 8) break; }   // hors ligne : on saute les photos impossibles à charger
     clearTimeout(tmr); tmr = setTimeout(suivant, 800); }   // rien de prêt : la photo en cours reste, on réessaie
   function precedent(){ if(!L.length || E.mode === "mosaique" || E.mode === "pellicule") return; i = (i - 1 + L.length) % L.length; montrer(L[i]); }
   /* mosaïque : 6 cases, une case change toutes les 3,5 s (les nouveautés d'abord) */
@@ -212,9 +243,10 @@ body.souris #aide{opacity:.95}
     if(!ph.length){ box.innerHTML = ""; $("vide").hidden = false; return; } $("vide").hidden = true;
     const q = !!E.qr, n = Math.min(q ? 5 : 6, ph.length), tot = n + (q ? 1 : 0), [c, r] = [[1, 1], [1, 1], [2, 1], [3, 1], [2, 2], [3, 2], [3, 2]][tot];   /* peu de photos : moins de cases, jamais de doublon ; QR affiché = une case à lui */
     if(init || box.children.length !== tot || box.dataset.q !== String(q)){
-      ph.slice(0, n).forEach(y => pre(y, 900)); if(ph.slice(0, n).some(y => !pret(y, 900)) && (mosAtt = (mosAtt || 0) + 1) < 20){ tmr = setTimeout(() => mosaique(true), 700); return; } mosAtt = 0;   // on attend que les photos soient chargées (14 s max)
+      ph.slice(0, n).forEach(y => pre(y, 900)); if(ph.slice(0, n).some(y => !pret(y, 900)) && (mosAtt = (mosAtt || 0) + 1) < 20){ tmr = setTimeout(() => mosaique(true), 700); return; }   // on attend que les photos soient chargées (14 s max)
+      const sel = mosAtt ? ph.filter(y => pret(y, 900)).concat(ph.filter(y => !pret(y, 900))).slice(0, n) : ph.slice(0, n); mosAtt = 0;   // toujours pas chargées (hors ligne) : les photos prêtes d'abord
       box.dataset.q = q; box.style.gridTemplateColumns = `repeat(${c},1fr)`; box.style.gridTemplateRows = `repeat(${r},1fr)`;
-      box.innerHTML = ph.slice(0, n).map(x => `<div>${tuile(x)}</div>`).join("") + (q ? `<div class="mqr" style="grid-column:${c > 1 ? 2 : 1};grid-row:${r}">${$("qr").innerHTML}</div>` : ""); mosI = n; mosK = 0; }
+      box.innerHTML = sel.map(x => `<div>${tuile(x)}</div>`).join("") + (q ? `<div class="mqr" style="grid-column:${c > 1 ? 2 : 1};grid-row:${r}">${$("qr").innerHTML}</div>` : ""); mosI = n; mosK = 0; }
     else if(ph.length > n || file.length){ file.filter(y => !y.txt).slice(0, 3).forEach(y => pre(y, 900)); for(let k = 0; k < 3; k++) pre(ph[(mosI + k) % ph.length], 900);
       const f = file.findIndex(y => !y.txt && pret(y, 900)); let x = f >= 0 ? file.splice(f, 1)[0] : null;
       if(!x){ for(let k = 0; k < Math.min(8, ph.length); k++){ const y = ph[mosI++ % ph.length]; if(pret(y, 900)){ x = y; break; } } }
@@ -226,7 +258,7 @@ body.souris #aide{opacity:.95}
   let pelSig = "";
   function pellicule(init){ const ph = L.filter(x => !x.txt).slice(0, 30), sig = ph.map(x => x.id).join(); if(!init && sig === pelSig) return; pelSig = sig;
     $("vide").hidden = ph.length > 0; $("pelr").style.setProperty("--dur", Math.max(30, ph.length * 6) + "s");
-    $("pelr").innerHTML = ph.concat(ph).map(x => `<img src="${th(x.id, 700)}" alt="">`).join(""); }
+    $("pelr").innerHTML = ph.concat(ph).map(x => `<img src="${th(x.id, 700)}" alt="" onerror="this.style.display='none'">`).join(""); }
   /* 🎯 missions : nouvelles missions annoncées, classement / podium */
   async function missions(){
     try{ const c = await call({ action: "guestcheck" }); PORT = c.portrait || null; M = c.missions || null; if(!M || !M.lance){ $("msn").hidden = true; return; }
