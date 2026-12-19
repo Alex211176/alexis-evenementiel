@@ -187,7 +187,7 @@ def telecharger(a, fid, dest):
     """Photo de l'album → fichier local (déjà là : rien à faire)."""
     if dest.exists() and dest.stat().st_size:
         return dest
-    r = appel({"action": "file", "album": a, "fileId": fid}, delai=180)
+    r = appel({"action": "file", "pw": CONFIG["pw"], "album": a, "fileId": fid}, delai=180)
     if not r.get("ok"):
         raise RuntimeError("téléchargement : " + str(r.get("error")))
     dest.parent.mkdir(parents=True, exist_ok=True)
