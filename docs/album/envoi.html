@@ -779,6 +779,8 @@ function pbMode(){
       #pbm .chq{display:flex}
     }
     #pbA{position:absolute;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:3;width:max-content;max-width:min(92vw,520px);background:rgba(255,255,255,.95);color:#1b1d1c;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.4);cursor:pointer}
+    #pbm.verrou #pbQ,#pbm.verrou [data-q]{display:none!important}
+    #pbV{position:absolute;left:0;top:0;width:70px;height:70px;z-index:4;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
     #pbA b{font-weight:500} #pbA span{margin-left:6px;opacity:.6}
   </style>`);
   let o = $("pbm"); if(!o){ o = document.createElement("div"); o.id = "pbm"; document.body.appendChild(o); }
@@ -789,6 +791,10 @@ function pbMode(){
   o.onclick = e => { if(e.target.closest("[data-q]")) pbExit(); };
   pbPlein(); o.addEventListener("pointerdown", pbPlein);
   pbUrl(true); pbVp(true); pbVeille(true);
+  /* 🔒 verrou=1 dans l'adresse : pas de bouton Quitter pour les invités ; sortie cachée = appui de 3 s dans le coin en haut à gauche */
+  if(P.get("verrou") === "1"){ o.classList.add("verrou"); const v = document.createElement("div"); v.id = "pbV"; o.appendChild(v); let t = 0;
+    const fin = () => clearTimeout(t); v.addEventListener("pointerdown", e => { e.stopPropagation(); fin(); t = setTimeout(() => { if(confirm("Quitter le photobooth ?")) pbExit(); }, 3000); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(n => v.addEventListener(n, fin)); v.addEventListener("contextmenu", e => e.preventDefault()); }
   pbChoix(); pbAstuce();
 }
 /* plein écran quand le navigateur le permet (iPad, Android) ; sur iPhone : « Sur l'écran d'accueil » ouvre la page sans barres */
