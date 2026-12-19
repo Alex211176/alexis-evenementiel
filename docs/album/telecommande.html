@@ -81,7 +81,8 @@ a{color:var(--acc)}
   function draw(){
     const nb = {}; R.forEach(x => { if(!x.ko){ const c = cat(x); nb[c] = (nb[c] || 0) + 1; } }); nb.eclair = ECL.length;
     $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false;
-      return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "" : "🚫 "}${l}${nb[k] ? " · " + nb[k] : ""}</button>`; }).join("");
+      return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "" : "🚫 "}${l}${nb[k] ? " · " + nb[k] : ""}</button>`; }).join("")
+      + (nb.lv_audio ? `<button data-bnd="1" class="${(E.src || {}).audio_plein === false ? "on" : ""}">🎙 Vocaux en bandeau sous les photos</button>` : "");   /* option : les messages vocaux défilent en bas de l'écran au lieu de passer en plein écran */
     $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
     $("theme").innerHTML = THEMES.map(([v, l]) => `<button data-theme="${v}" class="${E.theme === v ? "on" : ""}">${l}</button>`).join("");
     $("pcard").hidden = !PARTIES.length;
@@ -120,6 +121,8 @@ a{color:var(--acc)}
     if(d.t) return set({ set: { [d.t]: !E[d.t] } });
     if(d.src){ const on = (E.src || {})[d.src] !== false; E.src = Object.assign({}, E.src, { [d.src]: on ? false : true }); if(!on) delete E.src[d.src]; draw();
       return set({ set: { src: { [d.src]: on ? false : true } } }, (on ? "🚫 Retiré de l'écran : " : "✓ À l'écran : ") + b.textContent.replace(/^🚫 /, "").replace(/ · \d+$/, "")); }
+    if(d.bnd){ const bd = (E.src || {}).audio_plein === false; E.src = Object.assign({}, E.src, { audio_plein: bd }); if(bd) delete E.src.audio_plein; draw();
+      return set({ set: { src: { audio_plein: bd } } }, bd ? "🎙 Vocaux en plein écran" : "🎙 Vocaux en bandeau sous les photos"); }
     if(d.flt){ flt = d.flt; return draw(); }
     if(d.v != null && d.id){ e.stopPropagation(); return set({ id: d.id, v: d.v }, d.v === "ok" ? "✓ Validée" : d.v === "ko" ? "🙈 Masquée" : "↺ Remise").then(lire); }
     if(d.show){ const x = R.find(y => y.id === d.show); if(x && x.ko) return; return set({ cmd: { a: "msg", id: d.show } }, "📺 À l'écran"); } });

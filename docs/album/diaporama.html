@@ -75,6 +75,11 @@ body.souris #aide{opacity:.95}
 @keyframes eclIn{from{opacity:0;transform:translate(-50%,4vh)}to{opacity:1;transform:translate(-50%,0)}}
 #hl{position:fixed;bottom:2vh;right:2vw;font-size:1.6vh;background:rgba(128,128,128,.3);color:#fff;padding:.6vh 1vw;border-radius:99px;z-index:9;opacity:0;transition:opacity .4s}
 body.souris #hl{opacity:.95}
+#bnd{position:fixed;left:0;right:0;bottom:0;height:6.4vh;background:var(--card);border-top:.3vh solid var(--acc);overflow:hidden;z-index:4;display:flex;align-items:center}
+#bnd>div{white-space:nowrap;font:400 3vh Georgia,serif;padding-left:100vw;animation:bnd var(--d,60s) linear infinite}
+#bnd i{font-style:normal;color:var(--acc);font-family:-apple-system,system-ui,sans-serif;font-weight:600;margin:0 1vw 0 5vw}
+@keyframes bnd{to{transform:translateX(-100%)}}
+body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{bottom:19vh}body.bandeau #s{bottom:6.4vh}
 #pz{position:fixed;top:3vh;left:50%;transform:translateX(-50%);font-size:2.4vh;background:var(--card);padding:.8vh 1.4vw;border-radius:99px;z-index:5}
 </style></head>
 <body class="t-nuit m-plein">
@@ -84,6 +89,7 @@ body.souris #hl{opacity:.95}
 <div id="bar" hidden><div><div id="t"></div><div id="w"></div><div id="cm"></div></div></div>
 <div id="qr" hidden></div>
 <div id="hl" hidden>📡 Hors ligne · le diaporama continue avec les photos déjà chargées</div>
+<div id="bnd" hidden><div></div></div>
 <div id="pz" hidden>⏸ Pause</div>
 <div id="msn" hidden></div>
 <div id="ecl" hidden></div>
@@ -132,7 +138,15 @@ body.souris #hl{opacity:.95}
     document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim();
     qrVu(); if(E.mode === "mosaique" && $("mos").dataset.q !== String(!!E.qr)) mosaique(true); const v = document.querySelector("#s video"); if(v) v.muted = !E.son;
     filtrer(); if(!debut && avant !== JSON.stringify([E.mode, E.partie, E.mod, E.src || {}])){ i = -1; demarrer(); } }
-  function filtrer(){ L = TOUT.filter(x => !x.att && montre(x) && (!E.partie || x.p === E.partie)); file = file.filter(montre); }
+  /* 🎙 option « vocaux en bandeau » (télécommande) : les messages vocaux défilent en bas de l'écran, sous les photos, au lieu de passer en plein écran */
+  const enBandeau = x => x.k === "audio" && (E.src || {}).audio_plein === false;
+  const sansGuillemets = t => String(t || "").trim().replace(/^[«"“\s]+|[»"”\s]+$/g, "");
+  let bndSig = "";
+  function bandeau(){ const A = (E.src || {}).audio_plein === false ? TOUT.filter(x => x.k === "audio" && !x.att && montre(x) && (!E.partie || x.p === E.partie)).slice(0, 25) : [];
+    const sig = A.map(x => x.id).join(); document.body.classList.toggle("bandeau", A.length > 0); $("bnd").hidden = !A.length; if(sig === bndSig) return; bndSig = sig;
+    const el = $("bnd").firstElementChild, txt = A.map(x => `<i>🎙</i>« ${esc(sansGuillemets(x.msg))} »${x.who ? ` — ${esc(x.who)}` : ""}`).join("");
+    el.innerHTML = txt; el.style.setProperty("--d", Math.max(25, A.reduce((n, x) => n + String(x.msg || "").length + 20, 0) * .22) + "s"); el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
+  function filtrer(){ L = TOUT.filter(x => !x.att && montre(x) && !enBandeau(x) && (!E.partie || x.p === E.partie)); file = file.filter(x => montre(x) && !enBandeau(x)); bandeau(); }
   /* ⚡ messages éclairs : les nouveaux défilent un par un (8 s chacun) par-dessus le diaporama, puis de temps en temps un ancien */
   let eclVus = null, eclFile = [], eclTous = [], eclOn = false, eclT = 0;
   function eclairs(L){ L = (L || []).filter(x => !x.att); eclTous = L; if((E.src || {}).eclair === false){ eclFile = []; return; }
@@ -215,7 +229,7 @@ body.souris #hl{opacity:.95}
   function montrer(x){
     clearTimeout(tmr); cur = x; const s = $("s"); s.innerHTML = ""; $("vide").hidden = true;
     let ok = false; const fini = () => { if(!ok){ ok = true; prochain(); } };
-    if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><small style="display:block;font-size:2vh;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin-bottom:2vh">${x.k === "audio" ? "🎙 Livre d'or · message vocal" : "💌 Livre d'or"}</small><q>${esc(x.msg)}</q>${x.who ? `<b>— ${esc(x.who)}</b>` : ""}</div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
+    if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><small style="display:block;font-size:2vh;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin-bottom:2vh">${x.k === "audio" ? "🎙 Livre d'or · message vocal" : "💌 Livre d'or"}</small><q>${esc(sansGuillemets(x.msg))}</q>${x.who ? `<b>— ${esc(x.who)}</b>` : ""}</div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
     $("fond").style.backgroundImage = `url("${th(x.id, 400)}")`;
     let el;
     if(x.v){ el = document.createElement("video"); { const v = el; vidSrc(x.id).then(u => { if(!v.isConnected) return; v.src = u; clearTimeout(tmr); tmr = setTimeout(fini, x.k === "message" ? 120000 : 45000); v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }); } el.autoplay = true; el.muted = !E.son; el.playsInline = true; el.poster = th(x.id, W);
@@ -232,8 +246,8 @@ body.souris #hl{opacity:.95}
     suivant(); }
   function suivant(){ if(E.mode === "mosaique") return mosaique(false); if(E.mode === "pellicule") return;
     if(!L.length && !file.length){ cur = null; $("s").innerHTML = ""; $("bar").hidden = true; $("vide").hidden = false; return; }
-    file.slice(0, 3).forEach(pre); for(let k = 1; k <= Math.min(4, L.length); k++) pre(L[(i + k) % L.length]);   // on charge d'avance les suivantes
-    const f = file.findIndex(pret); if(f >= 0) return montrer(file.splice(f, 1)[0]);
+    file.slice(0, 3).forEach(x => pre(x)); for(let k = 1; k <= Math.min(4, L.length); k++) pre(L[(i + k) % L.length]);   // on charge d'avance les suivantes (en grand : jamais l'index comme largeur)
+    const f = file.findIndex(x => pret(x)); if(f >= 0) return montrer(file.splice(f, 1)[0]);
     for(let k = 1, n = 0; k <= L.length; k++){ const j = (i + k) % L.length; if(pret(L[j])){ i = j; return montrer(L[j]); } if(!ko(L[j]) && ++n > 8) break; }   // hors ligne : on saute les photos impossibles à charger
     clearTimeout(tmr); tmr = setTimeout(suivant, 800); }   // rien de prêt : la photo en cours reste, on réessaie
   function precedent(){ if(!L.length || E.mode === "mosaique" || E.mode === "pellicule") return; i = (i - 1 + L.length) % L.length; montrer(L[i]); }
