@@ -103,6 +103,8 @@ const $ = id => document.getElementById(id), P = new URLSearchParams(location.se
 const album = P.get("g") || "", key = P.get("k") || "";
 const link = location.origin + location.pathname + "?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(key);
 const store = { get: k => { try{ return localStorage.getItem(k) || ""; }catch(e){ return ""; } }, set: (k, v) => { try{ localStorage.setItem(k, v); }catch(e){} } };
+/* 📲 icône « Sur l'écran d'accueil » ajoutée depuis le photobooth : son adresse porte pb=1, elle rouvre directement en mode photobooth (la web app n'a pas la mémoire de Safari) */
+if(P.get("pb") === "1" && album) store.set("pbmode_" + album, "1");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const call = async body => { const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album, k: key }, body)) }); if(!r.ok) throw new Error("Erreur " + r.status); return r.json(); };
 
@@ -716,11 +718,25 @@ async function photobooth(Q, who){
 const PBK = "pbmode_" + album;
 const PB = { t: null, stream: null, front: true, raf: 0, shots: [], idle: 0, busy: false, conv: 0 };
 function pbEnter(){ store.set(PBK, "1"); pbMode(); }
+/* pb=1 dans l'adresse tant qu'on est dans le photobooth : « Partager › Sur l'écran d'accueil » crée une icône qui s'ouvre en plein écran, droit dans le photobooth */
+function pbUrl(on){ try{ const u = new URL(location.href); if(on) u.searchParams.set("pb", "1"); else u.searchParams.delete("pb"); if(u.href !== location.href) history.replaceState(history.state, "", u.href); }catch(e){} }
+/* viewport-fit=cover seulement dans le photobooth : en paysage, l'image va jusqu'aux bords (encoche comprise, boutons gardés hors de l'encoche) */
+function pbVp(on){ const m = document.querySelector('meta[name="viewport"]'); if(m) m.content = "width=device-width, initial-scale=1" + (on ? ", viewport-fit=cover" : ""); }
+/* l'écran ne se met pas en veille pendant le photobooth */
+function pbVeille(on){ try{ if(on && !PB.lock && navigator.wakeLock) navigator.wakeLock.request("screen").then(l => { PB.lock = l; l.addEventListener("release", () => { if(PB.lock === l) PB.lock = null; }); }).catch(() => {}); else if(!on && PB.lock){ PB.lock.release().catch(() => {}); PB.lock = null; } }catch(e){} }
+const pbApp = () => !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
+/* 💡 sur iPhone dans Safari : rappel discret pour passer en plein écran (une fois par ouverture du photobooth, disparaît seul) */
+function pbAstuce(){
+  if(!/iPhone|iPod/.test(navigator.userAgent) || pbApp() || $("pbA")) return;
+  const a = document.createElement("div"); a.id = "pbA";
+  a.innerHTML = `📲 <b>Plein écran :</b> touchez <b>Partager</b> (carré avec une flèche) puis <b>« Sur l'écran d'accueil »</b>, et ouvrez la nouvelle icône. <span aria-hidden="true">✕</span>`;
+  a.onclick = () => a.remove(); $("pbm").appendChild(a); setTimeout(() => a.remove(), 15000);
+}
 function pbCamOff(){ if(PB.stream){ PB.stream.getTracks().forEach(t => t.stop()); PB.stream = null; } }
 function pbStop(){ cancelAnimationFrame(PB.raf); clearTimeout(PB.idle); }
-function pbExit(){ pbValide(); pbStop(); pbCamOff(); store.set(PBK, ""); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
+function pbExit(){ pbValide(); pbStop(); pbCamOff(); store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
 const pbWho = () => (($("who") && $("who").value.trim()) || store.get("invite_nom") || "Photobooth");
-document.addEventListener("visibilitychange", () => { if(document.hidden){ pbCamOff(); } else if($("pbC")) pbPrise(PB.t); });
+document.addEventListener("visibilitychange", () => { if(document.hidden){ pbCamOff(); } else { if($("pbm")) pbVeille(true); if($("pbC")) pbPrise(PB.t); } });
 function pbMode(){
   const T = (window.TPLG || []).filter(t => t.slots && t.slots.length); if(!T.length){ store.set(PBK, ""); return; }
   T.forEach(t => tplImage(t).catch(() => {}));   // cadres en pleine taille chargés tout de suite
@@ -762,6 +778,8 @@ function pbMode(){
       #pbm .ch{max-height:100%} #pbm .ch img{max-height:86vh}
       #pbm .chq{display:flex}
     }
+    #pbA{position:absolute;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:3;width:max-content;max-width:min(92vw,520px);background:rgba(255,255,255,.95);color:#1b1d1c;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.4);cursor:pointer}
+    #pbA b{font-weight:500} #pbA span{margin-left:6px;opacity:.6}
   </style>`);
   let o = $("pbm"); if(!o){ o = document.createElement("div"); o.id = "pbm"; document.body.appendChild(o); }
   o.classList.toggle("gauche", store.get("pb_cote") === "g");
@@ -770,7 +788,8 @@ function pbMode(){
   $("pbQ").onclick = pbExit;
   o.onclick = e => { if(e.target.closest("[data-q]")) pbExit(); };
   pbPlein(); o.addEventListener("pointerdown", pbPlein);
-  pbChoix();
+  pbUrl(true); pbVp(true); pbVeille(true);
+  pbChoix(); pbAstuce();
 }
 /* plein écran quand le navigateur le permet (iPad, Android) ; sur iPhone : « Sur l'écran d'accueil » ouvre la page sans barres */
 function pbPlein(){ const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if(!f || document.fullscreenElement || document.webkitFullscreenElement) return; try{ const r = f.call(d); if(r && r.catch) r.catch(() => {}); }catch(e){} }
