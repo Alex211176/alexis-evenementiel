@@ -25,6 +25,10 @@ les photos photobooth : `~/Pictures/Photobooth/<album>/` (les tirages dans `Impr
 - Après un changement de ruban / papier, la file se met en pause : le programme la relance tout seul (cupsenable) chaque minute.
 - Sur la borne, le 10x15 sortait tête en bas : si c'est le cas sur le Mac, `python3 impression.py --retourner` (la photo est tournée de 180°).
 
+## Sans réseau : dossier « À imprimer »
+Toute photo déposée dans **Bureau → À imprimer** (JPEG, PNG ou HEIC de l'iPhone) sort en 1 tirage sur la DNP branchée,
+puis passe dans `À imprimer/Imprimées`. Marche sans Internet. Avec AirDrop : la photo arrive dans Téléchargements, la glisser dans « À imprimer ».
+
 ## Options
 - `python3 impression.py --config` : refaire le réglage (autre imprimante, nouveau mot de passe).
 - `python3 impression.py --essai photo.jpg` : imprimer un fichier du Mac.

@@ -222,15 +222,49 @@ def synchro(albums):
     return False
 
 
+A_IMPRIMER = Path.home() / "Desktop" / "À imprimer"   # sans réseau : AirDrop → glisser ici → sort sur la DNP branchée
+IMAGES = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".tif", ".tiff"}
+
+
+def dossier_a_imprimer(c, q, etat, vus):
+    """Chaque photo déposée dans « À imprimer » (Bureau) sort en 1 tirage puis part dans « À imprimer/Imprimées ».
+    Marche sans Internet. Une photo encore en cours de copie (taille qui bouge) attend le tour suivant."""
+    A_IMPRIMER.mkdir(exist_ok=True); fini = A_IMPRIMER / "Imprimées"; fini.mkdir(exist_ok=True)
+    for f in sorted(A_IMPRIMER.iterdir()):
+        if not f.is_file() or f.suffix.lower() not in IMAGES or f.name.startswith("."):
+            continue
+        t = (f.stat().st_size, f.stat().st_mtime)
+        if vus.get(f.name) != t:
+            vus[f.name] = t; continue          # nouvelle ou encore en copie : on la reprend au tour suivant
+        if not q or "❌" in etat or "⏸" in etat:
+            return                             # pas d'imprimante prête : les photos attendent dans le dossier
+        src = f
+        if f.suffix.lower() in (".heic", ".heif", ".tif", ".tiff"):   # photo d'iPhone : en JPEG pour la DNP
+            src = fini / (f.stem + ".jpg")
+            subprocess.run(["sips", "-s", "format", "jpeg", str(f), "--out", str(src)], capture_output=True)
+            if not src.exists():
+                dit(f"⚠️ {f.name} : conversion impossible, laissée dans le dossier"); vus[f.name] = None; continue
+        try:
+            imprimer(c, src, 1, q)
+        except Exception as e:
+            dit(f"⚠️ {f.name} : {e}"); continue
+        f.rename(fini / f"{datetime.now():%Hh%M%S} {f.name}"); vus.pop(f.name, None)
+        dit(f"🖨 1 tirage · {f.name} (dossier À imprimer)")
+
+
 def boucle(c):
     fait = lire_json(JOURNAL, {})
-    derniere_synchro, derniere_relance, erreurs = 0, 0, {}
+    derniere_synchro, derniere_relance, erreurs, vus = 0, 0, {}, {}
     dit(f"En route. Imprimante : {c['imprimante']}{' (' + ', '.join(dnp_files()) + ')' if c['imprimante'] == 'auto' else ''}. Laisse cette fenêtre ouverte (Ctrl+C pour arrêter).")
     while True:
         q = choisir(c)
         etat = (q + " : " + etat_imprimante(q)) if q else "❌ aucune DNP vue par le Mac : branchée et allumée ?"
         if "⏸" in etat and time.time() - derniere_relance > 60:
             derniere_relance = time.time(); [relancer_file(x) for x in (dnp_files() if c["imprimante"] == "auto" else [q])]
+        try:
+            dossier_a_imprimer(c, q, etat, vus)
+        except Exception as e:
+            dit(f"⚠️ dossier À imprimer : {e}")
         try:
             r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"]}, delai=60)
         except Exception as e:
