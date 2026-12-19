@@ -84,7 +84,8 @@ def choisir(c):
     for q in L:
         if branchee(q) is not False and not etat_imprimante(q).startswith(("❌", "⏸")):
             return q
-    return next((q for q in L if branchee(q)), L[0])
+    # branchée mais en pause : on la garde ; aucune branchée : rien, les tirages attendent la prochaine DNP (l'une ou l'autre)
+    return next((q for q in L if branchee(q) is not False), "")
 
 
 def etat_imprimante(q):
@@ -113,7 +114,7 @@ def format_10x15(q):
             if "w288h432" in vals:
                 return "w288h432"
             for v in vals:
-                if re.search(r"4x6|w288h432", v, re.I) and not re.search(r"div|2x6", v, re.I):
+                if re.search(r"(?<![\d.])(4x6|6x4)(?![\d.])|w288h432", v, re.I) and not re.search(r"div|2x6", v, re.I):
                     return v
     return ""
 
