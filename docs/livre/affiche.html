@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>🖨 Affiche du livre d'or</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* 🖨 Affiche du QR du livre d'or : le même QR pour tous les événements (alexisevenementiel.fr/livre), à poser au coin livre d'or.
+   Style « fond noir » des QR invités. Dimensions en mm : chaque page a la taille exacte du papier (@page). */
+*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+html,body{margin:0;padding:0}
+body{font-family:Jost,system-ui,sans-serif;background:#e9e6e0;color:#222}
+#ui{max-width:760px;margin:0 auto;padding:16px;text-align:center}
+#ui h1{font:400 30px "Cormorant Garamond",serif;margin:4px 0}
+#ui p{color:#555;font-size:14px;margin:4px 0 10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+.chips button{font:inherit;font-size:14px;border:1px solid #ccc;background:#fff;border-radius:99px;padding:8px 14px;cursor:pointer}
+.chips button.on{background:#222;color:#fff;border-color:#222}
+#prev{display:flex;justify-content:center;padding:10px 0 40px}
+.pg{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;flex:none;
+  background:radial-gradient(circle at 50% 22%,#2d2416,#0f0c07 75%);color:#f3e4bd}
+.pg:before{content:"";position:absolute;inset:calc(5mm * var(--z));border:.3mm solid #e8cf8f;opacity:.4;border-radius:calc(3mm * var(--z));pointer-events:none}
+@media screen{.pg{box-shadow:0 4px 18px rgba(0,0,0,.2)}}
+.k{font-size:calc(8pt * var(--z));letter-spacing:.35em;text-transform:uppercase;opacity:.7}
+.ti{font:400 calc(30pt * var(--z))/1.08 "Cormorant Garamond",Georgia,serif;color:#fff;margin:calc(3mm * var(--z)) 0 0;max-width:85%;text-wrap:balance}
+.qr{background:#fff;border-radius:calc(3mm * var(--z));padding:calc(4mm * var(--z));width:calc(58mm * var(--z));height:calc(58mm * var(--z));margin:calc(7mm * var(--z)) 0 calc(6mm * var(--z))}
+.qr img{display:block;width:100%;height:100%;image-rendering:pixelated}
+.ms{font-size:calc(14pt * var(--z));font-weight:400;color:#fff}
+.ic{font-size:calc(11pt * var(--z));margin-top:calc(3mm * var(--z));letter-spacing:.04em}
+.orn{width:30%;height:.25mm;background:#e8cf8f;opacity:.4;margin:calc(5mm * var(--z)) auto}
+.st{font-size:calc(8.5pt * var(--z));opacity:.75;max-width:78%;line-height:1.4;font-weight:300}
+.br{position:absolute;bottom:calc(8mm * var(--z));font-size:calc(6.5pt * var(--z));letter-spacing:.2em;opacity:.45;text-transform:uppercase}
+.f-dnp .pg{width:101.6mm;height:152.4mm;--z:.92}
+.f-a5 .pg{width:148mm;height:210mm;--z:1.3}
+.f-a4 .pg{width:210mm;height:297mm;--z:1.85}
+@media print{body{background:none}#ui{display:none}#prev{display:block;padding:0}}
+@media screen and (max-width:900px){#prev{zoom:.55}}
+</style><style id="ps"></style></head>
+<body>
+<div id="ui">
+  <h1>🖨 Affiche du livre d'or</h1>
+  <p>Le même QR code pour tous les événements : il ouvre le livre d'or de la fête en cours (selon le créneau de l'événement).</p>
+  <div class="chips" id="fmt"></div>
+  <div class="chips"><button id="pr" class="on">🖨 Imprimer</button><a href="qr-livre.svg" download class="chips" style="font-size:14px;align-self:center;color:#222">QR seul (SVG)</a><a href="qr-livre.png" download style="font-size:14px;align-self:center;color:#222">QR seul (PNG)</a></div>
+  <p id="aide"></p>
+</div>
+<div id="prev"><div class="pg">
+  <div class="k">Livre d'or</div>
+  <div class="ti">💌 Laissez-leur un petit mot&nbsp;!</div>
+  <div class="qr"><img src="qr-livre.svg" alt="QR code du livre d'or"></div>
+  <div class="ms">Scannez et enregistrez votre message</div>
+  <div class="ic">🎙️ Vocal · 🎥 Vidéo · ✍️ Écrit</div>
+  <div class="orn"></div>
+  <div class="st">Votre message rejoindra le livre d'or de l'album de la fête.</div>
+  <div class="br">Alexis Événementiel 81</div>
+</div></div>
+<script>
+{
+  const P = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+  const F = [["dnp", "📷 Tirage 10×15 (DNP)", "101.6mm 152.4mm", "Imprimante DNP DS620, taille 6×4, marges aucune, échelle 100 %."], ["a5", "Affiche A5", "148mm 210mm", "Papier A5, marges aucune, échelle 100 %."], ["a4", "Affiche A4", "210mm 297mm", "Papier A4, marges aucune, échelle 100 %."]];
+  let f = F.find(x => x[0] === P.get("f")) ? P.get("f") : "a5";
+  const draw = () => { const x = F.find(x => x[0] === f); $("prev").className = "f-" + f; $("ps").textContent = `@page{size:${x[2]};margin:0}`; $("aide").textContent = "🖨 " + x[3];
+    $("fmt").innerHTML = F.map(([v, l]) => `<button data-f="${v}" class="${v === f ? "on" : ""}">${l}</button>`).join(""); };
+  document.body.addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; if(b.dataset.f){ f = b.dataset.f; draw(); } else if(b.id === "pr") print(); });
+  draw();
+}
+</script>
+</body></html>

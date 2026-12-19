@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Livre d'or · Alexis Événementiel 81</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* Page du QR code du livre d'or : toujours la même adresse, pour tous les événements.
+   Aucun code à taper : c'est l'heure qui choisit l'album (l'événement dont le créneau est en cours). */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111312);--ink:light-dark(#1b1d1c,#ecebe8);--soft:light-dark(#6c706d,#a3a6a3);--line:light-dark(#e6e6e3,#2a2d2b)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:300 17px/1.6 Jost,system-ui,sans-serif}
+main{max-width:460px;margin:0 auto;padding:max(10vh,48px) 22px 60px;text-align:center}
+.brand{font-size:13px;letter-spacing:.04em;color:var(--soft);margin:0 0 22px}
+h1{font:400 clamp(40px,11vw,60px)/1.05 Cormorant,Georgia,serif;margin:0}
+p.lead{margin:22px 0 28px;text-wrap:pretty}
+.btn{display:flex;align-items:center;justify-content:center;font:inherit;font-size:17px;min-height:54px;width:100%;margin-top:16px;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Alexis Événementiel 81</p>
+  <h1>💌 Le livre d'or</h1>
+  <p class="lead" id="ld">Un instant…</p>
+  <div id="x"></div>
+</main>
+<script>
+{
+const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
+const $ = id => document.getElementById(id);
+const go = (g, k) => location.replace("/album/envoi.html?g=" + encodeURIComponent(g) + "&k=" + encodeURIComponent(k) + "&livre=1");
+let mine = null; try{ mine = JSON.parse(localStorage.getItem("mon_evt") || "null"); }catch(e){}
+const rien = () => { $("ld").textContent = "Aucun événement n'est en cours pour le moment : le livre d'or s'ouvre pendant la fête.";
+  if(mine && mine.g && mine.k) $("x").innerHTML = '<a class="btn" id="d">Écrire au livre d\'or de ma dernière fête</a>', $("d").href = "/album/envoi.html?g=" + encodeURIComponent(mine.g) + "&k=" + encodeURIComponent(mine.k) + "&livre=1"; };
+fetch(API, { method: "POST", body: JSON.stringify({ action: "evtnow" }) }).then(r => r.json())
+  .then(j => j.ok && j.album && j.k ? go(j.album, j.k) : rien())
+  .catch(() => { $("ld").textContent = "Connexion impossible. Vérifiez votre réseau (Wi-Fi ou 4G) et scannez à nouveau."; });
+}
+</script>
+</body>
+</html>

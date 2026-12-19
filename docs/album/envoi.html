@@ -202,6 +202,24 @@ function vocal(acc){
     done: () => { $("vocSt").textContent = "Merci ! Votre message a été ajouté au livre d'or. Vous pouvez en enregistrer un autre."; } }));
 }
 
+/* ===== 💌 QR du livre d'or (alexisevenementiel.fr/livre, le même pour tous les événements) : la page ne montre que le livre d'or.
+   La clé reçue n'ouvre que le livre d'or ; le téléphone n'est pas « rattaché » à l'album (le QR du t-shirt garde son propre souvenir). */
+function livreSeul(chk, n){
+  document.title = "Livre d'or · " + n.title; $("ti").textContent = "Le livre d'or"; $("da").textContent = n.title + (n.date ? " · " + n.date : "");
+  if(chk.livre === false){ $("ld").textContent = "Le livre d'or n'est pas prévu pour cet événement."; return; }
+  $("ld").textContent = "Laissez un message aux personnes fêtées : un vocal, une vidéo ou quelques mots. Il rejoindra le livre d'or de leur album.";
+  $("ld").insertAdjacentHTML("afterend", `<form id="f" onsubmit="return false"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><a class="btn" href="#vocRec" data-va="vocRec" style="flex:1;width:auto;margin:0">🎙️ Vocal</a><button class="btn" type="button" data-va="msgV" style="flex:1;width:auto;margin:0">🎥 Vidéo</button><a class="btn alt" href="#msgT" data-va="msgT" style="flex:1;width:auto;margin:0">✍️ Écrit</a></div></form><div id="pr"></div>`);
+  $("who").value = store.get("invite_nom"); vocal(chk.accueil);
+  $("voc").querySelector("h2").textContent = "💌 Votre message";
+  $("f").addEventListener("click", e => { const b = e.target.closest("[data-va]"); if(!b) return; e.preventDefault();
+    const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); $("who").reportValidity && $("who").reportValidity(); return; } store.set("invite_nom", w);
+    const t = $(b.dataset.va); if(!t) return;
+    if(b.dataset.va === "msgV"){ t.click(); return; }   // 🎥 ouvre directement la caméra frontale
+    t.scrollIntoView({ behavior: "smooth", block: "center" }); if(b.dataset.va === "msgT") setTimeout(() => t.focus(), 400);
+    else { const r = t.querySelector('[data-a="go"]'); if(r && !r.disabled && !r.classList.contains("rec")) r.click(); } });   // 🎙️ l'enregistrement démarre tout de suite
+}
+
 /* ===== « Retrouvez les photos où vous apparaissez » (selfie, avec accord explicite) ===== */
 const MK = "moi_" + album;
 const uniq = L => [...new Set(L || [])];   // une photo trouvée par plusieurs selfies n'apparaît qu'une fois
@@ -424,6 +442,7 @@ async function form(){
   window.TPLG = (chk && chk.tpl) || [];   // 🖼 fonds photobooth de l'événement
   window.IMP = (chk && chk.imp) || null;   // 🖨 impression : null (pas d'impression), { mode: auto | demande, nb, libre, max }
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou à Alexis, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
+  if(P.get("livre") === "1"){ livreSeul(chk, n); return; }   // 💌 QR du livre d'or : seulement le livre d'or
   store.set("mon_evt", JSON.stringify({ g: album, k: key }));   // le QR du t-shirt ramènera toujours ce téléphone ici
   /* 📖 l'album bien visible + 📌 garder cette page (écran d'accueil, partage, lien court) pour y revenir toute la soirée et après */
   $("da").insertAdjacentHTML("afterend", `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px">

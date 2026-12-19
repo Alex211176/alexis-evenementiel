@@ -43,6 +43,8 @@ function doGet() {
 function handle_(req) {
   /* QR du t-shirt (alexisevenementiel.fr/photos) : code de l'événement en cours → album + lien invités */
   if (req.action === 'evtcode') return evtCode_(String(req.code || ''));
+  /* QR du livre d'or (alexisevenementiel.fr/livre), le même pour tous les événements : l'événement dont le créneau est en cours → album + clé « livre d'or seulement » */
+  if (req.action === 'evtnow') return evtNow_();
   /* liens courts pour les QR codes : alexisevenementiel.fr/L/AB12CD → une page du site (QR plus petit, lisible de plus loin) */
   if (req.action === 'short') return short_(String(req.url || ''));
   /* 🔗 programme partagé (page publique, sans mot de passe) : version client, invités ou complète selon le lien */
@@ -106,7 +108,10 @@ function handle_(req) {
     const k = props_().getProperty('gst_' + album);
     /* recherche par selfie depuis la vitrine (sans clé) : permise pour tout album publié (dossier « Photos »), comme les cœurs */
     const vitrine = !req.k && /^face(find|fb|erase|add)$/.test(req.action) && (() => { try { const pa = DriveApp.getFolderById(album).getParents(); return pa.hasNext() && pa.next().getName() === 'Photos'; } catch (e) { return false; } })();
-    if (!vitrine && (!k || k !== String(req.k || ''))) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
+    /* clé du QR livre d'or : seulement le livre d'or (vérification, vocal, écrit, message vidéo), rien d'autre de la page invités */
+    const livreSeul = !!k && !!req.k && String(req.k) === livreKey_(album, k);
+    if (livreSeul && !(/^guest(check|audio|msg)$/.test(req.action) || (req.action === 'guestvid' && req.msg === true))) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
+    if (!vitrine && !livreSeul && (!k || k !== String(req.k || ''))) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
     if (req.action === 'defires') return defiRes_(album);
     if (req.action === 'misres') return misRes_(album);
     if (req.action === 'gstlist') return gstVue_(album, gstList_(album));
@@ -1608,6 +1613,21 @@ function evtCode_(code) {
     if (on && code && e.code === code) return { ok: true, album: a, k: props_().getProperty('gst_' + a) }; }
   Utilities.sleep(900);
   return { ok: false, error: code ? 'code' : 'aucun', enCours: enCours };
+}
+
+/* QR du livre d'or : aucun code à taper, c'est l'heure qui choisit l'album (créneau en cours ; s'il y en a deux, celui qui a commencé le plus tard).
+   La clé rendue n'ouvre que le livre d'or de l'album (voir livreKey_), pas l'envoi de photos ni le reste de la page invités. */
+function livreKey_(album, k) {
+  k = k || props_().getProperty('gst_' + album); if (!k) return '';
+  return 'lv' + Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'livre|' + album + '|' + k).slice(0, 8).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+}
+function evtNow_() {
+  const now = Date.now(), list = (props_().getProperty('EVTS') || '').split(',').filter(Boolean);
+  let best = null;
+  for (const a of list) { const e = evtGet_(a); if (!e) continue; const f = Date.parse(e.from);
+    if (now >= f && now <= Date.parse(e.to) && (!best || f > best.f)) best = { a: a, f: f }; }
+  if (!best) return { ok: false, error: 'aucun' };
+  const lk = livreKey_(best.a); return lk ? { ok: true, album: best.a, k: lk } : { ok: false, error: 'aucun' };
 }
 
 /* ------------------------------------------------------------------ */
