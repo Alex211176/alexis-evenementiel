@@ -192,7 +192,8 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
     finally{ enLecture = false; }
   }
   function traiter(r){
-      const R = r.res || []; if(debut) $("vide").textContent = VIDE;
+      const R = r.res || []; R.forEach(x => { if(x.k === "alexis") delete x.att; });   // 📷 les photos de l'album (Alexis) n'attendent jamais de validation
+      if(debut) $("vide").textContent = VIDE;
       R.forEach(x => { if(!x.att && !vus.has(x.id)){ vus.add(x.id); if(!debut && montre(x) && (!E.partie || x.p === E.partie)){ x.nouveau = 1;
         if(!x.txt && SPL.length < 6){ SPL.push(x); if(E.mode === "mosaique") file.push(x); } else file.push(x); } } });   // ✨ une nouveauté visible jaillit en plein écran ; sinon elle passe juste après celle en cours
       TOUT = R; if(r.ecr && !local) appliquer(r.ecr); else filtrer(); eclairs(r.ecl); splash();

@@ -90,12 +90,12 @@ a{color:var(--acc)}
     document.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", !!E[b.dataset.t]));
     $("pp").textContent = pause ? "▶" : "⏸";
     $("son").textContent = E.son ? "🔊 Son des vidéos activé · toucher pour couper" : "🔇 Son des vidéos coupé · toucher pour l'activer"; $("son").classList.toggle("on", !!E.son);
-    const ko = new Set(E.ko || []), okk = new Set(E.ok || []), att = R.filter(x => E.mod && !x.ko && !okk.has(x.id));
-    $("flt").innerHTML = [["tout", "Toutes (" + R.length + ")"]].concat(E.mod ? [["att", "⏳ À valider (" + att.length + ")"]] : []).concat([["ko", "🙈 Masquées (" + ko.size + ")"]])
+    const ko = new Set(E.ko || []), okk = new Set(E.ok || []), att = R.filter(x => E.mod && !x.ko && !okk.has(x.id) && x.k !== "alexis"), alb = R.filter(x => x.k === "alexis");   /* 📷 photos de l'album (Alexis) : jamais à valider */
+    $("flt").innerHTML = [["tout", "Toutes (" + R.length + ")"]].concat(E.mod ? [["att", "⏳ À valider (" + att.length + ")"]] : []).concat(alb.length ? [["inv", "📲 Invités (" + (R.length - alb.length) + ")"], ["alb", "📷 Album (" + alb.length + ")"]] : []).concat([["ko", "🙈 Masquées (" + ko.size + ")"]])
       .map(([v, l]) => `<button data-flt="${v}" class="${flt === v ? "on" : ""}">${l}</button>`).join("");
     if(flt === "att" && !E.mod) flt = "tout";
-    const L = flt === "att" ? att : R;
-    $("grid").innerHTML = L.slice(0, 90).map(x => `<div class="ph${x.ko ? " ko" : ""}${E.mod && !okk.has(x.id) && !x.ko ? " att" : ""}" data-show="${esc(x.id)}">${x.txt ? `<div class="tx">${x.k === "audio" ? "🎙" : "💌"} ${esc(String(x.msg).slice(0, 80))}</div>` : `<img loading="lazy" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}
+    const L = flt === "att" ? att : flt === "alb" ? alb : flt === "inv" ? R.filter(x => x.k !== "alexis") : flt === "ko" ? R.filter(x => x.ko) : R;
+    $("grid").innerHTML = L.slice(0, 400).map(x => `<div class="ph${x.ko ? " ko" : ""}${E.mod && !okk.has(x.id) && !x.ko && x.k !== "alexis" ? " att" : ""}" data-show="${esc(x.id)}">${x.txt ? `<div class="tx">${x.k === "audio" ? "🎙" : "💌"} ${esc(String(x.msg).slice(0, 80))}</div>` : `<img loading="lazy" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}
       ${x.v ? '<span class="v">▶ vidéo</span>' : ""}${okk.has(x.id) ? '<span class="badge">✅</span>' : ""}<div class="bt">${!x.txt && !x.v ? `<button data-imp="${esc(x.id)}" title="Imprimer">🖨</button>` : ""}<button data-v="ok" data-id="${esc(x.id)}">✓</button><button data-v="${x.ko ? "" : "ko"}" data-id="${esc(x.id)}">${x.ko ? "↺" : "🙈"}</button></div></div>`).join("") || '<p style="color:var(--soft);font-size:13px;grid-column:1/-1">Rien pour l\'instant.</p>';
   }
   async function lire(){
