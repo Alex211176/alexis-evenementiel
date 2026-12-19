@@ -796,7 +796,7 @@ async function openLb(i){
       onInit: (el, ps) => {
         const pop = document.createElement("div"); pop.className = "rawpop"; pop.hidden = true; ps.element.appendChild(pop);
         const cur = () => { const d = ps.currSlide && ps.currSlide.data; return d && d.fid; };
-        const ok = f => { const p = f && PH.get(f); return !!(p && (IMPG.on || BO.role === "admin") && !isRawName(p.name) && /^image\/(jpeg|png|webp)$/i.test(p.mimeType || "")); };
+        const ok = f => { const p = f && PH.get(f); return !!(p && (IMPG.on || BO.role === "admin") && !isRawName(p.name) && /^image\/(jpeg|png)$/i.test(p.mimeType || "")); };
         const upd = () => { pop.hidden = true; el.style.display = ok(cur()) ? "" : "none"; };
         const envoi = async (f, n) => { pop.hidden = false; pop.innerHTML = "<p>⏳ Envoi à l'imprimante…</p>";
           try{ const j = await boCall(Object.assign({ action: "impdemg", id: f, n, name: LK.name || "" }, BO.role === "admin" ? { pw: BO.pw } : {}));
