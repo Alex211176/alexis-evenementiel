@@ -1418,7 +1418,9 @@ function tplListe_(album) { const c = CacheService.getScriptCache(), h = c.get('
 function gstList_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('gl_' + album); if (hit) return JSON.parse(hit);
   const out = [], root = DriveApp.getFolderById(album);
-  [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], [BIN_NAME, 'binome'], [PORT_NAME, 'portrait'], ['Photobooth', 'photobooth'], [MSG_NAME, 'message']].forEach(([n, k]) => { const fo = root.getFoldersByName(n); if (!fo.hasNext()) return;
+  /* 📷 les photos d'Alexis (dossier « Photos Alexis » de l'album) passent aussi à l'écran (catégorie « alexis », réglable sur la télécommande) */
+  const alx = (() => { const fs = root.getFolders(); while (fs.hasNext()) { const f = fs.next(); if (/^photos\s+alexis\b/i.test(f.getName())) return f; } return null; })();
+  [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], [BIN_NAME, 'binome'], [PORT_NAME, 'portrait'], ['Photobooth', 'photobooth'], [MSG_NAME, 'message'], [alx, 'alexis']].forEach(([n, k]) => { const fo = typeof n === 'string' ? root.getFoldersByName(n) : (n ? { hasNext: () => true, next: () => n } : { hasNext: () => false }); if (!fo.hasNext()) return;
     const it = fo.next().getFiles(); let lus = 0;
     while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!(/^(image|video)\//.test(m) || (k === 'message' && m === 'text/plain')) || f.isTrashed()) continue;
       let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive || x.ecl) continue;
