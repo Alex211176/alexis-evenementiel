@@ -56,6 +56,37 @@ def imprimantes():
     return [l.strip() for l in r.stdout.splitlines() if l.strip()]
 
 
+def dnp_files():
+    """Les files CUPS des DNP (DS620) du Mac, dans l'ordre de lpstat."""
+    return [p for p in imprimantes() if re.search(r"ds.?620|dnp", p, re.I)]
+
+
+def branchee(q):
+    """La DNP de cette file est-elle branchée ? (numéro de série de l'URI usb:// retrouvé sur le bus USB du Mac)"""
+    v = subprocess.run(["lpstat", "-v", q], capture_output=True, text=True).stdout
+    m = re.search(r"serial=([^&\s]+)", v)
+    if not m:
+        return None   # pas de numéro de série dans l'URI : on ne sait pas
+    usb = subprocess.run(["ioreg", "-p", "IOUSB", "-l"], capture_output=True, text=True).stdout
+    return m.group(1) in usb
+
+
+def choisir(c):
+    """« auto » : n'importe laquelle des DNP, celle qui est branchée et prête (les deux DS620 marchent indifféremment)."""
+    if c.get("imprimante") != "auto":
+        return c["imprimante"]
+    L = dnp_files()
+    if not L:
+        return ""
+    for q in L:
+        if branchee(q) and not etat_imprimante(q).startswith(("❌", "⏸")):
+            return q
+    for q in L:
+        if branchee(q) is not False and not etat_imprimante(q).startswith(("❌", "⏸")):
+            return q
+    return next((q for q in L if branchee(q)), L[0])
+
+
 def etat_imprimante(q):
     """Une ligne lisible pour la télécommande : prête, en pause (ruban, papier…), tirages encore dans la file du Mac."""
     r = subprocess.run(["lpstat", "-p", q], capture_output=True, text=True)
@@ -109,13 +140,14 @@ def regler(force=False):
     L = imprimantes()
     if not L:
         sys.exit("Aucune imprimante sur ce Mac. Branche la DNP DS620 en USB, installe son pilote, puis relance.")
-    defaut = next((p for p in L if re.search(r"ds.?620|dnp", p, re.I)), L[0])
+    D = dnp_files()
     print("\nImprimantes du Mac :")
+    print(f"  0. auto : n'importe quelle DNP branchée ({', '.join(D) or 'aucune DNP vue pour l’instant'})   ← proposée")
     for i, p in enumerate(L, 1):
-        print(f"  {i}. {p}{'   ← proposée' if p == defaut else ''}")
-    ch = input(f"Numéro de l'imprimante (Entrée = {defaut}) : ").strip()
-    imp = L[int(ch) - 1] if ch.isdigit() and 1 <= int(ch) <= len(L) else defaut
-    fmt = format_10x15(imp)
+        print(f"  {i}. {p}")
+    ch = input("Numéro (Entrée = auto) : ").strip()
+    imp = L[int(ch) - 1] if ch.isdigit() and 1 <= int(ch) <= len(L) else "auto"
+    fmt = format_10x15(D[0] if imp == "auto" and D else imp)
     opts = (["PageSize=" + fmt] if fmt else []) + ["fit-to-page"]
     c = {"pw": pw, "imprimante": imp, "options": c.get("options", opts) if not force else opts, "retourner": c.get("retourner", False)}
     ecrire_json(CONF, c); os.chmod(CONF, 0o600)
@@ -123,7 +155,7 @@ def regler(force=False):
     return c
 
 
-def imprimer(c, fichier, n):
+def imprimer(c, fichier, n, q=None):
     if c.get("retourner"):   # sur la borne Raspberry, la DS620 sortait le 10x15 tête en bas : on tourne la photo de 180°
         t = Path(str(fichier) + ".180.jpg")
         import shutil
@@ -133,7 +165,10 @@ def imprimer(c, fichier, n):
             subprocess.run(["convert", str(fichier) + "[0]", "-auto-orient", "-rotate", "180", "-quality", "92", str(t)], capture_output=True)
         if t.exists():
             fichier = t
-    cmd = ["lp", "-d", c["imprimante"], "-n", str(max(1, int(n)))]
+    q = q or choisir(c)
+    if not q:
+        raise RuntimeError("aucune DNP sur ce Mac")
+    cmd = ["lp", "-d", q, "-n", str(max(1, int(n)))]
     for o in c.get("options", []):
         cmd += ["-o", o]
     r = subprocess.run(cmd + [str(fichier)], capture_output=True, text=True)
@@ -185,13 +220,14 @@ def synchro(albums):
 def boucle(c):
     fait = lire_json(JOURNAL, {})
     derniere_synchro, derniere_relance, erreurs = 0, 0, {}
-    dit(f"En route. Imprimante : {c['imprimante']}. Laisse cette fenêtre ouverte (Ctrl+C pour arrêter).")
+    dit(f"En route. Imprimante : {c['imprimante']}{' (' + ', '.join(dnp_files()) + ')' if c['imprimante'] == 'auto' else ''}. Laisse cette fenêtre ouverte (Ctrl+C pour arrêter).")
     while True:
-        etat = etat_imprimante(c["imprimante"])
-        if etat.startswith("⏸") and time.time() - derniere_relance > 60:
-            derniere_relance = time.time(); relancer_file(c["imprimante"])
+        q = choisir(c)
+        etat = (q + " : " + etat_imprimante(q)) if q else "❌ aucune DNP vue par le Mac : branchée et allumée ?"
+        if "⏸" in etat and time.time() - derniere_relance > 60:
+            derniere_relance = time.time(); [relancer_file(x) for x in (dnp_files() if c["imprimante"] == "auto" else [q])]
         try:
-            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": c["imprimante"]}, delai=60)
+            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"]}, delai=60)
         except Exception as e:
             dit(f"⚠️ {e} (nouvel essai dans 10 s)"); time.sleep(10); continue
         if not r.get("ok"):
@@ -203,10 +239,10 @@ def boucle(c):
             if time.time() < erreurs.get(j["j"], 0):
                 continue
             try:
-                if etat.startswith("❌") or etat.startswith("⏸"):
+                if "❌" in etat or "⏸" in etat:
                     raise RuntimeError(etat)
                 p = telecharger(j["a"], j["id"], nom_dossier(albums, j["a"]) / "Imprimées" / f"{datetime.now():%Hh%M%S} {propre(j.get('who') or 'photo')} {j['id'][:6]}.jpg")
-                imprimer(c, p, j["n"])
+                imprimer(c, p, j["n"], q)
                 fait[j["j"]] = time.time(); ecrire_json(JOURNAL, fait)
                 dit(f"🖨 {j['n']} tirage(s) · {j.get('who') or ''}")
                 appel({"action": "impfait", "pw": c["pw"], "j": j["j"], "ok": True})
