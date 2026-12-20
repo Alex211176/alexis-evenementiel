@@ -484,7 +484,7 @@ function render(){
   }
   if(s.video){ renderVideos(gl ? { ...s, photos: gl } : s); return; }
   if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or audio indisponible", "Réessayez dans un instant."); }); return; }
-  if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
+  if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = !BO.role ? "Les photos préférées des personnes fêtées. « Télécharger la sélection » les donne toutes en pleine résolution." : "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
   if(s.raw && !BO.role && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }
   if(s.raw && BO.role){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Aperçus des négatifs (vous êtes connecté). Touchez une photo puis ✎ Modifier pour la développer à partir du RAW."; $("status").appendChild(n); }
@@ -535,7 +535,7 @@ function render(){
     if(BO.role === "admin" && (s.guest || s.ecran) && !apresEvt()) cell.appendChild(ecrBtn(p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
     if(TK && (TK.has(p.id) || TR[p.id])){ const t = document.createElement("span"); t.className = "tritag" + (TK.has(p.id) ? " ok" : ""); t.textContent = TK.has(p.id) ? "✓ gardée" : "✕ " + (TRL[TR[p.id]] || ""); cell.appendChild(t); }
-    if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p, { cell, img, tw }); if(mb) cell.appendChild(mb); }
+    if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = BO.role ? modeBtn(p, { cell, img, tw }) : null; if(mb) cell.appendChild(mb); }
     const k = hs.indexOf(Math.min(...hs));
     colEls[k].appendChild(cell); hs[k] += h / w;
   });
@@ -1016,7 +1016,7 @@ function boApply(j){ if(j.favs) BO.favs = new Set(j.favs); if(j.bw) BO.bw = new 
 function rebuildBest(){
   const curSet = sets[cur];
   sets = sets.filter(x => !x.best);
-  if(BO.role && sets.some(x => x.photos && x.photos.length)){   /* album encore vide : pas d'onglet Best of, le message « Bientôt vos photos » reste */
+  if((BO.role || BO.pub) && sets.some(x => x.photos && x.photos.length)){   /* visible aussi des invités, en lecture (BO.pub) ; album encore vide : pas d'onglet Best of, le message « Bientôt vos photos » reste */
     const seen = new Set(), ph = [];
     sets.forEach(x => { if(x.video || x.audio) return; x.photos.forEach(p => { if(BO.favs.has(p.id) && !seen.has(p.id) && !(CP.has(p.id) && BO.favs.has(CP.get(p.id)) && KIND.get(p.id) === "c")){ seen.add(p.id); ph.push(p); } }); });
     ph.sort((a,b) => coll.compare(a.name, b.name));
@@ -1709,7 +1709,7 @@ function boInit(){
     try{ if(await boLogin(pw)){ $("bom").hidden = true; const bi = sets.findIndex(x => x.best); if(bi >= 0 && sets[bi].photos.length){ cur = bi; render(); } } }
     catch(err){ $("boE").textContent = "Connexion impossible pour le moment."; console.error(err); }
     $("boGo").disabled = false; });
-  $("boOut").addEventListener("click", () => { store.set(boKey(), ""); if(BO.real === "admin") store.set("bo_admin", ""); BO.pw = ""; BO.role = BO.real = ""; vueBar(); try{ sessionStorage.removeItem(vueKey()); }catch(e){} BO.favs = new Set(); privApply(); rebuildBest(); boLabel(); render(); $("bom").hidden = true; });
+  $("boOut").addEventListener("click", () => { store.set(boKey(), ""); if(BO.real === "admin") store.set("bo_admin", ""); BO.pw = ""; BO.role = BO.real = ""; vueBar(); try{ sessionStorage.removeItem(vueKey()); }catch(e){} BO.favs = new Set(BO.pub ? BO.pub.favs : []); BO.bw = new Set(BO.pub ? BO.pub.bw : []); privApply(); rebuildBest(); boLabel(); render(); $("bom").hidden = true; });
   $("boEdit").addEventListener("change", async () => { const on = $("boEdit").checked;
     try{ const j = await boCall({ action: "editcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.coupleEdit = on; $("boNbSt").textContent = on ? "Les clients peuvent retoucher les photos (bouton Modifier en plein écran)." : "Retouche réservée à Alexis."; }
     catch(e){ $("boEdit").checked = !on; $("boNbSt").textContent = "Réglage impossible (" + boErr(e) + ")."; } });
@@ -1915,6 +1915,10 @@ async function start(){
     document.title = title + (CONFIG.brand ? " · " + CONFIG.brand : "");
     { const ev = document.getElementById("boGsEv"); if(ev) ev.textContent = title + (date ? " · " + date : ""); }   // discret, en bas du cadre à capturer : on vérifie qu'on projette le bon événement
     const items = await list(rootId);
+    /* ⭐ Best of en lecture pour tout le monde : les raccourcis du dossier « Best of » (description « bw » = noir & blanc) ; seuls Alexis et les clients le modifient */
+    const bof = items.find(f => f.mimeType === "application/vnd.google-apps.folder" && /^best\s*of$/i.test(f.name.trim()));
+    const bestP = bof ? list(bof.id).then(l => { const sc = l.filter(f => f.shortcutDetails && f.shortcutDetails.targetId);
+      return { id: bof.id, favs: sc.map(f => f.shortcutDetails.targetId), bw: sc.filter(f => f.description === "bw").map(f => f.shortcutDetails.targetId) }; }).catch(() => null) : Promise.resolve(null);
     const isImg = f => (f.mimeType || "").startsWith("image/");
     const folders = items.filter(f => f.mimeType === "application/vnd.google-apps.folder" && !f.name.startsWith("_") && !/^best\s*of$/i.test(f.name.trim()));
     const isCover = f => (f.mimeType === "application/vnd.google-apps.shortcut" && /^image\//.test((f.shortcutDetails || {}).targetMimeType || "")) || (isImg(f) && /couverture|cover/i.test(f.name));
@@ -1943,7 +1947,8 @@ async function start(){
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     sets.sort((a,b) => rank(a) - rank(b));
-    privApply(); rebuildMine(); setTimeout(likesLoad, 0);
+    { const bp = await bestP; if(bp && bp.favs.length){ BO.pub = bp; if(!BO.role){ BO.favs = new Set(bp.favs); BO.bw = new Set(bp.bw); BO.bestId = bp.id; } } }
+    privApply(); rebuildMine(); rebuildBest(); setTimeout(likesLoad, 0);
     window.__label = label;
     const apf = items.find(f => f.name === "_apercus" && f.mimeType === "application/vnd.google-apps.folder");
     if(apf && sets.some(x => x.raw)){ try{ (await list(apf.id)).forEach(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; if(im.width && Math.max(im.width, im.height || 0) < 1000) SMALLTH.add(m[1]); else RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
