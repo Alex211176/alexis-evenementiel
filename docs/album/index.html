@@ -921,7 +921,7 @@ const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.guest ? (x.vide
 /* ★ Best of (clients et Alexis) ; ♥ = cœurs des visiteurs, à part */
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
-const BO = { pw: "", role: "", favs: new Set(), bw: new Set(), bestId: "", dirty: false, lbUpd: null };
+const BO = { pw: "", role: "", real: "", favs: new Set(), bw: new Set(), bestId: "", dirty: false, lbUpd: null };
 /* Correspondance couleur <-> noir & blanc : même nom de fichier dans les deux onglets */
 const CP = new Map(), KIND = new Map();
 function buildPairs(){
@@ -1123,14 +1123,37 @@ function modeBtn(p, ctx){
   b.addEventListener("click", e => { e.stopPropagation(); switchMode(p.id, ctx); });
   return b;
 }
+/* 👁 « Voir comme » : Alexis connecté peut basculer la galerie en vue clients ou invités pour vérifier ce que chacun voit.
+   Seul l'affichage change (le mot de passe reste celui d'Alexis) ; le choix tient le temps de l'onglet. */
+const VUES = [["admin", "Alexis"], ["couple", "Clients"], ["", "Invités"]];
+const vueKey = () => "vue_" + rootId;
+function vueBar(){
+  let b = $("vue");
+  if(BO.real !== "admin"){ if(b) b.remove(); return; }
+  if(!b){ b = document.createElement("div"); b.id = "vue"; b.setAttribute("role", "group"); b.setAttribute("aria-label", "Voir la galerie comme");
+    b.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:45;display:flex;align-items:center;gap:4px;padding:5px 6px 5px 10px;border-radius:99px;background:rgba(20,20,20,.88);color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)";
+    b.addEventListener("click", e => { const k = e.target.closest("[data-vue]"); if(k) vueSet(k.dataset.vue); });
+    document.body.appendChild(b); }
+  const ap = BO.role !== "admin";
+  b.style.outline = ap ? "2px solid #f2c14e" : "none";
+  b.innerHTML = '<span title="Visible par toi seul">🔒 👁 Vue</span>' + VUES.map(([v, l]) => `<button type="button" data-vue="${v}" aria-pressed="${BO.role === v}" style="border:0;border-radius:99px;padding:8px 12px;min-height:36px;cursor:pointer;font:inherit;${BO.role === v ? "background:#f2c14e;color:#111" : "background:transparent;color:#fff;opacity:.8"}">${l}</button>`).join("");
+  b.title = ap ? "Aperçu : la galerie telle que la voient les " + (BO.role ? "clients connectés" : "invités et visiteurs sans mot de passe") + ". Rien n'est changé pour eux." : "Voir la galerie comme un client ou un invité";
+}
+function vueSet(v){
+  if(BO.real !== "admin" || BO.role === v) return;
+  BO.role = v; try{ sessionStorage.setItem(vueKey(), v || "invite"); }catch(e){}
+  $("bom").hidden = true; privApply(); rebuildBest(); boLabel(); vueBar(); render();
+}
 function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); b.textContent = BO.role ? "⚙ Gérer l'album" + (BO.pending ? " · enregistrement…" : "") : "🔑 Espace organisateurs"; }
 async function boLogin(pw, quiet){
   const j = await boCall({ action: "login", pw });
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
-  BO.pw = pw; BO.role = j.role; boApply(j); BO.hasCouplePw = j.hasCouplePw; BO.coupleEdit = !!j.coupleEdit; BO.settings = Object.assign({ autoOpen: true }, j.settings || {});
+  BO.pw = pw; BO.role = BO.real = j.role; boApply(j);
+  if(j.role === "admin"){ let v = null; try{ if(quiet) v = sessionStorage.getItem(vueKey()); else sessionStorage.removeItem(vueKey()); }catch(e){}
+    if(v === "couple") BO.role = "couple"; else if(v === "invite") BO.role = ""; } BO.hasCouplePw = j.hasCouplePw; BO.coupleEdit = !!j.coupleEdit; BO.settings = Object.assign({ autoOpen: true }, j.settings || {});
   setTimeout(() => { [...BO.favs].forEach(f => { const t = CP.get(f); if(t && BO.favs.has(t) && KIND.get(f) === "c"){ BO.favs.delete(f); BO.bw.delete(f); boSend({ action: "toggle", fileId: f, on: false }).catch(() => {}); } }); }, 0);
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
-  privApply(); rebuildBest(); boLabel(); render();
+  privApply(); rebuildBest(); boLabel(); vueBar(); render();
   if(j.role === "admin" && BO.fcAuto) BO.fcAuto();
   /* code événement + lien invités créés tout seuls (créneau par défaut : jour J 12 h → lendemain 8 h) pour un album pas encore passé */
   if(j.role === "admin" && window.__iso && Date.parse(window.__iso) > Date.now() - 864e5) boCall({ action: "evtget", pw: BO.pw }).then(r => {
@@ -1653,7 +1676,7 @@ function boInit(){
     try{ if(await boLogin(pw)){ $("bom").hidden = true; const bi = sets.findIndex(x => x.best); if(bi >= 0 && sets[bi].photos.length){ cur = bi; render(); } } }
     catch(err){ $("boE").textContent = "Connexion impossible pour le moment."; console.error(err); }
     $("boGo").disabled = false; });
-  $("boOut").addEventListener("click", () => { store.set(boKey(), ""); if(BO.role === "admin") store.set("bo_admin", ""); BO.pw = ""; BO.role = ""; BO.favs = new Set(); privApply(); rebuildBest(); boLabel(); render(); $("bom").hidden = true; });
+  $("boOut").addEventListener("click", () => { store.set(boKey(), ""); if(BO.real === "admin") store.set("bo_admin", ""); BO.pw = ""; BO.role = BO.real = ""; vueBar(); try{ sessionStorage.removeItem(vueKey()); }catch(e){} BO.favs = new Set(); privApply(); rebuildBest(); boLabel(); render(); $("bom").hidden = true; });
   $("boEdit").addEventListener("change", async () => { const on = $("boEdit").checked;
     try{ const j = await boCall({ action: "editcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.coupleEdit = on; $("boNbSt").textContent = on ? "Les clients peuvent retoucher les photos (bouton Modifier en plein écran)." : "Retouche réservée à Alexis."; }
     catch(e){ $("boEdit").checked = !on; $("boNbSt").textContent = "Réglage impossible (" + boErr(e) + ")."; } });
