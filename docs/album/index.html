@@ -1091,6 +1091,36 @@ async function openLb(i){
     bar.querySelectorAll(".pswp__button").forEach(el => { const k = Object.keys(LEG).find(n => el.classList.contains("pswp__button--" + n)); if(!k) return;
       const v = typeof LEG[k] === "function" ? LEG[k](el) : LEG[k]; if(el.dataset.l !== v) el.dataset.l = v; }); };
   pswp.on("afterInit", () => { legendes(); const bar = pswp.element.querySelector(".pswp__top-bar"); if(bar) new MutationObserver(legendes).observe(bar, { attributes: true, subtree: true, attributeFilter: ["title"] }); });
+  /* ❓ aide : appui long sur un bouton = ce qu'il fait ; bouton « Aide » = la liste de tous les boutons visibles sur cette photo */
+  const AIDE = { close: "Fermer la photo et revenir à l'album.", modele: "Photo d'un défi : affiche la photo modèle que les invités devaient reproduire.",
+    fav: "Ajoute la photo au Best of (la sélection des personnes fêtées) ou l'en retire.", mode: "Dans le Best of : passe la photo en noir & blanc ou la remet en couleur.",
+    like: "Vos favoris à vous : un cœur à votre nom, qui ne change pas le Best of. Le nombre de cœurs aide à repérer les photos les plus aimées.",
+    com: "Lire ou laisser un avis (commentaire) sur la photo.", imp: "Imprimer la photo : sur l'imprimante de la fête quand elle est ouverte, sinon avec l'imprimante de votre appareil.",
+    priv: "Publique : tout le monde la voit. Privée : seulement Alexis et les clients connectés.", del: "Supprimer la photo de l'album (elle reste récupérable par Alexis).",
+    cover: "En faire la photo de couverture de l'album.", edit: "Retoucher la photo (lumière, couleurs, recadrage…). Pour les invités, la retouche est enregistrée en copie.",
+    avap: "Retouche d'un invité : comparer avec la photo d'origine (avant) et revenir à la retouche (après).", keep: "Garder cette retouche d'invité à la place de la photo d'origine.",
+    dl: "Télécharger la photo en pleine qualité.", raw: "Télécharger le négatif : le fichier d'origine de l'appareil photo (RAW), non retouché.", zoom: "Zoomer sur la photo." };
+  const aideCle = el => Object.keys(AIDE).find(n => el.classList.contains("pswp__button--" + n));
+  const aideTxt = el => { const k = aideCle(el); return k ? { t: el.dataset.l || LEG[k] || "", d: AIDE[k] } : null; };
+  const bulleAide = html => { let o = pswp.element.querySelector(".aideov"); if(!o){ o = document.createElement("div"); o.className = "aideov";
+      o.style.cssText = "position:absolute;inset:0;z-index:100001;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55);padding:16px 14px calc(150px + env(safe-area-inset-bottom));font:300 16px/1.45 Jost,system-ui,sans-serif;color:#f1efea";
+      o.addEventListener("click", e => { e.stopPropagation(); o.remove(); }); pswp.element.appendChild(o); }
+    o.innerHTML = `<div style="background:#1f2a24;border-radius:16px;padding:14px 16px;max-width:520px;width:100%;max-height:65vh;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.4)">${html}<p style="margin:10px 0 0;font-size:13px;opacity:.6;text-align:center">Touchez pour fermer</p></div>`; };
+  const escA = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  pswp.on("afterInit", () => { const bar = pswp.element.querySelector(".pswp__top-bar"); if(!bar) return;
+    bar.style.webkitTouchCallout = "none"; bar.style.webkitUserSelect = bar.style.userSelect = "none";
+    const ab = document.createElement("button"); ab.type = "button"; ab.className = "pswp__button pswp__button--aide"; ab.title = "Aide : à quoi sert chaque bouton"; ab.dataset.l = "Aide";
+    ab.innerHTML = '<span style="font:600 19px/1 Jost,system-ui;color:#fff">?</span>';
+    ab.addEventListener("click", e => { e.stopPropagation(); const L = [...bar.querySelectorAll(".pswp__button")].filter(b => b !== ab && b.offsetParent !== null && getComputedStyle(b).display !== "none").map(aideTxt).filter(Boolean);
+      bulleAide(`<p style="margin:0 0 8px;font-weight:500">Les boutons de cette photo</p>` + L.map(x => `<p style="margin:6px 0"><b style="font-weight:500">${escA(x.t)}</b> : ${escA(x.d)}</p>`).join("") + `<p style="margin:10px 0 0;font-size:13px;opacity:.75">Astuce : un appui long sur un bouton explique ce qu'il fait.</p>`); });
+    bar.appendChild(ab);
+    let t = null, mange = false;
+    bar.addEventListener("pointerdown", e => { const b = e.target.closest(".pswp__button"); clearTimeout(t); if(!b || b === ab) return;
+      t = setTimeout(() => { const x = aideTxt(b); if(!x) return; mange = true; bulleAide(`<p style="margin:0"><b style="font-weight:500">${escA(x.t)}</b> : ${escA(x.d)}</p>`); }, 550); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(ev => bar.addEventListener(ev, () => clearTimeout(t)));
+    bar.addEventListener("contextmenu", e => { if(e.target.closest(".pswp__button")) e.preventDefault(); });
+    bar.addEventListener("click", e => { if(mange){ mange = false; e.preventDefault(); e.stopPropagation(); } }, true);   // l'appui long n'actionne pas le bouton
+  });
   /* la hauteur de la barre change selon les boutons visibles : la photo se recale au-dessus */
   let barH = 0; const recale = () => { const bar = pswp.element && pswp.element.querySelector(".pswp__top-bar"); const h = bar ? bar.offsetHeight : 0; if(h && h !== barH){ barH = h; try{ pswp.updateSize(true); }catch(e){} } };
   pswp.on("change", () => setTimeout(() => { legendes(); recale(); }, 0));
