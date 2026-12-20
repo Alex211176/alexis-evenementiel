@@ -927,7 +927,7 @@ function guestPut_(album, req) {
   const table = String(req.table || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
   if (req.pb && !pbOn_(album)) return { ok: false, error: 'photobooth' };   // seulement si le photobooth est prévu sur la fiche
   const pbOrig = req.pb ? String(req.orig || '').replace(/[^\w-]/g, '').slice(0, 80) || 'x' : '';   // 🖼 version « template photobooth » faite par le téléphone de l'invité
-  const pbSrc = !pbOrig && (req.pbsrc === 1 || req.pbsrc === true);   // 📸 prise brute du photobooth (avant le montage) : onglet « Photobooth (originaux) »
+  const pbSrc = !pbOrig && (req.pbsrc === 1 || req.pbsrc === true || /^booth-\d+\.jpe?g$/i.test(orig));   // aussi les pages restées en cache (sans pbsrc) : le nom « booth-<n>.jpg » suffit   // 📸 prise brute du photobooth (avant le montage) : onglet « Photobooth (originaux) »
   let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, pbOrig ? 'Photobooth' : pbSrc ? PBO_NAME : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
   const name = (pbOrig ? 'Photobooth - ' : mis ? 'Mission - ' : por ? 'Portrait de ' + por.n + ' par ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
