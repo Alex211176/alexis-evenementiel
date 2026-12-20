@@ -398,32 +398,93 @@ let rw = innerWidth;
 addEventListener("resize", () => { if(Math.abs(innerWidth - rw) > 80){ rw = innerWidth; if(cols > maxCols()) setCols(maxCols()); } });
 
 let DEFMOD = (() => { try{ return localStorage.getItem("defmod") !== "0"; }catch(e){ return true; } })();   /* défis photo : modèle incrusté dans un coin (coché par défaut) */
-/* 💬 le chat de la soirée en onglet : en lecture ici ; les invités y écrivent depuis leur page tant qu'il est ouvert, Alexis le clôture (il reste lisible) */
-async function chatTab(){
-  try{ const j = await boCall({ action: "chatvue" }); if(!j.ok) return; const l = j.l || [];
-    let s = sets.find(x => x.chat);
-    if(!l.length){ if(s){ const c = sets[cur]; sets.splice(sets.indexOf(s), 1); cur = Math.max(0, sets.indexOf(c)); render(); } return; }
-    const neuf = !s; if(neuf){ const c = sets[cur]; s = { id: "chat", name: "Chat", chat: true, photos: [] }; sets.push(s); sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(c)); }
-    const avant = JSON.stringify([s.msgs, s.off]); s.msgs = l; s.off = !!j.off;
-    if(neuf || (sets[cur] === s && avant !== JSON.stringify([s.msgs, s.off]))) render();
+/* 💬 le chat de l'événement vit dans la galerie (onglet « Chat ») : tout le monde lit et écrit (même identité que la page invités : chat_sec, invite_nom),
+   réactions avec « qui a réagi », alerte des nouveaux messages ; clôturé par Alexis, il reste lisible. La page invités renvoie ici. */
+const CH = { v: 0, l: [], off: false, bloque: false, moi: "", emo: ["❤️", "😂", "👏", "🔥", "😮"], ouvert: "", qui: "", init: false, vuLe: "" };
+const escC = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const chSec = () => { let s = store.get("chat_sec") || ""; if(s.length < 12){ s = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); store.set("chat_sec", s); } return s; };
+const chVuK = () => "chatvu_" + rootId;
+const chAdmin = () => BO.role === "admin";
+const chMien = m => m.a ? chAdmin() : !!(m.u && m.u === CH.moi);
+const chNouv = () => { const vu = store.get(chVuK()) || ""; return CH.l.filter(m => !chMien(m) && m.le > vu).length; };
+const chLabel = () => "Chat (" + CH.l.length + ")" + (chNouv() ? " · 🔴 " + chNouv() : "");
+function chVu(){ const s = sets[cur]; if(!s || !s.chat || document.hidden || !CH.l.length) return; const d = CH.l[CH.l.length - 1].le; if((store.get(chVuK()) || "") < d) store.set(chVuK(), d); chTabTxt(); }
+function chTabTxt(){ const b = document.querySelector("#tabs [data-chat]"); if(b) b.textContent = chLabel(); }
+function chPrend(r){
+  if(!r || !r.ok) return false; CH.moi = r.moi || CH.moi; CH.off = !!r.off; CH.bloque = !!r.bloque; if(r.emo) CH.emo = r.emo;
+  if(r.same) return false; const avant = CH.l.map(m => m.id); CH.v = r.v; CH.l = r.l || [];
+  const neufs = CH.init ? CH.l.filter(m => !avant.includes(m.id) && !chMien(m)) : []; CH.init = true; return neufs;
+}
+function chToast(m){
+  const s = sets[cur]; if(s && s.chat && !document.hidden) return;
+  let t = $("chToast"); if(!t){ t = document.createElement("button"); t.id = "chToast"; t.type = "button";
+    t.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:60;max-width:min(92vw,460px);border:0;border-radius:16px;padding:10px 16px;background:#1f2a24;color:#fff;font:400 15px/1.35 Jost,system-ui;text-align:left;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+    t.onclick = () => { t.hidden = true; const i = sets.findIndex(x => x.chat); if(i >= 0){ cur = i; BO.picked = true; render(); document.getElementById("photos").scrollIntoView({ behavior: "smooth" }); } };
+    document.body.appendChild(t); }
+  t.textContent = "💬 " + (m.a ? "Alexis" : m.n) + " : " + m.t; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, 7000);
+}
+async function chLire(){
+  try{ const r = await boCall({ action: "chatvue", sec: chSec(), v: CH.v }); const neufs = chPrend(r); if(!r.ok) return;
+    const montre = !CH.off || CH.l.length; let s = sets.find(x => x.chat);
+    if(!montre && s){ const c = sets[cur]; sets.splice(sets.indexOf(s), 1); cur = Math.max(0, sets.indexOf(c)); render(); return; }
+    if(montre && !s){ const c = sets[cur]; s = { id: "chat", name: "Chat", chat: true, photos: [] }; sets.push(s); sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(c));
+      if(location.hash === "#chat" && !BO.picked){ cur = sets.indexOf(s); setTimeout(() => document.getElementById("photos").scrollIntoView(), 300); } render(); return; }
+    if(neufs === false) return;
+    if(sets[cur] === s) chDraw(); chTabTxt(); if(neufs.length) chToast(neufs[neufs.length - 1]);
   }catch(e){}
 }
+function chatTab(){ chLire(); let n = 0; setInterval(() => { n++; const s = sets[cur], ici = s && s.chat; if(!document.hidden && !CH.ouvert && (ici || n % 4 === 0)) chLire(); }, 5000);
+  document.addEventListener("visibilitychange", () => { if(!document.hidden){ chLire(); chVu(); } }); }
+async function chEcrit(body){
+  try{ const r = await boCall(Object.assign({ sec: chSec() }, chAdmin() && body.op ? { action: "chatadm", pw: BO.pw } : {}, body));
+    if(!r.ok) throw new Error(r.error === "bloque" ? "vous ne pouvez plus écrire ici" : r.error === "ferme" ? "le chat est clôturé" : r.error); chPrend(r); chDraw(); chTabTxt(); return true; }
+  catch(e){ const n = $("chN"); if(n) n.textContent = "⚠️ " + (e.message || e); return false; }
+}
 function renderChat(s, g){
-  const escC = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const quand = iso => { try{ return new Date(iso).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }); }catch(e){ return ""; } };
-  const w = document.createElement("div"); w.style.cssText = "grid-column:1/-1;max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:8px";
-  w.innerHTML = `<p style="text-align:center;font-size:14px;color:var(--soft);margin:0 0 6px">${s.off ? "🔒 Le chat est clôturé : les messages restent à relire ici." : "💬 Le chat est encore ouvert : les invités peuvent y écrire depuis leur page invités."}</p>`;
-  if(BO.role === "admin"){ const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.style.cssText = "align-self:center;margin:0 0 10px";
-    b.textContent = s.off ? "🔓 Rouvrir le chat" : "🔒 Clôturer le chat (il reste lisible)";
-    b.onclick = async () => { if(!s.off && !confirm("Clôturer le chat ?\nPlus personne ne pourra y écrire ; les messages restent visibles.")) return; b.disabled = true;
-      try{ const j = await boCall({ action: "chatadm", pw: BO.pw, op: s.off ? "on" : "off" }); if(!j.ok) throw new Error(j.error); s.off = !!j.off; render(); }
-      catch(e){ b.disabled = false; alert("Impossible (" + (e.message || e) + ")"); } };
-    w.appendChild(b); }
-  w.insertAdjacentHTML("beforeend", s.msgs.map(m => { const R = Object.entries(m.r || {});
-    return `<div style="align-self:flex-start;max-width:86%;background:color-mix(in srgb,var(--line) 60%,transparent);border-radius:16px 16px 16px 4px;padding:8px 12px;font-size:15px;line-height:1.35;overflow-wrap:anywhere${m.a ? ";border:1.5px solid #c9a24a" : ""}">`
-      + `<b style="display:block;font-size:12px;font-weight:600;opacity:.75;margin-bottom:2px">${escC(m.a ? "🎧 Alexis" : m.n)}<i style="font-style:normal;font-weight:400;opacity:.8;margin-left:6px">${quand(m.le)}</i></b>${escC(m.t).replace(/\n/g, "<br>")}`
-      + (R.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">${R.map(([e, a]) => `<span style="font-size:13px;background:rgba(255,255,255,.75);color:#222;border-radius:10px;padding:1px 7px">${e} ${a.length}</span>`).join("")}</div>` : "") + `</div>`; }).join(""));
+  const w = document.createElement("div"); w.id = "chatG"; w.style.cssText = "grid-column:1/-1;max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:8px";
+  w.innerHTML = `<p id="chS" style="text-align:center;font-size:14px;color:var(--soft);margin:0 0 6px"></p><div id="chA" style="align-self:center"></div>
+    <div id="chL" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div id="chW" style="display:flex;gap:8px;margin-top:10px;position:sticky;bottom:10px;background:var(--bg);padding:6px 0"><textarea id="chT" rows="1" maxlength="300" placeholder="Votre message…" style="flex:1;min-width:0;font:inherit;font-size:16px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:none"></textarea><button type="button" class="btn" id="chB" style="min-height:48px">Envoyer</button></div>
+    <p id="chN" style="font-size:13px;color:var(--soft);margin:0;text-align:center"></p>`;
   g.appendChild(w);
+  const ta = $("chT"); ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; };
+  ta.onkeydown = e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); $("chB").click(); } };
+  $("chB").onclick = async () => { const t = ta.value.trim(); if(!t) return ta.focus();
+    let who = chAdmin() ? "Alexis" : (store.get("invite_nom") || "").trim();
+    if(who.length < 2){ who = (prompt("Votre prénom (il s'affiche avec vos messages) :") || "").trim(); if(who.length < 2) return; store.set("invite_nom", who); }
+    const tmp = { id: "tmp" + Date.now(), n: who, u: CH.moi, a: chAdmin() ? 1 : 0, t, le: new Date().toISOString(), r: {}, rn: {} }; CH.l.push(tmp); ta.value = ""; ta.oninput(); $("chN").textContent = ""; chDraw(true);
+    if(!await chEcrit(chAdmin() ? { op: "post", txt: t } : { action: "gchatpost", who, txt: t })){ CH.l = CH.l.filter(m => m !== tmp); ta.value = t; chDraw(); } };
+  $("chL").addEventListener("click", e => {
+    const chip = e.target.closest("[data-rq]"); if(chip){ e.stopPropagation(); CH.qui = CH.qui === chip.dataset.rq ? "" : chip.dataset.rq; chDraw(); return; }
+    const cm = e.target.closest("[data-id]"); if(!cm || CH.off || cm.dataset.id.startsWith("tmp")) return; const id = cm.dataset.id, m = CH.l.find(x => x.id === id); if(!m) return;
+    const be = e.target.closest("[data-e]"), sup = e.target.closest("[data-sup]");
+    if(be){ const em = be.dataset.e, who = chAdmin() ? "Alexis" : (store.get("invite_nom") || ""), a = (m.r[em] = m.r[em] || []), i = a.indexOf(CH.moi);
+      if(i >= 0){ a.splice(i, 1); (m.rn[em] || []).splice(i, 1); } else { a.push(CH.moi); (m.rn[em] = m.rn[em] || []).push(who || "Vous"); } if(!a.length){ delete m.r[em]; delete m.rn[em]; }
+      CH.ouvert = ""; chDraw(); chEcrit({ action: "gchatreac", id, e: em, who }); return; }
+    if(sup){ if(!confirm("Supprimer ce message ?")) return; CH.l = CH.l.filter(x => x.id !== id); CH.ouvert = ""; chDraw(); chEcrit(chAdmin() ? { op: "del", id } : { action: "gchatdel", id }); return; }
+    CH.ouvert = CH.ouvert === id ? "" : id; chDraw(); });
+  chDraw(true);
+}
+function chDraw(bas){
+  const L = $("chL"); if(!L) return;
+  const enBas = bas || innerHeight + scrollY > document.body.scrollHeight - 160;
+  const quand = iso => { try{ const d = new Date(iso), auj = new Date().toDateString() === d.toDateString(); return d.toLocaleString("fr-FR", auj ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" }); }catch(e){ return ""; } };
+  $("chS").textContent = CH.off ? "🔒 Le chat est clôturé : les messages restent à relire ici." : "💬 Le chat de l'événement : écrivez à tous les invités. Touchez un message pour réagir.";
+  const A = $("chA"); A.innerHTML = "";
+  if(chAdmin()){ const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = CH.off ? "🔓 Rouvrir le chat" : "🔒 Clôturer le chat (il reste lisible)";
+    b.onclick = async () => { if(!CH.off && !confirm("Clôturer le chat ?\nPlus personne ne pourra y écrire ; les messages restent visibles.")) return; b.disabled = true; await chEcrit({ op: CH.off ? "on" : "off" }); b.disabled = false; };
+    A.appendChild(b); }
+  L.innerHTML = !CH.l.length ? `<p style="text-align:center;color:var(--soft);margin:20px 0">Aucun message pour l'instant. Lancez la conversation !</p>`
+    : CH.l.map(m => { const mien = chMien(m), R = Object.entries(m.r || {}), peutSup = mien || chAdmin();
+      return `<div data-id="${escC(m.id)}" style="align-self:${mien ? "flex-end" : "flex-start"};max-width:86%;cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:${mien ? "16px 16px 4px 16px" : "16px 16px 16px 4px"};padding:8px 12px;font-size:15px;line-height:1.35;overflow-wrap:anywhere;${mien ? "background:#1f2a24;color:#fff" : "background:color-mix(in srgb,var(--line) 60%,transparent)"}${m.a ? ";border:1.5px solid #c9a24a" : ""}">`
+        + `<b style="display:block;font-size:12px;font-weight:600;opacity:.75;margin-bottom:2px">${escC(m.a ? "🎧 Alexis" : m.n)}<i style="font-style:normal;font-weight:400;opacity:.8;margin-left:6px">${quand(m.le)}</i></b>${escC(m.t).replace(/\n/g, "<br>")}`
+        + (R.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">${R.map(([e, a]) => `<button type="button" data-rq="${escC(m.id + "|" + e)}" title="Voir qui a réagi" style="font:inherit;font-size:13px;border:0;cursor:pointer;background:rgba(255,255,255,.8);color:#222;border-radius:10px;padding:1px 8px${a.includes(CH.moi) ? ";outline:1.5px solid #c9a24a" : ""}">${e} ${a.length}</button>`).join("")}</div>` : "")
+        + R.filter(([e]) => CH.qui === m.id + "|" + e).map(([e]) => `<div style="font-size:13px;margin-top:4px;opacity:.85">${e} ${escC(((m.rn || {})[e] || []).join(", ") || "—")}</div>`).join("")
+        + (CH.ouvert === m.id && !CH.off ? `<div style="display:flex;gap:6px;align-items:center;margin-top:7px;flex-wrap:wrap">${CH.emo.map(e => `<button type="button" data-e="${e}" style="font-size:22px;background:rgba(255,255,255,.85);border:0;border-radius:50%;width:38px;height:38px;padding:0;cursor:pointer">${e}</button>`).join("")}${peutSup ? '<button type="button" data-sup="1" style="font:inherit;font-size:13px;border:0;border-radius:12px;padding:8px 10px;background:rgba(255,255,255,.85);color:#a3262a;cursor:pointer">Supprimer</button>' : ""}</div>` : "") + `</div>`; }).join("");
+  $("chW").style.display = CH.off || CH.bloque ? "none" : "flex";
+  if(CH.bloque) $("chN").textContent = "Vous ne pouvez plus écrire dans ce chat.";
+  if(enBas) setTimeout(() => $("chW") && $("chW").scrollIntoView({ block: "end" }), 0);
+  chVu();
 }
 function render(){
   /* Best of : toujours en premier, et invisible tant qu'il est vide */
@@ -435,12 +496,12 @@ function render(){
   const shown = sets.filter(x => !emptyBest(x));
   if(shown.length > 1 || (shown.length === 1 && shown[0] !== s)) sets.forEach((x,i) => { if(emptyBest(x)) return;
     const b = document.createElement("button");
-    b.className = "tab"; b.role = "tab"; b.textContent = x.name + " (" + (x.chat ? x.msgs.length : x.photos.length + (x.best && x.audioFavs ? x.audioFavs.length : 0)) + ")";   /* nombre de documents de l'onglet */
+    b.className = "tab"; b.role = "tab"; b.textContent = x.chat ? chLabel() : x.name + " (" + (x.photos.length + (x.best && x.audioFavs ? x.audioFavs.length : 0)) + ")"; if(x.chat) b.dataset.chat = "1";   /* nombre de documents de l'onglet */
     b.setAttribute("aria-selected", i === cur);
     b.addEventListener("click", () => { cur = i; BO.picked = true; render(); });
     $("tabs").appendChild(b);
   });
-  if(s.chat){ $("count").textContent = s.msgs.length + " message" + (s.msgs.length > 1 ? "s" : ""); document.querySelector(".dens").style.display = "none"; $("zip").style.display = "none";
+  if(s.chat){ $("count").textContent = CH.l.length + " message" + (CH.l.length > 1 ? "s" : ""); document.querySelector(".dens").style.display = "none"; $("zip").style.display = "none";
     const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = ""; document.querySelectorAll(".boaudio,.defbar").forEach(x => x.remove()); renderChat(s, g); return; }
   $("zip").style.display = "";
   $("count").textContent = s.photos.length + (s.audio ? " message" : s.video ? " vidéo" : s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");

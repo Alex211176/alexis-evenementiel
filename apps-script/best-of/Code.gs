@@ -52,14 +52,15 @@ function handle_(req) {
     const [al, vue] = v.split('|'), d = espData_(al) || {}, p = ((d.prog || {})[vue]) || {}; return p.data ? { ok: true, vue: vue, data: p.data, le: p.le || '' } : { ok: false, error: 'lien' }; }
   if (req.action === 'unshort') { const u = props_().getProperty('L_' + String(req.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return u ? { ok: true, url: u } : { ok: false, error: 'lien' }; }
   /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
-  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel' || req.action === 'impgal' || req.action === 'impdemg' || req.action === 'chatvue' || req.action === 'gedit') {
+  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel' || req.action === 'impgal' || req.action === 'impdemg' || req.action === 'chatvue' || req.action === 'gedit' || /^gchat(post|del|reac)$/.test(req.action)) {
     const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
     try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
     if (req.action === 'likes') return Object.assign(likes_(al, String(req.name || '')), { ged: gedOn_(al) });   // + retouche ouverte aux invités ?
     if (req.action === 'gedit') return gedSave_(al, req);   // ✎ retouche d'un invité : toujours enregistrée en copie dans « Retouches des invités »
     if (req.action === 'impgal') { const c = impConf_(al); return { ok: true, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }; }   // 🖨 bouton Imprimer de la galerie
     if (req.action === 'impdemg') return impDemG_(al, req);
-    if (req.action === 'chatvue') { const r = chatGet_(al, {}, false); return { ok: true, off: r.off, l: r.l }; }   // 💬 onglet « Chat » de la galerie (lecture seule, sans empreintes)
+    if (req.action === 'chatvue') return chatGet_(al, req, false);   // 💬 le chat vit dans la galerie (onglet « Chat ») : lecture…
+    if (/^gchat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(al, Object.assign({}, req, { action: req.action.slice(1) }), false); } finally { lk.releaseLock(); } }   // … et écriture, comme depuis la page invités
     if (req.action === 'coms') return { ok: true, counts: comCounts_(al) };
     if (req.action === 'comget') return { ok: true, list: (comData_(al).c[String(req.id || '')] || []).map((x, i) => Object.assign({ i: i }, x)) };
     if (req.action === 'com' || req.action === 'comdel') { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return req.action === 'com' ? com_(al, req) : comDel_(al, req); } finally { lk.releaseLock(); } }
@@ -1352,7 +1353,9 @@ function chatU_(album, sec) { sec = String(sec || ''); if (sec.length < 12) retu
 function chatGet_(album, req, admin, dd) {
   const d = dd || chatData_(album), u = chatU_(album, req.sec);
   if (!admin && +req.v === d.v && d.v) return { ok: true, same: true, v: d.v, moi: u, off: !!d.off, bloque: !!(u && d.bl[u]) };
-  const l = (admin ? d.l : d.l.filter(m => !d.bl[m.u])).slice(-200).map(m => Object.assign({ id: m.id, n: m.n, t: m.t, le: m.le, r: m.r || {} }, m.a ? { a: 1 } : {}, (admin || m.u === u) ? { u: m.u } : {}));
+  const qui = {}; d.l.forEach(m => { if (m.u && !qui[m.u]) qui[m.u] = m.a ? 'Alexis' : m.n; }); Object.assign(qui, d.nm || {});
+  const noms = r => { const o = {}; Object.keys(r || {}).forEach(e => o[e] = r[e].map(x => qui[x] || 'Un invité')); return o; };   // 👀 qui a réagi
+  const l = (admin ? d.l : d.l.filter(m => !d.bl[m.u])).slice(-200).map(m => Object.assign({ id: m.id, n: m.n, t: m.t, le: m.le, r: m.r || {}, rn: noms(m.r) }, m.a ? { a: 1 } : {}, (admin || m.u === u) ? { u: m.u } : {}));
   return Object.assign({ ok: true, v: d.v, l: l, moi: u, off: !!d.off, bloque: !!(u && d.bl[u]), emo: CHAT_EMO }, admin ? { bl: d.bl } : {});
 }
 function chatEcrit_(album, req, admin) {
@@ -1372,6 +1375,7 @@ function chatEcrit_(album, req, admin) {
     if (!admin && d.l[i].u !== u) return { ok: false, error: 'pas votre message' }; d.l.splice(i, 1);
   } else if (op === 'reac') {
     const m = d.l.find(x => x.id === id), e = String(req.e || ''); if (!m || CHAT_EMO.indexOf(e) < 0) return { ok: false, error: 'réaction' };
+    { const w = String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 40); if (w.length >= 2 && !admin) { d.nm = d.nm || {}; d.nm[u] = w; } }
     m.r = m.r || {}; const a = m.r[e] = m.r[e] || [], j = a.indexOf(u); if (j >= 0) a.splice(j, 1); else a.push(u); if (!a.length) delete m.r[e];
   } else if (admin && op === 'bloc') { const v = String(req.u || ''); if (!v || v === 'alexis') return { ok: false, error: 'invité' }; const m = d.l.find(x => x.u === v); d.bl[v] = (m && m.n) || String(req.n || '?');
   } else if (admin && op === 'debloc') { delete d.bl[String(req.u || '')];
