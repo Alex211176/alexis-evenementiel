@@ -52,10 +52,11 @@ function handle_(req) {
     const [al, vue] = v.split('|'), d = espData_(al) || {}, p = ((d.prog || {})[vue]) || {}; return p.data ? { ok: true, vue: vue, data: p.data, le: p.le || '' } : { ok: false, error: 'lien' }; }
   if (req.action === 'unshort') { const u = props_().getProperty('L_' + String(req.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return u ? { ok: true, url: u } : { ok: false, error: 'lien' }; }
   /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
-  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel' || req.action === 'impgal' || req.action === 'impdemg' || req.action === 'chatvue') {
+  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel' || req.action === 'impgal' || req.action === 'impdemg' || req.action === 'chatvue' || req.action === 'gedit') {
     const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
     try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
-    if (req.action === 'likes') return likes_(al, String(req.name || ''));
+    if (req.action === 'likes') return Object.assign(likes_(al, String(req.name || '')), { ged: gedOn_(al) });   // + retouche ouverte aux invités ?
+    if (req.action === 'gedit') return gedSave_(al, req);   // ✎ retouche d'un invité : toujours enregistrée en copie dans « Retouches des invités »
     if (req.action === 'impgal') { const c = impConf_(al); return { ok: true, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }; }   // 🖨 bouton Imprimer de la galerie
     if (req.action === 'impdemg') return impDemG_(al, req);
     if (req.action === 'chatvue') { const r = chatGet_(al, {}, false); return { ok: true, off: r.off, l: r.l }; }   // 💬 onglet « Chat » de la galerie (lecture seule, sans empreintes)
@@ -325,7 +326,7 @@ function handle_(req) {
     switch (req.action) {
       case 'login':
         return { ok: true, role: role, hasCouplePw: !!props_().getProperty('pw_' + album),
-                 coupleEdit: props_().getProperty('edit_' + album) === '1', settings: settings_(), ...state_(album) };
+                 coupleEdit: props_().getProperty('edit_' + album) === '1', guestEdit: gedOn_(album), settings: settings_(), ...state_(album) };
       case 'settings':  // réglages généraux d'Alexis (valables pour tous les albums)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         const cur = Object.assign(settings_(), req.settings || {});
@@ -335,6 +336,12 @@ function handle_(req) {
         if (role !== 'admin') return { ok: false, error: 'admin' };
         props_().setProperty('edit_' + album, req.on ? '1' : '0');
         return { ok: true, coupleEdit: !!req.on };
+      case 'geditcfg':  // autoriser (ou non) les invités à retoucher (en copie) ; ouvert par défaut
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        props_().setProperty('gedit_' + album, req.on ? '1' : '0');
+        return { ok: true, guestEdit: !!req.on };
+      case 'gkeep':     // garder la retouche d'un invité : elle remplace l'original (Alexis ou clients), l'original part dans l'historique
+        return gedKeep_(album, role, req);
       case 'save':      // enregistrer une retouche (remplacement ou copie), version principale + version jumelle éventuelle
         if (role !== 'admin' && props_().getProperty('edit_' + album) !== '1') return { ok: false, error: 'retouche non autorisée' };
         return save_(album, role, req);
@@ -672,6 +679,54 @@ function save_(album, role, req) {
     }
   });
   return { ok: true, mode: mode, files: out, ...state_(album) };
+}
+
+/* ---- ✎ Retouches des invités : chaque retouche est une copie, rangée dans « Retouches des invités » ---- */
+const GED_NAME = 'Retouches des invités';
+function gedOn_(album) { return props_().getProperty('gedit_' + album) !== '0'; }
+function gedSave_(album, req) {
+  if (!gedOn_(album)) return { ok: false, error: 'retouche non autorisée' };
+  const who = String(req.who || '').trim().slice(0, 60); if (who.length < 2) return { ok: false, error: 'nom' };
+  const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
+  const data = String(req.data || ''); if (!data || data.length > 28e6) return { ok: false, error: 'image' };
+  const file = inAlbum_(id, album); if (!file) return { ok: false, error: 'hors album' };
+  const folder = file.getParents().next(), fn = folder.getName();
+  if (fn === HIST_NAME || fn === BEST_NAME || /^_/.test(fn) || !/^image\/(jpeg|png|heic|heif|webp)/.test(file.getMimeType())) return { ok: false, error: 'dossier' };
+  let d = {}; try { d = JSON.parse(file.getDescription() || '{}') || {}; } catch (e) {}
+  if (d.prive) return { ok: false, error: 'fichier' };
+  const src = fn === GED_NAME && d.copieDe ? String(d.copieDe) : id, base = fn === GED_NAME && d.nom ? String(d.nom) : file.getName();   // retouche d'une retouche : rattachée à la photo d'origine
+  const bytes = Utilities.base64Decode(data); if (bytes.length < 4 || bytes[0] !== -1 || bytes[1] !== -40) return { ok: false, error: 'image' };   // JPEG seulement
+  const ops = String(req.ops || '').slice(0, 500);
+  const lk = LockService.getScriptLock(); lk.waitLock(25000);
+  try {
+    const gf = subFolder_(album, GED_NAME);
+    let n = base.replace(/\.[^.]+$/, '') + ' — ' + who.replace(/[\/\\:*?"<>|]/g, ' ') + '.jpg'; if (gf.getFilesByName(n).hasNext()) n = copyName_(gf, n);
+    const nf = gf.createFile(Utilities.newBlob(bytes, 'image/jpeg', n)), at = stamp_();
+    nf.setDescription(JSON.stringify({ retouche: true, copieDe: src, nom: base, par: who, role: 'invite', le: at, ops: ops }));
+    log_(album, { le: at, par: who + ' (invité)', role: 'invite', action: 'copie invité', name: base, newName: n, folder: GED_NAME, newId: nf.getId(), ops: ops });
+    return { ok: true, files: [{ from: id, id: nf.getId(), name: n, folder: gf.getId(), folderName: GED_NAME, copieDe: src, nom: base, le: at }] };
+  } finally { lk.releaseLock(); }
+}
+function gedKeep_(album, role, req) {
+  const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
+  const f = inAlbum_(id, album); if (!f || f.getParents().next().getName() !== GED_NAME) return { ok: false, error: 'fichier' };
+  let d = {}; try { d = JSON.parse(f.getDescription() || '{}') || {}; } catch (e) {}
+  /* l'original a pu être retouché depuis : on suit la chaîne « remplacée par » de l'historique */
+  let oid = String(d.copieDe || ''), o = null;
+  for (let i = 0; i < 30 && /^[\w-]{10,}$/.test(oid); i++) {
+    let x = null; try { x = inAlbum_(oid, album); } catch (e) {} if (!x || x.isTrashed()) break;
+    if (x.getParents().next().getName() !== HIST_NAME) { o = x; break; }
+    let hd = {}; try { hd = JSON.parse(x.getDescription() || '{}') || {}; } catch (e) {} oid = String(hd.remplaceePar || '');
+  }
+  if (!o) return { ok: false, error: "photo d'origine introuvable (supprimée ?)" };
+  const who = role === 'admin' ? 'Alexis' : (String(req.who || '').trim().slice(0, 60) || 'Client');
+  const ops = 'retouche de ' + (d.par || 'un invité') + ' gardée' + (d.ops ? ' — ' + d.ops : '');
+  const r = replaceFile_(album, o, f.getBlob(), { who: who, role: role, ops: ops });
+  log_(album, { le: r.at, par: who, role: role, action: 'retouche invité gardée', name: o.getName().replace(/^.* — /, ''), folder: r.nf.getParents().next().getName(), histId: r.histId, newId: r.nf.getId(), ops: ops });
+  /* la copie a servi : rangée dans l'historique (récupérable), elle quitte l'onglet */
+  f.moveTo(histFolder_(album)); f.setName(r.at + ' — ' + f.getName());
+  d.gardee = { par: who, le: r.at, id: r.nf.getId() }; f.setDescription(JSON.stringify(d));
+  return { ok: true, id: r.nf.getId(), from: r.histId, name: r.nf.getName(), ...state_(album) };
 }
 
 /** Crée (ou remplace, avec historique) la version N&B d'une photo couleur, au même nom, dans le dossier N&B de l'album. */

@@ -223,6 +223,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
     <p>Mot de passe client pour cet album :</p>
     <div class="row" style="justify-content:stretch"><input id="boNew" type="text" autocomplete="off" style="flex:1" aria-label="Nouveau mot de passe client"><button type="button" class="btn" id="boSet">Enregistrer</button></div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="boEdit"> Autoriser les clients à retoucher les photos</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="boGed"> Autoriser les invités à retoucher (toujours en copie, dans « Retouches des invités »)</label>
     <div class="row" style="justify-content:flex-start;gap:8px;margin-top:10px;flex-wrap:wrap"><span>Album en ligne jusqu'au</span><input type="date" id="boExp" aria-label="Album en ligne jusqu'au"><button type="button" class="btn" id="boExpSet">Enregistrer</button><span id="boExpSt" style="font-size:12px;opacity:.7"></span></div>
     <div class="row" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boNb">Générer les N&amp;B manquantes</button><button type="button" class="btn" id="boJr">Historique des retouches</button><button type="button" class="btn" id="boImp">Importer des retouches</button><input type="file" id="boImpF" accept="image/jpeg,.jpg,.jpeg" multiple hidden><button type="button" class="btn" id="boTh">Générer les aperçus des négatifs</button><button type="button" class="btn" id="boTri">Tri automatique des négatifs</button><button type="button" class="btn" id="boCfgB">⚙︎ Réglages</button><button type="button" class="btn" id="boGst">📲 Photos des invités</button><button type="button" class="btn" id="boFc">🙂 Visages</button></div>
     </div></details>
@@ -485,6 +486,7 @@ function render(){
   if(s.video){ renderVideos(gl ? { ...s, photos: gl } : s); return; }
   if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or audio indisponible", "Réessayez dans un instant."); }); return; }
   if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = !BO.role ? "Les photos préférées des personnes fêtées. « Télécharger la sélection » les donne toutes en pleine résolution." : "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
+  if(s.gedit){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = BO.role ? "Les retouches faites par les invités : chacune est une copie, l'original n'a pas changé. « ✓ Garder » remplace la photo d'origine par la retouche (l'original reste récupérable dans l'historique)." : "Vos retouches. Les photos d'origine restent inchangées dans l'album."; $("status").appendChild(n); }
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
   if(s.raw && !BO.role && s.photos.filter(p => p.hasThumbnail).length < s.photos.length / 2){ renderFiles(s); return; }
   if(s.raw && BO.role){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Aperçus des négatifs (vous êtes connecté). Touchez une photo puis ✎ Modifier pour la développer à partir du RAW."; $("status").appendChild(n); }
@@ -534,6 +536,13 @@ function render(){
     if(BO.role) cell.appendChild(heartBtn(p.id));
     if(BO.role === "admin" && (s.guest || s.ecran) && !apresEvt()) cell.appendChild(ecrBtn(p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
+    if(s.gedit){ const d = gedInfo(p), o = d.copieDe && PH.get(d.copieDe); b.style.position = "relative";
+      if(o){ const m = document.createElement("img"); m.alt = ""; m.loading = "lazy"; m.title = "Photo d'origine"; setImg(m, o.id, 300);
+        m.style.cssText = "position:absolute;left:6px;top:6px;width:28%;border:2px solid #fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none"; b.appendChild(m); }
+      if(d.par) b.insertAdjacentHTML("beforeend", `<span style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;border-radius:99px;padding:2px 8px;font-size:11.5px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">✎ ${escD(d.par)}</span>`);
+      if(BO.role){ const k = document.createElement("button"); k.type = "button"; k.textContent = "✓ Garder"; k.title = "Remplacer la photo d'origine par cette retouche";
+        k.style.cssText = "position:absolute;top:46px;right:6px;z-index:2;border:0;border-radius:99px;height:32px;padding:0 12px;background:#2e7d4f;color:#fff;cursor:pointer;font:600 13px/1 Jost,system-ui;box-shadow:0 1px 4px rgba(0,0,0,.3)";
+        k.onclick = ev => { ev.stopPropagation(); gedKeep(p, k); }; cell.appendChild(k); } }
     if(TK && (TK.has(p.id) || TR[p.id])){ const t = document.createElement("span"); t.className = "tritag" + (TK.has(p.id) ? " ok" : ""); t.textContent = TK.has(p.id) ? "✓ gardée" : "✕ " + (TRL[TR[p.id]] || ""); cell.appendChild(t); }
     if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = BO.role ? modeBtn(p, { cell, img, tw }) : null; if(mb) cell.appendChild(mb); }
     const k = hs.indexOf(Math.min(...hs));
@@ -904,7 +913,7 @@ async function openLb(i){
       name: "edit", order: 5, isButton: true, tagName: "button", title: "Modifier la photo",
       html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span class="lbl">Modifier</span>',
       onInit: (el, ps) => {
-        const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = canEdit() && f && PH.get(f) ? "" : "none"; };
+        const upd = () => { const f = ps.currSlide && ps.currSlide.data.fid; el.style.display = f && PH.get(f) && canEdit(PH.get(f)) ? "" : "none"; };
         el.addEventListener("click", async e => { e.stopPropagation(); const f = ps.currSlide && ps.currSlide.data.fid; const p = f && PH.get(f); if(!p) return;
           try{ const m = await import("./editeur.js?v=" + EDV); m.openEditor(p); }catch(err){ console.error(err); alert("L'éditeur n'a pas pu s'ouvrir."); } });
         ps.on("change", upd); upd();
@@ -950,7 +959,7 @@ async function openLb(i){
 }
 
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
-const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.guest ? (x.video ? 1.9 : 1.8) : x.audio ? 2.2 : x.chat ? 2.3 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
 /* ★ Best of (clients et Alexis) ; ♥ = cœurs des visiteurs, à part */
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
@@ -1183,7 +1192,7 @@ async function boLogin(pw, quiet){
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
   BO.pw = pw; BO.role = BO.real = j.role; boApply(j);
   if(j.role === "admin"){ let v = null; try{ if(quiet) v = sessionStorage.getItem(vueKey()); else sessionStorage.removeItem(vueKey()); }catch(e){}
-    if(v === "couple") BO.role = "couple"; else if(v === "invite") BO.role = ""; } BO.hasCouplePw = j.hasCouplePw; BO.coupleEdit = !!j.coupleEdit; BO.settings = Object.assign({ autoOpen: true }, j.settings || {});
+    if(v === "couple") BO.role = "couple"; else if(v === "invite") BO.role = ""; } BO.hasCouplePw = j.hasCouplePw; BO.coupleEdit = !!j.coupleEdit; BO.ged = !!j.guestEdit; BO.settings = Object.assign({ autoOpen: true }, j.settings || {});
   setTimeout(() => { [...BO.favs].forEach(f => { const t = CP.get(f); if(t && BO.favs.has(t) && KIND.get(f) === "c"){ BO.favs.delete(f); BO.bw.delete(f); boSend({ action: "toggle", fileId: f, on: false }).catch(() => {}); } }); }, 0);
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
   privApply(); rebuildBest(); boLabel(); vueBar(); render();
@@ -1205,16 +1214,18 @@ function boOpen(){
   /* 🎙 livre d'or : seulement si la prestation est prévue sur la fiche de l'événement */
   if(logged) boCall({ action: "parties" }).then(j => { $("boLivre").hidden = !(j.ok && j.livre !== false); }).catch(() => { $("boLivre").hidden = false; }); $("boDup").hidden = !logged; $("boVis").hidden = !logged;
   if(BO.role === "admin") tplCharger();
-  $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
+  $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boGed").checked = !!BO.ged; $("boNbSt").textContent = "";
   if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe client n'est encore défini pour cet album.";
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "17";
-const canEdit = () => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit);
+const EDV = "18";
+/* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
+const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
   startSave: o => startSave(o), fetchFile: (id, isImg) => fetchFile(id, isImg), rawPreview: (id, big) => rawPreview(id, big), colourFor: r => colourFor(r), isRawName,
+  guestName: () => LK.name || lkName(), setGuestName: n => { LK.name = n; try{ localStorage.setItem("invite_nom", n); }catch(e){} },
   album: rootId, EDV, heartBtn: id => heartBtn(id), rerender: () => rerenderKeep(), rawTh: id => RAWTH.has(id), badPreview: id => badPreview(id), dropTh: id => RAWTH.delete(id), putThumbs: items => boSend({ action: "putthumbs", items }), clearBad: id => SMALLTH.delete(id), dims: p => dims(p), getCols: () => cols, maxCols: () => maxCols(), setCols: n => setCols(n), rawSet: () => sets.find(x => x.raw), getTri: () => TRI, setTri: d => { TRI = d; if(sets[cur] && sets[cur].raw) render(); },
   /* négatif portant exactement le même nom que la photo (sinon l'éditeur se rabat sur l'heure de prise de vue) */
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || null; } };
@@ -1524,6 +1535,19 @@ function renameId(from, to, name){
 }
 const setOfPhoto = id => sets.find(x => !x.best && x.photos.some(p => p.id === id));
 function insertAfter(id, np){ const s = setOfPhoto(id); if(!s) return; const k = s.photos.findIndex(p => p.id === id); s.photos.splice(k + 1, 0, np); PH.set(np.id, np); }
+/* ✎ Retouches des invités : Alexis et les clients voient tout ; un invité ne voit que les siennes (même nom que ses cœurs) */
+const GED_NAME = "Retouches des invités";
+const gedInfo = p => { try{ return JSON.parse(p.description || "{}") || {}; }catch(e){ return {}; } };
+const gedMine = p => { const n = (LK.name || lkName() || "").trim().toLowerCase(), d = gedInfo(p); return !!n && String(d.par || "").trim().toLowerCase() === n; };
+/* garder la retouche d'un invité : elle remplace la photo d'origine (l'original reste récupérable dans l'historique) */
+async function gedKeep(p, btn){
+  const d = gedInfo(p), o = d.copieDe && PH.get(d.copieDe);
+  if(!confirm("Garder la retouche de " + (d.par || "cet invité") + " ?\n\nElle remplace « " + (d.nom || (o && o.name) || "la photo d'origine") + " » dans l'album, pour tout le monde (Best of compris). L'original reste récupérable dans l'historique des retouches.")) return;
+  if(btn){ btn.disabled = true; btn.textContent = "Enregistrement…"; }
+  try{ const j = await boSend({ action: "gkeep", fileId: p.id, who: BO.role === "admin" ? "Alexis" : "Client" }); boApply(j);
+    try{ sessionStorage.setItem("reopen", JSON.stringify({ id: j.id, tab: (setOfPhoto(d.copieDe) || {}).name, y: 0 })); }catch(e){} location.reload(); }
+  catch(e){ if(btn){ btn.disabled = false; btn.textContent = "✓ Garder"; } alert("Impossible de garder cette retouche (" + boErr(e) + ")."); }
+}
 /* documents masqués au public (photos, vidéos, messages) : visibles seulement d'Alexis et des clients connectés */
 const isPriv = p => { try{ return !!JSON.parse(p.description || "{}").prive; }catch(e){ return false; } };
 let HIDDEN_SETS = [];
@@ -1531,7 +1555,7 @@ function privApply(){
   sets = sets.concat(HIDDEN_SETS); HIDDEN_SETS = [];
   sets.forEach(x => { if(x.hid){ x.photos = x.photos.concat(x.hid).sort((a, b) => coll.compare(a.name, b.name)); x.hid = null; } });
   if(!BO.role){
-    sets.forEach(x => { if(x.best) return; const h = x.photos.filter(isPriv); if(h.length){ x.hid = h; x.photos = x.photos.filter(p => !isPriv(p)); } });
+    sets.forEach(x => { if(x.best) return; const cache = p => isPriv(p) || (x.gedit && !gedMine(p)), h = x.photos.filter(cache); if(h.length){ x.hid = h; x.photos = x.photos.filter(p => !cache(p)); } });
     HIDDEN_SETS = sets.filter(x => !x.best && !x.photos.length && x.hid); sets = sets.filter(x => !HIDDEN_SETS.includes(x));   /* onglet entièrement masqué */
   }
   sets.sort((a, b) => rank(a) - rank(b)); if(cur >= sets.length) cur = 0;
@@ -1552,7 +1576,9 @@ $("moiB").addEventListener("click", e => { e.preventDefault(); location.href = "
 addEventListener("pageshow", () => { if(typeof rootId !== "undefined" && rootId && sets.length){ rebuildMine(); rerenderKeep(); } });
 async function likesLoad(){
   LK.name = lkName();
-  try{ const j = await boCall({ action: "likes", name: LK.name }); if(j.ok){ LK.counts = j.counts || {}; LK.mine = new Set(j.mine || []); LK.ok = true; rebuildMine(); rerenderKeep(); } }catch(e){}
+  try{ const j = await boCall({ action: "likes", name: LK.name }); if(j.ok){ LK.counts = j.counts || {}; LK.mine = new Set(j.mine || []); LK.ok = true; BO.ged = !!j.ged;
+    if(!BO.role && (sets.some(x => x.gedit) || HIDDEN_SETS.some(x => x.gedit))){ const cs = sets[cur]; privApply(); cur = Math.max(0, sets.indexOf(cs)); }   /* ses propres retouches (même nom) */
+    rebuildMine(); rerenderKeep(); } }catch(e){}
 }
 function askName(){ return new Promise(res => {
   const d = document.createElement("div"); d.className = "lkm";
@@ -1625,6 +1651,10 @@ async function startSave(o){
   const oldMeta = p.imageMediaMetadata;
   if(o.mode === "create"){ tmp = "tmp-" + Date.now(); OVR.set(tmp, url); const cs = colourSet();
     if(cs){ const np = { id: tmp, name: o.name, mimeType: "image/jpeg", imageMediaMetadata: dims(o.preview.w, o.preview.h), raws: [p] }; let k = cs.photos.findIndex(q => coll.compare(q.name.replace(/\.[^.]+$/, ""), o.name.replace(/\.[^.]+$/, "")) > 0); if(k < 0) k = cs.photos.length; cs.photos.splice(k, 0, np); PH.set(tmp, np); } }
+  else if(o.mode === "gcopy"){ tmp = "tmp-" + Date.now(); OVR.set(tmp, url);   /* ✎ invité : la copie va dans « Retouches des invités » */
+    let gs = sets.find(x => x.gedit); if(!gs){ gs = { id: "ged", name: GED_NAME, photos: [], gedit: true }; sets.push(gs); sets.sort((a, b) => rank(a) - rank(b)); }
+    const np = { id: tmp, name: p.name, mimeType: "image/jpeg", imageMediaMetadata: dims(o.preview.w, o.preview.h), raws: [], description: JSON.stringify({ copieDe: gedInfo(p).copieDe || orig, par: o.who }) };
+    gs.photos.unshift(np); PH.set(tmp, np); rerenderKeep(); }
   else if(o.mode === "replace"){ OVR.set(orig, url); p.imageMediaMetadata = dims(o.preview.w, o.preview.h); showOn(orig, url, o.preview.w, o.preview.h); }
   else { tmp = "tmp-" + Date.now(); OVR.set(tmp, url); insertAfter(orig, { ...p, id: tmp, name: p.name.replace(/(\.[^.]+)?$/, " (copie)$1"), imageMediaMetadata: dims(o.preview.w, o.preview.h), raws: [] }); rerenderKeep(); }
   savingUI(+1);
@@ -1633,12 +1663,15 @@ async function startSave(o){
     const full = await o.makeFull();
     OVRB.set(tmp || orig, full.blob);
     if(full.pair && o.mode === "replace"){ const tu = URL.createObjectURL(full.pair.blob); OVR.set(twinOrig, tu); OVRB.set(twinOrig, full.pair.blob); const tp = PH.get(twinOrig); if(tp) tp.imageMediaMetadata = dims(full.pair.w, full.pair.h); showOn(twinOrig, tu, full.pair.w, full.pair.h); }
-    const body = o.mode === "create" ? { action: "create", who: o.who, ops: o.ops, data: full.data, fileId: orig, name: o.name }
+    const body = o.mode === "gcopy" ? { action: "gedit", who: o.who, ops: o.ops, data: full.data, get fileId(){ return rid(orig); } }
+      : o.mode === "create" ? { action: "create", who: o.who, ops: o.ops, data: full.data, fileId: orig, name: o.name }
       : { action: "save", mode: o.mode, who: o.who, ops: o.ops, data: full.data, get fileId(){ return rid(orig); } };
     if(o.recette) body.recette = o.recette;     /* réglages non destructifs (développement depuis le négatif) */
     if(full.pair) body.pair = { ops: full.pair.ops, data: full.pair.data, get fileId(){ return rid(twinOrig); } };
     const j = await boSend(body);
     (j.files || []).forEach(f => {
+      if(o.mode === "gcopy"){ const np = PH.get(tmp); if(np){ np.description = JSON.stringify({ retouche: true, copieDe: f.copieDe, nom: f.nom, par: o.who, le: f.le }); renameId(tmp, f.id, f.name); }
+        const gs = sets.find(x => x.gedit); if(gs) gs.id = f.folder; return; }
       if(o.mode === "create"){ if(PH.has(tmp)) renameId(tmp, f.id, f.name);
         else { const np = { id: f.id, name: f.name, mimeType: "image/jpeg", imageMediaMetadata: dims(full.w, full.h), raws: [p] }; OVR.set(f.id, url); OVRB.set(f.id, full.blob);
           sets.push({ id: f.folder, name: (window.__label || (x => x))(f.folderName), photos: [np] }); sets.sort((a, b) => rank(a) - rank(b)); PH.set(f.id, np); } return; }
@@ -1650,7 +1683,7 @@ async function startSave(o){
     if(o.mode !== "replace" || sets[cur] && sets[cur].best) rerenderKeep(); else refreshHearts();
   }catch(e){
     console.error(e);
-    if(o.mode === "create"){ sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); }
+    if(o.mode === "create" || o.mode === "gcopy"){ sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); if(o.mode === "gcopy") sets = sets.filter(x => !x.gedit || x.photos.length || (x.hid && x.hid.length)); if(cur >= sets.length) cur = 0; }
     else if(o.mode === "replace"){ [orig, twinOrig].forEach(k => { OVR.delete(k); OVRB.delete(k); }); p.imageMediaMetadata = oldMeta; } else { sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); }
     rerenderKeep();
     alert("La retouche n'a pas pu être enregistrée (" + boErr(e) + "). La photo d'origine est inchangée.");
@@ -1713,6 +1746,9 @@ function boInit(){
   $("boEdit").addEventListener("change", async () => { const on = $("boEdit").checked;
     try{ const j = await boCall({ action: "editcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.coupleEdit = on; $("boNbSt").textContent = on ? "Les clients peuvent retoucher les photos (bouton Modifier en plein écran)." : "Retouche réservée à Alexis."; }
     catch(e){ $("boEdit").checked = !on; $("boNbSt").textContent = "Réglage impossible (" + boErr(e) + ")."; } });
+  $("boGed").addEventListener("change", async () => { const on = $("boGed").checked;
+    try{ const j = await boCall({ action: "geditcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.ged = on; $("boNbSt").textContent = on ? "Les invités peuvent retoucher les photos : chaque retouche est une copie, rangée dans « Retouches des invités »." : "Retouche fermée aux invités."; }
+    catch(e){ $("boGed").checked = !on; $("boNbSt").textContent = "Réglage impossible (" + boErr(e) + ")."; } });
   $("boNb").addEventListener("click", batchBW);
   $("boJr").addEventListener("click", showJournal);
   $("boTh").addEventListener("click", batchThumbs);
@@ -1942,6 +1978,7 @@ async function start(){
         orig.forEach(v => { v.web = webs.find(w => base(w.name) === base(v.name)) || null; });
         webs.filter(w => !orig.some(v => v.web === w)).forEach(w => orig.push(w));
         sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
+      else if(f.name.trim() === GED_NAME){ if(ph.length) sets.push({ id: f.id, name: GED_NAME, photos: ph, gedit: true }); }   /* ✎ retouches des invités (copies) */
       else if(/^vos\s+photos$/i.test(f.name.trim())){ if(ph.length) sets.push({id:f.id, name:"Vos photos", photos:ph, guest:true}); if(vi.length) sets.push({id:f.id, name:"Vos vidéos", photos:vi, video:true, guest:true}); }   /* envois des invités : onglet visible seulement s'il y a des photos */
       else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim()), portraits:/^portraits/i.test(f.name.trim()), ecran:/^(d[ée]fis\s+photo|missions\s+photo|bin[oô]mes|portraits|messages\s+des\s+invit|photobooth)/i.test(f.name.trim())}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);

@@ -470,7 +470,7 @@ export async function openEditor(photo){
   pvSrc.getContext("2d").drawImage(full.bmp, 0, 0, pvSrc.width, pvSrc.height);
   const jpgPv = pvSrc;                               /* « Avant » = la photo telle qu'elle est dans l'album */
   const rawFile = rawDirect ? photo : pickRaw(photo); let RAW = null, rawKey = "";
-  if(rawFile) q('[data-a="raw"]').hidden = false;
+  if(rawFile && A().BO.role) q('[data-a="raw"]').hidden = false;   /* invités : retouche du JPEG seulement */
   const isRaw = () => !!RAW;
   const rawRebuild = () => { if(!RAW) return; const e = effAdj(ED.P), k = RAWK.map(x => e[x] || 0).join("|"); if(k === rawKey) return; rawKey = k; pvSrc = rawStage(RAW.pv.data, RAW.pv.w, RAW.pv.h, e); geoKey = ""; };
   msg.textContent = "";
@@ -689,6 +689,7 @@ export async function openEditor(photo){
   /* enregistrement */
   function dialog(html, wire){ const d = el("div", { class: "dlg" }); d.innerHTML = `<div class="box">${html}</div>`; root.appendChild(d); wire(d, () => d.remove()); return d; }
   function askSave(){
+    if(!A().BO.role) return askGuest();
     if(rawDirect && !target) return askCreate();
     const photo = target;
     const P = ED.P, ALB = A(), twin = ALB.CP.get(photo.id), kind = ALB.KIND.get(photo.id);
@@ -734,6 +735,33 @@ export async function openEditor(photo){
                   r.pair = { blob: tb, data: await b64(tb), w: tc.width, h: tc.height, ops: opsText(G) + " (repris de la version " + (kind === "nb" ? "N&B" : "couleur") + ")" }; }
                 return r;
               } });
+            close();
+          }catch(e){ console.error(e); st.textContent = "Échec de la préparation (" + ALB.boErr(e) + ")."; go.disabled = false; }
+        };
+      });
+  }
+  /* ✎ invité : toujours une copie (l'original ne change pas), rangée dans « Retouches des invités » ; Alexis et les clients peuvent la garder à la place de l'original */
+  function askGuest(){
+    const P = ED.P, ALB = A(), name0 = ALB.guestName ? ALB.guestName() : "";
+    dialog(`<h3>Enregistrer votre retouche</h3>
+      <p style="margin:0 0 10px;opacity:.85;font-size:14px;line-height:1.45">Votre version est enregistrée <b>en copie</b> dans l'onglet « Retouches des invités ». La photo d'origine ne change pas. Si elle leur plaît, les personnes fêtées pourront la garder dans l'album.</p>
+      <label style="display:block">Votre prénom et votre nom<input type="text" name="who" value="${name0.replace(/"/g, "&quot;")}" maxlength="60" autocomplete="name" placeholder="ex. Julie Martin"></label>
+      <p class="st" style="color:#ffd27a;min-height:1.2em;margin:8px 0 0"></p>
+      <div class="acts"><button class="pill" data-x>Annuler</button><button class="pill ok" data-go>Enregistrer la copie</button></div>`,
+      (d, done) => {
+        d.querySelector("[data-x]").onclick = done;
+        d.querySelector("[data-go]").onclick = async () => {
+          const st = d.querySelector(".st"), go = d.querySelector("[data-go]"), inp = d.querySelector('input[name="who"]'), who = inp.value.trim();
+          if(who.length < 2){ st.textContent = "Indiquez votre nom (il s'affiche sous votre retouche)."; inp.focus(); return; }
+          go.disabled = true; if(ALB.setGuestName) ALB.setGuestName(who);
+          try{
+            const pv = cropCanvas(drawGeo(pvSrc, P, 1), P);
+            const pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
+            if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, adjPart(P, false)); cg.putImageData(d0, 0, 0); }
+            const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
+            const P0 = clone(P), bmp = full.bmp, buf = full.buf;
+            ALB.startSave({ photo, mode: "gcopy", who, ops: opsText(P0), preview,
+              makeFull: async () => { const c = renderFull(bmp, P0, true), blob = await encode(c, buf); return { blob, data: await b64(blob), w: c.width, h: c.height }; } });
             close();
           }catch(e){ console.error(e); st.textContent = "Échec de la préparation (" + ALB.boErr(e) + ")."; go.disabled = false; }
         };
