@@ -525,6 +525,69 @@ function chDraw(bas){
   if(enBas) setTimeout(() => $("chW") && $("chW").scrollIntoView({ block: "end" }), 0);
   chVu();
 }
+/* 🕘 fil d'activité (Alexis et clients connectés) : cœurs, Best of, commentaires, retouches, suppressions, masquage, défis (script : action activite)
+   + envois des invités, déduits des photos (description « invite » + date de création), regroupés par personne et par quart d'heure */
+const AC = { list: null, at: 0, busy: false, f: "", qui: "", n: 150, tick: 0 };
+const AC_J = { "retouche": "a retouché ✎", "copie": "a fait une copie retouchée ✎", "copie invité": "a proposé une retouche ✎", "retouche invité gardée": "a gardé la retouche d'un invité ✓",
+  "suppression": "a supprimé 🗑", "restauration": "a restauré une version ↺", "N&B régénérée": "a régénéré la version N&B", "couverture choisie": "a choisi la photo de couverture 🖼" };
+const AC_A = { like: "a aimé ♥", unlike: "a retiré son ♥", best: "a ajouté au Best of ★", unbest: "a retiré du Best of", swap: "a changé de version au Best of (couleur ↔ N&B)",
+  com: "a commenté 💬", comdel: "a retiré un commentaire", prive: "a masqué au public 🔒", public: "a rendu visible au public 🔓", win: "a désigné le gagnant du défi 🏆", unwin: "a retiré le titre de gagnant" };
+const AC_F = [["", "Tout"], ["lk", "♥ Cœurs"], ["bo", "★ Best of"], ["cm", "💬 Commentaires"], ["ed", "✎ Retouches"], ["up", "📷 Envois"], ["del", "🗑 Suppressions"]];
+const acCat = e => e.a === "like" || e.a === "unlike" ? "lk" : /^(un)?best$|^swap$/.test(e.a) ? "bo" : /^com/.test(e.a) ? "cm" : e.a === "up" ? "up"
+  : e.a === "j" ? (e.j === "suppression" ? "del" : /retouche|copie|restauration|N&B/.test(e.j) ? "ed" : "x") : "x";
+function acLoad(force){
+  if(AC.busy || !BO.role || (!force && AC.list && Date.now() - AC.at < 30e3)) return; AC.busy = true;
+  boCall({ action: "activite", pw: BO.pw }).then(j => { if(j.ok){ AC.list = j.list || []; AC.at = Date.now(); if(sets[cur] && sets[cur].act) renderAct($("grid")); } })
+    .catch(() => {}).finally(() => { AC.busy = false; });
+}
+setInterval(() => { const s = sets[cur]; if(s && s.act && !document.hidden && !LBX) acLoad(); }, 15e3);
+function acUploads(){
+  const by = [];
+  PH.forEach(p => { let d = {}; try{ d = JSON.parse(p.description || "{}") || {}; }catch(e){} if(!d.invite || d.pbsrc || !p.createdTime) return; by.push({ p, n: String(d.invite), t: Date.parse(p.createdTime) }); });
+  by.sort((a, b) => a.t - b.t); const out = [];
+  by.forEach(x => { const g = out.find(e => e.par === x.n && x.t - e.t0 < 15 * 60e3 && x.t >= e.t0);
+    if(g){ g.ids.push(x.p.id); g.t = x.t; } else out.push({ a: "up", par: x.n, t: x.t, t0: x.t, ids: [x.p.id], id: x.p.id }); });
+  return out;
+}
+function renderAct(g){
+  if(!g) return; acLoad();
+  const isImg = p => p && /^image\//.test(p.mimeType || "") ;
+  const all = AC.list ? AC.list.concat(acUploads()).sort((a, b) => b.t - a.t) : null;
+  const qui = all ? [...new Set(all.map(e => e.par).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")) : [];
+  const L = (all || []).filter(e => (!AC.f || acCat(e) === AC.f) && (!AC.qui || e.par === AC.qui));
+  const vis = L.slice(0, AC.n), photos = [], idx = new Map();
+  vis.forEach(e => (e.ids || [e.id]).forEach(id => { const p = PH.get(id); if(isImg(p) && !idx.has(id)){ idx.set(id, photos.length); photos.push(p); } }));
+  const jour = t => { const d = new Date(t), a = new Date(); a.setHours(0,0,0,0); const k = Math.round((a - new Date(d).setHours(0,0,0,0)) / 864e5);
+    return k === 0 ? "Aujourd'hui" : k === 1 ? "Hier" : d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: d.getFullYear() === a.getFullYear() ? undefined : "numeric" }); };
+  const heure = t => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const txt = e => e.a === "up" ? "a ajouté " + e.ids.length + (e.ids.length > 1 ? " photos" : " photo") + " 📷" : e.a === "j" ? (AC_J[e.j] || e.j) + (e.n ? " (" + e.n + ")" : "") : AC_A[e.a] || e.a;
+  const det = e => e.a === "com" || e.a === "comdel" ? "« " + e.x + " »" : e.a === "win" && e.x ? e.x : e.a === "j" && e.x ? e.x : "";
+  let h = `<div id="actG" style="grid-column:1/-1;max-width:680px;width:100%;margin:0 auto">
+    <p style="text-align:center;font-size:14px;color:var(--soft);margin:0 0 10px">🕘 Tout ce qui se passe sur les photos de l'album, du plus récent au plus ancien. Touchez une photo pour l'ouvrir en grand.</p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 0 8px">${AC_F.map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${AC.f === k}">${t}</button>`).join("")}</div>
+    ${qui.length > 1 ? `<div style="text-align:center;margin:0 0 14px"><select data-q style="font:inherit;font-size:15px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:inherit"><option value="">👤 Tout le monde</option>${qui.map(n => `<option ${n === AC.qui ? "selected" : ""}>${escC(n)}</option>`).join("")}</select></div>` : ""}`;
+  if(!all) h += `<p style="text-align:center;color:var(--soft)">Chargement…</p>`;
+  else if(!L.length) h += `<p style="text-align:center;color:var(--soft);margin:20px 0">Rien pour l'instant.</p>`;
+  let dj = "";
+  vis.forEach((e, k) => { const j = jour(e.t); if(j !== dj){ dj = j; h += `<h3 style="font-weight:500;font-size:15px;margin:18px 0 6px;text-transform:capitalize;color:var(--soft)">${escC(j)}</h3>`; }
+    const p = PH.get(e.id), ok = isImg(p), vid = p && /^video\//.test(p.mimeType || ""), nm = (p && p.name) || e.nm || "";
+    const im = e.id ? `<span style="position:relative;flex:0 0 64px;width:64px;height:64px;border-radius:10px;overflow:hidden;background:var(--line,#ddd);display:flex;align-items:center;justify-content:center;font-size:24px">${p || e.a === "j" ? `<img loading="lazy" alt="" src="${thumb(e.id, 160)}" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ""}${!p ? "" : vid ? '<span style="position:absolute;color:#fff;text-shadow:0 0 4px #000">▶</span>' : ""}${e.ids && e.ids.length > 1 ? `<span style="position:absolute;right:3px;bottom:3px;background:rgba(0,0,0,.65);color:#fff;border-radius:99px;font-size:11px;padding:1px 6px">${e.ids.length}</span>` : ""}</span>` : `<span style="flex:0 0 64px"></span>`;
+    h += `<div data-k="${k}" style="display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#eee);${p ? "cursor:pointer" : ""}">${im}
+      <div style="min-width:0;flex:1;font-size:15px;line-height:1.35"><b style="font-weight:500">${escC(e.par || "Quelqu'un")}</b> ${escC(txt(e))}
+      ${det(e) ? `<div style="font-size:14px;opacity:.85;overflow-wrap:anywhere">${escC(det(e).slice(0, 400))}</div>` : ""}
+      <div style="font-size:12px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${heure(e.t)}${nm ? " · " + escC(nm) : ""}${e.id && !p ? " · plus dans l'album" : ""}</div></div></div>`; });
+  if(L.length > vis.length) h += `<div style="text-align:center;margin:16px 0"><button type="button" class="chip" data-more>Voir plus (${L.length - vis.length})</button></div>`;
+  g.innerHTML = h + "</div>";
+  const w = $("actG");
+  w.onclick = e => {
+    const f = e.target.closest("[data-f]"); if(f){ AC.f = f.dataset.f; AC.n = 150; renderAct(g); return; }
+    if(e.target.closest("[data-more]")){ AC.n += 150; renderAct(g); return; }
+    const r = e.target.closest("[data-k]"); if(!r) return; const it = vis[+r.dataset.k], p = it && PH.get(it.id); if(!p) return;
+    if(isImg(p)) return openLb(idx.get(p.id), photos);
+    const k = sets.findIndex(x => !x.best && !x.act && x.photos.includes(p)); if(k >= 0){ cur = k; BO.picked = true; render(); }
+  };
+  const sq = w.querySelector("[data-q]"); if(sq) sq.onchange = () => { AC.qui = sq.value; AC.n = 150; renderAct(g); };
+}
 function render(){
   /* Best of : toujours en premier, et invisible tant qu'il est vide */
   const emptyBest = x => x.best && !x.photos.length && !(x.audioFavs && x.audioFavs.length);
@@ -535,13 +598,15 @@ function render(){
   const shown = sets.filter(x => !emptyBest(x));
   if(shown.length > 1 || (shown.length === 1 && shown[0] !== s)) sets.forEach((x,i) => { if(emptyBest(x)) return;
     const b = document.createElement("button");
-    b.className = "tab"; b.role = "tab"; b.textContent = x.chat ? chLabel() : x.name + " (" + (x.photos.length + (x.best && x.audioFavs ? x.audioFavs.length : 0)) + ")"; if(x.chat) b.dataset.chat = "1";   /* nombre de documents de l'onglet */
+    b.className = "tab"; b.role = "tab"; b.textContent = x.chat ? chLabel() : x.act ? "🕘 Activité" : x.name + " (" + (x.photos.length + (x.best && x.audioFavs ? x.audioFavs.length : 0)) + ")"; if(x.chat) b.dataset.chat = "1";   /* nombre de documents de l'onglet */
     b.setAttribute("aria-selected", i === cur);
     b.addEventListener("click", () => { cur = i; BO.picked = true; render(); });
     $("tabs").appendChild(b);
   });
   if(s.chat){ $("count").textContent = CH.l.length + " message" + (CH.l.length > 1 ? "s" : ""); document.querySelector(".dens").style.display = "none"; $("zip").style.display = "none";
     const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = ""; document.querySelectorAll(".boaudio,.defbar").forEach(x => x.remove()); renderChat(s, g); return; }
+  if(s.act){ $("count").textContent = ""; document.querySelector(".dens").style.display = "none"; $("zip").style.display = "none";
+    const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = ""; document.querySelectorAll(".boaudio,.defbar").forEach(x => x.remove()); renderAct(g); return; }
   $("zip").style.display = "";
   $("count").textContent = s.photos.length + (s.audio ? " message" : s.video ? " vidéo" : s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");
   document.querySelector(".dens").style.display = s.video || s.audio ? "none" : "";
@@ -869,10 +934,10 @@ function linkRaws(){
 const mo = n => n ? (n/1048576).toLocaleString("fr-FR",{maximumFractionDigits:1}) + " Mo" : "";
 
 let PS = null, LBX = null;
-async function openLb(i){
+async function openLb(i, list){
+  const ph = list || sets[cur].photos;
   try{ if(!PS) PS = (await import(PS_URL)).default; }
-  catch(e){ window.open(big(sets[cur].photos[i].id), "_blank", "noopener"); return; }
-  const ph = sets[cur].photos;
+  catch(e){ window.open(big(ph[i].id), "_blank", "noopener"); return; }
   const pswp = LBX = new PS({
     dataSource: ph.map(p => { const [w,h] = dims(p); const sc = Math.min(1, 2560 / Math.max(w,h)); return { src: big(p.id), msrc: p.gsrc, width: Math.round(w*sc), height: Math.round(h*sc), dl: dl(p.id), raws: p.raws || [], fid: p.id, rawp: isRawName(p.name), bw: !!sets[cur].best && BO.bw.has(p.id), alt: "" }; }),
     index: i, loop: true, bgOpacity: 1, showHideAnimationType: "fade", preload: [1,2],
@@ -1103,7 +1168,7 @@ async function openLb(i){
 const PBO_RX = /^photobooth\s*\(originaux\)$/i;
 function tabOpt(name, desc){ const pbo = PBO_RX.test(String(name || "").trim()), v = String(desc || "").match(/visages\s*=\s*([01])/i), e = String(desc || "").match(/[ée]cran\s*=\s*([01])/i);
   return { vis: v ? v[1] === "1" : !pbo, ecr: e ? e[1] === "1" : !pbo }; }
-const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.pbo ? 1.82 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.pbo ? 1.82 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : x.act ? 2.35 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
 /* ★ Best of (clients et Alexis) ; ♥ = cœurs des visiteurs, à part */
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
@@ -1177,6 +1242,10 @@ function rebuildBest(){
     sets.push({ id: BO.bestId || rootId, name: "Best of", photos: ph, best: true, audioFavs: af, audioSet: as });
     sets.sort((a,b) => rank(a) - rank(b));
   }
+  /* 🕘 onglet « Activité » : Alexis et clients connectés */
+  const hasAct = sets.some(x => x.act);
+  if(BO.role && !hasAct && sets.length){ sets.push({ id: "act", name: "Activité", act: true, photos: [] }); sets.sort((a,b) => rank(a) - rank(b)); }
+  if(!BO.role && hasAct) sets = sets.filter(x => !x.act);
   cur = curSet && curSet.best ? Math.max(0, sets.findIndex(x => x.best)) : Math.max(0, sets.indexOf(curSet));
 }
 function heartBtn(id){
@@ -1202,7 +1271,7 @@ function ecrBtn(id, decale){
 }
 function boSend(body){
   BO.pending++; boLabel();
-  const p = BO.q.then(() => boCall(Object.assign({ pw: BO.pw }, body))).then(j => { if(!j.ok) throw new Error(j.error || "refus"); return j; });
+  const p = BO.q.then(() => boCall(Object.assign({ pw: BO.pw, who: BO.real === "admin" ? "Alexis" : lkName() }, body))).then(j => { if(!j.ok) throw new Error(j.error || "refus"); return j; });
   BO.q = p.catch(() => {});
   return p.finally(() => { BO.pending--; boLabel(); });
 }

@@ -162,6 +162,7 @@ function handle_(req) {
 
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
   if (req.action === 'espget') return espGet_(album, role);
+  if (req.action === 'activite') return actGet_(album);   // 🕘 onglet « Activité » de la galerie (Alexis et clients connectés)
   if (req.action === 'jeucat') return jeuCat_();
   if (req.action === 'musiques') {   // base musicale d'Alexis (export de sa bibliothèque Bingo Disco, chemins Dropbox) ; les clients ne voient que les Playlists 320 kbps
     const it = espFolder_().getFilesByName('musiques-12mois.json'); if (!it.hasNext()) return { ok: false, error: 'base absente' };
@@ -467,7 +468,7 @@ function handle_(req) {
         { const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
           const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
           let d = {}; try { d = JSON.parse(f.getDescription() || '{}'); } catch (e) { d = { note: f.getDescription() }; }
-          if (req.win) d.win = true; else delete d.win; f.setDescription(JSON.stringify(d)); CacheService.getScriptCache().remove('dr_' + album); return { ok: true, win: !!req.win }; }
+          if (req.win) d.win = true; else delete d.win; f.setDescription(JSON.stringify(d)); act_(album, { a: req.win ? 'win' : 'unwin', id: id, par: actQui_(role, req), r: role, x: d.defiT || '' }); CacheService.getScriptCache().remove('dr_' + album); return { ok: true, win: !!req.win }; }
       case 'defiretire': // ↩︎ photo envoyée au mauvais défi : on la garde, mais elle repasse dans « Vos photos » (Alexis seulement)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
@@ -488,7 +489,7 @@ function handle_(req) {
           const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
           let d = {}; try { d = JSON.parse(f.getDescription() || '{}'); } catch (e) { d = { note: f.getDescription() }; }
           if (req.prive) d.prive = true; else delete d.prive;
-          f.setDescription(JSON.stringify(d)); return { ok: true, prive: !!req.prive }; }
+          f.setDescription(JSON.stringify(d)); act_(album, { a: req.prive ? 'prive' : 'public', id: id, par: actQui_(role, req), r: role }); return { ok: true, prive: !!req.prive }; }
       case 'delete':    // suppression récupérable (le fichier part dans _historique)
         return delete_(album, role, req);
       case 'file':      // secours quand Drive refuse le téléchargement direct (négatifs RAW…)
@@ -500,10 +501,12 @@ function handle_(req) {
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return restore_(album, String(req.histId || ''), String(req.who || ''));
       case 'toggle':
-        return toggle_(album, String(req.fileId || ''), !!req.on, !!req.bw);
+        { const r = toggle_(album, String(req.fileId || ''), !!req.on, !!req.bw);
+          if (r.ok) act_(album, { a: req.on ? 'best' : 'unbest', id: String(req.fileId), par: actQui_(role, req), r: role }); return r; }
       case 'swap':   // remplace un favori par une autre version (couleur <-> N&B)
         toggle_(album, String(req.from || ''), false, false);
-        return toggle_(album, String(req.to || ''), true, !!req.bw);
+        { const r = toggle_(album, String(req.to || ''), true, !!req.bw);
+          if (r.ok) act_(album, { a: 'swap', id: String(req.to), par: actQui_(role, req), r: role }); return r; }
       case 'adminget':  // espace client : tous les codes et accès de l'événement, réunis sur sa page (Alexis)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { let exp = ''; try { const m = (DriveApp.getFolderById(album).getDescription() || '').match(/validit[ée]\s*:\s*(\d{4}-\d{2}-\d{2})/i); if (m) exp = m[1]; } catch (e) {}
@@ -1848,6 +1851,23 @@ function ogmPut_(album, req, role) {
 /* ------------------------------------------------------------------ */
 /* Cœurs ♥ : _apercus/_likes.json = { u: { cléNom: { n: 'Nom', ids: [...] } } } */
 const LIKES = '_likes.json';
+/* 🕘 fil d'activité de la galerie : _apercus/_activite.json [{ t (ms), a, id, par, r, x }] — cœurs, Best of, commentaires retirés, masquage, défis ;
+   toujours appelé sous le verrou du script. À la lecture, complété par le journal des retouches (_historique) et les commentaires (qui ont leur date). */
+const ACT = '_activite.json';
+function actFile_(album, create) { const a = DriveApp.getFolderById(album).getFoldersByName('_apercus'); const fo = a.hasNext() ? a.next() : (create ? subFolder_(album, '_apercus') : null); if (!fo) return null; const it = fo.getFilesByName(ACT); return it.hasNext() ? it.next() : (create ? fo.createFile(ACT, '[]', 'application/json') : null); }
+function actQui_(role, req) { return role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Les clients'); }
+function act_(album, e) {
+  try { const f = actFile_(album, true); let L = []; try { L = JSON.parse(f.getBlob().getDataAsString()) || []; } catch (x) {}
+    L.push(Object.assign({ t: Date.now() }, e)); f.setContent(JSON.stringify(L.slice(-3000))); } catch (err) { console.warn('activite', err); }
+}
+function actGet_(album) {
+  const out = [], pd = s => { try { return Utilities.parseDate(String(s), 'Europe/Paris', "yyyy-MM-dd HH'h'mm'm'ss").getTime(); } catch (e) { return 0; } };
+  const f = actFile_(album, false); if (f) try { (JSON.parse(f.getBlob().getDataAsString()) || []).forEach(e => out.push(e)); } catch (e) {}
+  journal_(album).forEach(j => { const t = pd(j.le); if (t) out.push({ t: t, a: 'j', j: j.action, id: j.newId || j.histId || '', nm: j.newName || j.name || '', par: j.par || '', r: j.role || '', x: j.ops || '', n: j.n || 0 }); });
+  const c = comData_(album).c; Object.keys(c).forEach(id => (c[id] || []).forEach(m => { const t = pd(m.le); if (t) out.push({ t: t, a: 'com', id: id, par: m.n, x: m.t }); }));
+  out.sort((a, b) => b.t - a.t);
+  return { ok: true, list: out.slice(0, 1500) };
+}
 const likeKey_ = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /* 💬 commentaires des visiteurs sur les photos (au nom de la personne, comme les cœurs) : _apercus/_commentaires.json { c: { id: [{ n, t, le }] } } */
 const COMS = '_commentaires.json';
@@ -1867,6 +1887,7 @@ function comDel_(album, req) {   // retirer un commentaire : Alexis (mot de pass
   CacheService.getScriptCache().remove('cm_' + album); const f = comFile_(album, false), d = comData_(album), L = d.c[id] || [];
   if (!f || !L[i]) return { ok: false, error: 'introuvable' };
   if (!admin && likeKey_(L[i].n) !== likeKey_(String(req.name || ''))) return { ok: false, error: 'auteur' };
+  act_(album, { a: 'comdel', id: id, par: admin ? 'Alexis' : L[i].n, x: L[i].n + ' : ' + String(L[i].t).slice(0, 120) });
   L.splice(i, 1); if (!L.length) delete d.c[id]; f.setContent(JSON.stringify(d)); CacheService.getScriptCache().remove('cm_' + album);
   return { ok: true, list: (d.c[id] || []).map((x, k) => Object.assign({ i: k }, x)), count: (d.c[id] || []).length };
 }
@@ -1884,6 +1905,7 @@ function like_(album, name, id, on) {
   u.ids = u.ids.filter(x => x !== id); if (on) u.ids.push(id);
   if (!u.ids.length) delete d.u[k];
   f.setContent(JSON.stringify(d));
+  act_(album, { a: on ? 'like' : 'unlike', id: id, par: u.n });
   let n = 0; Object.keys(d.u).forEach(x => { if (d.u[x].ids.indexOf(id) >= 0) n++; });
   return { ok: true, id: id, count: n, on: on };
 }
