@@ -1,4 +1,4 @@
-/* Éditeur photo de l'album — Alexis Événementiel 81
+/* Éditeur photo de l'album — Alexis Événementiel 82
    Ajuster (exposition, contraste…), filtres, recadrage / redressement / rotation / miroir.
    Tout le calcul se fait dans le navigateur ; l'enregistrement passe par le service Best of
    (Apps Script) qui garde chaque version remplacée dans « _historique » avec un journal. */
@@ -435,6 +435,7 @@ export async function openEditor(photo){
       <button class="ic" data-a="redo" title="Rétablir" aria-label="Rétablir">↷</button>
       <span class="sp"></span>
       <button class="pill" data-a="auto" title="Amélioration automatique">✨ Auto</button>
+      <button class="ic" data-a="copy" title="Copier les réglages (pour les coller ensuite sur d'autres photos de la galerie)" aria-label="Copier les réglages">📋</button>
       <button class="pill" data-a="raw" title="Retoucher à partir du négatif (RAW) : plus de marge sur l'exposition, les hautes lumières et la balance des blancs" hidden>RAW</button>
       <button class="ic" data-a="hist" title="Historique des versions" aria-label="Historique des versions" hidden>🕘</button>
       <span class="sp"></span>
@@ -667,6 +668,15 @@ export async function openEditor(photo){
     ED.autoOn = true; q('[data-a="auto"]').classList.add("on"); buildTools(); redraw();
   }
 
+  /* 📋 copier les réglages : gardés sur cet appareil, à coller ensuite sur une sélection de photos depuis la galerie */
+  function copyClip(){
+    if(!geoChanged(ED.P) && !adjChanged(ED.P)){ tag.hidden = false; tag.textContent = "Aucun réglage à copier"; setTimeout(() => { tag.hidden = true; }, 2000); return; }
+    setClip(ED.P, photo.name);
+    tag.hidden = false; tag.textContent = "📋 Réglages copiés"; setTimeout(() => { tag.hidden = true; }, 2500);
+    const b = q('[data-a="copy"]'); b.textContent = "✓"; setTimeout(() => { b.textContent = "📋"; }, 1500);
+    A().clipChanged && A().clipChanged();
+  }
+
   /* bascule JPEG <-> négatif */
   async function toggleRaw(){
     const b = q('[data-a="raw"]');
@@ -830,7 +840,7 @@ export async function openEditor(photo){
 
   root.querySelector(".top").addEventListener("click", e => {
     const a = e.target.closest("[data-a]"); if(!a) return;
-    ({ close: tryClose, undo, redo, auto, save: askSave, hist: showHist, raw: toggleRaw })[a.dataset.a]();
+    ({ close: tryClose, undo, redo, auto, save: askSave, hist: showHist, raw: toggleRaw, copy: copyClip })[a.dataset.a]();
   });
   root.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; ED.resetZoom && ED.resetZoom(); buildTools(); redraw(); });
   draw(); buildTools();
@@ -845,4 +855,111 @@ export async function openEditor(photo){
   /* réglage d'Alexis : ✨ Auto appliqué d'office (le bouton l'annule) */
   else if(((A().BO.settings) || { autoOpen: true }).autoOpen !== false){ try{ auto(); }catch(e){ console.warn("auto", e); } }
   ED.openP = JSON.stringify(ED.P);
+}
+
+/* ---------- 📋 copier / coller les réglages sur une sélection ---------- */
+const CLIPK = "ed_clip";
+export function getClip(){ try{ const c = JSON.parse(localStorage.getItem(CLIPK) || "null"); return c && c.P && c.P.adj ? c : null; }catch(e){ return null; } }
+function setClip(P, name){
+  const c = { P: { adj: { ...P.adj }, filtre: P.filtre || "", rot: P.rot, flip: !!P.flip, angle: P.angle, crop: { ...P.crop }, aspect: P.aspect, portrait: !!P.portrait, ratio0: P.ratio0 || 1 }, ops: opsText(P), name, le: Date.now() };
+  try{ localStorage.setItem(CLIPK, JSON.stringify(c)); }catch(e){}
+}
+const clipAdj = c => adjChanged({ ...fresh(), adj: { ...fresh().adj, ...c.P.adj }, filtre: c.P.filtre });
+const clipGeo = c => geoChanged({ ...fresh(), ...c.P, crop: { ...c.P.crop } });
+/* Réglages à appliquer à une photo de W×H pixels. Le cadre garde son centre et sa taille relative ; à proportions fixes,
+   il est réajusté à la photo et suit son orientation (cadre paysage sur une photo en largeur, portrait sur une photo en hauteur). */
+function pasteP(c, useAdj, useGeo, W, H){
+  const P = fresh();
+  if(useAdj){ P.adj = { ...P.adj, ...c.P.adj }; P.filtre = c.P.filtre || ""; }
+  if(useGeo){
+    Object.assign(P, { rot: c.P.rot || 0, flip: !!c.P.flip, angle: c.P.angle || 0, aspect: c.P.aspect || "libre", portrait: !!c.P.portrait, crop: { ...c.P.crop } });
+    const [FW, FH] = frameSize(W, H, P), r0 = c.P.ratio0 || 1, srcLand = (P.rot % 2 ? 1 / r0 : r0) >= 1;
+    if(srcLand !== FW >= FH) P.portrait = !P.portrait;
+    const a = ASPECTS.find(x => x[0] === P.aspect); let r = a && a[2]; if(P.aspect === "original") r = Math.max(W / H, H / W);
+    if(r){ if(P.portrait) r = 1 / r;
+      const cr = P.crop, area = cr.w * FW * cr.h * FH; let w = Math.sqrt(area * r), h = w / r;
+      if(w > FW){ w = FW; h = w / r; } if(h > FH){ h = FH; w = h * r; }
+      const x = clamp((cr.x + cr.w / 2) * FW - w / 2, 0, FW - w), y = clamp((cr.y + cr.h / 2) * FH - h / 2, 0, FH - h);
+      P.crop = { x: x / FW, y: y / FH, w: w / FW, h: h / FH }; }
+  }
+  return P;
+}
+const escH = t => String(t == null ? "" : t).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+const PCSS = `
+#edp{position:fixed;inset:0;z-index:300000;background:rgba(0,0,0,.6);display:grid;place-items:center;color:#f2f2f2;font:15px Jost,system-ui,sans-serif}
+#edp .box{background:#1c1c1e;border-radius:16px;padding:20px;width:min(460px,92vw);max-height:86vh;overflow:auto}
+#edp h3{margin:0 0 10px;font-weight:500;font-size:19px}
+#edp label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;line-height:1.35}
+#edp input[type=text]{width:100%;padding:9px 10px;border-radius:8px;border:1px solid #444;background:#111;color:#fff;font:inherit;margin-top:4px}
+#edp small{color:#999;display:block;margin-top:2px}
+#edp .ops{margin:0 0 6px;font-size:13.5px;color:#bbb;line-height:1.4}
+#edp .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#edp button{font:inherit;border:0;cursor:pointer;border-radius:999px;padding:9px 18px;background:rgba(255,255,255,.12);color:#fff}
+#edp button.ok{background:#ffd27a;color:#111;font-weight:600}
+#edp button:disabled{opacity:.4}
+#edp .bar[hidden]{display:none}
+#edp .bar{height:6px;border-radius:3px;background:#333;overflow:hidden;margin-top:10px}
+#edp .bar i{display:block;height:100%;width:0;background:#ffd27a;transition:width .3s}
+`;
+/* Dialogue « Coller les réglages » sur les photos choisies dans la galerie. Une photo à la fois (mémoire du téléphone),
+   chacune enregistrée comme une retouche normale : historique pour Alexis et les clients, copie dans « Retouches des invités » pour les invités. */
+export function pasteDialog(photos){
+  return new Promise(resolve => {
+    const c = getClip(), ALB = A(); if(!c || !photos.length){ resolve(); return; }
+    if(!$e("edpcss")){ const st = el("style", { id: "edpcss" }); st.textContent = PCSS; document.head.appendChild(st); }
+    const role = ALB.BO.role, guest = !role, admin = role === "admin", n = photos.length, hasA = clipAdj(c), hasG = clipGeo(c);
+    const savedName = guest ? (ALB.guestName ? ALB.guestName() : "") : (() => { try{ return localStorage.getItem("ed_who") || ""; }catch(e){ return ""; } })();
+    const root = el("div", { id: "edp", role: "dialog", "aria-label": "Coller les réglages" });
+    root.innerHTML = `<div class="box"><h3>Coller les réglages sur ${n} photo${n > 1 ? "s" : ""}</h3>
+      <p class="ops">Réglages copiés${c.name ? " de <b>" + escH(c.name) + "</b>" : ""} : ${escH(c.ops)}</p>
+      <label><input type="checkbox" name="ua" ${hasA ? "checked" : "disabled"}><span>Lumière, couleurs et filtre${hasA ? "" : "<small>Aucun sur la photo copiée.</small>"}</span></label>
+      ${hasG ? `<label><input type="checkbox" name="ug"><span>Recadrage, rotation et redressement<small>Même cadre sur chaque photo, adapté à son orientation. À vérifier ensuite photo par photo.</small></span></label>` : ""}
+      ${guest ? `<p style="margin:6px 0 4px;opacity:.85;font-size:14px;line-height:1.45">Vos versions sont enregistrées <b>en copies</b> dans l'onglet « Retouches des invités ». Les photos d'origine ne changent pas.</p>
+        <label style="display:block">Votre prénom et votre nom<input type="text" name="who" value="${escH(savedName)}" maxlength="60" autocomplete="name" placeholder="ex. Julie Martin"></label>`
+      : `<label><input type="radio" name="m" value="replace" checked><span>Remplacer les photos<small>Les versions actuelles sont conservées dans l'historique : Alexis peut les récupérer à tout moment.</small></span></label>
+        <label><input type="radio" name="m" value="copy"><span>Enregistrer des copies<small>Chaque copie se place juste après son originale.</small></span></label>
+        ${admin ? "" : `<label style="display:block">Votre prénom (pour l'historique)<input type="text" name="who" value="${escH(savedName)}" maxlength="40"></label>`}`}
+      <p class="st" style="color:#ffd27a;min-height:1.2em;margin:8px 0 0"></p><div class="bar" hidden><i></i></div>
+      <div class="acts"><button type="button" data-x>Annuler</button><button type="button" class="ok" data-go>Coller sur ${n} photo${n > 1 ? "s" : ""}</button></div></div>`;
+    document.body.appendChild(root);
+    const q = s => root.querySelector(s), st = q(".st"), go = q("[data-go]"), x = q("[data-x]");
+    let running = false, stop = false;
+    const close = () => { removeEventListener("beforeunload", guard); root.remove(); resolve(); };
+    const guard = e => { if(running){ e.preventDefault(); e.returnValue = ""; } };
+    addEventListener("beforeunload", guard);
+    x.onclick = () => { if(running){ stop = true; x.disabled = true; x.textContent = "Arrêt après cette photo…"; return; } close(); };
+    go.onclick = async () => {
+      const ua = !!(q('input[name="ua"]') && q('input[name="ua"]').checked), ug = !!(q('input[name="ug"]') && q('input[name="ug"]').checked);
+      if(!ua && !ug){ st.textContent = "Cochez au moins un type de réglages."; return; }
+      const inp = q('input[name="who"]'); let who = inp ? inp.value.trim() : "Alexis";
+      if(guest && who.length < 2){ st.textContent = "Indiquez votre nom (il s'affiche sous vos retouches)."; inp.focus(); return; }
+      if(guest){ ALB.setGuestName && ALB.setGuestName(who); }
+      else if(!admin){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Client") + " (client)"; }
+      const mode = guest ? "gcopy" : q('input[name="m"]:checked').value;
+      root.querySelectorAll("input").forEach(i => i.disabled = true);
+      running = true; go.disabled = true; x.textContent = "Arrêter"; q(".bar").hidden = false;
+      let ok = 0, ko = 0, k = 0;
+      for(const p of photos){
+        if(stop) break;
+        k++; st.textContent = "Photo " + k + "/" + n + " : " + p.name + "…";
+        let f = null;
+        try{
+          f = await loadFull(p.id);
+          const W = f.bmp.width, H = f.bmp.height, P = pasteP(c, ua, ug, W, H);
+          const pv = cropCanvas(drawGeo(f.bmp, P, Math.min(1, 1600 / Math.max(W, H))), P);
+          if(adjChanged(P)){ const g = pv.getContext("2d"), d = g.getImageData(0, 0, pv.width, pv.height); adjust(d, P); g.putImageData(d, 0, 0); }
+          const preview = { blob: await new Promise(r => pv.toBlob(r, "image/jpeg", .9)), w: pv.width, h: pv.height };
+          const bmp = f.bmp, buf = f.buf;
+          const res = await ALB.startSave({ photo: p, mode, who, quiet: true, ops: "réglages collés : " + opsText(P), preview,
+            makeFull: async () => { const cv = renderFull(bmp, P, true), blob = await encode(cv, buf); return { blob, data: await b64(blob), w: cv.width, h: cv.height }; } });
+          if(res === false) ko++; else ok++;
+        }catch(e){ console.error(e); ko++; }
+        try{ f && f.bmp.close && f.bmp.close(); }catch(e){}
+        q(".bar i").style.width = Math.round(k / n * 100) + "%";
+      }
+      running = false;
+      st.textContent = (ok ? ok + " photo" + (ok > 1 ? "s" : "") + " retouchée" + (ok > 1 ? "s" : "") : "Aucune photo retouchée") + (ko ? ", " + ko + " échec" + (ko > 1 ? "s" : "") + " (photo d'origine inchangée)" : "") + (stop && k < n ? ", " + (n - k) + " non traitée" + (n - k > 1 ? "s" : "") : "") + "." + (mode === "gcopy" && ok ? " Elles sont dans l'onglet « Retouches des invités »." : "");
+      x.disabled = false; x.textContent = "Fermer"; x.onclick = close; go.hidden = true;
+    };
+  });
 }

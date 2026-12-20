@@ -123,6 +123,16 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 footer .site{text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px}footer .site:hover{color:var(--ink);border-color:var(--acc)}
 footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px;border-top:1px solid var(--line)}
 .cell{position:relative}
+/* 📋 coller les réglages : sélection des photos */
+.cell.pick .ph{outline:4px solid #f2c14e;outline-offset:-4px}
+.cell.pick::after{content:"✓";position:absolute;left:8px;top:8px;width:28px;height:28px;border-radius:50%;background:#f2c14e;color:#111;display:grid;place-items:center;font:700 16px/1 system-ui;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.cell.nopick{opacity:.35}
+.cell.nopick .ph{cursor:not-allowed}
+#clipb{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:46;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 20px);padding:6px 8px 6px 14px;border-radius:22px;background:rgba(20,20,20,.92);color:#fff;font:500 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#clipb button{border:0;border-radius:99px;padding:8px 13px;min-height:36px;cursor:pointer;font:inherit;background:rgba(255,255,255,.14);color:#fff}
+#clipb button.ok{background:#f2c14e;color:#111;font-weight:600}
+#clipb button:disabled{opacity:.4}
+#clipb.up{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px)}
 .hrt{position:absolute;top:6px;right:6px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.38);color:#fff;display:grid;place-items:center;cursor:pointer;opacity:.8;transition:opacity .2s,transform .15s;padding:0}
 .cell:hover .hrt,.hrt.on,.hrt:focus-visible{opacity:1}
 .hrt.wait{animation:hp .8s ease-in-out infinite}@keyframes hp{50%{transform:scale(.85)}}
@@ -420,6 +430,7 @@ function render(){
   const emptyBest = x => x.best && !x.photos.length && !(x.audioFavs && x.audioFavs.length);
   if(sets[cur] && emptyBest(sets[cur]) && sets.some(x => !emptyBest(x))) cur = sets.findIndex(x => !emptyBest(x));
   const s = sets[cur];
+  clipBar();
   $("tabs").innerHTML = "";
   const shown = sets.filter(x => !emptyBest(x));
   if(shown.length > 1 || (shown.length === 1 && shown[0] !== s)) sets.forEach((x,i) => { if(emptyBest(x)) return;
@@ -531,8 +542,9 @@ function render(){
             const k = s.photos.findIndex(x => x.id === p.id); if(k >= 0) s.photos.splice(k, 1); render();
             boSend({ action: "defiretire", fileId: p.id }).then(() => { const g = sets.find(x => x.guest); if(g && !g.photos.some(x => x.id === p.id)) g.photos.unshift(p); }).catch(e => { if(k >= 0) s.photos.splice(k, 0, p); render(); alert("Impossible (" + boErr(e) + ")"); }); };
           setTimeout(() => b.parentNode && b.parentNode.appendChild(r), 0); } } }
-    b.addEventListener("click", () => { const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
+    b.addEventListener("click", () => { if(SEL){ selToggle(p, cell); return; } const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
+    if(SEL) cell.classList.add(SEL.ids.has(p.id) ? "pick" : pastable(p) ? "sel" : "nopick");
     if(BO.role) cell.appendChild(heartBtn(p.id));
     if(BO.role === "admin" && (s.guest || s.ecran) && !apresEvt()) cell.appendChild(ecrBtn(p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
@@ -1247,14 +1259,14 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "18";
+const EDV = "19";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
   afterSave: (id, mode) => { try{ sessionStorage.setItem("reopen", JSON.stringify({ id, tab: sets[cur] && sets[cur].name, y: scrollY })); }catch(e){} location.reload(); },
   startSave: o => startSave(o), fetchFile: (id, isImg) => fetchFile(id, isImg), rawPreview: (id, big) => rawPreview(id, big), colourFor: r => colourFor(r), isRawName,
   guestName: () => LK.name || lkName(), setGuestName: n => { LK.name = n; try{ localStorage.setItem("invite_nom", n); }catch(e){} },
-  album: rootId, EDV, heartBtn: id => heartBtn(id), rerender: () => rerenderKeep(), rawTh: id => RAWTH.has(id), badPreview: id => badPreview(id), dropTh: id => RAWTH.delete(id), putThumbs: items => boSend({ action: "putthumbs", items }), clearBad: id => SMALLTH.delete(id), dims: p => dims(p), getCols: () => cols, maxCols: () => maxCols(), setCols: n => setCols(n), rawSet: () => sets.find(x => x.raw), getTri: () => TRI, setTri: d => { TRI = d; if(sets[cur] && sets[cur].raw) render(); },
+  album: rootId, EDV, clipChanged: () => clipBar(), heartBtn: id => heartBtn(id), rerender: () => rerenderKeep(), rawTh: id => RAWTH.has(id), badPreview: id => badPreview(id), dropTh: id => RAWTH.delete(id), putThumbs: items => boSend({ action: "putthumbs", items }), clearBad: id => SMALLTH.delete(id), dims: p => dims(p), getCols: () => cols, maxCols: () => maxCols(), setCols: n => setCols(n), rawSet: () => sets.find(x => x.raw), getTri: () => TRI, setTri: d => { TRI = d; if(sets[cur] && sets[cur].raw) render(); },
   /* négatif portant exactement le même nom que la photo (sinon l'éditeur se rabat sur l'heure de prise de vue) */
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
@@ -1673,6 +1685,43 @@ function rebuildMine(){
 }
 function renderTabsOnly(){ const y = scrollY; render(); scrollTo(0, y); }
 let likeSort = false;
+/* ---- 📋 Coller les réglages (copiés dans l'éditeur) sur une sélection de photos ---- */
+let SEL = null;   /* mode sélection : { set, ids } */
+const clipGet = () => { try{ const c = JSON.parse(localStorage.getItem("ed_clip") || "null"); return c && c.P ? c : null; }catch(e){ return null; } };
+const pastable = p => !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !String(p.id).startsWith("tmp-") && canEdit(p);
+const pasteSet = s => !!s && !s.raw && !s.video && !s.audio && !s.chat && !s.gedit && !s.best && !s.defis && !s.portraits && s.photos.some(pastable);
+function selToggle(p, cell){
+  if(!pastable(p)) return;
+  if(SEL.ids.has(p.id)){ SEL.ids.delete(p.id); cell.classList.remove("pick"); cell.classList.add("sel"); }
+  else { SEL.ids.add(p.id); cell.classList.add("pick"); cell.classList.remove("sel"); }
+  clipBar();
+}
+function clipBar(){
+  let b = $("clipb"); const s = sets[cur], c = clipGet();
+  if(SEL && (SEL.set !== s || !c)) SEL = null;
+  if(!c || !pasteSet(s)){ if(b) b.remove(); return; }
+  if(!b){ b = document.createElement("div"); b.id = "clipb"; b.setAttribute("role", "toolbar"); b.setAttribute("aria-label", "Coller les réglages"); document.body.appendChild(b); }
+  b.classList.toggle("up", !!$("vue") && innerWidth < 760);
+  const mk = (t, fn, cls) => { const x = document.createElement("button"); x.type = "button"; x.textContent = t; if(cls) x.className = cls; x.onclick = fn; return x; };
+  b.innerHTML = "";
+  if(!SEL){
+    const t = document.createElement("span"); t.textContent = "📋 Réglages copiés"; t.title = c.ops || ""; b.appendChild(t);
+    b.append(mk("Coller sur des photos…", () => { SEL = { set: s, ids: new Set() }; rerenderKeep(); }, "ok"),
+      mk("✕", () => { try{ localStorage.removeItem("ed_clip"); }catch(e){} clipBar(); }));
+    b.lastChild.title = "Oublier les réglages copiés"; b.lastChild.setAttribute("aria-label", "Oublier les réglages copiés");
+    return;
+  }
+  const n = SEL.ids.size, all = s.photos.filter(pastable);
+  const t = document.createElement("span"); t.textContent = n ? n + " photo" + (n > 1 ? "s" : "") : "Touchez les photos"; b.appendChild(t);
+  b.append(mk(n < all.length ? "Tout" : "Aucune", () => { SEL.ids = n < all.length ? new Set(all.map(p => p.id)) : new Set(); rerenderKeep(); }),
+    mk("Annuler", () => { SEL = null; rerenderKeep(); }),
+    mk("Coller" + (n ? " (" + n + ")" : ""), async () => {
+      const list = s.photos.filter(p => SEL.ids.has(p.id)); SEL = null; rerenderKeep();
+      try{ const m = await import("./editeur.js?v=" + EDV); await m.pasteDialog(list); }catch(e){ console.error(e); alert("Le collage des réglages n'a pas pu démarrer."); }
+      clipBar(); }, "ok"));
+  b.lastChild.disabled = !n;
+}
+addEventListener("keydown", e => { if(e.key === "Escape" && SEL && !document.getElementById("edp")){ SEL = null; rerenderKeep(); } });
 function rerenderKeep(){ const y = scrollY; render(); scrollTo(0, y); }
 async function startSave(o){
   const p = o.photo, orig = p.id, twinOrig = o.twinId || "", url = URL.createObjectURL(o.preview.blob), dims = (w, h) => ({ ...(p.imageMediaMetadata || {}), width: w, height: h, rotation: 0 });
@@ -1715,9 +1764,10 @@ async function startSave(o){
     if(o.mode === "create" || o.mode === "gcopy"){ sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); if(o.mode === "gcopy") sets = sets.filter(x => !x.gedit || x.photos.length || (x.hid && x.hid.length)); if(cur >= sets.length) cur = 0; }
     else if(o.mode === "replace"){ [orig, twinOrig].forEach(k => { OVR.delete(k); OVRB.delete(k); }); p.imageMediaMetadata = oldMeta; } else { sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); }
     rerenderKeep();
-    alert("La retouche n'a pas pu être enregistrée (" + boErr(e) + "). La photo d'origine est inchangée.");
+    if(!o.quiet) alert("La retouche n'a pas pu être enregistrée (" + boErr(e) + "). La photo d'origine est inchangée.");
+    savingUI(-1); return false;
   }
-  savingUI(-1);
+  savingUI(-1); return true;
 }
 function reopenAfterSave(){
   let r = null; try{ r = JSON.parse(sessionStorage.getItem("reopen") || "null"); sessionStorage.removeItem("reopen"); }catch(e){}
