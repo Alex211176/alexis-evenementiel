@@ -323,11 +323,13 @@ function moi(){
 /* photos de l'album visibles par les invités (mêmes onglets que la galerie, sans N&B, vidéos, négatifs) */
 async function photosAlbum(){
   const ls = async id => { let out = [], tok = ""; do{ const u = new URL("https://www.googleapis.com/drive/v3/files"); u.searchParams.set("q", `'${id}' in parents and trashed=false`);
-      u.searchParams.set("fields", "nextPageToken,files(id,name,mimeType)"); u.searchParams.set("pageSize", "1000"); u.searchParams.set("key", CONFIG.apiKey); if(tok) u.searchParams.set("pageToken", tok);
+      u.searchParams.set("fields", "nextPageToken,files(id,name,mimeType,description)"); u.searchParams.set("pageSize", "1000"); u.searchParams.set("key", CONFIG.apiKey); if(tok) u.searchParams.set("pageToken", tok);
       const j = await (await fetch(u)).json(); out = out.concat(j.files || []); tok = j.nextPageToken || ""; }while(tok); return out; };
   const img = f => (f.mimeType || "").startsWith("image/") && !/couverture|cover/i.test(f.name);
   const root = await ls(album); let ph = root.filter(img);
-  for(const f of root.filter(f => f.mimeType === "application/vnd.google-apps.folder" && !f.name.startsWith("_") && !/^best\s*of$/i.test(f.name.trim()) && !/n(oir)?\s*&?\s*b|n[ée]gatif|raw|vid[ée]o|audio|sons?\b|livre d.or/i.test(f.name)))
+  /* onglets exclus de la recherche (réglage « 🗂 Onglets » d'Alexis ; « Photobooth (originaux) » exclu par défaut) */
+  const visOk = f => { const v = String(f.description || "").match(/visages\s*=\s*([01])/i); return v ? v[1] === "1" : !/^photobooth\s*\(originaux\)$/i.test(f.name.trim()); };
+  for(const f of root.filter(f => f.mimeType === "application/vnd.google-apps.folder" && visOk(f) && !f.name.startsWith("_") && !/^best\s*of$/i.test(f.name.trim()) && !/n(oir)?\s*&?\s*b|n[ée]gatif|raw|vid[ée]o|audio|sons?\b|livre d.or/i.test(f.name)))
     ph = ph.concat((await ls(f.id)).filter(img));
   return ph;
 }
@@ -1013,7 +1015,7 @@ async function outRun(){
       try{
         if(it.b){ await go(it.b); }
         else if(it.pb){ const x = it.pb;
-          while(x.shots.length){ const j = await go({ action: "guestput", who: x.who, name: "booth-" + Date.now() + ".jpg", mime: "image/jpeg", data: x.shots[0] }); if(j === null) break; if(!x.orig) x.orig = j.id; x.shots.shift(); await outSet(it); }
+          while(x.shots.length){ const j = await go({ action: "guestput", who: x.who, name: "booth-" + Date.now() + ".jpg", mime: "image/jpeg", pbsrc: 1, data: x.shots[0] }); if(j === null) break; if(!x.orig) x.orig = j.id; x.shots.shift(); await outSet(it); }
           const jf = await go({ action: "guestput", who: x.who, name: "photobooth-" + Date.now() + ".jpg", mime: "image/jpeg", pb: 1, orig: x.orig || "", imp: x.imp || 0, data: x.c });
           if(jf && jf.id && x.tk) PBID[x.tk] = jf.id; }
         await outDel(it);

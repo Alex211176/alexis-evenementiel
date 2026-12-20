@@ -241,6 +241,9 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="boFcGo">Analyser les photos</button><button type="button" class="btn" id="boFcLs">Selfies des invités</button></div>
       <p id="boFcSt" style="font-size:13px;margin:8px 0 0"></p><div id="boFcList"></div></div>
     </details>
+    <details class="sec" id="boOng"><summary>🗂 Onglets : écran et visages <small style="opacity:.6">🔒 visible par toi seul</small></summary><div style="margin-top:10px">
+      <p style="font-size:13px;margin:0 0 8px;opacity:.8">Pour chaque onglet : 📺 ses photos passent sur l'écran en direct, 🙂 elles sont analysées pour la recherche par visage (invités, Photos oubliées). « Photobooth (originaux) » (les prises brutes, avant le montage) est décoché par défaut.</p>
+      <div id="boOngL"></div><div id="boOngMv"></div><p id="boOngSt" style="font-size:13px;margin:6px 0 0"></p></div></details>
     <details class="sec"><summary>📲 Photos des invités et QR codes</summary><div id="boGs" hidden style="margin-top:10px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px;text-align:center"><b>Photos des invités</b><p style="font-size:13px;margin:4px 0 10px;opacity:.75">Les invités scannent ce code (ou ouvrent le lien) et ajoutent leurs photos, sans mot de passe. Elles apparaissent dans l'onglet « Vos photos », qui reste caché tant que personne n'a rien envoyé.</p><div class="gscap" style="background:radial-gradient(circle at 50% 20%,#2d2416,#0f0c07 75%);color:#f3e4bd;border-radius:14px;padding:18px 14px 14px;margin:0 auto;max-width:340px">
       <div style="font:400 27px/1.1 'Cormorant Garamond',Georgia,serif;margin:6px 0 12px;color:#fff;text-wrap:balance">📸 Retrouvez toutes les photos&nbsp;!</div>
       <div id="boGsQr" style="background:#fff;padding:10px;border-radius:10px;width:min(220px,70%);margin:0 auto;aspect-ratio:1"></div>
@@ -607,7 +610,7 @@ function render(){
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
     if(SEL) cell.classList.add(SEL.ids.has(p.id) ? "pick" : pastable(p) ? "sel" : "nopick");
     if(BO.role) cell.appendChild(heartBtn(p.id));
-    if(BO.role === "admin" && (s.guest || s.ecran) && !apresEvt()) cell.appendChild(ecrBtn(p.id, s.defis));
+    if(BO.role === "admin" && (s.guest || s.ecran) && s.ecr !== false && !apresEvt()) cell.appendChild(ecrBtn(p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
     if(s.gedit){ const d = gedInfo(p), o = d.copieDe && PH.get(d.copieDe); b.style.position = "relative";
       if(o){ const m = document.createElement("img"); m.alt = ""; m.loading = "lazy"; m.title = "Photo d'origine"; setImg(m, o.id, 300);
@@ -1060,7 +1063,11 @@ async function openLb(i){
 }
 
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
-const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+/* 📸 « Photobooth (originaux) » : prises brutes du photobooth ; options d'un onglet dans la description de son dossier (« visages=0 ecran=1 ») */
+const PBO_RX = /^photobooth\s*\(originaux\)$/i;
+function tabOpt(name, desc){ const pbo = PBO_RX.test(String(name || "").trim()), v = String(desc || "").match(/visages\s*=\s*([01])/i), e = String(desc || "").match(/[ée]cran\s*=\s*([01])/i);
+  return { vis: v ? v[1] === "1" : !pbo, ecr: e ? e[1] === "1" : !pbo }; }
+const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.pbo ? 1.82 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
 /* ★ Best of (clients et Alexis) ; ♥ = cœurs des visiteurs, à part */
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
@@ -1553,13 +1560,14 @@ async function visPanel(){
   const $d = s => d.querySelector(s), st = t => $d("#vsSt").textContent = t;
   const close = () => { d.remove(); if(sets[cur] && sets[cur].best) render(); else refreshHearts(); };
   $d("#vsX").onclick = close; d.addEventListener("click", e => { if(e.target === d) close(); });
-  const albumPh = () => sets.filter(x => !x.best && !x.video && !x.audio && !x.raw && !/n(oir)?\s*&?\s*b/i.test(x.name)).flatMap(x => x.photos).filter(p => !String(p.id).startsWith("tmp") && (p.mimeType || "").startsWith("image/"));
+  const albumPh = () => sets.filter(x => x.vis !== false && !x.best && !x.video && !x.audio && !x.raw && !/n(oir)?\s*&?\s*b/i.test(x.name)).flatMap(x => x.photos).filter(p => !String(p.id).startsWith("tmp") && (p.mimeType || "").startsWith("image/"));
   let V = null, done = null;
   const charger = async () => { if(!V){ V = await import("./visages.js?v=5"); } await V.charger(false, st); return V; };
   /* comparaison côté serveur, avec les photos déjà analysées par Alexis */
   const chercher = async () => {
     const j = await boCall({ action: "facebo", pw: BO.pw, m: V.M, descs: VISP.map(p => p.d) }); if(!j.ok) throw new Error(boErr(j.error));
-    done = new Set(j.done); VISP.forEach((p, i) => { p.ids = [...new Set((p.tel || []).concat((j.res[i] || []).map(x => x.id)))]; }); };
+    const hors = new Set(sets.filter(x => x.vis === false).flatMap(x => x.photos.map(q => q.id)));   // onglets exclus des visages (🗂 Onglets)
+    done = new Set(j.done); VISP.forEach((p, i) => { p.ids = [...new Set((p.tel || []).concat((j.res[i] || []).map(x => x.id)))].filter(id => !hors.has(id)); }); };
   const dessin = () => {
     const L = $d("#vsL"); L.innerHTML = "";
     const all = albumPh(), reste = done ? all.filter(p => !done.has(p.id)) : [];
@@ -1742,7 +1750,7 @@ function rebuildMine(){
   if(im.length) sets.push({ id: rootId, name: "Mes favoris", photos: im, mine: true });
   /* « Où j'apparais » : résultat de la recherche par selfie faite sur ce téléphone (vitrine ou lien invités) */
   sets = sets.filter(x => !x.moi); let r = null; try{ r = JSON.parse(localStorage.getItem("moi_" + rootId) || "null"); }catch(e){}
-  if(r && r.ids && r.ids.length){ const non = new Set(r.non || []), all = new Map(); sets.forEach(x => { if(x.best || x.audio || x.raw || x.mine) return; x.photos.forEach(p => all.set(p.id, p)); });
+  if(r && r.ids && r.ids.length){ const non = new Set(r.non || []), all = new Map(); sets.forEach(x => { if(x.best || x.audio || x.raw || x.mine || x.vis === false) return; x.photos.forEach(p => all.set(p.id, p)); });
     const ph = [...new Set(r.ids)].filter(id => !non.has(id) && all.has(id)).map(id => all.get(id));   /* sans doublon */ if(ph.length) sets.push({ id: rootId, name: "Où j'apparais", photos: ph, moi: true }); }
   const mb = document.getElementById("moiB"); if(mb) mb.textContent = sets.some(x => x.moi) ? "🙂 Affiner ma recherche" : "🙂 Où j'apparais";
   sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(curSet));
@@ -1947,7 +1955,7 @@ function boInit(){
   $("boGsNew").addEventListener("click", () => { if(confirm("Créer un nouveau lien ? L'ancien lien et l'ancien QR code ne fonctionneront plus.")) gstShow(true); });
   /* reconnaissance des visages : analyse des photos (Alexis) et vérification des selfies des invités */
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const fcSets = () => sets.filter(x => !x.best && !x.video && !x.audio && !x.raw && !/n(oir)?\s*&?\s*b/i.test(x.name));
+  const fcSets = () => sets.filter(x => x.vis !== false && !x.best && !x.video && !x.audio && !x.raw && !/n(oir)?\s*&?\s*b/i.test(x.name));
   const fcStat = async () => { const j = await boCall({ action: "faceget", pw: BO.pw }); if(!j.ok) throw new Error(j.error); const tot = fcSets().reduce((n, x) => n + x.photos.length, 0);
     BO.fcM = j.m; if(j.ids.length && j.m !== "sf1"){ $("boFcSt").textContent = "Nouvelle reconnaissance, plus fiable : les " + tot + " photos vont être réanalysées."; return new Set(); }
     $("boFcSt").textContent = j.ids.length + " photo" + (j.ids.length > 1 ? "s" : "") + " analysée" + (j.ids.length > 1 ? "s" : "") + " sur " + tot + " · " + j.faces + " visage" + (j.faces > 1 ? "s" : "") + " trouvé" + (j.faces > 1 ? "s" : "") + "."; return new Set(j.ids); };
@@ -2011,6 +2019,29 @@ function boInit(){
   /* 🧹 Doublons : copies identiques (même empreinte Drive) et presque identiques (même signature visuelle : recompression WhatsApp, export iCloud…) */
   $("boDupB").addEventListener("click", () => dupPanel());
   $("boVisB").addEventListener("click", () => visPanel());
+  /* 🗂 Onglets : options écran / visages de chaque onglet, et rangement des anciennes prises brutes du photobooth */
+  const ongShow = () => { const L = $("boOngL"), vu = new Set(), st = t => $("boOngSt").textContent = t; L.innerHTML = "";
+    sets.filter(x => x.dir && !x.best && !x.audio && !x.chat && !x.mine && !x.moi).forEach(x => { if(vu.has(x.id)) return; vu.add(x.id);
+      const r = document.createElement("div"); r.style.cssText = "display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line,#ddd);font-size:14px";
+      const nom = document.createElement("span"); nom.style.flex = "1 1 160px"; nom.textContent = x.name + " (" + sets.filter(q => q.id === x.id).reduce((n, q) => n + q.photos.length, 0) + ")"; r.appendChild(nom);
+      [["ecr", "ecran", "📺 Écran"], ["vis", "visages", "🙂 Visages"]].forEach(([k, a, t]) => { const l = document.createElement("label"); l.style.cssText = "display:flex;gap:6px;align-items:center";
+        const c = document.createElement("input"); c.type = "checkbox"; c.checked = x[k] !== false; l.append(c, t); r.appendChild(l);
+        c.onchange = async () => { const v = c.checked; c.disabled = true; st("Enregistrement…");
+          try{ const j = await boCall({ action: "tabopt", pw: BO.pw, folderId: x.id, [a]: v }); if(!j.ok) throw new Error(j.error);
+            sets.filter(q => q.id === x.id).forEach(q => { q.vis = j.visages; q.ecr = j.ecran; });
+            if(a === "visages" && !v){ const ids = sets.filter(q => q.id === x.id).flatMap(q => q.photos.map(p => p.id)).filter(id => !String(id).startsWith("tmp"));   // empreintes retirées : plus proposées aux invités
+              for(let i = 0; i < ids.length; i += 400) await boCall({ action: "faceput", pw: BO.pw, items: {}, drop: ids.slice(i, i + 400) }); }
+            st(v ? "Enregistré ✓" + (a === "visages" ? " Les photos seront analysées à la prochaine ouverture de l'album sur l'ordinateur (ou « Analyser les photos »)." : "") : "Enregistré ✓"); render(); }
+          catch(e){ c.checked = !v; st("Enregistrement impossible (" + boErr(e) + ")."); } c.disabled = false; }; });
+      L.appendChild(r); });
+    const M = $("boOngMv"), g = sets.find(x => x.guest && !x.video), n = g ? g.photos.filter(p => / - booth-\d+\.jpe?g$/i.test(p.name || "")).length : 0; M.innerHTML = "";
+    if(n){ const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.style.marginTop = "8px"; b.textContent = "📸 Ranger " + n + " prise" + (n > 1 ? "s" : "") + " brute" + (n > 1 ? "s" : "") + " du photobooth dans « Photobooth (originaux) »";
+      b.onclick = async () => { b.disabled = true; let tot = 0;
+        try{ for(let k = 0; k < 50; k++){ st("Rangement… " + tot + "/" + n); const j = await boCall({ action: "pbomove", pw: BO.pw }); if(!j.ok) throw new Error(j.error); tot += j.n; if(!j.reste || !j.n) break; }
+          st(tot + " photo" + (tot > 1 ? "s" : "") + " rangée" + (tot > 1 ? "s" : "") + ". Rechargement…"); setTimeout(() => location.reload(), 1200); }
+        catch(e){ st("Rangement impossible (" + boErr(e) + "). Pense à déployer la nouvelle version du script."); b.disabled = false; } };
+      M.appendChild(b); } };
+  $("boOng").addEventListener("toggle", () => { if($("boOng").open) ongShow(); });
   /* rubriques repliables : ouvrir « Photos des invités », « Visages » ou « Réglages de l'éditeur » charge son contenu (comme les anciens boutons) */
   [["boGs", "boGst"], ["boFcP", "boFc"], ["boCfg", "boCfgB"]].forEach(([p, b]) => { const el = $(p), d = el.closest("details");
     d.addEventListener("toggle", () => { if(d.open === el.hidden) $(b).click(); }); });
@@ -2122,10 +2153,13 @@ async function start(){
         webs.filter(w => !orig.some(v => v.web === w)).forEach(w => orig.push(w));
         sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
       else if(f.name.trim() === GED_NAME){ if(ph.length) sets.push({ id: f.id, name: GED_NAME, photos: ph, gedit: true }); }   /* ✎ retouches des invités (copies) */
+      else if(PBO_RX.test(f.name.trim())){ if(ph.length) sets.push({ id: f.id, name: "Photobooth (originaux)", photos: ph, pbo: true }); }   /* 📸 prises brutes du photobooth (avant le montage) */
       else if(/^vos\s+photos$/i.test(f.name.trim())){ if(ph.length) sets.push({id:f.id, name:"Vos photos", photos:ph, guest:true}); if(vi.length) sets.push({id:f.id, name:"Vos vidéos", photos:vi, video:true, guest:true}); }   /* envois des invités : onglet visible seulement s'il y a des photos */
       else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim()), portraits:/^portraits/i.test(f.name.trim()), ecran:/^(d[ée]fis\s+photo|missions\s+photo|bin[oô]mes|portraits|messages\s+des\s+invit|photobooth)/i.test(f.name.trim())}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
+    /* 🗂 options de chaque onglet (description du dossier) : recherche de visages, écran en direct */
+    sets.forEach(x => { const f = folders.find(q => q.id === x.id); x.dir = f ? f.name : ""; x.desc = f ? f.description || "" : ""; Object.assign(x, tabOpt(x.dir, x.desc)); });
     sets.sort((a,b) => rank(a) - rank(b));
     { const bp = await bestP; if(bp && bp.favs.length){ BO.pub = bp; if(!BO.role){ BO.favs = new Set(bp.favs); BO.bw = new Set(bp.bw); BO.bestId = bp.id; } } }
     privApply(); rebuildMine(); rebuildBest(); setTimeout(likesLoad, 0);

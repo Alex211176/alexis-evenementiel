@@ -473,6 +473,12 @@ function handle_(req) {
           f.setName(f.getName().replace(/^D[ée]fi - /, ''));
           { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { f.moveTo(subFolder_(album, GUEST_NAME)); } finally { lk.releaseLock(); } }
           ['dr_', 'gl_'].forEach(k => CacheService.getScriptCache().remove(k + album)); return { ok: true }; }
+      case 'tabopt':    // 🗂 options d'un onglet : recherche de visages, écran en direct (Alexis)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return tabOptSet_(album, req);
+      case 'pbomove':   // 🗂 ranger les anciennes prises brutes du photobooth dans « Photobooth (originaux) » (Alexis)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return pboMove_(album);
       case 'setprive':  // masquer au public (visible seulement d'Alexis et des clients connectés) ou rendre public
         { const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
           const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
@@ -844,6 +850,36 @@ function putFiles_(album, req) {
 /** Photo envoyée par un invité (lien « Vos photos ») : rangée dans le sous-dossier « Vos photos », créé au premier envoi.
     Une photo par appel ; le nom de l'invité préfixe le nom du fichier. */
 const GUEST_NAME = 'Vos photos';
+/* 📸 photos source du photobooth (prises brutes avant le montage) : onglet à part, ni à l'écran ni dans les visages par défaut */
+const PBO_NAME = 'Photobooth (originaux)';
+/* options d'un onglet, dans la description de son dossier (« visages=0 ecran=1 ») ; sans réglage : oui partout, sauf les originaux du photobooth */
+function tabOpt_(name, desc) {
+  const pbo = String(name || '').trim().toLowerCase() === PBO_NAME.toLowerCase(), d = String(desc || '');
+  const v = d.match(/visages\s*=\s*([01])/i), e = d.match(/[ée]cran\s*=\s*([01])/i);
+  return { visages: v ? v[1] === '1' : !pbo, ecran: e ? e[1] === '1' : !pbo };
+}
+function tabOptSet_(album, req) {
+  const id = String(req.folderId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'onglet' };
+  const f = DriveApp.getFolderById(id), ps = f.getParents(); let ok = false; while (ps.hasNext()) if (ps.next().getId() === album) ok = true;
+  if (!ok) return { ok: false, error: 'hors album' };
+  const o = tabOpt_(f.getName(), f.getDescription()); if (req.visages != null) o.visages = !!req.visages; if (req.ecran != null) o.ecran = !!req.ecran;
+  const reste = String(f.getDescription() || '').replace(/\s*visages\s*=\s*[01]/ig, '').replace(/\s*[ée]cran\s*=\s*[01]/ig, '').trim();
+  f.setDescription((reste ? reste + ' ' : '') + 'visages=' + (o.visages ? 1 : 0) + ' ecran=' + (o.ecran ? 1 : 0));
+  ['gl_', 'ga_'].forEach(k => CacheService.getScriptCache().remove(k + album));
+  return { ok: true, visages: o.visages, ecran: o.ecran };
+}
+/* albums d'avant le 20/12/2026 : les prises brutes du photobooth (« … - booth-<n>.jpg ») étaient dans « Vos photos » : on les range à part */
+function pboMove_(album) {
+  const fo = DriveApp.getFolderById(album).getFoldersByName(GUEST_NAME); if (!fo.hasNext()) return { ok: true, n: 0, reste: 0 };
+  const it = fo.next().getFiles(), l = []; while (it.hasNext()) { const f = it.next(); if (/ - booth-\d+\.jpe?g$/i.test(f.getName())) l.push(f); }
+  if (!l.length) return { ok: true, n: 0, reste: 0 };
+  const dest = subFolder_(album, PBO_NAME), t0 = Date.now(); let n = 0;
+  for (const f of l) { if (Date.now() - t0 > 60000) break;   // par lots : la page relance tant qu il en reste
+    let d = {}; try { d = JSON.parse(f.getDescription() || '{}'); } catch (e) { d = { note: f.getDescription() }; } d.pbsrc = 1; f.setDescription(JSON.stringify(d));
+    f.moveTo(dest); n++; }
+  ['gl_', 'ga_'].forEach(k => CacheService.getScriptCache().remove(k + album));
+  return { ok: true, n: n, reste: l.length - n };
+}
 /* ------------------------------------------------------------------ */
 /* Doublons : empreinte MD5 que Drive calcule pour chaque fichier, et celle du fichier d'origine (md5o) quand le téléphone
    l'a converti ou recompressé avant l'envoi. Le téléphone de l'invité compare ses fichiers AVANT de les envoyer. */
@@ -891,11 +927,12 @@ function guestPut_(album, req) {
   const table = String(req.table || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
   if (req.pb && !pbOn_(album)) return { ok: false, error: 'photobooth' };   // seulement si le photobooth est prévu sur la fiche
   const pbOrig = req.pb ? String(req.orig || '').replace(/[^\w-]/g, '').slice(0, 80) || 'x' : '';   // 🖼 version « template photobooth » faite par le téléphone de l'invité
-  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, pbOrig ? 'Photobooth' : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
+  const pbSrc = !pbOrig && (req.pbsrc === 1 || req.pbsrc === true);   // 📸 prise brute du photobooth (avant le montage) : onglet « Photobooth (originaux) »
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, pbOrig ? 'Photobooth' : pbSrc ? PBO_NAME : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
   const name = (pbOrig ? 'Photobooth - ' : mis ? 'Mission - ' : por ? 'Portrait de ' + por.n + ' par ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
-  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, pbOrig ? { pb: 1, orig: pbOrig } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
+  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, pbOrig ? { pb: 1, orig: pbOrig } : {}, pbSrc ? { pbsrc: 1 } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
   if (pbOrig) try { const c = impConf_(album), dem = Math.floor(+req.imp || 0);   // 🖨 automatique, ou demandé par l'invité sur l'écran du résultat
     if (c.mode === 'auto' || (c.mode === 'demande' && dem > 0)) impAdd_(album, f.getId(), c.libre && dem > 0 ? Math.min(dem, c.max) : c.nb, who); } catch (e) { console.warn('impression', e); }
   if (defi) CacheService.getScriptCache().remove('dr_' + album);
@@ -1501,7 +1538,8 @@ function gstList_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('gl_' + album); if (hit) return JSON.parse(hit);
   const out = [], root = DriveApp.getFolderById(album);
   [[GUEST_NAME, ''], [DEFI_NAME, 'defi'], [MIS_NAME, 'mission'], [BIN_NAME, 'binome'], [PORT_NAME, 'portrait'], ['Photobooth', 'photobooth'], [MSG_NAME, 'message']].forEach(([n, k]) => { const fo = root.getFoldersByName(n); if (!fo.hasNext()) return;
-    const it = fo.next().getFiles(); let lus = 0;
+    const dos = fo.next(); if (!tabOpt_(n, dos.getDescription()).ecran) return;   // onglet retiré de l'écran (réglage « Onglets » de la galerie)
+    const it = dos.getFiles(); let lus = 0;
     while (it.hasNext() && lus < 600) { const f = it.next(); lus++; const m = f.getMimeType(); if (!(/^(image|video)\//.test(m) || (k === 'message' && m === 'text/plain')) || f.isTrashed()) continue;
       let x = {}; try { x = JSON.parse(f.getDescription() || '{}'); } catch (e) {} if (x.prive || x.ecl) continue;
       out.push({ id: f.getId(), v: /^video/.test(m) ? 1 : 0, txt: m === 'text/plain' ? 1 : 0, msg: x.txt || '', k: k, who: x.invite || '', t: x.missionT || x.defiT || (x.portrait ? 'Portrait de ' + x.portrait : '') || (x.binome && x.binome !== 'binôme' ? x.binome : '') || '', por: x.portrait || '', defi: x.defi || '', table: x.table || '', orig: x.orig || '', le: x.le || f.getDateCreated().toISOString() }); } });
@@ -1530,7 +1568,7 @@ function albumPhotos_(album, root) {
   try { prend(root, 200);
     const fs = root.getFolders();
     while (fs.hasNext()) { const f = fs.next(), n = f.getName().trim();
-      if (n.charAt(0) === '_' || deja.some(d => d.toLowerCase() === n.toLowerCase()) || /^best\s*of$/i.test(n) || /\bn(oir)?\s*&?\s*b(lanc)?\b|\(n&b\)/i.test(n) || /n[ée]gatif|raw|cr[23w]?\b/i.test(n) || /^(audio|sons?|messages?|livre d.or|vid[ée]os?)\b/i.test(n)) continue;
+      if (n.charAt(0) === '_' || !tabOpt_(n, f.getDescription()).ecran || deja.some(d => d.toLowerCase() === n.toLowerCase()) || /^best\s*of$/i.test(n) || /\bn(oir)?\s*&?\s*b(lanc)?\b|\(n&b\)/i.test(n) || /n[ée]gatif|raw|cr[23w]?\b/i.test(n) || /^(audio|sons?|messages?|livre d.or|vid[ée]os?)\b/i.test(n)) continue;
       prend(f, 600); } } catch (e) {}
   out.sort((a, b) => String(b.le).localeCompare(String(a.le)));
   const r = out.slice(0, 300); try { c.put('ga_' + album, JSON.stringify(r), 120); } catch (e) {}
