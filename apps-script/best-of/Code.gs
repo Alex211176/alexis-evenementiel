@@ -56,7 +56,7 @@ function handle_(req) {
     const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
     try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
     if (req.action === 'likes') return likes_(al, String(req.name || ''));
-    if (req.action === 'impgal') { const c = impConf_(al); return { ok: true, on: !!c.galerie, nb: c.nb, libre: c.libre, max: c.max }; }   // 🖨 bouton Imprimer de la galerie
+    if (req.action === 'impgal') { const c = impConf_(al); return { ok: true, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }; }   // 🖨 bouton Imprimer de la galerie
     if (req.action === 'impdemg') return impDemG_(al, req);
     if (req.action === 'coms') return { ok: true, counts: comCounts_(al) };
     if (req.action === 'comget') return { ok: true, list: (comData_(al).c[String(req.id || '')] || []).map((x, i) => Object.assign({ i: i }, x)) };
@@ -1386,9 +1386,17 @@ function impAdd_(album, id, n, who) {
 }
 /* 🖨 « Imprimer » depuis la galerie (menu de la photo) : tout le monde si Alexis l'a permis sur la télécommande, Alexis toujours.
    Une même photo n'entre qu'une fois à la fois dans la file (pas de rafale de tirages). */
+/* la DNP d'Alexis n'est proposée aux invités que pendant l'événement : interrupteur « Depuis la galerie » ET créneau de l'événement
+   (celui du QR du t-shirt, réglable en direct depuis la télécommande) ; sans créneau déclaré, l'interrupteur seul décide.
+   En dehors, la galerie propose l'imprimante de l'appareil du visiteur. */
+function impGalOuvert_(album, c) {
+  if (!c.galerie) return false;
+  const e = evtGet_(album); if (!e || !e.from || !e.to) return true;
+  const now = Date.now(); return now >= Date.parse(e.from) && now <= Date.parse(e.to);
+}
 function impDemG_(album, req) {
   const c = impConf_(album), admin = req.pw && String(req.pw) === props_().getProperty('ADMIN_PW');
-  if (!admin && !c.galerie) return { ok: false, error: 'impression fermée' };
+  if (!admin && !impGalOuvert_(album, c)) return { ok: false, error: 'impression fermée' };
   const id = String(req.id || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'photo' };
   const f = inAlbum_(id, album); if (!f || !/^image\/(jpeg|png|webp)$/i.test(f.getMimeType())) return { ok: false, error: 'photo' };
   if (impQ_().some(x => x.a === album && x.id === id)) return { ok: false, error: 'déjà en cours' };
@@ -1420,7 +1428,8 @@ function impListe_(album) {
 }
 function impEtat_(album) {
   let vu = null; try { vu = JSON.parse(CacheService.getScriptCache().get('imp_vu') || 'null'); } catch (e) {}
-  return { ok: true, conf: impConf_(album), q: impQ_().filter(x => x.a === album), hist: impHist_(album), mac: vu ? { s: Math.round((Date.now() - vu.le) / 1000), etat: vu.etat, imp: vu.imp } : null };
+  const c = impConf_(album), e = evtGet_(album);
+  return { ok: true, conf: c, evt: e ? { from: e.from, to: e.to } : null, galOuvert: impGalOuvert_(album, c), q: impQ_().filter(x => x.a === album), hist: impHist_(album), mac: vu ? { s: Math.round((Date.now() - vu.le) / 1000), etat: vu.etat, imp: vu.imp } : null };
 }
 /* 🖼 templates photobooth (fonds LumaBooth) : _apercus/_templates.json = { items:[{id, nom, w, h, slots:[[x,y,l,h] en fractions]}] } */
 function tplFile_(album, creer) { const fo = subFolder_(album, '_apercus'), it = fo.getFilesByName('_templates.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_templates.json', '{"items":[]}', 'application/json') : null; }

@@ -805,7 +805,13 @@ async function openLb(i){
           clearTimeout(ov.t); if(ms) ov.t = setTimeout(() => { ov.style.display = "none"; }, ms); };
         const ferme = () => { clearTimeout(ov.t); ov.style.display = "none"; };
         const cur = () => { const d = ps.currSlide && ps.currSlide.data; return d && d.fid; };
-        const ok = f => { const p = f && PH.get(f); return !!(p && (IMPG.on || BO.role === "admin") && !isRawName(p.name) && /^image\/(jpeg|png)$/i.test(p.mimeType || "")); };
+        /* toujours là sur les photos : la DNP d'Alexis pendant l'événement (ou pour Alexis), sinon l'imprimante de l'appareil du visiteur */
+        const ok = f => { const p = f && PH.get(f); return !!(p && !isRawName(p.name) && /^image\/(jpeg|png)$/i.test(p.mimeType || "")); };
+        const dnp = () => IMPG.on || BO.role === "admin";
+        const chezSoi = () => { const d = ps.currSlide && ps.currSlide.data; if(!d) return;
+          const w = window.open("", "_blank"); if(!w){ bulle("Autorisez les fenêtres pour imprimer", 3000); return; }
+          w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Imprimer</title><style>@page{margin:0}html,body{margin:0;height:100%;background:#fff}body{display:flex;align-items:center;justify-content:center}img{max-width:100%;max-height:100vh;object-fit:contain}</style></head><body><img src="${String(d.src).replace(/"/g, "&quot;")}" onload="setTimeout(()=>print(),300)"></body></html>`);
+          w.document.close(); };
         const upd = () => { ferme(); el.style.display = ok(cur()) ? "" : "none"; };
         const envoi = async (f, n) => { bulle("⏳ Envoi à l'imprimante…");
           try{ const j = await boCall(Object.assign({ action: "impdemg", id: f, n, name: LK.name || "" }, BO.role === "admin" ? { pw: BO.pw } : {}));
@@ -813,6 +819,7 @@ async function openLb(i){
               : j.error === "déjà en cours" ? "🖨 Cette photo est déjà en cours d'impression" : j.error === "impression fermée" ? "L'impression n'est plus ouverte" : "Impression impossible pour l'instant", 3000);
           }catch(e){ bulle("Pas de connexion : réessayez dans un instant", 3000); } };
         el.addEventListener("click", async e => { e.stopPropagation(); const f = cur(); if(!ok(f)) return;
+          if(!dnp()) return chezSoi();   // hors événement : l'imprimante du visiteur (fenêtre d'impression de son appareil)
           if(BO.role !== "admin" && !LK.name){ LK.name = await askName(); if(!LK.name) return; }
           const max = BO.role === "admin" ? 5 : IMPG.libre ? Math.max(1, Math.min(5, IMPG.max || 1)) : 0;
           if(!max) return envoi(f, IMPG.nb || 1);   // nombre fixe : comme le bouton « 🖨 Imprimer » du photobooth
