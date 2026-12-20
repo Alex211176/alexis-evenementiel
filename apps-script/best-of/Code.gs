@@ -1398,7 +1398,7 @@ function chatGet_(album, req, admin, dd) {
 function chatEcrit_(album, req, admin) {
   CacheService.getScriptCache().remove('ch_' + album);
   const f = chatFile_(album); let d; try { d = JSON.parse(f.getBlob().getDataAsString()); } catch (e) { d = { v: 0, l: [] }; } d.bl = d.bl || {}; d.l = d.l || [];
-  const u = chatU_(album, req.sec), op = admin ? String(req.op || '') : req.action.slice(4), id = String(req.id || '');
+  const u = chatU_(album, req.sec), op = admin ? String(req.op || '') : req.action.slice(4), id = String(req.id || ''); let push = null;
   if (!admin && !u) return { ok: false, error: 'appareil' };
   if (!admin && d.bl[u]) return { ok: false, error: 'bloque' };
   if (!admin && d.off) return { ok: false, error: 'ferme' };   // clôturé : lecture seule (ni message, ni réaction, ni suppression)
@@ -1406,7 +1406,7 @@ function chatEcrit_(album, req, admin) {
     const n = admin ? 'Alexis' : String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 40), t = String(req.txt || '').replace(/[ \t]+/g, ' ').trim().slice(0, 300);
     if (n.length < 2) return { ok: false, error: 'nom' }; if (!t) return { ok: false, error: 'message' };
     d.l.push(Object.assign({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n: n, u: admin ? 'alexis' : u, t: t, le: new Date().toISOString(), r: {} }, admin ? { a: 1 } : {}));
-    d.l = d.l.slice(-500);
+    d.l = d.l.slice(-500); push = d.l[d.l.length - 1];
   } else if (op === 'del') {
     const i = d.l.findIndex(m => m.id === id); if (i < 0) return { ok: true };
     if (!admin && d.l[i].u !== u) return { ok: false, error: 'pas votre message' }; d.l.splice(i, 1);
@@ -1420,7 +1420,21 @@ function chatEcrit_(album, req, admin) {
   } else if (admin && op === 'vider') { d.l = [];   // 🧹 réinitialiser : tous les messages effacés (les invités bloqués le restent)
   } else return { ok: false, error: 'action' };
   d.v = (d.v || 0) + 1; const txt = JSON.stringify(d); f.setContent(txt); try { CacheService.getScriptCache().put('ch_' + album, txt, 300); } catch (e) {}
+  if (push) chatPush_(album, push, u);
   return chatGet_(album, Object.assign({}, req, { v: -1 }), admin, d);
+}
+/* 🔔 notification OneSignal d'un nouveau message du chat, aux abonnés de cet album (tag chat = album) sauf l'auteur (tag cu = son empreinte).
+   Propriétés du script : ONESIGNAL_APP (App ID) et ONESIGNAL_KEY (clé API REST). Sans elles : rien n'est envoyé. */
+function chatPush_(album, m, u) {
+  const app = props_().getProperty('ONESIGNAL_APP'), key = props_().getProperty('ONESIGNAL_KEY'); if (!app || !key) return;
+  try {
+    let titre = ''; try { titre = DriveApp.getFolderById(album).getName().split('|')[0].trim().replace(/^\d{4}-\d{2}-\d{2}\s+/, ''); } catch (e) {}
+    const filtres = [{ field: 'tag', key: 'chat', relation: '=', value: album }]; if (u) filtres.push({ field: 'tag', key: 'cu', relation: '!=', value: u });
+    UrlFetchApp.fetch('https://api.onesignal.com/notifications?c=push', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Key ' + key },
+      payload: JSON.stringify({ app_id: app, filters: filtres, headings: { en: '💬 ' + (titre || 'Le chat de la fête') }, contents: { en: (m.a ? 'Alexis' : m.n) + ' : ' + String(m.t).slice(0, 140) },
+        url: 'https://alexisevenementiel.fr/album/?g=' + encodeURIComponent(album) + '#chat', web_push_topic: 'chat-' + album }) });
+  } catch (e) { console.warn('push chat', e); }
 }
 /* ⚡ messages éclairs : un petit mot (80 caractères) qui défile par-dessus le diaporama ; _apercus/_eclairs.json { l: [{ id, n, t, le }] } */
 function eclFile_(album, create) { const a = DriveApp.getFolderById(album).getFoldersByName('_apercus'); const fo = a.hasNext() ? a.next() : (create ? subFolder_(album, '_apercus') : null); if (!fo) return null;
