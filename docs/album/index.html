@@ -794,24 +794,33 @@ async function openLb(i){
       name: "imp", order: 6, isButton: true, tagName: "button", title: "Imprimer cette photo",
       html: '<span style="font-size:17px;line-height:1">🖨</span>',
       onInit: (el, ps) => {
-        const pop = document.createElement("div"); pop.className = "rawpop"; pop.hidden = true; ps.element.appendChild(pop);
+        /* même présentation que le photobooth : choix du nombre en gros boutons 🖨 1, 🖨 2…, puis bulle « C'est parti ! » */
+        const ov = document.createElement("div"); ov.hidden = true;
+        ov.style.cssText = "position:absolute;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);font:300 17px/1.4 Jost,system-ui,sans-serif;color:#f1efea";
+        ps.element.appendChild(ov);
+        const B = "font:inherit;font-size:18px;color:#f1efea;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:12px 20px;min-height:52px;cursor:pointer";
+        const bulle = (t, ms) => { ov.hidden = false; ov.style.background = "transparent"; ov.style.pointerEvents = "none";
+          ov.innerHTML = `<div style="position:absolute;left:50%;bottom:10%;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;border-radius:99px;padding:12px 22px;font-size:20px;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis">${t}</div>`;
+          clearTimeout(ov.t); if(ms) ov.t = setTimeout(() => { ov.hidden = true; }, ms); };
+        const ferme = () => { clearTimeout(ov.t); ov.hidden = true; };
         const cur = () => { const d = ps.currSlide && ps.currSlide.data; return d && d.fid; };
         const ok = f => { const p = f && PH.get(f); return !!(p && (IMPG.on || BO.role === "admin") && !isRawName(p.name) && /^image\/(jpeg|png)$/i.test(p.mimeType || "")); };
-        const upd = () => { pop.hidden = true; el.style.display = ok(cur()) ? "" : "none"; };
-        const envoi = async (f, n) => { pop.hidden = false; pop.innerHTML = "<p>⏳ Envoi à l'imprimante…</p>";
+        const upd = () => { ferme(); el.style.display = ok(cur()) ? "" : "none"; };
+        const envoi = async (f, n) => { bulle("⏳ Envoi à l'imprimante…");
           try{ const j = await boCall(Object.assign({ action: "impdemg", id: f, n, name: LK.name || "" }, BO.role === "admin" ? { pw: BO.pw } : {}));
-            pop.innerHTML = j.ok ? `<p style="opacity:1">🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"} au photobooth.</p>`
-              : `<p style="opacity:1">${j.error === "déjà en cours" ? "Cette photo est déjà en cours d'impression." : j.error === "impression fermée" ? "L'impression n'est plus ouverte." : "Impression impossible pour l'instant."}</p>`;
-          }catch(e){ pop.innerHTML = "<p style=\"opacity:1\">Pas de connexion : réessayez dans un instant.</p>"; }
-          setTimeout(() => { pop.hidden = true; }, 3500); };
-        el.addEventListener("click", async e => { e.stopPropagation(); const f = cur(); if(!ok(f)) return; if(!pop.hidden){ pop.hidden = true; return; }
+            bulle(j.ok ? `🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"}`
+              : j.error === "déjà en cours" ? "🖨 Cette photo est déjà en cours d'impression" : j.error === "impression fermée" ? "L'impression n'est plus ouverte" : "Impression impossible pour l'instant", 3000);
+          }catch(e){ bulle("Pas de connexion : réessayez dans un instant", 3000); } };
+        el.addEventListener("click", async e => { e.stopPropagation(); const f = cur(); if(!ok(f)) return;
           if(BO.role !== "admin" && !LK.name){ LK.name = await askName(); if(!LK.name) return; }
           const max = BO.role === "admin" ? 5 : IMPG.libre ? Math.max(1, Math.min(5, IMPG.max || 1)) : 0;
-          if(!max) return envoi(f, IMPG.nb || 1);
-          pop.innerHTML = "<p>Combien de tirages ?</p>" + Array.from({ length: max }, (_, i) => `<a href="#" data-n="${i + 1}">🖨 ${i + 1}</a>`).join(""); pop.hidden = false;
-          pop.querySelectorAll("[data-n]").forEach(a => a.onclick = ev => { ev.preventDefault(); envoi(f, +a.dataset.n); }); });
-        pop.addEventListener("click", e => e.stopPropagation());
-        ps.on("change", upd); ps.on("pointerDown", () => { pop.hidden = true; }); IMPG.upd = upd; upd(); impgLoad();
+          if(!max) return envoi(f, IMPG.nb || 1);   // nombre fixe : comme le bouton « 🖨 Imprimer » du photobooth
+          ov.hidden = false; ov.style.background = "rgba(0,0,0,.55)"; ov.style.pointerEvents = "";
+          ov.innerHTML = `<div style="text-align:center;padding:20px"><p style="margin:0 0 14px;font-size:20px">🖨 Combien de tirages ?</p><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">${Array.from({ length: max }, (_, i) => `<button type="button" data-n="${i + 1}" style="${B}">🖨 ${i + 1}</button>`).join("")}</div><button type="button" data-x style="${B};margin-top:14px;background:none">Annuler</button></div>`;
+          ov.querySelectorAll("[data-n]").forEach(b => b.onclick = ev => { ev.stopPropagation(); envoi(f, +b.dataset.n); });
+          ov.querySelector("[data-x]").onclick = ev => { ev.stopPropagation(); ferme(); }; });
+        ["click", "pointerdown", "pointerup", "touchstart", "mousedown"].forEach(t => ov.addEventListener(t, e => e.stopPropagation()));   // la visionneuse ne réagit pas sous la fenêtre
+        ps.on("change", upd); IMPG.upd = upd; upd(); impgLoad();
       }
     });
     pswp.ui.registerElement({
