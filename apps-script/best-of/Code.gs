@@ -337,6 +337,10 @@ function handle_(req) {
         if (role !== 'admin') return { ok: false, error: 'admin' };
         props_().setProperty('edit_' + album, req.on ? '1' : '0');
         return { ok: true, coupleEdit: !!req.on };
+      case 'oskey':     // 🔔 clé API REST OneSignal : enregistrée par Alexis depuis la galerie, jamais renvoyée ni journalisée (sans key : dit seulement si une clé existe)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        if (req.key) { const k = String(req.key).trim(); if (k.length < 20 || k.length > 300 || /\s/.test(k)) return { ok: false, error: 'clé' }; props_().setProperty('ONESIGNAL_KEY', k); }
+        return { ok: true, has: !!props_().getProperty('ONESIGNAL_KEY') };
       case 'geditcfg':  // autoriser (ou non) les invités à retoucher (en copie) ; ouvert par défaut
         if (role !== 'admin') return { ok: false, error: 'admin' };
         props_().setProperty('gedit_' + album, req.on ? '1' : '0');
@@ -1425,8 +1429,9 @@ function chatEcrit_(album, req, admin) {
 }
 /* 🔔 notification OneSignal d'un nouveau message du chat, aux abonnés de cet album (tag chat = album) sauf l'auteur (tag cu = son empreinte).
    Propriétés du script : ONESIGNAL_APP (App ID) et ONESIGNAL_KEY (clé API REST). Sans elles : rien n'est envoyé. */
+const ONESIGNAL_APP_ID = 'c27e9985-737b-4e49-a5d3-360cf52f2195';   // App ID (public) ; la clé reste en propriété ONESIGNAL_KEY
 function chatPush_(album, m, u) {
-  const app = props_().getProperty('ONESIGNAL_APP'), key = props_().getProperty('ONESIGNAL_KEY'); if (!app || !key) return;
+  const app = props_().getProperty('ONESIGNAL_APP') || ONESIGNAL_APP_ID, key = props_().getProperty('ONESIGNAL_KEY'); if (!app || !key) return;
   try {
     let titre = ''; try { titre = DriveApp.getFolderById(album).getName().split('|')[0].trim().replace(/^\d{4}-\d{2}-\d{2}\s+/, ''); } catch (e) {}
     const filtres = [{ field: 'tag', key: 'chat', relation: '=', value: album }]; if (u) filtres.push({ field: 'tag', key: 'cu', relation: '!=', value: u });

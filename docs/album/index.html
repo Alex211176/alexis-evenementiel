@@ -266,6 +266,10 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-set="autoOpen"> Éditeur : appliquer ✨ Auto à l'ouverture d'une photo</label>
       <p id="boCfgSt" style="font-size:12px;margin:6px 0 0;opacity:.7"></p></div>
     </details>
+    <details class="sec" id="boOs"><summary>🔔 Notifications du chat <small style="opacity:.6">🔒 visible par toi seul</small></summary><div style="margin-top:10px">
+      <p style="font-size:13px;margin:0 0 8px;opacity:.8">Clé API REST OneSignal (valable pour tous les albums). Collée ici une seule fois : elle est gardée par le script, jamais réaffichée.</p>
+      <div class="row" style="justify-content:stretch"><input id="boOsK" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Coller la clé" style="flex:1" aria-label="Clé API REST OneSignal"><button type="button" class="btn" id="boOsB">Enregistrer</button></div>
+      <p id="boOsSt" style="font-size:12px;margin:6px 0 0;opacity:.75"></p></div></details>
     <p id="boNbSt" style="font-size:13px;margin:6px 0 0"></p>
   </div>
   <p class="err" id="boE"></p>
@@ -290,7 +294,7 @@ const CONFIG = {
   site:   "https://alexisevenementiel.fr",       // lien du pied de page
   contact:"",                                 // ex. "contact@monsite.fr · 06 00 00 00 00" (pied de page)
   defaultFolder: "",                          // optionnel : dossier affiché si le lien n'en précise pas
-  onesignal: "",                              // 🔔 App ID OneSignal (notifications du chat) ; vide = bouton 🔔 masqué
+  onesignal: "c27e9985-737b-4e49-a5d3-360cf52f2195",   // 🔔 App ID OneSignal (notifications du chat) ; vide = bouton 🔔 masqué
   bestApi: "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec"                                 // URL du script Google « Best of » (…/exec) ; vide = fonction masquée
 };
 /* Lien à envoyer aux clients :  galerie.html?g=ID_DU_DOSSIER_PARENT
@@ -2077,6 +2081,13 @@ function boInit(){
   /* rubriques repliables : ouvrir « Photos des invités », « Visages » ou « Réglages de l'éditeur » charge son contenu (comme les anciens boutons) */
   [["boGs", "boGst"], ["boFcP", "boFc"], ["boCfg", "boCfgB"]].forEach(([p, b]) => { const el = $(p), d = el.closest("details");
     d.addEventListener("toggle", () => { if(d.open === el.hidden) $(b).click(); }); });
+  /* 🔔 clé OneSignal : envoyée une fois au script (admin), jamais relue ni affichée */
+  const osSt = () => boCall({ action: "oskey", pw: BO.pw }).then(j => { $("boOsSt").textContent = j.ok ? (j.has ? "✓ Une clé est enregistrée : les notifications du chat sont actives." : "Aucune clé enregistrée : les notifications ne partent pas encore.") : "État indisponible (" + j.error + ")."; }).catch(() => {});
+  $("boOs").addEventListener("toggle", () => { if($("boOs").open) osSt(); });
+  $("boOsB").addEventListener("click", async () => { const k = $("boOsK").value.trim(); if(k.length < 20){ $("boOsSt").textContent = "Clé trop courte : colle la clé API REST complète."; return; }
+    $("boOsB").disabled = true; $("boOsSt").textContent = "Enregistrement…";
+    try{ const j = await boCall({ action: "oskey", pw: BO.pw, key: k }); if(!j.ok) throw new Error(j.error); $("boOsK").value = ""; osSt(); }
+    catch(e){ $("boOsSt").textContent = "Impossible (" + (e.message || e) + ")."; } $("boOsB").disabled = false; });
   $("boCfgB").addEventListener("click", () => { const c = $("boCfg"); c.hidden = !c.hidden; c.querySelectorAll("[data-set]").forEach(i => i.checked = !!(BO.settings || {})[i.dataset.set]); $("boCfgSt").textContent = ""; });
   $("boCfg").querySelectorAll("[data-set]").forEach(i => i.addEventListener("change", async () => { const k = i.dataset.set, v = i.checked; BO.settings = Object.assign({ autoOpen: true }, BO.settings, { [k]: v });
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
