@@ -1,4 +1,4 @@
-/* Éditeur photo de l'album — Alexis Événementiel 82
+/* Éditeur photo de l'album — Alexis Événementiel 83
    Ajuster (exposition, contraste…), filtres, recadrage / redressement / rotation / miroir.
    Tout le calcul se fait dans le navigateur ; l'enregistrement passe par le service Best of
    (Apps Script) qui garde chaque version remplacée dans « _historique » avec un journal. */
@@ -30,7 +30,7 @@ const ASPECTS = [["libre", "Libre"], ["original", "Original"], ["carre", "Carré
 const fresh = () => ({ adj: Object.fromEntries(ADJ.map(a => [a[0], 0])), filtre: "", rot: 0, flip: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, aspect: "libre", portrait: false });
 const clone = o => JSON.parse(JSON.stringify(o));
 const geoChanged = P => P.rot || P.flip || Math.abs(P.angle) > .01 || P.crop.x > .001 || P.crop.y > .001 || P.crop.w < .999 || P.crop.h < .999;
-const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001) || !!(P.lights && P.lights.length);
+const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001) || !!(P.lights && P.lights.length) || !!(P.courbe && P.courbe.force > .001);
 
 /* ---------- calcul ---------- */
 function effAdj(P){ const e = { ...P.adj }, f = (FILTRES.find(x => x[0] === P.filtre) || FILTRES[0])[2]; for(const k in f) e[k] = (e[k] || 0) + f[k]; return e; }
@@ -52,8 +52,11 @@ function toneLUT(e){
 }
 /* Ajuste une ImageData sur place. */
 function adjust(img, P){
-  const e = effAdj(P), LT = P.lights || []; if(!LT.length && !Object.values(e).some(v => Math.abs(v) > .001)) return img;
+  const e = effAdj(P), LT = P.lights || [], S = P.courbe && P.courbe.force > .001 ? P.courbe : null;
+  if(!LT.length && !S && !Object.values(e).some(v => Math.abs(v) > .001)) return img;
   const L = toneLUT(e), a = img.data, w = img.width, h = img.height;
+  /* 🎨 style appris (avant / après) : courbes par canal appliquées en premier, puis saturation, le tout dosé par l'intensité */
+  const CL = S ? styleLUT(S) : null, CR = CL && CL[0], CG = CL && CL[1], CB = CL && CL[2], ksat = S ? 1 + S.force * ((S.sat || 1) - 1) : 1;
   /* « lumière visage » : éclaircissement doux autour des visages (coordonnées dans l'image avant recadrage) */
   const cr = P.crop || { x: 0, y: 0, w: 1, h: 1 }, lts = LT.map(l => ({ x: (l.x - cr.x) / cr.w * w, y: (l.y - cr.y) / cr.h * h, r2: Math.pow(l.r * Math.hypot(w / cr.w, h / cr.h), 2), g: Math.pow(1 + l.k, 1 / 2.2) - 1 }));
   const kr = 1 + (e.chaleur || 0) * .12, kb = 1 - (e.chaleur || 0) * .12, kg = 1 - (e.teinte || 0) * .08;
@@ -62,9 +65,10 @@ function adjust(img, P){
   for(let y = 0, i = 0; y < h; y++){
     const dy = (y - cy) * (y - cy);
     for(let x = 0; x < w; x++, i += 4){
-      let r = L[a[i]] * kr, g = L[a[i+1]] * kg, b = L[a[i+2]] * kb;
+      let r, g, b;
+      if(CL){ r = L[CR[a[i]]] * kr; g = L[CG[a[i+1]]] * kg; b = L[CB[a[i+2]]] * kb; } else { r = L[a[i]] * kr; g = L[a[i+1]] * kg; b = L[a[i+2]] * kb; }
       const l = .2126 * r + .7152 * g + .0722 * b;
-      let k = sat;
+      let k = sat * ksat;
       if(vib){ const mx = Math.max(r, g, b), mn = Math.min(r, g, b), cs = mx > 0 ? (mx - mn) / mx : 0; k *= 1 + vib * (1 - cs) * 1.2; }
       if(k !== 1){ r = l + (r - l) * k; g = l + (g - l) * k; b = l + (b - l) * k; }
       if(vg){ const d = Math.sqrt((x - cx) * (x - cx) + dy) * rr, f = 1 - vg * .7 * smooth(.35, 1.05, d); r *= f; g *= f; b *= f; }
@@ -135,6 +139,7 @@ async function loadFull(id){
 function opsText(P){
   const t = []; const e = P.adj;
   ADJ.forEach(([k, n]) => { if(Math.abs(e[k]) > .001) t.push(n + " " + (e[k] > 0 ? "+" : "") + Math.round(e[k] * 100)); });
+  if(P.courbe && P.courbe.force > .001) t.push("style " + (P.courbe.nom ? "« " + P.courbe.nom + " » " : "") + Math.round(P.courbe.force * 100) + " %");
   if(P.filtre) t.push("filtre " + (FILTRES.find(f => f[0] === P.filtre) || [0, P.filtre])[1]);
   if(P.rot) t.push("rotation " + P.rot * 90 + "°"); if(P.flip) t.push("miroir");
   if(Math.abs(P.angle) > .01) t.push("redressement " + P.angle.toFixed(1) + "°");
@@ -223,6 +228,113 @@ function autoAdj(c, raw, prevExpo){
   e.noir = clamp((lo - .02) / .15, -.2, .5); e.con = .1; e.vib = .15;
   e.sh = lowKey ? 0 : mean < .38 ? .2 : mean < .48 ? .08 : 0; e.hl = hi > .985 ? -.25 : 0;
   return e;
+}
+/* ---------- 🎨 reproduire un style ----------
+   1) d'après une photo retouchée : on règle les curseurs pour rapprocher la lumière (répartition des tons), la saturation et la couleur ;
+   2) d'après un avant / après de la même photo : on apprend la correction (une courbe par canal + saturation), appliquée ensuite par adjust(). */
+const CTRL = 33;                                         /* points de contrôle par canal (tous les 8 niveaux) */
+function styleLUT(S){
+  const f = S.force == null ? 1 : S.force, out = [];
+  for(const ch of ["r", "g", "b"]){
+    const p = S[ch], L = new Uint8ClampedArray(256);
+    for(let i = 0; i < 256; i++){ const x = Math.min(i / 8, CTRL - 1.0001), j = Math.floor(x), t = x - j, v = (p[j] + (p[j+1] - p[j]) * t) * 255; L[i] = Math.round(i + f * (v - i)); }
+    out.push(L);
+  }
+  return out;
+}
+const QS = [.02, .1, .25, .4, .5, .6, .75, .9, .98];
+/* Signature d'une image (ImageData de quelques centaines de pixels de côté) */
+function styleStats(img){
+  const a = img.data, H = new Float64Array(257); let n = 0, sr = 0, sg = 0, sb = 0, sc = 0, sl = 0;
+  for(let i = 0; i < a.length; i += 4){
+    const r = a[i], g = a[i+1], b = a[i+2], l = .2126 * r + .7152 * g + .0722 * b, mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const k = Math.floor(l), t = l - k; H[k] += 1 - t; H[k+1] += t;          /* histogramme « continu » : l'optimisation ne bute pas sur des marches */
+    n++; sr += r; sg += g; sb += b; sc += mx - mn; sl += l;
+  }
+  const q = []; let acc = 0, j = 0;
+  for(const p of QS){ const want = p * n; while(j < 256 && acc + H[j] < want){ acc += H[j]; j++; } q.push((j + (H[j] ? (want - acc) / H[j] : 0)) / 255); }
+  return { q, m: sl / n / 255, sat: sc / n / 255, warm: Math.log((sr + n) / (sb + n)), tint: Math.log((sg + n) / Math.sqrt((sr + n) * (sb + n))) };
+}
+const FITK = ["expo", "con", "sh", "hl", "noir", "sat", "chaleur", "teinte"];
+const QW = [1, 1.5, 2, 2, 2, 2, 2, 1.5, 1];
+function styleLoss(s, ref){
+  let L = 0; for(let i = 0; i < QS.length; i++){ const d = s.q[i] - ref.q[i]; L += QW[i] * d * d; }
+  const dm = s.m - ref.m, ds = (s.sat - ref.sat) * 2, dw = s.warm - ref.warm, dt = (s.tint - ref.tint) * 1.5;
+  return L + 4 * dm * dm + 6 * ds * ds + 3 * dw * dw + 3 * dt * dt;
+}
+/* Photos de contenu très différent : on borne l'écart visé (sinon une scène sombre « copiée » sur une scène claire part à l'extrême). */
+function styleCap(s0, ref){
+  const lim = (v, v0, d) => clamp(v, v0 - d, v0 + d); let far = 0;
+  const t = { q: ref.q.map((v, i) => { const c = lim(v, s0.q[i], .14); far = Math.max(far, Math.abs(v - c)); return c; }), m: lim(ref.m, s0.m, .12), sat: lim(ref.sat, s0.sat, .1), warm: lim(ref.warm, s0.warm, .25), tint: lim(ref.tint, s0.tint, .12) };
+  far = Math.max(far, Math.abs(ref.m - t.m), Math.abs(ref.sat - t.sat), Math.abs(ref.warm - t.warm), Math.abs(ref.tint - t.tint));
+  t.far = far > .03; return t;
+}
+/* Curseurs qui rapprochent l'image src (ImageData) de la signature ref. Recherche coordonnée par coordonnée, pas de plus en plus fins. */
+function styleFit(src, ref0, keys = FITK){
+  const ref = styleCap(styleStats(src), ref0);
+  const buf = { data: new Uint8ClampedArray(src.data.length), width: src.width, height: src.height }, base = fresh();
+  const cost = adj => { buf.data.set(src.data); adjust(buf, { ...base, adj }); let c = styleLoss(styleStats(buf), ref); for(const k of FITK) c += 2e-4 * adj[k] * adj[k]; return c; };
+  let adj = { ...base.adj }, best = cost(adj);
+  for(const st of [.3, .15, .08, .04, .02]){
+    for(let it = 0; it < 8; it++){
+      let imp = false;
+      for(const k of keys) for(const sg of [1, -1]){
+        const v = clamp(Math.round((adj[k] + sg * st) * 100) / 100, -1, 1); if(v === adj[k]) continue;
+        const t = { ...adj, [k]: v }, c = cost(t); if(c < best - 1e-7){ best = c; adj = t; imp = true; break; }
+      }
+      if(!imp) break;
+    }
+  }
+  return { adj, far: ref.far };
+}
+/* Correction apprise sur un avant / après. Même cadrage : correspondance pixel à pixel ; sinon, correspondance des histogrammes. */
+function learnPair(bef, aft){
+  const same = bef.width === aft.width && bef.height === aft.height, A0 = bef.data, B0 = aft.data;
+  let corr = 0;
+  if(same){   /* corrélation des luminances : la même photo, au même cadrage ? */
+    let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+    for(let i = 0; i < A0.length; i += 4){ const x = .3 * A0[i] + .59 * A0[i+1] + .11 * A0[i+2], y = .3 * B0[i] + .59 * B0[i+1] + .11 * B0[i+2]; n++; sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y; }
+    corr = (sab - sa * sb / n) / Math.sqrt(Math.max(1e-9, (saa - sa * sa / n) * (sbb - sb * sb / n)));
+  }
+  const aligned = same && corr > .85, S = { v: 1, sat: 1, force: 1, exact: aligned };
+  const L3 = [];
+  for(let c = 0; c < 3; c++){
+    const L = new Float64Array(256);
+    if(aligned){
+      const sum = new Float64Array(256), cnt = new Float64Array(256);
+      for(let i = c; i < A0.length; i += 4){ sum[A0[i]] += B0[i]; cnt[A0[i]]++; }
+      /* niveaux voisins regroupés (±3) pour lisser le bruit, puis interpolation là où il n'y a pas de données */
+      const known = [];
+      for(let v = 0; v < 256; v++){ let s = 0, k = 0; for(let d = -3; d <= 3; d++){ const u = v + d; if(u >= 0 && u < 256){ const w = 4 - Math.abs(d); s += sum[u] * w; k += cnt[u] * w; } } if(k >= 12){ L[v] = s / k; known.push(v); } else L[v] = NaN; }
+      if(!known.length) for(let v = 0; v < 256; v++) L[v] = v;
+      else {
+        const f = known[0], l = known[known.length - 1];
+        for(let v = 0; v < f; v++) L[v] = Math.max(0, v + L[f] - f);
+        for(let v = l + 1; v < 256; v++) L[v] = Math.min(255, v + L[l] - l);
+        for(let v = f, prev = f; v <= l; v++){ if(!isNaN(L[v])){ prev = v; continue; } let nx = v; while(isNaN(L[nx])) nx++; L[v] = L[prev] + (L[nx] - L[prev]) * (v - prev) / (nx - prev); }
+      }
+    } else {
+      const ha = new Float64Array(256), hb = new Float64Array(256);
+      for(let i = c; i < A0.length; i += 4) ha[A0[i]]++;
+      for(let i = c; i < B0.length; i += 4) hb[B0[i]]++;
+      const na = A0.length / 4, nb = B0.length / 4; let ca = 0, cb = 0, u = 0;
+      for(let v = 0; v < 256; v++){ ca += ha[v]; const want = (ca - ha[v] / 2) / na * nb; while(u < 255 && cb + hb[u] < want){ cb += hb[u]; u++; } L[v] = u + (hb[u] ? clamp((want - cb) / hb[u], 0, 1) : 0); }
+    }
+    for(let v = 1; v < 256; v++) if(L[v] < L[v-1]) L[v] = L[v-1];        /* courbe croissante */
+    L3.push(L);
+  }
+  ["r", "g", "b"].forEach((ch, c) => { S[ch] = []; for(let j = 0; j < CTRL; j++){ const x = Math.min(255, j * 8); S[ch].push(Math.round(clamp(L3[c][x], 0, 255) / 255 * 1000) / 1000); } });
+  /* saturation : ce que les courbes n'expliquent pas */
+  const LT = styleLUT(S); let num = 0, den = 0, ca = 0, cp = 0;
+  for(let i = 0; i < A0.length; i += 4){
+    const r = LT[0][A0[i]], g = LT[1][A0[i+1]], b = LT[2][A0[i+2]], l = .2126 * r + .7152 * g + .0722 * b;
+    if(aligned){ const r2 = B0[i], g2 = B0[i+1], b2 = B0[i+2], l2 = .2126 * r2 + .7152 * g2 + .0722 * b2;
+      num += (r - l) * (r2 - l2) + (g - l) * (g2 - l2) + (b - l) * (b2 - l2); den += (r - l) * (r - l) + (g - l) * (g - l) + (b - l) * (b - l); }
+    else cp += Math.max(r, g, b) - Math.min(r, g, b);
+  }
+  if(!aligned){ for(let i = 0; i < B0.length; i += 4) ca += Math.max(B0[i], B0[i+1], B0[i+2]) - Math.min(B0[i], B0[i+1], B0[i+2]); num = ca / (B0.length / 4); den = cp / (A0.length / 4); }
+  S.sat = Math.round(clamp(den > 1e-6 ? num / den : 1, .5, 1.8) * 100) / 100;
+  return S;
 }
 /* Horizon : orientation des lignes franches (Sobel), proches de l'horizontale ou de la verticale.
    Renvoie l'angle de correction (degrés, sens de P.angle) et une confiance 0..1 ; null si rien de net. */
@@ -377,11 +489,40 @@ const pickRaw = p => { const ex = A().rawFor && A().rawFor(p); if(ex) return ex;
 const pickRaw0 = p => { const r = p.raws || []; if(!r.length) return null; const base = p.name.replace(/\.[^.]+$/, "").toLowerCase(); return r.find(x => x.name.replace(/\.[^.]+$/, "").toLowerCase() === base) || r[0]; };
 
 /* ---------- interface ---------- */
+/* styles mémorisés sur l'appareil (🎨) */
+const STYK = "ed_styles";
+function getStyles(){ try{ const l = JSON.parse(localStorage.getItem(STYK) || "[]"); return Array.isArray(l) ? l.filter(x => x && x.nom && (x.st || x.courbe)) : []; }catch(e){ return []; } }
+function putStyle(o){ const l = getStyles().filter(x => x.nom !== o.nom); l.unshift(o); try{ localStorage.setItem(STYK, JSON.stringify(l.slice(0, 12))); }catch(e){} }
+function delStyle(nom){ try{ localStorage.setItem(STYK, JSON.stringify(getStyles().filter(x => x.nom !== nom))); }catch(e){} }
+/* Photo (de l'album, de l'historique ou de l'appareil) réduite dans un canvas */
+async function srcCanvas(src, max){
+  let blob = src.file;
+  if(!blob){ const buf = await A().fetchFile(src.hist ? src.id : A().rid(src.id), true); blob = new Blob([buf], { type: "image/jpeg" }); }
+  let im, url = "";
+  try{ im = await createImageBitmap(blob); }
+  catch(e){ url = URL.createObjectURL(blob); im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("format d'image non reconnu")); i.src = url; }); }
+  const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height);
+  try{ im.close && im.close(); }catch(e){} if(url) URL.revokeObjectURL(url);
+  return c;
+}
+function shrinkTo(c, W, H){ const o = document.createElement("canvas"); o.width = W; o.height = H; const g = o.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, W, H); return g.getImageData(0, 0, W, H); }
+const smallData = (c, max) => { const k = Math.min(1, max / Math.max(c.width, c.height)); return shrinkTo(c, Math.max(1, Math.round(c.width * k)), Math.max(1, Math.round(c.height * k))); };
+/* Avant / après : même taille quand les proportions sont les mêmes (correspondance pixel à pixel possible) */
+function learnFrom(cb, ca){
+  const rb = cb.width / cb.height, ra = ca.width / ca.height;
+  if(Math.abs(rb / ra - 1) < .02){ const W = Math.min(300, cb.width, ca.width), H = Math.max(1, Math.round(W / rb)); return learnPair(shrinkTo(cb, W, H), shrinkTo(ca, W, H)); }
+  return learnPair(smallData(cb, 300), smallData(ca, 300));
+}
+
 let ED = null;
 const CSS = `
-#ed{position:fixed;inset:0;z-index:300000;background:#0e0e0f;color:#f2f2f2;display:grid;grid-template-rows:auto 1fr auto auto;font:15px Jost,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+#ed{position:fixed;inset:0;z-index:300000;background:#0e0e0f;color:#f2f2f2;display:grid;grid-template-rows:auto 1fr auto auto;grid-template-columns:minmax(0,1fr);font:15px Jost,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
 #ed button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-#ed .top{display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px 8px}
+#ed .top{display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px 8px;overflow-x:auto;scrollbar-width:none}
+#ed .top::-webkit-scrollbar{display:none}
+#ed .top>*{flex-shrink:0}
 #ed .pill{background:rgba(255,255,255,.12);border-radius:999px;padding:8px 16px}
 #ed .pill:disabled{opacity:.35}
 #ed .pill.on{background:#fff;color:#111}
@@ -411,6 +552,7 @@ const CSS = `
 #ed .ft.on canvas{border-color:#ffd27a}#ed .ft.on{color:#fff}
 #ed .tabs{display:flex;justify-content:center;gap:6px;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
 #ed .tab{padding:8px 16px;border-radius:999px;color:#aaa;font-size:14px}
+@media (max-width:420px){#ed .tab{padding:8px 11px}}
 #ed .tab.on{color:#fff;background:rgba(255,255,255,.12)}
 #ed .dlg{position:absolute;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:5}
 #ed .box{background:#1c1c1e;border-radius:16px;padding:20px;width:min(440px,92vw);max-height:86vh;overflow:auto}
@@ -422,6 +564,24 @@ const CSS = `
 #ed .hist{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #2c2c2e}
 #ed .hist img{width:64px;height:64px;object-fit:cover;border-radius:6px;background:#333}
 #ed .hist div{flex:1;font-size:13px;line-height:1.35}
+#ed .seg{display:flex;gap:6px;margin:0 0 10px}
+#ed .seg button{flex:1;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.08);font-size:13.5px;line-height:1.25}
+#ed .seg button.on{background:#ffd27a;color:#111;font-weight:600}
+#ed .hint{margin:0 0 10px;color:#aaa;font-size:13px;line-height:1.4}
+#ed .slots{display:flex;gap:10px}
+#ed .slot{flex:1;min-width:0;background:#111;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;font-size:13px}
+#ed .slot .im{width:100%;aspect-ratio:3/2;border-radius:6px;background:#2a2a2c center/contain no-repeat;display:grid;place-items:center;color:#777;font-size:12px}
+#ed .slot .nm{color:#999;font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ed .slot .bt{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#ed .slot .bt button{padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.12);font-size:12.5px}
+#ed .slot .bt button:disabled{opacity:.35}
+#ed .mem{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+#ed .mem span{display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.1);border-radius:999px;padding:3px 4px 3px 12px;font-size:13px}
+#ed .mem span button{padding:4px 2px}
+#ed .mem span button.x{width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.12);font-size:12px;padding:0}
+#ed .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:4px;max-height:52vh;overflow:auto;margin-top:8px}
+#ed .pick img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px;cursor:pointer;background:#2a2a2c}
+#ed .box select{width:100%;padding:8px;border-radius:8px;background:#111;color:#fff;border:1px solid #444;font:inherit}
 `;
 function el(tag, attrs = {}, kids = []){ const e = document.createElement(tag); for(const k in attrs){ if(k === "on") for(const ev in attrs.on) e.addEventListener(ev, attrs.on[ev]); else if(k === "text") e.textContent = attrs[k]; else if(k === "html") e.innerHTML = attrs[k]; else e.setAttribute(k, attrs[k]); } kids.forEach(c => c && e.appendChild(c)); return e; }
 
@@ -443,7 +603,7 @@ export async function openEditor(photo){
     </div>
     <div class="stage"><canvas></canvas><div class="msg">Chargement de la photo en pleine définition…</div><div class="tag" hidden></div></div>
     <div class="tools"></div>
-    <div class="tabs"><button class="tab on" data-t="adj">Ajuster</button><button class="tab" data-t="flt">Filtres</button><button class="tab" data-t="crop">Recadrer</button></div>`;
+    <div class="tabs"><button class="tab on" data-t="adj">Ajuster</button><button class="tab" data-t="flt">Filtres</button><button class="tab" data-t="crop">Recadrer</button><button class="tab" data-s="style" title="Reproduire le style d'une autre photo (photo retouchée de référence, ou avant / après)">🎨 Style</button></div>`;
   document.body.appendChild(root); document.body.style.overflow = "hidden";
   const q = s => root.querySelector(s), stage = q(".stage"), cv = q(".stage canvas"), msg = q(".msg"), tag = q(".tag"), tools = q(".tools");
   const isAdmin = A().BO.role === "admin";
@@ -527,10 +687,21 @@ export async function openEditor(photo){
     tag.hidden = true;
     if(ED.tab === "adj"){
       const row = el("div", { class: "row" });
+      if(ED.tool === "style" && !ED.P.courbe) ED.tool = "expo";
+      if(ED.P.courbe) row.appendChild(el("button", { class: "tb" + (ED.tool === "style" ? " on" : ""), title: "Style appris (avant / après)", on: { click: () => { ED.tool = "style"; buildTools(); } } }, [el("i", { text: "🎨" }), el("span", { text: "Style" })]));
       ADJ.forEach(([k, n, ic]) => row.appendChild(el("button", { class: "tb" + (ED.tool === k ? " on" : ""), "data-k": k, title: n, on: { click: () => { ED.tool = k; buildTools(); } } }, [el("i", { text: ic }), el("span", { text: n })])));
       tools.appendChild(row);
-      const k = ED.tool, name = ADJ.find(a => a[0] === k)[1];
+      const k = ED.tool;
+      if(k === "style"){
+        const S = ED.P.courbe;
+        tools.appendChild(slider(0, 100, 1, Math.round(S.force * 100), v => v + "%", v => { ED.P.courbe.force = v / 100; tag.hidden = false; tag.textContent = "Intensité du style"; }, () => { tag.hidden = true; }, () => { ED.P.courbe.force = 0; }));
+        tools.appendChild(el("div", { class: "row", style: "justify-content:center;gap:12px;font-size:12.5px;color:#aaa" }, [
+          el("span", { text: "🎨 " + (S.nom ? "« " + S.nom + " »" : "Style appris") + (S.exact === false ? " (approché)" : "") }),
+          el("button", { class: "pill", style: "padding:5px 12px;font-size:12.5px", text: "Retirer le style", on: { click: () => { snap(); delete ED.P.courbe; ED.tool = "expo"; buildTools(); redraw(); } } })]));
+      } else {
+      const name = ADJ.find(a => a[0] === k)[1];
       tools.appendChild(slider(-100, 100, 1, Math.round(ED.P.adj[k] * 100), v => (v > 0 ? "+" : "") + v, v => { ED.P.adj[k] = v / 100; tag.hidden = false; tag.textContent = name; }, () => { tag.hidden = true; }, () => { ED.P.adj[k] = 0; }));
+      }
       requestAnimationFrame(() => { const on = row.querySelector(".on"); on && on.scrollIntoView({ inline: "center", block: "nearest" }); });
     }
     else if(ED.tab === "flt"){
@@ -730,7 +901,7 @@ export async function openEditor(photo){
             const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file;
             const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: clone(P.crop), aspect: P.aspect };
             ALB.startSave({ photo, mode, who, ops: opsText(P0) + (rawSrc ? " — depuis le négatif " + rawSrc.name : ""), preview, twinId: withTwin ? twin : "",
-              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [] } } : null,
+              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null } } : null,
               makeFull: async () => {
                 let c;
                 if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
@@ -798,7 +969,7 @@ export async function openEditor(photo){
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
             const P0 = clone(P);
             ALB.startSave({ photo, mode: "create", name, who, ops: opsText(P0) + " — depuis le négatif " + photo.name, preview,
-              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [] } },
+              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null } },
               makeFull: async () => {
                 const rb = await fetchBuf(photo.id);
                 let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
@@ -811,6 +982,101 @@ export async function openEditor(photo){
           }catch(e){ console.error(e); st.textContent = "Échec de la préparation (" + ALB.boErr(e) + ")."; go.disabled = false; }
         };
       });
+  }
+  /* 🎨 reproduire un style : d'après une photo retouchée (les curseurs sont réglés) ou d'après un avant / après (la correction est apprise) */
+  function flash(t, ms = 3500){ tag.hidden = false; tag.textContent = t; clearTimeout(ED.flashT); ED.flashT = setTimeout(() => { tag.hidden = true; }, ms); }
+  function applyStyle(it, nom){
+    snap();
+    const P = ED.P, raw = isRaw();
+    ADJ.forEach(([k]) => { if(!(raw && RAWK.includes(k))) P.adj[k] = 0; });     /* négatif : l'exposition et la balance du développement restent */
+    if(!raw) P.filtre = ""; delete P.courbe;
+    ED.autoOn = false; q('[data-a="auto"]').classList.remove("on");
+    let m;
+    if(it.courbe){ P.courbe = { ...clone(it.courbe), force: 1, nom: nom || "" }; ED.tool = "style"; m = "🎨 Style appliqué" + (it.courbe.exact === false ? " (cadrages différents : approché)" : "") + " · intensité réglable"; }
+    else {
+      rawRebuild(); geo = drawGeo(pvSrc, P, 1); geoKey = gkey(P);
+      const c = cropCanvas(geo, P), r = styleFit(smallData(c, 200), it.st, raw ? FITK.filter(k => !RAWK.includes(k)) : FITK);
+      Object.assign(P.adj, r.adj); ED.tool = "expo";
+      m = r.far ? "🎨 Photos assez différentes : style approché, ajustez les curseurs" : "🎨 Style repris : ajustez les curseurs si besoin";
+    }
+    ED.tab = "adj"; buildTools(); redraw(); flash(m);
+  }
+  function pickAlbum(title){
+    return new Promise(res => {
+      const sets = (A().styleSets && A().styleSets()) || [];
+      if(!sets.length){ alert("Aucune photo dans l'album."); res(null); return; }
+      const curN = A().curSetName ? A().curSetName() : "";
+      let si = Math.max(0, sets.findIndex(x => x.name === curN));
+      const d = dialog(`<h3>${title}</h3><select aria-label="Onglet de l'album"></select><div class="pick"></div><div class="acts"><button class="pill" data-x>Annuler</button></div>`,
+        (d, done) => { d.querySelector("[data-x]").onclick = () => { done(); res(null); }; });
+      const sel = d.querySelector("select"), grid = d.querySelector(".pick");
+      sets.forEach((x, i) => sel.appendChild(el("option", { value: String(i), text: x.name + " (" + x.photos.length + ")" })));
+      const show = () => { grid.innerHTML = ""; sets[si].photos.forEach(p => { const im = el("img", { src: A().thumb(p.id, 200), alt: p.name, title: p.name, loading: "lazy" }); im.onclick = () => { d.remove(); res(p); }; grid.appendChild(im); }); };
+      sel.value = String(si); sel.onchange = () => { si = +sel.value; show(); }; show();
+    });
+  }
+  function pickFile(){
+    return new Promise(res => { const i = el("input", { type: "file", accept: "image/*", style: "display:none" }); root.appendChild(i);
+      i.onchange = () => { const f = i.files && i.files[0]; i.remove(); res(f || null); }; i.click(); });
+  }
+  function styleDlg(){
+    const S = { m: "ref", ref: null, bef: null, aft: null }, admin = A().BO.role === "admin";
+    const LBL = { ref: "Photo retouchée", bef: "Avant", aft: "Après" };
+    const d = dialog(`<h3>🎨 Reproduire un style</h3>
+      <div class="seg"><button data-m="ref" class="on">D'après une photo retouchée</button><button data-m="pair">D'après un avant / après</button></div>
+      <div data-p="ref"><p class="hint">Choisissez une photo dont le rendu vous plaît : les curseurs de cette photo sont réglés pour s'en rapprocher (lumière, contraste, couleurs). Vous pouvez ensuite les ajuster. Idéal entre photos d'une même série.</p>
+        <div class="slots"><div class="slot" data-s="ref"></div></div></div>
+      <div data-p="pair" hidden><p class="hint">Choisissez une même photo avant et après retouche : la correction est apprise, puis appliquée à cette photo avec un curseur d'intensité (outil « 🎨 Style » dans Ajuster).</p>
+        <div class="slots"><div class="slot" data-s="bef"></div><div class="slot" data-s="aft"></div></div></div>
+      <label><input type="checkbox" name="mem"><span>Mémoriser ce style sur cet appareil<input type="text" name="nom" maxlength="40" placeholder="Nom du style (ex. Soirée violette)"></span></label>
+      <div data-memw hidden><small>Styles mémorisés (un appui l'applique) :</small><div class="mem"></div></div>
+      <p class="st" style="color:#ffd27a;min-height:1.2em;margin:8px 0 0"></p>
+      <div class="acts"><button class="pill" data-x>Annuler</button><button class="pill ok" data-go disabled>Appliquer</button></div>`,
+      (d, done) => { d.querySelector("[data-x]").onclick = done; });
+    const st = d.querySelector(".st"), go = d.querySelector("[data-go]"), nomI = d.querySelector('input[name="nom"]'), memC = d.querySelector('input[name="mem"]');
+    nomI.addEventListener("input", () => { memC.checked = !!nomI.value.trim(); });
+    const ready = () => S.m === "ref" ? !!S.ref : !!(S.bef && S.aft);
+    const load = async (k, src, name) => {
+      st.textContent = "Chargement de " + (name || "la photo") + "…";
+      try{ S[k] = { c: await srcCanvas(src, 400), name, id: src.id || "", hist: !!src.hist }; st.textContent = ""; }
+      catch(e){ console.error(e); st.textContent = "La photo n'a pas pu être chargée (" + (e.message || e) + ")."; }
+      slots();
+    };
+    function slots(){
+      d.querySelectorAll(".slot").forEach(sl => {
+        const k = sl.dataset.s, v = S[k]; sl.innerHTML = "";
+        const im = el("div", { class: "im", text: v ? "" : "aucune" }); if(v) im.style.backgroundImage = `url(${v.c.toDataURL("image/jpeg", .8)})`;
+        const bt = el("div", { class: "bt" }, [
+          el("button", { text: "Dans l'album", on: { click: async () => { const p = await pickAlbum(LBL[k] + " : choisir dans l'album"); if(p) load(k, { id: p.id }, p.name); } } }),
+          el("button", { text: "Sur l'appareil", on: { click: async () => { const f = await pickFile(); if(f) load(k, { file: f }, f.name); } } })]);
+        if(k === "bef" && admin && S.aft && S.aft.id && !S.aft.hist) bt.appendChild(el("button", { text: "Version d'origine de l'« Après »", title: "La première version de la photo « Après », gardée dans l'historique de l'album", on: { click: async () => {
+          st.textContent = "Recherche dans l'historique…";
+          try{ const ALB = A(), j = await ALB.boCall({ action: "history", pw: ALB.BO.pw, name: S.aft.name }); if(!j.ok) throw new Error(j.error);
+            const e = (j.entries || []).find(x => x.histId); if(!e){ st.textContent = "Pas de version d'origine dans l'historique de " + S.aft.name + "."; return; }
+            load("bef", { id: e.histId, hist: true }, S.aft.name + " (origine)");
+          }catch(e){ st.textContent = "Historique indisponible (" + A().boErr(e) + ")."; } } } }));
+        sl.append(el("b", { text: LBL[k] }), im, el("span", { class: "nm", text: v ? v.name : "" }), bt);
+      });
+      go.disabled = !ready();
+    }
+    function mems(){
+      const l = getStyles(), w = d.querySelector("[data-memw]"), box = d.querySelector(".mem"); w.hidden = !l.length; box.innerHTML = "";
+      l.forEach(x => box.appendChild(el("span", {}, [
+        el("button", { text: (x.courbe ? "🎨 " : "◐ ") + x.nom, title: x.courbe ? "Style appris d'un avant / après" : "Style d'après une photo de référence", on: { click: () => { d.remove(); applyStyle(x, x.nom); } } }),
+        el("button", { class: "x", text: "×", title: "Oublier ce style", "aria-label": "Oublier " + x.nom, on: { click: () => { if(confirm("Oublier le style « " + x.nom + " » ?")){ delStyle(x.nom); mems(); } } } })])));
+    }
+    d.querySelector(".seg").addEventListener("click", e => { const b = e.target.closest("[data-m]"); if(!b) return; S.m = b.dataset.m;
+      d.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x === b)); d.querySelectorAll("[data-p]").forEach(p => p.hidden = p.dataset.p !== S.m); go.disabled = !ready(); });
+    go.onclick = async () => {
+      go.disabled = true; st.textContent = "Analyse des photos…"; await new Promise(r => setTimeout(r, 40));
+      try{
+        const it = S.m === "ref" ? { st: styleStats(smallData(S.ref.c, 200)) } : { courbe: learnFrom(S.bef.c, S.aft.c) };
+        const nom = memC.checked ? (nomI.value.trim() || (S.m === "ref" ? S.ref.name : S.aft.name).replace(/\.[^.]+$/, "")) : "";
+        if(nom) putStyle({ nom, ...it, le: Date.now() });
+        d.remove(); applyStyle(it, nom);
+      }catch(e){ console.error(e); st.textContent = "Échec de l'analyse (" + (e.message || e) + ")."; go.disabled = false; }
+    };
+    slots(); mems();
   }
   /* historique des versions (Alexis) */
   async function showHist(){
@@ -842,7 +1108,7 @@ export async function openEditor(photo){
     const a = e.target.closest("[data-a]"); if(!a) return;
     ({ close: tryClose, undo, redo, auto, save: askSave, hist: showHist, raw: toggleRaw, copy: copyClip })[a.dataset.a]();
   });
-  root.querySelector(".tabs").addEventListener("click", e => { const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; ED.resetZoom && ED.resetZoom(); buildTools(); redraw(); });
+  root.querySelector(".tabs").addEventListener("click", e => { if(e.target.closest("[data-s]")){ styleDlg(); return; } const t = e.target.closest("[data-t]"); if(!t) return; ED.tab = t.dataset.t; ED.resetZoom && ED.resetZoom(); buildTools(); redraw(); });
   draw(); buildTools();
   if(rawDirect){ q('[data-a="raw"]').hidden = true; if(isAdmin && !target) q('[data-a="hist"]').hidden = true; await toggleRaw(); }
   /* photo développée depuis le négatif avec une « recette » : on rouvre le négatif avec les mêmes réglages (✨ Auto reste désactivable) */
@@ -861,16 +1127,16 @@ export async function openEditor(photo){
 const CLIPK = "ed_clip";
 export function getClip(){ try{ const c = JSON.parse(localStorage.getItem(CLIPK) || "null"); return c && c.P && c.P.adj ? c : null; }catch(e){ return null; } }
 function setClip(P, name){
-  const c = { P: { adj: { ...P.adj }, filtre: P.filtre || "", rot: P.rot, flip: !!P.flip, angle: P.angle, crop: { ...P.crop }, aspect: P.aspect, portrait: !!P.portrait, ratio0: P.ratio0 || 1 }, ops: opsText(P), name, le: Date.now() };
+  const c = { P: { adj: { ...P.adj }, filtre: P.filtre || "", rot: P.rot, flip: !!P.flip, angle: P.angle, crop: { ...P.crop }, aspect: P.aspect, portrait: !!P.portrait, ratio0: P.ratio0 || 1, courbe: P.courbe ? clone(P.courbe) : null }, ops: opsText(P), name, le: Date.now() };
   try{ localStorage.setItem(CLIPK, JSON.stringify(c)); }catch(e){}
 }
-const clipAdj = c => adjChanged({ ...fresh(), adj: { ...fresh().adj, ...c.P.adj }, filtre: c.P.filtre });
+const clipAdj = c => adjChanged({ ...fresh(), adj: { ...fresh().adj, ...c.P.adj }, filtre: c.P.filtre, courbe: c.P.courbe });
 const clipGeo = c => geoChanged({ ...fresh(), ...c.P, crop: { ...c.P.crop } });
 /* Réglages à appliquer à une photo de W×H pixels. Le cadre garde son centre et sa taille relative ; à proportions fixes,
    il est réajusté à la photo et suit son orientation (cadre paysage sur une photo en largeur, portrait sur une photo en hauteur). */
 function pasteP(c, useAdj, useGeo, W, H){
   const P = fresh();
-  if(useAdj){ P.adj = { ...P.adj, ...c.P.adj }; P.filtre = c.P.filtre || ""; }
+  if(useAdj){ P.adj = { ...P.adj, ...c.P.adj }; P.filtre = c.P.filtre || ""; if(c.P.courbe) P.courbe = clone(c.P.courbe); }
   if(useGeo){
     Object.assign(P, { rot: c.P.rot || 0, flip: !!c.P.flip, angle: c.P.angle || 0, aspect: c.P.aspect || "libre", portrait: !!c.P.portrait, crop: { ...c.P.crop } });
     const [FW, FH] = frameSize(W, H, P), r0 = c.P.ratio0 || 1, srcLand = (P.rot % 2 ? 1 / r0 : r0) >= 1;
@@ -912,7 +1178,7 @@ export function pasteDialog(photos){
     const root = el("div", { id: "edp", role: "dialog", "aria-label": "Coller les réglages" });
     root.innerHTML = `<div class="box"><h3>Coller les réglages sur ${n} photo${n > 1 ? "s" : ""}</h3>
       <p class="ops">Réglages copiés${c.name ? " de <b>" + escH(c.name) + "</b>" : ""} : ${escH(c.ops)}</p>
-      <label><input type="checkbox" name="ua" ${hasA ? "checked" : "disabled"}><span>Lumière, couleurs et filtre${hasA ? "" : "<small>Aucun sur la photo copiée.</small>"}</span></label>
+      <label><input type="checkbox" name="ua" ${hasA ? "checked" : "disabled"}><span>Lumière, couleurs et filtre${c.P.courbe ? " (avec le style 🎨)" : ""}${hasA ? "" : "<small>Aucun sur la photo copiée.</small>"}</span></label>
       ${hasG ? `<label><input type="checkbox" name="ug"><span>Recadrage, rotation et redressement<small>Même cadre sur chaque photo, adapté à son orientation. À vérifier ensuite photo par photo.</small></span></label>` : ""}
       ${guest ? `<p style="margin:6px 0 4px;opacity:.85;font-size:14px;line-height:1.45">Vos versions sont enregistrées <b>en copies</b> dans l'onglet « Retouches des invités ». Les photos d'origine ne changent pas.</p>
         <label style="display:block">Votre prénom et votre nom<input type="text" name="who" value="${escH(savedName)}" maxlength="60" autocomplete="name" placeholder="ex. Julie Martin"></label>`
