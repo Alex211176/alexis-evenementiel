@@ -52,12 +52,13 @@ function handle_(req) {
     const [al, vue] = v.split('|'), d = espData_(al) || {}, p = ((d.prog || {})[vue]) || {}; return p.data ? { ok: true, vue: vue, data: p.data, le: p.le || '' } : { ok: false, error: 'lien' }; }
   if (req.action === 'unshort') { const u = props_().getProperty('L_' + String(req.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return u ? { ok: true, url: u } : { ok: false, error: 'lien' }; }
   /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
-  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel' || req.action === 'impgal' || req.action === 'impdemg') {
+  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel' || req.action === 'impgal' || req.action === 'impdemg' || req.action === 'chatvue') {
     const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
     try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
     if (req.action === 'likes') return likes_(al, String(req.name || ''));
     if (req.action === 'impgal') { const c = impConf_(al); return { ok: true, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }; }   // 🖨 bouton Imprimer de la galerie
     if (req.action === 'impdemg') return impDemG_(al, req);
+    if (req.action === 'chatvue') { const r = chatGet_(al, {}, false); return { ok: true, off: r.off, l: r.l }; }   // 💬 onglet « Chat » de la galerie (lecture seule, sans empreintes)
     if (req.action === 'coms') return { ok: true, counts: comCounts_(al) };
     if (req.action === 'comget') return { ok: true, list: (comData_(al).c[String(req.id || '')] || []).map((x, i) => Object.assign({ i: i }, x)) };
     if (req.action === 'com' || req.action === 'comdel') { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return req.action === 'com' ? com_(al, req) : comDel_(al, req); } finally { lk.releaseLock(); } }
@@ -120,7 +121,7 @@ function handle_(req) {
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, chat: !chatData_(album).off, imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
@@ -1305,7 +1306,7 @@ function chatEcrit_(album, req, admin) {
   const u = chatU_(album, req.sec), op = admin ? String(req.op || '') : req.action.slice(4), id = String(req.id || '');
   if (!admin && !u) return { ok: false, error: 'appareil' };
   if (!admin && d.bl[u]) return { ok: false, error: 'bloque' };
-  if (!admin && d.off && op === 'post') return { ok: false, error: 'ferme' };
+  if (!admin && d.off) return { ok: false, error: 'ferme' };   // clôturé : lecture seule (ni message, ni réaction, ni suppression)
   if (op === 'post') {
     const n = admin ? 'Alexis' : String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 40), t = String(req.txt || '').replace(/[ \t]+/g, ' ').trim().slice(0, 300);
     if (n.length < 2) return { ok: false, error: 'nom' }; if (!t) return { ok: false, error: 'message' };

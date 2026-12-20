@@ -106,6 +106,12 @@ const store = { get: k => { try{ return localStorage.getItem(k) || ""; }catch(e)
 /* 📲 icône « Sur l'écran d'accueil » ajoutée depuis le photobooth : son adresse porte pb=1, elle rouvre directement en mode photobooth (la web app n'a pas la mémoire de Safari) */
 if(P.get("pb") === "1" && album) store.set("pbmode_" + album, "1");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+/* 🗓 l'événement est passé (à partir du lendemain midi) : les animations de la soirée (photobooth, défis, missions, binômes, portrait-robot, petit mot à l'écran)
+   disparaissent ; restent l'envoi de photos, le livre d'or, « Où j'apparais » et le chat (jusqu'à ce qu'Alexis le clôture). ?apres=1 pour voir la page comme après la fête. */
+const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+const apres = d => { if(P.get("apres") === "1") return true; const m = String(d || "").toLowerCase().match(/(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})/), i = m ? MOIS.indexOf(m[2]) : -1;
+  return i >= 0 && Date.now() >= new Date(+m[3], i, +m[1] + 1, 12).getTime(); };
+let FINI = false;
 const call = async body => { const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album, k: key }, body)) }); if(!r.ok) throw new Error("Erreur " + r.status); return r.json(); };
 
 /* ⚡ titre et réglages de l'événement gardés sur le téléphone : la page s'affiche tout de suite, la mise à jour se fait derrière */
@@ -177,7 +183,7 @@ function vocal(acc){
     <p style="margin:16px 0 4px;color:var(--ink);font-size:15px">Qui pourra l'écouter ?</p>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="public" checked> Tous les visiteurs de l'album</label>
     <label class="ck" style="margin-top:6px"><input type="radio" name="vocVis" value="prive"> Seulement les organisateurs de l'événement</label>
-    <p class="note" style="margin-top:4px">Visible par tous : votre message passera aussi sur l'écran pendant la fête (un mot court de 80 caractères défile en ⚡ message éclair).</p>
+    <p class="note" style="margin-top:4px"${FINI ? " hidden" : ""}>Visible par tous : votre message passera aussi sur l'écran pendant la fête (un mot court de 80 caractères défile en ⚡ message éclair).</p>
     <textarea id="msgT" rows="3" maxlength="1500" placeholder="Votre message écrit…" style="width:100%;margin-top:14px;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15)"></textarea>
     <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" id="msgOk" style="flex:1;width:auto;margin:0">✉️ Envoyer l'écrit</button><button class="btn alt" type="button" id="msgV" style="flex:1;width:auto;margin:0">🎥 Message vidéo</button></div>
     <input type="file" id="msgF" accept="video/*" capture="user" hidden><p class="note" id="msgSt"></p>
@@ -443,11 +449,12 @@ async function form(){
   window.IMP = (chk && chk.imp) || null;   // 🖨 impression : null (pas d'impression), { mode: auto | demande, nb, libre, max }
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou à Alexis, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
   if(P.get("livre") === "1"){ livreSeul(chk, n); return; }   // 💌 QR du livre d'or : seulement le livre d'or
+  FINI = apres(n.date);
   store.set("mon_evt", JSON.stringify({ g: album, k: key }));   // le QR du t-shirt ramènera toujours ce téléphone ici
   /* 📖 l'album bien visible + 📌 garder cette page (écran d'accueil, partage, lien court) pour y revenir toute la soirée et après */
   $("da").insertAdjacentHTML("afterend", `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px">
     <a class="btn alt" href="./?g=${encodeURIComponent(album)}" style="width:auto;margin:0;padding:10px 18px">📖 Voir l'album</a>
-    <button type="button" class="btn alt" id="garde" style="width:auto;margin:0;padding:10px 18px">📌 Garder ce lien</button></div><div id="gardeP" hidden></div><nav id="somm" hidden></nav>`);
+    ${FINI ? "" : `<button type="button" class="btn alt" id="garde" style="width:auto;margin:0;padding:10px 18px">📌 Garder ce lien</button>`}</div><div id="gardeP" hidden></div><nav id="somm" hidden></nav>`);
   /* 🧭 sommaire en haut : un toucher mène à chaque animation de la page (beaucoup ne font pas défiler) ; reste visible en haut de l'écran */
   { let t; const maj = () => { clearTimeout(t); t = setTimeout(() => { const nav = $("somm"); if(!nav) return;
       const S = [...document.querySelectorAll("section")].filter(x => x.querySelector("h2") && !x.closest("#gardeP") && x.id !== "sent" && x.offsetParent !== null);
@@ -472,13 +479,16 @@ async function form(){
     $("gardeP").onclick = e => { const b = e.target.closest("[data-cp]"); if(b) copie(b.dataset.cp);
       if(e.target.id === "gardeS") navigator.share({ title: document.title, text: "📸 Envoyer mes photos : " + ici.url + "\n📖 L'album : " + alb.url }).catch(() => {}); };
   })();
-  $("garde").onclick = () => { const g = $("gardeP"); g.hidden = !g.hidden; if(!g.hidden) g.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+  if($("garde")) $("garde").onclick = () => { const g = $("gardeP"); g.hidden = !g.hidden; if(!g.hidden) g.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
   document.body.insertAdjacentHTML("beforeend", `<p style="text-align:center;font-size:13px;margin:0 0 40px"><a href="/photos/?code=1" style="color:var(--soft)">Un autre événement ? Saisir un code</a></p>`);
-  $("ld").textContent = "Ajoutez vos photos et vidéos de la journée : elles rejoindront l'album de l'événement, dans l'onglet « Vos photos ».";
+  $("ld").textContent = FINI ? "Vous avez encore des photos ou des vidéos de la fête ? Ajoutez-les : elles rejoindront l'album de l'événement, dans l'onglet « Vos photos »."
+    : "Ajoutez vos photos et vidéos de la journée : elles rejoindront l'album de l'événement, dans l'onglet « Vos photos ».";
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
-  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if((chk.tpl || []).length){ pbSection(chk.tpl); if(store.get(PBK)) pbMode(); else chk.tpl.forEach(t => tplImage(t).catch(() => {})); } if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.chat) chat(); if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis);
+  $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.chat) chat();   /* 💬 le chat reste après la fête, jusqu'à ce qu'Alexis le clôture ; clôturé, il reste lisible */
+  if(FINI) store.set(PBK, "");   /* 🗓 après la fête : plus d'animations de la soirée (une icône photobooth sur l'écran d'accueil rouvre la page normale) */
+  else { if((chk.tpl || []).length){ pbSection(chk.tpl); if(store.get(PBK)) pbMode(); else chk.tpl.forEach(t => tplImage(t).catch(() => {})); } if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis); }
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
@@ -592,20 +602,21 @@ function chat(){
   const box = document.createElement("section"); box.className = "moi"; box.id = "chx"; $("m").appendChild(box);
   box.innerHTML = `<h2>💬 Le chat</h2><p>Discutez avec tous les invités. Touchez un message pour réagir.</p>
     <div class="chat" id="chL"><p class="vide">Chargement…</p></div>
-    <div style="display:flex;gap:8px;margin-top:10px"><textarea id="chT" rows="1" maxlength="300" placeholder="Votre message…" style="flex:1;min-width:0;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15);resize:none"></textarea><button class="btn" type="button" id="chB" style="width:auto;margin:0;padding:0 18px">Envoyer</button></div>
+    <div id="chW" style="display:flex;gap:8px;margin-top:10px"><textarea id="chT" rows="1" maxlength="300" placeholder="Votre message…" style="flex:1;min-width:0;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15);resize:none"></textarea><button class="btn" type="button" id="chB" style="width:auto;margin:0;padding:0 18px">Envoyer</button></div>
     <p class="note" id="chSt"></p>`;
   let sec = store.get("chat_sec"); if(sec.length < 12){ sec = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); store.set("chat_sec", sec); }
   const S = { v: 0, l: [], moi: "", emo: ["❤️", "😂", "👏", "🔥", "😮"], ouvert: "", bloque: false, off: false };
   const L = $("chL"), heure = iso => { try{ return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }catch(e){ return ""; } };
   const draw = (bas) => {
     const enBas = bas || L.scrollHeight - L.scrollTop - L.clientHeight < 60;
-    if(S.off){ L.innerHTML = '<p class="vide">Le chat est fermé pour le moment.</p>'; }
+    if(S.off && !S.l.length){ L.innerHTML = '<p class="vide">Le chat est fermé pour le moment.</p>'; }
     else if(!S.l.length) L.innerHTML = '<p class="vide">Aucun message pour l\'instant. Lancez la conversation !</p>';
     else L.innerHTML = S.l.map(m => { const mien = m.u && m.u === S.moi, R = Object.entries(m.r || {});
       return `<div class="cm${mien ? " mien" : ""}${m.a ? " alx" : ""}" data-id="${esc(m.id)}"><b>${esc(m.a ? "🎧 Alexis" : m.n)}<i>${heure(m.le)}</i></b>${esc(m.t).replace(/\n/g, "<br>")}`
         + (R.length ? `<div class="rx">${R.map(([e, a]) => `<span class="${a.includes(S.moi) ? "moi" : ""}">${e} ${a.length}</span>`).join("")}</div>` : "")
         + (S.ouvert === m.id ? `<div class="pk">${S.emo.map(e => `<button type="button" data-e="${e}">${e}</button>`).join("")}${mien ? '<button type="button" class="sup" data-sup="1">Supprimer</button>' : ""}</div>` : "") + `</div>`; }).join("");
-    $("chB").disabled = $("chT").disabled = S.off || S.bloque;
+    $("chB").disabled = $("chT").disabled = S.off || S.bloque; $("chW").style.display = S.off ? "none" : "flex";
+    if(S.off) $("chSt").textContent = "🔒 Le chat est clôturé : vous pouvez relire les messages."; else if($("chSt").textContent.startsWith("🔒")) $("chSt").textContent = "";
     if(S.bloque) $("chSt").textContent = "Vous ne pouvez plus écrire dans ce chat.";
     if(enBas) L.scrollTop = L.scrollHeight; };
   const prend = (r, bas) => { if(!r || !r.ok) return; S.moi = r.moi || S.moi; S.off = !!r.off; S.bloque = !!r.bloque; if(r.emo) S.emo = r.emo; if(!r.same){ S.v = r.v; S.l = r.l || []; } draw(bas); };
@@ -619,7 +630,7 @@ function chat(){
     /* affiché aussitôt, enregistré en tâche de fond */
     const tmp = { id: "tmp" + Date.now(), n: w, u: S.moi, t, le: new Date().toISOString(), r: {} }; S.l.push(tmp); $("chT").value = ""; $("chT").oninput(); $("chSt").textContent = ""; draw(true);
     if(!await envoi({ action: "chatpost", who: w, txt: t }, true)){ S.l = S.l.filter(m => m !== tmp); $("chT").value = t; draw(); } };
-  L.addEventListener("click", async e => { const cm = e.target.closest(".cm"); if(!cm || cm.dataset.id.startsWith("tmp")) return; const id = cm.dataset.id, m = S.l.find(x => x.id === id);
+  L.addEventListener("click", async e => { const cm = e.target.closest(".cm"); if(!cm || S.off || cm.dataset.id.startsWith("tmp")) return; const id = cm.dataset.id, m = S.l.find(x => x.id === id);
     const be = e.target.closest("[data-e]"), sup = e.target.closest("[data-sup]");
     if(be){ const em = be.dataset.e, a = (m.r[em] = m.r[em] || []), i = a.indexOf(S.moi); i >= 0 ? a.splice(i, 1) : a.push(S.moi); if(!a.length) delete m.r[em]; S.ouvert = ""; draw(); envoi({ action: "chatreac", id, e: em }); return; }
     if(sup){ if(!confirm("Supprimer votre message ?")) return; S.l = S.l.filter(x => x.id !== id); S.ouvert = ""; draw(); envoi({ action: "chatdel", id }); return; }

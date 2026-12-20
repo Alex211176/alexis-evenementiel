@@ -236,7 +236,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <div style="font-size:15px;margin-top:12px;opacity:.9">Regardez l'album et ajoutez-y les vôtres ✨</div>
       <div id="boGsEv" style="font-size:10px;letter-spacing:.12em;margin-top:10px;opacity:.45"></div>
 </div>
-    <p style="font-size:12px;opacity:.6;margin:6px 0 10px">📺 Fais une capture de ce cadre pour la projeter sur l'écran.</p>
+    <p id="boGsCap" style="font-size:12px;opacity:.6;margin:6px 0 10px">📺 Fais une capture de ce cadre pour la projeter sur l'écran.</p>
       <div style="margin:10px 0;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--line,#ddd) 40%,transparent);text-align:left"><b>Code événement (QR du t-shirt)</b>
         <p style="font-size:12px;margin:2px 0 8px;opacity:.75">Le QR du t-shirt mène à alexisevenementiel.fr/photos : l'invité tape ce code, valable seulement pendant le créneau. Le QR ci-dessus, lui, contient déjà tout.</p>
         <div style="font:500 34px/1.1 Jost,system-ui;letter-spacing:.18em;text-align:center" id="boEvC">—</div>
@@ -290,6 +290,9 @@ const OVR = new Map(), OVRB = new Map(), REMAP = new Map();   /* retouches affic
 const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
 /* Négatifs : aperçus stockés dans _apercus (RAWTH) ou extraits à la volée du fichier RAW (RAWBLOB) */
 const RAWTH = new Map(), RAWBLOB = new Map(); let COVER = "", VALID = null;
+/* 🗓 jour de l'événement (nom du dossier) : à partir du lendemain midi, ce qui ne sert que pendant la fête disparaît
+   (📺 masquer de l'écran, boutons écran géant / diaporama, DNP, templates photobooth). ?apres=1 pour voir la galerie comme après la fête. */
+let EVJ = null; const apresEvt = () => params.get("apres") === "1" || (!!EVJ && Date.now() >= EVJ.getTime() + 36 * 3600e3);
 const frDate = d => d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 /* information discrète : une ligne en pied de page ; un encart poli à partir de 2 mois avant la fin */
@@ -384,6 +387,33 @@ let rw = innerWidth;
 addEventListener("resize", () => { if(Math.abs(innerWidth - rw) > 80){ rw = innerWidth; if(cols > maxCols()) setCols(maxCols()); } });
 
 let DEFMOD = (() => { try{ return localStorage.getItem("defmod") !== "0"; }catch(e){ return true; } })();   /* défis photo : modèle incrusté dans un coin (coché par défaut) */
+/* 💬 le chat de la soirée en onglet : en lecture ici ; les invités y écrivent depuis leur page tant qu'il est ouvert, Alexis le clôture (il reste lisible) */
+async function chatTab(){
+  try{ const j = await boCall({ action: "chatvue" }); if(!j.ok) return; const l = j.l || [];
+    let s = sets.find(x => x.chat);
+    if(!l.length){ if(s){ const c = sets[cur]; sets.splice(sets.indexOf(s), 1); cur = Math.max(0, sets.indexOf(c)); render(); } return; }
+    const neuf = !s; if(neuf){ const c = sets[cur]; s = { id: "chat", name: "Chat", chat: true, photos: [] }; sets.push(s); sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(c)); }
+    const avant = JSON.stringify([s.msgs, s.off]); s.msgs = l; s.off = !!j.off;
+    if(neuf || (sets[cur] === s && avant !== JSON.stringify([s.msgs, s.off]))) render();
+  }catch(e){}
+}
+function renderChat(s, g){
+  const escC = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const quand = iso => { try{ return new Date(iso).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }); }catch(e){ return ""; } };
+  const w = document.createElement("div"); w.style.cssText = "grid-column:1/-1;max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:8px";
+  w.innerHTML = `<p style="text-align:center;font-size:14px;color:var(--soft);margin:0 0 6px">${s.off ? "🔒 Le chat est clôturé : les messages restent à relire ici." : "💬 Le chat est encore ouvert : les invités peuvent y écrire depuis leur page invités."}</p>`;
+  if(BO.role === "admin"){ const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.style.cssText = "align-self:center;margin:0 0 10px";
+    b.textContent = s.off ? "🔓 Rouvrir le chat" : "🔒 Clôturer le chat (il reste lisible)";
+    b.onclick = async () => { if(!s.off && !confirm("Clôturer le chat ?\nPlus personne ne pourra y écrire ; les messages restent visibles.")) return; b.disabled = true;
+      try{ const j = await boCall({ action: "chatadm", pw: BO.pw, op: s.off ? "on" : "off" }); if(!j.ok) throw new Error(j.error); s.off = !!j.off; render(); }
+      catch(e){ b.disabled = false; alert("Impossible (" + (e.message || e) + ")"); } };
+    w.appendChild(b); }
+  w.insertAdjacentHTML("beforeend", s.msgs.map(m => { const R = Object.entries(m.r || {});
+    return `<div style="align-self:flex-start;max-width:86%;background:color-mix(in srgb,var(--line) 60%,transparent);border-radius:16px 16px 16px 4px;padding:8px 12px;font-size:15px;line-height:1.35;overflow-wrap:anywhere${m.a ? ";border:1.5px solid #c9a24a" : ""}">`
+      + `<b style="display:block;font-size:12px;font-weight:600;opacity:.75;margin-bottom:2px">${escC(m.a ? "🎧 Alexis" : m.n)}<i style="font-style:normal;font-weight:400;opacity:.8;margin-left:6px">${quand(m.le)}</i></b>${escC(m.t).replace(/\n/g, "<br>")}`
+      + (R.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px">${R.map(([e, a]) => `<span style="font-size:13px;background:rgba(255,255,255,.75);color:#222;border-radius:10px;padding:1px 7px">${e} ${a.length}</span>`).join("")}</div>` : "") + `</div>`; }).join(""));
+  g.appendChild(w);
+}
 function render(){
   /* Best of : toujours en premier, et invisible tant qu'il est vide */
   const emptyBest = x => x.best && !x.photos.length && !(x.audioFavs && x.audioFavs.length);
@@ -393,11 +423,14 @@ function render(){
   const shown = sets.filter(x => !emptyBest(x));
   if(shown.length > 1 || (shown.length === 1 && shown[0] !== s)) sets.forEach((x,i) => { if(emptyBest(x)) return;
     const b = document.createElement("button");
-    b.className = "tab"; b.role = "tab"; b.textContent = x.name + " (" + (x.photos.length + (x.best && x.audioFavs ? x.audioFavs.length : 0)) + ")";   /* nombre de documents de l'onglet */
+    b.className = "tab"; b.role = "tab"; b.textContent = x.name + " (" + (x.chat ? x.msgs.length : x.photos.length + (x.best && x.audioFavs ? x.audioFavs.length : 0)) + ")";   /* nombre de documents de l'onglet */
     b.setAttribute("aria-selected", i === cur);
     b.addEventListener("click", () => { cur = i; BO.picked = true; render(); });
     $("tabs").appendChild(b);
   });
+  if(s.chat){ $("count").textContent = s.msgs.length + " message" + (s.msgs.length > 1 ? "s" : ""); document.querySelector(".dens").style.display = "none"; $("zip").style.display = "none";
+    const g = $("grid"); g.innerHTML = ""; $("status").innerHTML = ""; document.querySelectorAll(".boaudio,.defbar").forEach(x => x.remove()); renderChat(s, g); return; }
+  $("zip").style.display = "";
   $("count").textContent = s.photos.length + (s.audio ? " message" : s.video ? " vidéo" : s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");
   document.querySelector(".dens").style.display = s.video || s.audio ? "none" : "";
   $("zip").href = s.best || s.audio ? "#" : folderUrl(s.id);
@@ -499,7 +532,7 @@ function render(){
     b.addEventListener("click", () => { const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b);
     if(BO.role) cell.appendChild(heartBtn(p.id));
-    if(BO.role === "admin" && (s.guest || s.ecran)) cell.appendChild(ecrBtn(p.id, s.defis));
+    if(BO.role === "admin" && (s.guest || s.ecran) && !apresEvt()) cell.appendChild(ecrBtn(p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
     if(TK && (TK.has(p.id) || TR[p.id])){ const t = document.createElement("span"); t.className = "tritag" + (TK.has(p.id) ? " ok" : ""); t.textContent = TK.has(p.id) ? "✓ gardée" : "✕ " + (TRL[TR[p.id]] || ""); cell.appendChild(t); }
     if(s.best){ img.dataset.id = p.id; if(BO.bw.has(p.id)) cell.classList.add("autobw"); const mb = modeBtn(p, { cell, img, tw }); if(mb) cell.appendChild(mb); }
@@ -552,7 +585,7 @@ function renderDefis(s, list){
           cell.appendChild(rt); } }
       cell.appendChild(likeBtn(p.id)); grid.appendChild(cell); });
     sec.appendChild(grid); g.appendChild(sec); });
-  if(BO.role === "admin" && s.defis){ const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.textContent = "📺 Écran géant (projection automatique)"; b.style.cssText = "display:block;margin:0 auto 16px";
+  if(BO.role === "admin" && s.defis && !apresEvt()){ const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.textContent = "📺 Écran géant (projection automatique)"; b.style.cssText = "display:block;margin:0 auto 16px";
     b.onclick = async () => { const w = window.open("", "_blank"); try{ const j = await boCall({ action: "guestlink", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
       w.location.href = location.origin + location.pathname.replace(/[^/]*$/, "") + "defis-ecran.html?g=" + encodeURIComponent(rootId) + "&k=" + encodeURIComponent(j.k); }catch(e){ w && w.close(); alert("Lien impossible (" + (e.message || e) + ")"); } };
     g.prepend(b);
@@ -807,7 +840,7 @@ async function openLb(i){
         const cur = () => { const d = ps.currSlide && ps.currSlide.data; return d && d.fid; };
         /* toujours là sur les photos : la DNP d'Alexis pendant l'événement (ou pour Alexis), sinon l'imprimante de l'appareil du visiteur */
         const ok = f => { const p = f && PH.get(f); return !!(p && !isRawName(p.name) && /^image\/(jpeg|png)$/i.test(p.mimeType || "")); };
-        const dnp = () => IMPG.on || BO.role === "admin";
+        const dnp = () => (IMPG.on || BO.role === "admin") && !apresEvt();   // après la fête : la DNP n'est plus là, 🖨 = imprimante de l'appareil
         const chezSoi = () => { const d = ps.currSlide && ps.currSlide.data; if(!d) return;
           const w = window.open("", "_blank"); if(!w){ bulle("Autorisez les fenêtres pour imprimer", 3000); return; }
           w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Imprimer</title><style>@page{margin:0}html,body{margin:0;height:100%;background:#fff}body{display:flex;align-items:center;justify-content:center}img{max-width:100%;max-height:100vh;object-fit:contain}</style></head><body><img src="${String(d.src).replace(/"/g, "&quot;")}" onload="setTimeout(()=>print(),300)"></body></html>`);
@@ -917,7 +950,7 @@ async function openLb(i){
 }
 
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
-const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.guest ? (x.video ? 1.9 : 1.8) : x.audio ? 2.2 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.guest ? (x.video ? 1.9 : 1.8) : x.audio ? 2.2 : x.chat ? 2.3 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
 /* ★ Best of (clients et Alexis) ; ♥ = cœurs des visiteurs, à part */
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
@@ -1876,6 +1909,8 @@ async function start(){
     /* validité : 1 an après la date de l'événement, ou la date réglée par Alexis (description du dossier « Validité : AAAA-MM-JJ ») */
     { const m = (root.description || "").match(/validit[ée]\s*:\s*(\d{4})-(\d{2})-(\d{2})/i);
       const MO = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"], fr = (date || "").toLowerCase().match(/(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})/), fm = fr ? MO.indexOf(fr[2]) : -1;
+      EVJ = iso ? new Date(+iso[1], iso[2] - 1, +iso[3]) : fm >= 0 ? new Date(+fr[3], fm, +fr[1]) : null;
+      if(apresEvt()) ["boTpl", "boGsCap", "boGsBig"].forEach(id => { const e = $(id); if(e) e.hidden = true; });
       VALID = m ? new Date(+m[1], m[2] - 1, +m[3]) : iso ? new Date(+iso[1] + 1, +iso[2] - 1, +iso[3]) : fm >= 0 ? new Date(+fr[3] + 1, fm, +fr[1]) : null; showValid(); }
     document.title = title + (CONFIG.brand ? " · " + CONFIG.brand : "");
     { const ev = document.getElementById("boGsEv"); if(ev) ev.textContent = title + (date ? " · " + date : ""); }   // discret, en bas du cadre à capturer : on vérifie qu'on projette le bon événement
@@ -1920,6 +1955,7 @@ async function start(){
     render();
     boInit();
     reopenAfterSave();
+    chatTab();
   }catch(err){
     showMsg("Album indisponible", "Impossible d'ouvrir cet album pour le moment. Vérifiez le lien ou réessayez plus tard.");
     console.error(err);
