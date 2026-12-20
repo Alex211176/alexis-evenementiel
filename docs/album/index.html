@@ -525,19 +525,20 @@ function chDraw(bas){
   if(enBas) setTimeout(() => $("chW") && $("chW").scrollIntoView({ block: "end" }), 0);
   chVu();
 }
-/* 🕘 fil d'activité (Alexis et clients connectés) : cœurs, Best of, commentaires, retouches, suppressions, masquage, défis (script : action activite)
+/* 🕘 fil d'activité (tout le monde ; invités : sans suppressions, masquage ni retouches des autres invités, et seulement les photos qu'ils peuvent voir) : cœurs, Best of, commentaires, retouches, suppressions, masquage, défis (script : action activite)
    + envois des invités, déduits des photos (description « invite » + date de création), regroupés par personne et par quart d'heure */
-const AC = { list: null, at: 0, busy: false, f: "", qui: "", n: 150, tick: 0 };
+const AC = { list: null, at: 0, busy: false, role: null, f: "", qui: "", n: 150, tick: 0 };
 const AC_J = { "retouche": "a retouché ✎", "copie": "a fait une copie retouchée ✎", "copie invité": "a proposé une retouche ✎", "retouche invité gardée": "a gardé la retouche d'un invité ✓",
   "suppression": "a supprimé 🗑", "restauration": "a restauré une version ↺", "N&B régénérée": "a régénéré la version N&B", "couverture choisie": "a choisi la photo de couverture 🖼" };
 const AC_A = { like: "a aimé ♥", unlike: "a retiré son ♥", best: "a ajouté au Best of ★", unbest: "a retiré du Best of", swap: "a changé de version au Best of (couleur ↔ N&B)",
   com: "a commenté 💬", comdel: "a retiré un commentaire", prive: "a masqué au public 🔒", public: "a rendu visible au public 🔓", win: "a désigné le gagnant du défi 🏆", unwin: "a retiré le titre de gagnant" };
-const AC_F = [["", "Tout"], ["lk", "♥ Cœurs"], ["bo", "★ Best of"], ["cm", "💬 Commentaires"], ["ed", "✎ Retouches"], ["up", "📷 Envois"], ["del", "🗑 Suppressions"]];
+const AC_F = [["", "Tout"], ["lk", "♥ Cœurs"], ["bo", "★ Best of"], ["cm", "💬 Commentaires"], ["ed", "✎ Retouches"], ["up", "📷 Envois"], ["del", "🗑 Suppressions", 1]];
 const acCat = e => e.a === "like" || e.a === "unlike" ? "lk" : /^(un)?best$|^swap$/.test(e.a) ? "bo" : /^com/.test(e.a) ? "cm" : e.a === "up" ? "up"
   : e.a === "j" ? (e.j === "suppression" ? "del" : /retouche|copie|restauration|N&B/.test(e.j) ? "ed" : "x") : "x";
 function acLoad(force){
-  if(AC.busy || !BO.role || (!force && AC.list && Date.now() - AC.at < 30e3)) return; AC.busy = true;
-  boCall({ action: "activite", pw: BO.pw }).then(j => { if(j.ok){ AC.list = j.list || []; AC.at = Date.now(); if(sets[cur] && sets[cur].act) renderAct($("grid")); } })
+  if(AC.role !== BO.role){ AC.role = BO.role; AC.list = null; AC.qui = ""; force = true; }   /* changement de vue (👁) : le fil de ce rôle */
+  if(AC.busy || (!force && AC.list && Date.now() - AC.at < 30e3)) return; AC.busy = true; const r0 = BO.role;
+  boCall({ action: "activite", pw: BO.role ? BO.pw : "" }).then(j => { if(j.ok && AC.role === r0){ AC.list = j.list || []; AC.at = Date.now(); if(sets[cur] && sets[cur].act) renderAct($("grid")); } })
     .catch(() => {}).finally(() => { AC.busy = false; });
 }
 setInterval(() => { const s = sets[cur]; if(s && s.act && !document.hidden && !LBX) acLoad(); }, 15e3);
@@ -552,7 +553,8 @@ function acUploads(){
 function renderAct(g){
   if(!g) return; acLoad();
   const isImg = p => p && /^image\//.test(p.mimeType || "") ;
-  const all = AC.list ? AC.list.concat(acUploads()).sort((a, b) => b.t - a.t) : null;
+  const pub = p => { if(!p) return false; try{ return !JSON.parse(p.description || "{}").prive; }catch(e){ return true; } };
+  const all = AC.list ? AC.list.concat(acUploads()).filter(e => BO.role || pub(PH.get(e.id))).sort((a, b) => b.t - a.t) : null;
   const qui = all ? [...new Set(all.map(e => e.par).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")) : [];
   const L = (all || []).filter(e => (!AC.f || acCat(e) === AC.f) && (!AC.qui || e.par === AC.qui));
   const vis = L.slice(0, AC.n), photos = [], idx = new Map();
@@ -564,7 +566,7 @@ function renderAct(g){
   const det = e => e.a === "com" || e.a === "comdel" ? "« " + e.x + " »" : e.a === "win" && e.x ? e.x : e.a === "j" && e.x ? e.x : "";
   let h = `<div id="actG" style="grid-column:1/-1;max-width:680px;width:100%;margin:0 auto">
     <p style="text-align:center;font-size:14px;color:var(--soft);margin:0 0 10px">🕘 Tout ce qui se passe sur les photos de l'album, du plus récent au plus ancien. Touchez une photo pour l'ouvrir en grand.</p>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 0 8px">${AC_F.map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${AC.f === k}">${t}</button>`).join("")}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 0 8px">${AC_F.filter(x => BO.role || !x[2]).map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${AC.f === k}">${t}</button>`).join("")}</div>
     ${qui.length > 1 ? `<div style="text-align:center;margin:0 0 14px"><select data-q style="font:inherit;font-size:15px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:inherit"><option value="">👤 Tout le monde</option>${qui.map(n => `<option ${n === AC.qui ? "selected" : ""}>${escC(n)}</option>`).join("")}</select></div>` : ""}`;
   if(!all) h += `<p style="text-align:center;color:var(--soft)">Chargement…</p>`;
   else if(!L.length) h += `<p style="text-align:center;color:var(--soft);margin:20px 0">Rien pour l'instant.</p>`;
@@ -1242,10 +1244,8 @@ function rebuildBest(){
     sets.push({ id: BO.bestId || rootId, name: "Best of", photos: ph, best: true, audioFavs: af, audioSet: as });
     sets.sort((a,b) => rank(a) - rank(b));
   }
-  /* 🕘 onglet « Activité » : Alexis et clients connectés */
-  const hasAct = sets.some(x => x.act);
-  if(BO.role && !hasAct && sets.length){ sets.push({ id: "act", name: "Activité", act: true, photos: [] }); sets.sort((a,b) => rank(a) - rank(b)); }
-  if(!BO.role && hasAct) sets = sets.filter(x => !x.act);
+  /* 🕘 onglet « Activité » : tout le monde (les invités en voient une version réduite) */
+  if(!sets.some(x => x.act) && sets.some(x => !x.chat && x.photos.length)){ sets.push({ id: "act", name: "Activité", act: true, photos: [] }); sets.sort((a,b) => rank(a) - rank(b)); }
   cur = curSet && curSet.best ? Math.max(0, sets.findIndex(x => x.best)) : Math.max(0, sets.indexOf(curSet));
 }
 function heartBtn(id){

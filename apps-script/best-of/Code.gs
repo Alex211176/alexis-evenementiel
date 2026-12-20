@@ -52,11 +52,12 @@ function handle_(req) {
     const [al, vue] = v.split('|'), d = espData_(al) || {}, p = ((d.prog || {})[vue]) || {}; return p.data ? { ok: true, vue: vue, data: p.data, le: p.le || '' } : { ok: false, error: 'lien' }; }
   if (req.action === 'unshort') { const u = props_().getProperty('L_' + String(req.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return u ? { ok: true, url: u } : { ok: false, error: 'lien' }; }
   /* cœurs ♥ des visiteurs (sans mot de passe, au nom de la personne) : distincts du Best of des clients */
-  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel' || req.action === 'impgal' || req.action === 'impdemg' || req.action === 'chatvue' || req.action === 'gedit' || /^gchat(post|del|reac)$/.test(req.action)) {
+  if (req.action === 'likes' || req.action === 'like' || req.action === 'parties' || req.action === 'coms' || req.action === 'comget' || req.action === 'com' || req.action === 'comdel' || req.action === 'impgal' || req.action === 'impdemg' || req.action === 'chatvue' || req.action === 'gedit' || req.action === 'activite' || /^gchat(post|del|reac)$/.test(req.action)) {
     const al = String(req.album || ''); if (!/^[\w-]{10,}$/.test(al)) return { ok: false, error: 'album' };
     try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
     if (req.action === 'likes') return Object.assign(likes_(al, String(req.name || '')), { ged: gedOn_(al) });   // + retouche ouverte aux invités ?
-    if (req.action === 'gedit') return gedSave_(al, req);   // ✎ retouche d'un invité : toujours enregistrée en copie dans « Retouches des invités »
+    if (req.action === 'gedit') return gedSave_(al, req);
+    if (req.action === 'activite') return actGet_(al, !!role_(al, String(req.pw || '')));   // 🕘 onglet « Activité » : tout le monde ; les invités ne voient pas les suppressions, le masquage ni les retouches des autres invités   // ✎ retouche d'un invité : toujours enregistrée en copie dans « Retouches des invités »
     if (req.action === 'impgal') { const c = impConf_(al); return { ok: true, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }; }   // 🖨 bouton Imprimer de la galerie
     if (req.action === 'impdemg') return impDemG_(al, req);
     if (req.action === 'chatvue') return chatGet_(al, req, false);   // 💬 le chat vit dans la galerie (onglet « Chat ») : lecture…
@@ -162,7 +163,6 @@ function handle_(req) {
 
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
   if (req.action === 'espget') return espGet_(album, role);
-  if (req.action === 'activite') return actGet_(album);   // 🕘 onglet « Activité » de la galerie (Alexis et clients connectés)
   if (req.action === 'jeucat') return jeuCat_();
   if (req.action === 'musiques') {   // base musicale d'Alexis (export de sa bibliothèque Bingo Disco, chemins Dropbox) ; les clients ne voient que les Playlists 320 kbps
     const it = espFolder_().getFilesByName('musiques-12mois.json'); if (!it.hasNext()) return { ok: false, error: 'base absente' };
@@ -1860,13 +1860,15 @@ function act_(album, e) {
   try { const f = actFile_(album, true); let L = []; try { L = JSON.parse(f.getBlob().getDataAsString()) || []; } catch (x) {}
     L.push(Object.assign({ t: Date.now() }, e)); f.setContent(JSON.stringify(L.slice(-3000))); } catch (err) { console.warn('activite', err); }
 }
-function actGet_(album) {
+const ACT_PUB = { like: 1, unlike: 1, best: 1, unbest: 1, swap: 1, com: 1, win: 1, unwin: 1 }, ACT_PUBJ = { 'retouche': 1, 'retouche invité gardée': 1, 'couverture choisie': 1 };
+function actGet_(album, full) {
   const out = [], pd = s => { try { return Utilities.parseDate(String(s), 'Europe/Paris', "yyyy-MM-dd HH'h'mm'm'ss").getTime(); } catch (e) { return 0; } };
   const f = actFile_(album, false); if (f) try { (JSON.parse(f.getBlob().getDataAsString()) || []).forEach(e => out.push(e)); } catch (e) {}
   journal_(album).forEach(j => { const t = pd(j.le); if (t) out.push({ t: t, a: 'j', j: j.action, id: j.newId || j.histId || '', nm: j.newName || j.name || '', par: j.par || '', r: j.role || '', x: j.ops || '', n: j.n || 0 }); });
   const c = comData_(album).c; Object.keys(c).forEach(id => (c[id] || []).forEach(m => { const t = pd(m.le); if (t) out.push({ t: t, a: 'com', id: id, par: m.n, x: m.t }); }));
   out.sort((a, b) => b.t - a.t);
-  return { ok: true, list: out.slice(0, 1500) };
+  const L = full ? out : out.filter(e => e.a === 'j' ? ACT_PUBJ[e.j] : ACT_PUB[e.a]).map(e => e.a === 'j' ? Object.assign({}, e, { x: '' }) : e);
+  return { ok: true, list: L.slice(0, 1500) };
 }
 const likeKey_ = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /* 💬 commentaires des visiteurs sur les photos (au nom de la personne, comme les cœurs) : _apercus/_commentaires.json { c: { id: [{ n, t, le }] } } */
