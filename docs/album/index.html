@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Galerie photo</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="/espace/icone-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
@@ -288,6 +290,7 @@ const CONFIG = {
   site:   "https://alexisevenementiel.fr",       // lien du pied de page
   contact:"",                                 // ex. "contact@monsite.fr · 06 00 00 00 00" (pied de page)
   defaultFolder: "",                          // optionnel : dossier affiché si le lien n'en précise pas
+  onesignal: "",                              // 🔔 App ID OneSignal (notifications du chat) ; vide = bouton 🔔 masqué
   bestApi: "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec"                                 // URL du script Google « Best of » (…/exec) ; vide = fonction masquée
 };
 /* Lien à envoyer aux clients :  galerie.html?g=ID_DU_DOSSIER_PARENT
@@ -468,6 +471,34 @@ function renderChat(s, g){
     CH.ouvert = CH.ouvert === id ? "" : id; chDraw(); });
   chDraw(true);
 }
+/* 🔔 notifications des nouveaux messages (OneSignal) : chacun s'abonne ou se désabonne ; tags chat = album, cu = son empreinte (pour ne pas recevoir ses propres messages) */
+const OS = { p: null, on: null };
+function osCharger(){
+  if(OS.p) return OS.p;
+  OS.p = new Promise((ok, ko) => { window.OneSignalDeferred = window.OneSignalDeferred || [];
+    const sc = document.createElement("script"); sc.src = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js"; sc.defer = true; sc.onerror = () => ko(new Error("chargement")); document.head.appendChild(sc);
+    window.OneSignalDeferred.push(async O => { try{ await O.init({ appId: CONFIG.onesignal, serviceWorkerPath: "album/OneSignalSDKWorker.js", serviceWorkerParam: { scope: "/album/" } }); ok(O); }catch(e){ ko(e); } }); });
+  OS.p.catch(() => { OS.p = null; }); return OS.p;
+}
+async function osEtat(){ try{ const O = await osCharger(); const t = await O.User.getTags(); OS.on = !!(O.Notifications.permission && O.User.PushSubscription.optedIn && t && t.chat === rootId); }catch(e){ OS.on = false; } chDraw(); }
+function chCloche(A){
+  if(!CONFIG.onesignal || CH.off) return;
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent), app = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.style.cssText = "margin:0 0 10px";
+  if(OS.on === null && !(ios && !app)){ OS.on = false; if(localStorage.getItem("os_" + rootId)) osEtat(); }
+  b.textContent = OS.on ? "🔕 Ne plus être prévenu des nouveaux messages" : "🔔 Me prévenir des nouveaux messages";
+  b.onclick = async () => {
+    if(ios && !app){ alert("Sur iPhone, les notifications passent par l'icône de l'album :\n1. Touchez Partager ⎋ en bas de Safari\n2. « Sur l'écran d'accueil »\n3. Ouvrez l'album depuis cette icône, onglet Chat, puis 🔔."); return; }
+    b.disabled = true; b.textContent = "…";
+    try{ const O = await osCharger();
+      if(OS.on){ await O.User.removeTags(["chat", "cu"]); await O.User.PushSubscription.optOut(); OS.on = false; localStorage.removeItem("os_" + rootId); }
+      else { if(!O.Notifications.isPushSupported()) throw new Error("ce navigateur ne gère pas les notifications");
+        await O.Notifications.requestPermission(); if(!O.Notifications.permission) throw new Error("notifications refusées dans les réglages du téléphone");
+        await O.User.PushSubscription.optIn(); await O.User.addTags({ chat: rootId, cu: CH.moi || "?" }); OS.on = true; localStorage.setItem("os_" + rootId, "1"); } }
+    catch(e){ alert("Impossible : " + (e.message || e)); }
+    chDraw(); };
+  A.appendChild(b);
+}
 function chDraw(bas){
   const L = $("chL"); if(!L) return;
   const enBas = bas || innerHeight + scrollY > document.body.scrollHeight - 160;
@@ -477,6 +508,7 @@ function chDraw(bas){
   if(chAdmin()){ const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = CH.off ? "🔓 Rouvrir le chat" : "🔒 Clôturer le chat (il reste lisible)";
     b.onclick = async () => { if(!CH.off && !confirm("Clôturer le chat ?\nPlus personne ne pourra y écrire ; les messages restent visibles.")) return; b.disabled = true; await chEcrit({ op: CH.off ? "on" : "off" }); b.disabled = false; };
     A.appendChild(b); }
+  chCloche(A);
   L.innerHTML = !CH.l.length ? `<p style="text-align:center;color:var(--soft);margin:20px 0">Aucun message pour l'instant. Lancez la conversation !</p>`
     : CH.l.map(m => { const mien = chMien(m), R = Object.entries(m.r || {}), peutSup = mien || chAdmin();
       return `<div data-id="${escC(m.id)}" style="align-self:${mien ? "flex-end" : "flex-start"};max-width:86%;cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:${mien ? "16px 16px 4px 16px" : "16px 16px 16px 4px"};padding:8px 12px;font-size:15px;line-height:1.35;overflow-wrap:anywhere;${mien ? "background:#1f2a24;color:#fff" : "background:color-mix(in srgb,var(--line) 60%,transparent)"}${m.a ? ";border:1.5px solid #c9a24a" : ""}">`
