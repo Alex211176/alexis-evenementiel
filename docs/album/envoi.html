@@ -247,7 +247,7 @@ function moi(){
   if(r && r.m !== "sf1"){ store.set(MK, ""); r = null; }   // selfie fait avec l'ancienne reconnaissance : on le refait (plus fiable)
   if(r && !r.fini){   // recherche interrompue : reprise
     box.innerHTML = `<h2>Recherche de vos photos</h2><p>${(r.ids || []).length} photo(s) trouvée(s) jusqu'ici. La recherche s'est arrêtée avant la fin.</p><button class="btn" type="button" id="moiCt">Reprendre la recherche</button><button class="btn alt" type="button" id="moiDel">Effacer mon selfie</button><p class="note" id="moiSt"></p>`;
-    $("moiCt").onclick = async () => { $("moiCt").disabled = true; try{ const V = await import("./visages.js?v=4"); const st = t => $("moiSt").textContent = t; await V.charger(false, st); await lancer(r, V, box, st); }catch(e){ $("moiSt").textContent = "Reprise impossible (" + (e.message || e) + "). Réessayez avec une bonne connexion."; $("moiCt").disabled = false; } };
+    $("moiCt").onclick = async () => { $("moiCt").disabled = true; try{ const V = await import("./visages.js?v=5"); const st = t => $("moiSt").textContent = t; await V.charger(false, st); await lancer(r, V, box, st); }catch(e){ $("moiSt").textContent = "Reprise impossible (" + (e.message || e) + "). Réessayez avec une bonne connexion."; $("moiCt").disabled = false; } };
     $("moiDel").onclick = async () => { try{ if(r.sid) await call({ action: "faceerase", sid: r.sid }); }catch(e){} store.set(MK, ""); moi(); };
     return; }
   if(r){ const ids = r.ids || [];
@@ -284,12 +284,12 @@ function moi(){
     /* actualiser : photos ajoutées depuis (analysées par Alexis ou à analyser sur ce téléphone) */
     $("moiUp").onclick = async () => { $("moiUp").disabled = true;
       try{ if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [] }); if(j.ok){ r.ids = uniq(j.matches.map(m => m.id)).filter(x => !r.non.includes(x)); r.vu = Array.from(new Set((r.vu || []).concat(j.done || []))); } }
-        r.fini = false; store.set(MK, JSON.stringify(r)); const V = await import("./visages.js?v=4"); await V.charger(false, st); await surTel(r, V, box);
+        r.fini = false; store.set(MK, JSON.stringify(r)); const V = await import("./visages.js?v=5"); await V.charger(false, st); await surTel(r, V, box);
       }catch(e){ st("Actualisation impossible (" + (e.message || e) + ")."); $("moiUp").disabled = false; } };
     /* selfie supplémentaire (3 au plus) : la recherche tient compte de tous, donc retrouve plus de photos */
     if($("moiAdd")){ $("moiAdd").onclick = () => { $("moiF2").value = ""; $("moiF2").click(); };
       $("moiF2").onchange = async () => { const f = $("moiF2").files[0]; if(!f) return; $("moiAdd").disabled = true;
-        try{ const V = await import("./visages.js?v=4"); await V.charger(false, st); st("Analyse de votre visage…");
+        try{ const V = await import("./visages.js?v=5"); await V.charger(false, st); st("Analyse de votre visage…");
           const me = await V.selfie(f); if(!me || me.profil){ st(me ? "Ce selfie est trop de profil : tournez-vous un peu plus vers l'objectif." : "Aucun visage détecté sur ce selfie. Réessayez bien éclairé."); $("moiAdd").disabled = false; return; }
           r.d = r.d + "," + me.d;
           if(r.sid){ const j = await call({ action: "facefb", sid: r.sid, oui: [], non: [], ref: me.d }); if(j.ok){ r.ids = uniq(j.matches.map(m => m.id)).filter(x => !r.non.includes(x)); r.vu = j.done || []; } else r.vu = []; } else r.vu = [];
@@ -306,7 +306,7 @@ function moi(){
   $("moiOk").onchange = () => { $("moiGo").disabled = !$("moiOk").checked; };
   $("moiGo").onclick = () => { $("moiF").value = ""; $("moiF").click(); };
   $("moiF").onchange = async () => { const f = $("moiF").files[0]; if(!f) return; const st = t => $("moiSt").textContent = t; $("moiGo").disabled = true;
-    try{ const V = await import("./visages.js?v=4"); await V.charger(false, st); st("Analyse de votre visage…");
+    try{ const V = await import("./visages.js?v=5"); await V.charger(false, st); st("Analyse de votre visage…");
       const me = await V.selfie(f); if(!me || me.profil){ st(me ? "Visage de profil : reprenez un selfie bien de face, regard vers l'objectif." : "Aucun visage détecté. Reprenez un selfie de face, bien éclairé."); $("moiGo").disabled = false; return; }
       /* mémorisé tout de suite : si la page est rechargée, la recherche reprend sans refaire le selfie */
       const R = { m: V.M, pend: true, jpg: me.jpg, who: (($("who") || {}).value || store.get("invite_nom") || "").trim() || "Invité", sid: "", ids: [], le: Date.now(), d: me.d, vu: [], fini: false };

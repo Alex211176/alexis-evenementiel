@@ -315,6 +315,7 @@ function handle_(req) {
   if (req.action === 'head') return head_(album, req);
   if (req.action === 'dupscan') return { ok: true, files: albumFiles_(album).map(f => ({ id: f.id, name: f.name, folder: f.folder, mime: f.mimeType, md5: f.md5, size: +f.size || 0,
     dur: f.videoMediaMetadata ? +f.videoMediaMetadata.durationMillis || 0 : 0, w: (f.imageMediaMetadata || f.videoMediaMetadata || {}).width || 0, h: (f.imageMediaMetadata || f.videoMediaMetadata || {}).height || 0, desc: f.description || '' })) };
+  if (req.action === 'facebo') return faceBo_(album, req);   // 🙂 visages pour le Best of : Alexis et clients connectés seulement (jamais le lien invités)
   if (req.action === 'file') return file_(album, String(req.fileId || ''));
 
   const lock = LockService.getScriptLock();
@@ -936,6 +937,18 @@ function faceFb_(album, sid, oui, non, ref) {
   m.photos = out.concat((m.photos || []).filter(x => x.tel && m.non.indexOf(x.id) < 0 && !out.some(o => o.id === x.id)));
   metaPut_(folder, sid, m);
   return { ok: true, matches: m.photos, oui: m.oui, non: m.non, done: Object.keys(d.f) };
+}
+/* 🙂 Best of : Alexis ou les clients connectés cherchent les photos d'une ou plusieurs personnes à partir d'une photo
+   choisie dans leur galerie (selfie ou autre). Rien n'est enregistré : comparaison seule avec les photos déjà analysées.
+   descs : une entrée par personne (1 à 3 empreintes séparées par des virgules). */
+function faceBo_(album, req) {
+  const m = String(req.m || ''), d = facesData_(album), ids = d.m === m ? Object.keys(d.f) : [], max = faceMax_(m);
+  const P = (Array.isArray(req.descs) ? req.descs : []).slice(0, 12).map(s => refs_(s).map(x => unpack_(x, m)));
+  const F = ids.map(id => ({ id: id, v: d.f[id].map(fc => unpack_(fc[4], m)) }));
+  const res = P.map(R => { const out = []; if (!R.length) return out;
+    F.forEach(p => { let best = 9; p.v.forEach(v => R.forEach(r => { const s = dist_(r, v); if (s < best) best = s; })); if (best < max) out.push({ id: p.id, d: Math.round(best * 1000) / 1000 }); });
+    return out.sort((a, b) => a.d - b.d); });
+  return { ok: true, res: res, done: ids };
 }
 function faceErase_(album, sid) {
   const f = selfieFile_(album, sid); if (!f) return { ok: true, gone: true };

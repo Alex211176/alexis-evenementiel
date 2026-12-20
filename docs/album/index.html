@@ -156,7 +156,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 .bom details.sec>summary::after{content:"›";opacity:.5;transition:transform .2s}
 .bom details.sec[open]>summary::after{transform:rotate(90deg)}
 .bom details.sec[open]{padding-bottom:12px}
-.bom details.sec:has(>#boOgm[hidden]),.bom details.sec:has(>#boDup[hidden]){display:none}
+.bom details.sec:has(>#boOgm[hidden]),.bom details.sec:has(>#boDup[hidden]),.bom details.sec:has(>#boVis[hidden]){display:none}
 .bom details.sec>div>b:first-child{display:none}
 #boGst,#boFc,#boCfgB{display:none!important}
 .bom details.sec>div{margin:0!important;padding:0!important;border:0!important}
@@ -213,6 +213,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <p id="boSt" hidden></p>
   <details class="sec" id="boLivre" hidden><summary>🎙 Livre d'or audio</summary><div id="boOgm" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boOgmB">🎙 Message d'accueil du livre d'or</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Les invités l'entendent avant de laisser leur message vocal. Le nouveau remplace l'ancien, qui reste récupérable.</p><div id="boOgmR" style="margin-top:8px"></div></div></details>
   <details class="sec"><summary>🧹 Doublons</summary><div id="boDup" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boDupB">Chercher les doublons</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Photos et vidéos en double dans l'album (copies identiques ou presque). Supprimer les range dans le dossier caché, récupérables.</p></div></details>
+  <details class="sec"><summary>🙂 Photos oubliées (par visage)</summary><div id="boVis" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boVisB">🙂 Retrouver les photos d'une personne</button><p style="font-size:12px;margin:4px 0 0;opacity:.75">Choisissez dans votre galerie un selfie ou une photo de la personne : toutes les photos de l'album où elle apparaît s'affichent, prêtes à ajouter au Best of. La photo choisie reste sur votre appareil.</p></div></details>
   <div id="boAdm" hidden style="display:grid;gap:12px">
     <details class="sec" id="boTpl"><summary>🖼 Templates photobooth <small style="opacity:.6">🔒 visible par toi seul</small></summary><div style="margin-top:10px">
       <p style="font-size:13px;margin:0 0 8px;opacity:.8">Tes fonds LumaBooth (JPG/PNG). Les cases photo (aplats de couleur) sont repérées toutes seules. Chaque photo envoyée par un invité est placée dans un fond : la version photobooth va dans l'onglet « Photobooth » et passe à l'écran.</p>
@@ -1139,7 +1140,7 @@ function boOpen(){
   $("boSt").textContent = logged ? (BO.role === "admin" ? "Connecté en tant qu'Alexis." : "Vous êtes connectés.") + " " + BO.favs.size + " photo" + (BO.favs.size > 1 ? "s" : "") + " dans le Best of." : "";
   $("boOgm").hidden = !logged; $("boOgmR").innerHTML = "";
   /* 🎙 livre d'or : seulement si la prestation est prévue sur la fiche de l'événement */
-  if(logged) boCall({ action: "parties" }).then(j => { $("boLivre").hidden = !(j.ok && j.livre !== false); }).catch(() => { $("boLivre").hidden = false; }); $("boDup").hidden = !logged;
+  if(logged) boCall({ action: "parties" }).then(j => { $("boLivre").hidden = !(j.ok && j.livre !== false); }).catch(() => { $("boLivre").hidden = false; }); $("boDup").hidden = !logged; $("boVis").hidden = !logged;
   if(BO.role === "admin") tplCharger();
   $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boNbSt").textContent = "";
   if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe client n'est encore défini pour cet album.";
@@ -1357,6 +1358,85 @@ async function dupPanel(){
         c.appendChild(b); row.lastElementChild.appendChild(c); });
       L.appendChild(row); });
   }catch(e){ st("Recherche impossible (" + (e.message || e) + ")."); }
+}
+/* 🙂 Photos oubliées : Alexis ou les clients connectés choisissent dans leur galerie un selfie ou une photo d'une personne
+   (pas de photo prise en direct, contrairement aux invités) ; on affiche toutes les photos de l'album où elle apparaît, avec ★ pour le Best of.
+   Réservé aux personnes connectées (le script refuse sans mot de passe). Rien n'est enregistré : ni la photo, ni le visage. */
+const VISP = [];   // personnes recherchées pendant la visite : { img, d, ids }
+async function visPanel(){
+  if(!BO.role) return;
+  const d = document.createElement("div"); d.className = "bom"; d.style.zIndex = "200000";
+  d.innerHTML = `<form onsubmit="return false" style="max-width:860px;width:96vw"><h3 style="margin:0 0 6px;font-weight:400">🙂 Photos oubliées</h3>
+    <p style="font-size:14px;margin:0">Choisissez un selfie ou une photo de la personne dans votre galerie : les photos de l'album où elle apparaît s'affichent. Touchez ★ pour l'ajouter au Best of.</p>
+    <div class="row" style="justify-content:flex-start"><label class="btn" style="cursor:pointer">＋ Choisir une photo dans la galerie<input type="file" id="vsF" accept="image/*" hidden></label></div>
+    <p id="vsSt" style="font-size:14px;margin:0"></p><div id="vsPick"></div><div id="vsL"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn" id="vsX">Fermer</button></div></form>`;
+  document.body.appendChild(d);
+  const $d = s => d.querySelector(s), st = t => $d("#vsSt").textContent = t;
+  const close = () => { d.remove(); if(sets[cur] && sets[cur].best) render(); else refreshHearts(); };
+  $d("#vsX").onclick = close; d.addEventListener("click", e => { if(e.target === d) close(); });
+  const albumPh = () => sets.filter(x => !x.best && !x.video && !x.audio && !x.raw && !/n(oir)?\s*&?\s*b/i.test(x.name)).flatMap(x => x.photos).filter(p => !String(p.id).startsWith("tmp") && (p.mimeType || "").startsWith("image/"));
+  let V = null, done = null;
+  const charger = async () => { if(!V){ V = await import("./visages.js?v=5"); } await V.charger(false, st); return V; };
+  /* comparaison côté serveur, avec les photos déjà analysées par Alexis */
+  const chercher = async () => {
+    const j = await boCall({ action: "facebo", pw: BO.pw, m: V.M, descs: VISP.map(p => p.d) }); if(!j.ok) throw new Error(boErr(j.error));
+    done = new Set(j.done); VISP.forEach((p, i) => { p.ids = [...new Set((p.tel || []).concat((j.res[i] || []).map(x => x.id)))]; }); };
+  const dessin = () => {
+    const L = $d("#vsL"); L.innerHTML = "";
+    const all = albumPh(), reste = done ? all.filter(p => !done.has(p.id)) : [];
+    if(VISP.length && reste.length && !VISP.scan){ const r = document.createElement("div"); r.style.cssText = "padding:10px;border-radius:10px;background:color-mix(in srgb,var(--line,#ddd) 40%,transparent);margin:6px 0";
+      r.innerHTML = `<p style="font-size:13px;margin:0 0 6px">${reste.length} photo${reste.length > 1 ? "s" : ""} pas encore analysée${reste.length > 1 ? "s" : ""}${BO.role === "admin" ? "" : " par Alexis"}. Les analyser maintenant sur cet appareil (quelques minutes, gardez la page ouverte) ?</p><button type="button" class="btn">🔍 Analyser ces photos</button>`;
+      r.querySelector("button").onclick = () => scan(reste); L.appendChild(r); }
+    VISP.forEach((p, i) => {
+      const ids = p.ids || [], hors = ids.filter(id => !favOf(id));
+      const b = document.createElement("div"); b.style.cssText = "border-top:1px solid var(--line,#ddd);padding:10px 0";
+      b.innerHTML = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><img alt="" src="${p.img}" style="width:56px;height:56px;border-radius:50%;object-fit:cover"><div style="flex:1;font-size:14px"><b>${ids.length} photo${ids.length > 1 ? "s" : ""}</b>${ids.length ? " · " + (hors.length ? hors.length + " pas encore dans le Best of" : "toutes déjà dans le Best of ✓") : " (essayez une autre photo, de face et nette)"}</div>
+        ${hors.length ? '<button type="button" class="btn" data-all style="min-height:34px;padding:0 10px;font-size:13px">★ Tout ajouter</button>' : ""}<button type="button" class="btn" data-del title="Retirer cette personne" style="min-height:34px;padding:0 10px;font-size:13px">✕</button></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px"></div>`;
+      const g = b.lastElementChild;
+      ids.slice().sort((x, y) => (favOf(x) ? 1 : 0) - (favOf(y) ? 1 : 0)).forEach(id => {   // celles qui manquent au Best of d'abord
+        const c = document.createElement("div"); c.className = "cell"; c.style.cssText = "position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden";
+        c.innerHTML = `<a href="${big(id)}" target="_blank" rel="noopener"><img alt="" loading="lazy" src="${thumb(id, 300)}" style="width:100%;height:100%;object-fit:cover;display:block"></a>`;
+        c.appendChild(heartBtn(id)); g.appendChild(c); });
+      b.querySelector("[data-del]").onclick = () => { VISP.splice(i, 1); dessin(); };
+      const ba = b.querySelector("[data-all]");
+      if(ba) ba.onclick = async () => { if(!confirm("Ajouter ces " + hors.length + " photo" + (hors.length > 1 ? "s" : "") + " au Best of ? Vérifiez d'abord que c'est bien la bonne personne.")) return;
+        ba.disabled = true; for(const id of hors) if(!favOf(id)) toggleFav(id); dessin(); };
+      L.appendChild(b); });
+  };
+  /* photos pas encore préparées : analysées ici (et enregistrées pour la suite si c'est Alexis) */
+  const scan = async reste => {
+    VISP.scan = true; dessin();
+    try{ await charger(); const P = VISP.map(p => V.unpack(p.d)), pack = {}; let n = 0, t0 = Date.now();
+      for(const ph of reste){
+        try{ const f = await V.visages(`https://lh3.googleusercontent.com/d/${encodeURIComponent(ph.id)}=s1280`); pack[ph.id] = f;
+          f.forEach(fc => { const v = V.unpack(fc[4]); P.forEach((r, i) => { let s = 0; for(let k = 0; k < 128; k++){ const x = v[k] - r[k]; s += x * x; }
+            if(Math.sqrt(s) < V.SEUIL){ const q = VISP[i]; if(q){ q.tel = q.tel || []; if(!q.tel.includes(ph.id)) q.tel.push(ph.id); if(!q.ids.includes(ph.id)) q.ids.push(ph.id); } } }); }); }catch(e){ console.warn(ph.name, e); }
+        n++; const rest = Math.round((Date.now() - t0) / n * (reste.length - n) / 60000);
+        st("Analyse " + n + "/" + reste.length + (n > 5 ? " · encore ~" + rest + " min" : "") + " — gardez cette page ouverte.");
+        if(BO.role === "admin" && Object.keys(pack).length >= 40){ const items = Object.assign({}, pack); Object.keys(pack).forEach(k => delete pack[k]); boCall({ action: "faceput", pw: BO.pw, m: V.M, items, drop: [] }).catch(() => {}); }
+        if(n % 10 === 0) dessin();
+      }
+      if(BO.role === "admin" && Object.keys(pack).length) boCall({ action: "faceput", pw: BO.pw, m: V.M, items: pack, drop: [] }).catch(() => {});
+      reste.forEach(p => done.add(p.id)); st("Analyse terminée.");
+    }catch(e){ st("Analyse impossible (" + (e.message || e) + ")."); }
+    VISP.scan = false; dessin();
+  };
+  $d("#vsF").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if(!f) return; $d("#vsPick").innerHTML = "";
+    try{ await charger(); st("Recherche des visages sur la photo…");
+      const L = await V.portraits(f);
+      if(!L.length){ st("Aucun visage trouvé sur cette photo. Essayez une photo plus nette, visage de face."); return; }
+      const ajout = async p => { $d("#vsPick").innerHTML = ""; VISP.push({ img: p.img, d: p.d, ids: [] }); st("Recherche dans l'album…");
+        try{ await chercher(); st(""); }catch(err){ st("Recherche impossible (" + (err.message || err) + ")."); } dessin(); };
+      if(L.length === 1){ if(L[0].profil) st("Visage de profil : la recherche sera moins fiable."); return ajout(L[0]); }
+      st("Plusieurs visages sur cette photo : touchez la personne à rechercher.");
+      const P = $d("#vsPick"); P.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;margin:4px 0";
+      L.forEach(p => { const b = document.createElement("button"); b.type = "button"; b.style.cssText = "border:2px solid var(--line,#ddd);border-radius:50%;padding:0;width:72px;height:72px;overflow:hidden;cursor:pointer;background:none" + (p.profil ? ";opacity:.6" : "");
+        b.innerHTML = `<img alt="Visage" src="${p.img}" style="width:100%;height:100%;object-fit:cover">`; b.onclick = () => ajout(p); P.appendChild(b); });
+    }catch(err){ console.error(err); st("La reconnaissance n'a pas pu se lancer (" + (err.message || err) + ")."); } };
+  if(VISP.length){ st("Mise à jour…"); try{ await charger(); await chercher(); st(""); }catch(e){ st(""); } }
+  dessin();
 }
 /* Enregistrement en arrière-plan : la retouche s'affiche tout de suite, l'envoi se fait ensuite. */
 const SAVING = { n: 0, el: null };
@@ -1635,7 +1715,7 @@ function boInit(){
     if(BO.fcBusy) return; BO.fcBusy = true;
     const b = $("boFcGo"), st = t => { $("boFcSt").textContent = t; const e = $("svs"); if(auto){ e.hidden = !t; e.textContent = t ? "🙂 " + t.split(" — ")[0] : ""; } }; b.disabled = true;
     try{
-      const V = await import("./visages.js?v=4"); await V.charger(true, auto ? () => {} : st);
+      const V = await import("./visages.js?v=5"); await V.charger(true, auto ? () => {} : st);
       const done = await fcStat(), all = fcSets().flatMap(x => x.photos).filter(p => !String(p.id).startsWith("tmp") && (p.mimeType || "").startsWith("image/"));
       if(BO.fcM && BO.fcM !== V.M) done.clear();   // empreintes de l'ancienne méthode : tout est refait
       const ids = new Set(all.map(p => p.id)), drop = [...done].filter(id => !ids.has(id)), todo = all.filter(p => !done.has(p.id));
@@ -1688,6 +1768,7 @@ function boInit(){
         try{ if(await envoyer(M, f)) fini(); else fp.textContent = "L'envoi n'a pas abouti."; }catch(e){ fp.textContent = "Fichier illisible (" + (e.message || e) + ")."; } }; }); });
   /* 🧹 Doublons : copies identiques (même empreinte Drive) et presque identiques (même signature visuelle : recompression WhatsApp, export iCloud…) */
   $("boDupB").addEventListener("click", () => dupPanel());
+  $("boVisB").addEventListener("click", () => visPanel());
   /* rubriques repliables : ouvrir « Photos des invités », « Visages » ou « Réglages de l'éditeur » charge son contenu (comme les anciens boutons) */
   [["boGs", "boGst"], ["boFcP", "boFc"], ["boCfg", "boCfgB"]].forEach(([p, b]) => { const el = $(p), d = el.closest("details");
     d.addEventListener("toggle", () => { if(d.open === el.hidden) $(b).click(); }); });

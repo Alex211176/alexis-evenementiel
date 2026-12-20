@@ -96,3 +96,15 @@ export async function distance(src, mes){
     for(const me of mes){ let s = 0; for(let i = 0; i < 128; i++){ const d = v[i] - me[i]; s += d * d; } best = Math.min(best, Math.sqrt(s)); } }
   return best;
 }
+/* Best of (Alexis et clients connectés) : tous les visages d'une photo choisie dans la galerie (selfie ou n'importe quelle photo),
+   chacun avec une petite vignette ronde pour choisir qui chercher. Rien n'est envoyé : seules les empreintes partent pour la comparaison. */
+export async function portraits(file){
+  const c = await image(file), out = [];
+  for(const r of (await detecter(c, .5)).filter(assez).slice(0, 20)){
+    const e = r.p, t = (e[2][0] - e[0][0]) / ((e[1][0] - e[0][0]) || 1), w = r.b[2] - r.b[0], h = r.b[3] - r.b[1], m = Math.max(w, h) * .35;
+    const x0 = Math.max(0, r.b[0] - m), y0 = Math.max(0, r.b[1] - m), cw = Math.min(c.width - x0, w + 2 * m), ch = Math.min(c.height - y0, h + 2 * m);
+    const s = document.createElement("canvas"); s.width = s.height = 160; const x = s.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, 160, 160);
+    const k = 160 / Math.max(cw, ch); x.drawImage(c, x0, y0, cw, ch, (160 - cw * k) / 2, (160 - ch * k) / 2, cw * k, ch * k);
+    out.push({ d: pack(await empreinte(c, r.p)), img: s.toDataURL("image/jpeg", .85), profil: !(t > .2 && t < .8), aire: w * h }); }
+  return out.sort((a, b) => b.aire - a.aire);
+}
