@@ -548,29 +548,73 @@ async function portrait(PC){
   box.innerHTML = `<h2>🎨 Portrait-robot</h2><p>Composez le portrait ${PC.hotes.length > 1 ? "des personnes fêtées" : "de " + esc(PC.hotes[0].n)} : il passera sur l'écran !</p><p class="note">Chargement…</p>`;
   let core, col; try{ core = await import("https://cdn.jsdelivr.net/npm/@dicebear/core@9/+esm"); col = await import("https://cdn.jsdelivr.net/npm/@dicebear/collection@9/+esm"); }
   catch(e){ box.querySelector(".note").textContent = "Le portrait-robot ne peut pas se charger ici."; return; }
-  const HAIR = ["2c1b18", "4a312c", "724133", "a55728", "b58143", "d6b370", "ecdcbf", "e8e1e1", "c93305", "f59797"], SKIN = ["ffdbb4", "edb98a", "fd9841", "d08b5b", "ae5d29", "614335"];
+  const HAIR = ["2c1b18", "4a312c", "724133", "a55728", "b58143", "d6b370", "ecdcbf", "e8e1e1", "9e9e9e", "ffffff", "c93305", "f59797", "e8459b", "7e4fd1", "3b6fd8", "2fb37c"], SKIN = ["fff0e1", "ffdbb4", "f1c9a5", "edb98a", "fd9841", "d08b5b", "ae5d29", "8d5524", "614335", "3b2219"];
   const CLOTH = ["262e33", "3c4f5c", "929598", "e6e6e6", "ffffff", "25557c", "5199e4", "65c9ff", "a7ffc4", "ff5c5c", "ff488e", "ffafb9", "ffffb1"];
+  const IRIS = ["", "5b3a1e", "8b5a2b", "a7773a", "4f8a3c", "6fae9a", "3d7fc1", "8fb8de", "7d8a96", "7b4fae"], BG = ["f3e9d8", "e3eef7", "f6e3ea", "e6f2e6", "fff3b0", "dcd3f5", "ffffff", "263238"];
+  const HATC = ["262e33", "5d4037", "a1887f", "e6e6e6", "c62828", "ff488e", "25557c", "65c9ff", "2e7d32", "f4c430", "7b4fae", "ffffff"];
   const TOPS = ["shortFlat", "shortRound", "shortWaved", "shortCurly", "theCaesar", "theCaesarAndSidePart", "sides", "shavedSides", "frizzle", "shaggy", "shaggyMullet", "fro", "froBand", "dreads", "dreads01", "dreads02", "curly", "curvy", "bob", "bun", "bigHair", "longButNotTooLong", "miaWallace", "straight01", "straight02", "straightAndStrand", "frida", "hat", "winterHat1", "winterHat02", "winterHat03", "winterHat04", "hijab", "turban"];
+  /* ajouts dessinés par-dessus les Avataaars (repère 280×280 ; tête : centre x 140, haut du crâne y 36, yeux y 112) */
+  const sh = a => `fill="#000" fill-opacity="${a}"`;
+  const HATS = {
+    casquette: h => `<path d="M80 68C80 30 104 12 140 12s60 18 60 56Z" fill="#${h}"/><path d="M140 12v56M110 18q-8 20-8 50M170 18q8 20 8 50" stroke="#000" stroke-opacity=".15" stroke-width="2" fill="none"/><circle cx="140" cy="13" r="5" fill="#${h}"/><circle cx="140" cy="13" r="5" ${sh(.2)}/><path d="M72 70Q140 52 208 70Q206 84 140 84Q74 84 72 70Z" fill="#${h}"/><path d="M72 70Q140 52 208 70Q206 84 140 84Q74 84 72 70Z" ${sh(.25)}/>`,
+    hautDeForme: h => `<path d="M100 58V6q40-8 80 0v52Z" fill="#${h}"/><path d="M100 40h80v12h-80Z" fill="#b71c1c"/><ellipse cx="140" cy="58" rx="74" ry="11" fill="#${h}"/><ellipse cx="140" cy="58" rx="74" ry="11" ${sh(.2)}/><path d="M110 10v44" stroke="#fff" stroke-opacity=".18" stroke-width="6"/>`,
+    borsalino: h => `<path d="M100 56C98 32 104 14 116 10q24 12 48 0c12 4 18 22 16 46Z" fill="#${h}"/><path d="M101 44h78l1 10h-80Z" ${sh(.45)}/><path d="M56 58Q140 34 224 58Q140 76 56 58Z" fill="#${h}"/><path d="M56 58Q140 76 224 58Q140 70 56 58Z" ${sh(.25)}/>`,
+    beret: h => `<ellipse cx="132" cy="40" rx="72" ry="25" transform="rotate(-8 132 40)" fill="#${h}"/><path d="M82 60Q140 48 198 54" stroke="#000" stroke-opacity=".25" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M126 17q1-9 9-11" stroke="#${h}" stroke-width="6" stroke-linecap="round" fill="none"/>`,
+    cowboy: h => `<path d="M102 54C100 26 108 8 122 8q18 10 36 0c14 0 22 18 20 46Z" fill="#${h}"/><path d="M102 42h76v10h-76Z" ${sh(.4)}/><path d="M40 36c16 24 60 28 100 28s84-4 100-28c-6 22-42 40-100 40S46 58 40 36Z" fill="#${h}"/><path d="M40 36c6 22 42 40 100 40s94-18 100-40c-10 26-50 32-100 32S50 62 40 36Z" ${sh(.25)}/>`,
+    couronne: h => `<path d="M96 60 92 14l24 22 24-30 24 30 24-22-4 46Z" fill="#${h}"/><path d="M95 50h90l-1 10H96Z" ${sh(.2)}/><circle cx="92" cy="14" r="5" fill="#e53935"/><circle cx="140" cy="6" r="6" fill="#1e88e5"/><circle cx="188" cy="14" r="5" fill="#e53935"/><circle cx="118" cy="55" r="3.5" fill="#43a047"/><circle cx="140" cy="55" r="3.5" fill="#e53935"/><circle cx="162" cy="55" r="3.5" fill="#43a047"/>`,
+    fete: h => `<path d="M98 60 150 12l38 46Z" fill="#${h}"/><path d="M118 46l10-10M136 54l18-18M162 56l12-12M146 28l6-6" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M98 60q46 8 90-2" stroke="#000" stroke-opacity=".2" stroke-width="4" fill="none"/><circle cx="150" cy="14" r="10" fill="#f4c430"/>`,
+    noel: h => `<path d="M84 56C88 22 122 4 160 10c28 6 44 30 52 62l-16 4c-6-22-14-34-26-38l20 20Z" fill="#${h}"/><rect x="78" y="46" width="124" height="18" rx="9" fill="#fff"/><circle cx="204" cy="78" r="11" fill="#fff"/>`,
+    noeud: h => `<path d="M84 70Q86 20 140 22T196 70" stroke="#${h}" stroke-width="7" fill="none"/><path d="M172 36l-30-16v30ZM172 36l30-18v32Z" fill="#${h}"/><path d="M172 36l-30-16v30ZM172 36l30-18v32Z" ${sh(.12)}/><circle cx="172" cy="36" r="7" fill="#${h}"/><circle cx="172" cy="36" r="7" ${sh(.25)}/>`,
+    fleurs: h => [200, 222, 245, 270, 295, 318, 340].map((a, i) => { const r = a * Math.PI / 180, x = 140 + 64 * Math.cos(r), y = 64 + 32 * Math.sin(r), c = ["#" + h, "#fff", "#ffb3c7"][i % 3];
+      return `<path d="M${x - 14} ${y + 6}q8-6 14 0q-6 8-14 0Z" fill="#4caf50"/>` + [0, 72, 144, 216, 288].map(p => `<circle cx="${(x + 6 * Math.cos(p * Math.PI / 180)).toFixed(1)}" cy="${(y + 6 * Math.sin(p * Math.PI / 180)).toFixed(1)}" r="5" fill="${c}"/>`).join("") + `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="#f4c430"/>`; }).join("")
+  };
+  const EXTRAS = {
+    rousseur: () => [[104, 128], [110, 133], [116, 128], [100, 134], [112, 138], [164, 128], [170, 133], [176, 128], [180, 134], [168, 138]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#8d4a24" fill-opacity=".55"/>`).join(""),
+    joues: () => `<ellipse cx="102" cy="138" rx="13" ry="7" fill="#ff5c7a" fill-opacity=".3"/><ellipse cx="178" cy="138" rx="13" ry="7" fill="#ff5c7a" fill-opacity=".3"/>`,
+    grain: () => `<circle cx="168" cy="152" r="2.4" fill="#3b2219"/>`,
+    boucles: () => `<circle cx="80" cy="140" r="5" fill="none" stroke="#f4c430" stroke-width="3"/><circle cx="200" cy="140" r="5" fill="none" stroke="#f4c430" stroke-width="3"/>`,
+    papillon: () => `<path d="M140 212l-22-12v24ZM140 212l22-12v24Z" fill="#b71c1c"/><circle cx="140" cy="212" r="5" fill="#8e0000"/>`,
+    collier: () => Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (0.15 + 0.7 * i / 12); return `<circle cx="${(140 - 34 * Math.cos(a)).toFixed(1)}" cy="${(196 + 22 * Math.sin(a)).toFixed(1)}" r="3.6" fill="#fffaf0" stroke="#c8bba4" stroke-width=".8"/>`; }).join("")
+  };
+  /* 👁 couleur des yeux : iris dessiné sur les formes d'yeux ouvertes (centres dans le repère du groupe des yeux) */
+  const EYE_AT = { default: [[30, 22], [82, 22]], cry: [[30, 22], [82, 22]], surprised: [[30, 22], [82, 22]], eyeRoll: [[30, 14], [82, 14]], squint: [[30, 22, 5], [82, 22, 5]], wink: [[30, 22]], winkWacky: [[82, 22]] };
   const P = { top: ["", ...TOPS], eyes: ["default", "happy", "wink", "squint", "side", "surprised", "closed", "hearts", "eyeRoll", "winkWacky", "cry", "xDizzy"],
-    eyebrows: ["defaultNatural", "default", "raisedExcitedNatural", "raisedExcited", "flatNatural", "upDownNatural", "upDown", "angryNatural", "angry", "sadConcernedNatural", "frownNatural", "unibrowNatural"],
+    eyebrows: ["defaultNatural", "default", "raisedExcitedNatural", "raisedExcited", "flatNatural", "upDownNatural", "upDown", "angryNatural", "angry", "sadConcernedNatural", "sadConcerned", "frownNatural", "unibrowNatural"],
     mouth: ["smile", "default", "twinkle", "serious", "tongue", "eating", "disbelief", "concerned", "grimace", "screamOpen", "sad", "vomit"],
     facialHair: ["", "beardLight", "beardMedium", "beardMajestic", "moustacheFancy", "moustacheMagnum"], accessories: ["", "prescription01", "prescription02", "round", "kurt", "wayfarers", "sunglasses", "eyepatch"],
-    clothing: ["shirtCrewNeck", "shirtVNeck", "shirtScoopNeck", "collarAndSweater", "hoodie", "blazerAndShirt", "blazerAndSweater", "overall", "graphicShirt"] };
-  const TABS = [["top", "💇 Coiffure"], ["hairColor", "🎨 Cheveux"], ["skinColor", "✋ Peau"], ["eyes", "👀 Yeux"], ["eyebrows", "〰️ Sourcils"], ["mouth", "👄 Bouche"], ["facialHair", "🧔 Barbe"], ["accessories", "👓 Lunettes"], ["clothing", "👕 Habits"], ["clothesColor", "🎨 Couleur habits"]];
-  const S = { top: "shortFlat", hairColor: "4a312c", skinColor: "edb98a", eyes: "default", eyebrows: "defaultNatural", mouth: "smile", facialHair: "", accessories: "", clothing: "shirtCrewNeck", clothesColor: "5199e4" };
-  let hote = PC.hotes[0], tab = "top";
-  const svg = (o, taille) => core.createAvatar(col.avataaars, { seed: "x", size: taille || 240, backgroundColor: ["transparent"], top: o.top ? [o.top] : ["shortFlat"], topProbability: o.top ? 100 : 0,
-    hairColor: [o.hairColor], hatColor: [o.clothesColor], skinColor: [o.skinColor], eyes: [o.eyes], eyebrows: [o.eyebrows], mouth: [o.mouth], nose: ["default"],
-    facialHair: o.facialHair ? [o.facialHair] : ["beardLight"], facialHairProbability: o.facialHair ? 100 : 0, facialHairColor: [o.hairColor],
-    accessories: o.accessories ? [o.accessories] : ["round"], accessoriesProbability: o.accessories ? 100 : 0, accessoriesColor: ["262e33"],
-    clothing: [o.clothing], clothesColor: [o.clothesColor], clothingGraphic: ["bear"] }).toString();
-  const choix = () => { if(P[tab]) return P[tab].map(v => `<button type="button" class="ptc${S[tab] === v ? " on" : ""}" data-pv="${v}" title="${v || "aucun"}">${v === "" && tab !== "top" ? '<span style="font-size:22px">🚫</span>' : svg(Object.assign({}, S, { [tab]: v }), 64)}</button>`).join("");
-    const pal = tab === "skinColor" ? SKIN : tab === "hairColor" ? HAIR : CLOTH; return pal.map(c => `<button type="button" class="ptc${S[tab] === c ? " on" : ""}" data-pv="${c}" style="background:#${c}"></button>`).join(""); };
+    hat: ["", ...Object.keys(HATS)], extras: Object.keys(EXTRAS),
+    clothing: ["shirtCrewNeck", "shirtVNeck", "shirtScoopNeck", "collarAndSweater", "hoodie", "blazerAndShirt", "blazerAndSweater", "overall", "graphicShirt"],
+    clothingGraphic: ["bear", "bat", "cumbia", "deer", "diamond", "hola", "pizza", "resist", "skull", "skullOutline"] };
+  const PAL = { hairColor: HAIR, skinColor: SKIN, eyeColor: IRIS, facialHairColor: HAIR, accessoriesColor: CLOTH, hatColor: HATC, clothesColor: CLOTH, bg: BG };
+  const NOMS = { "": "aucun", casquette: "casquette", hautDeForme: "haut-de-forme", borsalino: "borsalino", beret: "béret", cowboy: "cowboy", couronne: "couronne", fete: "chapeau de fête", noel: "bonnet de Noël", noeud: "serre-tête à nœud", fleurs: "couronne de fleurs",
+    rousseur: "taches de rousseur", joues: "joues roses", grain: "grain de beauté", boucles: "boucles d'oreilles", papillon: "nœud papillon", collier: "collier de perles" };
+  const HDEF = { beret: "c62828", cowboy: "a1887f", couronne: "f4c430", fete: "ff488e", noel: "c62828", noeud: "ff488e", fleurs: "ff488e" };   // couleur de départ de chaque chapeau (tant qu'on n'en a pas choisi)
+  const CHAPEAUX_AV = ["hat", "winterHat1", "winterHat02", "winterHat03", "winterHat04", "hijab", "turban"];
+  const TABS = () => [["top", "💇 Coiffure"], ["hairColor", "🎨 Cheveux"], ["skinColor", "✋ Peau"], ["eyes", "👀 Yeux"], ["eyeColor", "👁 Couleur des yeux"], ["eyebrows", "〰️ Sourcils"], ["mouth", "👄 Bouche"],
+    ["facialHair", "🧔 Barbe"], S.facialHair && ["facialHairColor", "🎨 Couleur barbe"], ["accessories", "👓 Lunettes"], S.accessories && ["accessoriesColor", "🎨 Couleur lunettes"],
+    ["hat", "🎩 Chapeau"], (S.hat || CHAPEAUX_AV.includes(S.top)) && ["hatColor", "🎨 Couleur chapeau"], ["extras", "✨ Détails"],
+    ["clothing", "👕 Habits"], S.clothing === "graphicShirt" && ["clothingGraphic", "🐻 Motif"], ["clothesColor", "🎨 Couleur habits"], ["bg", "🖼 Fond"]].filter(Boolean);
+  const S = { top: "shortFlat", hairColor: "4a312c", skinColor: "edb98a", eyes: "default", eyeColor: "", eyebrows: "defaultNatural", mouth: "smile", facialHair: "", facialHairColor: "4a312c", accessories: "", accessoriesColor: "262e33",
+    hat: "", hatColor: "262e33", extras: "", clothing: "shirtCrewNeck", clothingGraphic: "bear", clothesColor: "5199e4", bg: BG[Math.floor(Math.random() * 4)] };
+  let hote = PC.hotes[0], tab = "top", barbeSuit = true, chapCoul = false;   // la barbe prend la couleur des cheveux tant qu'on ne l'a pas choisie
+  const deco = (s, o) => { const iris = o.eyeColor && EYE_AT[o.eyes];
+    if(iris) s = s.replace('<g transform="translate(76 82)">', `<g transform="translate(76 90)">${iris.map(([x, y, r = 6]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#${o.eyeColor}" stroke="#000" stroke-opacity=".35"/><circle cx="${x}" cy="${y}" r="${(r * .45).toFixed(1)}" fill="#141414"/><circle cx="${(x + r * .35).toFixed(1)}" cy="${(y - r * .35).toFixed(1)}" r="${(r * .22).toFixed(1)}" fill="#fff"/>`).join("")}</g>$&`);
+    const add = (o.extras ? o.extras.split(",").filter(k => EXTRAS[k]).map(k => EXTRAS[k]()).join("") : "") + (HATS[o.hat] ? HATS[o.hat](o.hatColor) : "");
+    return add ? s.replace(/<\/g><\/g><\/svg>$/, `</g>${add}</g></svg>`) : s; };
+  const svg = (o, taille) => deco(core.createAvatar(col.avataaars, { seed: "x", size: taille || 240, backgroundColor: ["transparent"], top: o.top ? [o.top] : ["shortFlat"], topProbability: o.top ? 100 : 0,
+    hairColor: [o.hairColor], hatColor: [o.hatColor], skinColor: [o.skinColor], eyes: [o.eyes], eyebrows: [o.eyebrows], mouth: [o.mouth], nose: ["default"],
+    facialHair: o.facialHair ? [o.facialHair] : ["beardLight"], facialHairProbability: o.facialHair ? 100 : 0, facialHairColor: [o.facialHairColor],
+    accessories: o.accessories ? [o.accessories] : ["round"], accessoriesProbability: o.accessories ? 100 : 0, accessoriesColor: [o.accessoriesColor],
+    clothing: [o.clothing], clothesColor: [o.clothesColor], clothingGraphic: [o.clothingGraphic] }).toString(), o);
+  const on = v => tab === "extras" ? S.extras.split(",").includes(v) : S[tab] === v;
+  const choix = () => { if(P[tab]) return P[tab].map(v => `<button type="button" class="ptc${on(v) ? " on" : ""}" data-pv="${v}" title="${NOMS[v] || v || "aucun"}">${v === "" && tab !== "top" ? '<span style="font-size:22px">🚫</span>' : svg(Object.assign({}, S, tab === "extras" ? { extras: v } : { [tab]: v }, tab === "hat" && !chapCoul ? { hatColor: HDEF[v] || "262e33" } : {}, tab === "clothingGraphic" ? { clothing: "graphicShirt" } : {}), 64)}</button>`).join("");
+    return PAL[tab].map(c => `<button type="button" class="ptc${S[tab] === c ? " on" : ""}" data-pv="${c}" title="${c ? "#" + c : "comme le dessin d'origine"}" style="${c ? "background:#" + c : ""}">${c ? "" : '<span style="font-size:22px">🚫</span>'}</button>`).join("")
+      + (tab === "eyeColor" && !EYE_AT[S.eyes] ? `<p class="note" style="grid-column:1/-1;margin:4px 0 0">Choisissez des yeux ouverts (onglet 👀 Yeux) pour voir la couleur.</p>` : ""); };
   const draw = () => { box.innerHTML = `<h2>🎨 Portrait-robot</h2><p>Composez le portrait ${PC.hotes.length > 1 ? "d'une des personnes fêtées" : "de " + esc(hote.n)} : il passera sur l'écran !</p>
     ${PC.hotes.length > 1 ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${PC.hotes.map((h, i) => `<button type="button" class="btn ${h === hote ? "" : "alt"}" data-ph="${i}" style="width:auto;margin:0;padding:6px 14px">${esc(h.n)}</button>`).join("")}</div>` : ""}
     <div style="display:flex;gap:12px;align-items:center;margin-top:12px">${hote.ref ? `<figure style="margin:0;text-align:center;flex:none"><img id="ptRef" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(hote.ref)}=w300" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px;cursor:zoom-in"><figcaption class="note" style="margin:2px 0 0">🔍 Le modèle</figcaption></figure>` : ""}
-      <div id="ptv" style="flex:1;display:flex;justify-content:center;background:rgba(0,0,0,.04);border-radius:16px">${svg(S, 200)}</div></div>
-    <div style="display:flex;gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:4px">${TABS.map(([k, l]) => `<button type="button" class="btn ${tab === k ? "" : "alt"}" data-pt="${k}" style="width:auto;margin:0;padding:6px 12px;white-space:nowrap;flex:none">${l}</button>`).join("")}</div>
+      <div id="ptv" style="flex:1;display:flex;justify-content:center;background:#${S.bg};border-radius:16px">${svg(S, 200)}</div></div>
+    <div style="display:flex;gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:4px">${TABS().map(([k, l]) => `<button type="button" class="btn ${tab === k ? "" : "alt"}" data-pt="${k}" style="width:auto;margin:0;padding:6px 12px;white-space:nowrap;flex:none">${l}</button>`).join("")}</div>
     <div class="ptg">${choix()}</div>
     <button class="btn" type="button" id="ptOk" style="margin-top:12px">📸 Envoyer mon portrait de ${esc(hote.n)}</button><p class="note" id="ptSt"></p>`; };
   if(!document.getElementById("ptcss")){ const st = document.createElement("style"); st.id = "ptcss"; st.textContent = ".ptg{display:grid;grid-template-columns:repeat(auto-fill,62px);grid-auto-rows:62px;justify-content:space-between;gap:6px;margin-top:8px;max-height:272px;overflow:auto}.ptc{width:62px;height:62px;border:2px solid transparent;border-radius:12px;background:rgba(0,0,0,.05);padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden}.ptc svg{width:100%;height:100%}.ptc.on{border-color:currentColor}"; document.head.appendChild(st); }
@@ -579,11 +623,13 @@ async function portrait(PC){
       o.innerHTML = `<img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(hote.ref)}=w1600" alt="" style="max-width:100%;max-height:80vh;object-fit:contain;border-radius:14px"><button type="button" class="btn" style="width:auto;padding:12px 28px">✕ Revenir au portrait</button>`;
       o.onclick = () => o.remove(); document.body.appendChild(o); return; }
     const b = e.target.closest("button"); if(!b) return; const d = b.dataset;
-    if(d.ph != null){ hote = PC.hotes[+d.ph]; return draw(); } if(d.pt){ tab = d.pt; return draw(); } if(d.pv != null){ S[tab] = d.pv; return draw(); }
+    if(d.ph != null){ hote = PC.hotes[+d.ph]; return draw(); } if(d.pt){ tab = d.pt; return draw(); } if(d.pv != null){ if(tab === "extras"){ const X = S.extras ? S.extras.split(",") : []; S.extras = (X.includes(d.pv) ? X.filter(k => k !== d.pv) : [...X, d.pv]).join(","); }
+      else { S[tab] = d.pv; if(tab === "facialHairColor") barbeSuit = false; if(tab === "hatColor") chapCoul = true; if(tab === "hat" && !chapCoul) S.hatColor = HDEF[d.pv] || "262e33"; if(tab === "hairColor" && barbeSuit) S.facialHairColor = d.pv; if(tab === "clothingGraphic") S.clothing = "graphicShirt"; }
+      if(!TABS().some(([k]) => k === tab)) tab = "top"; return draw(); }
     if(b.id === "ptOk"){ let w = ($("who") && $("who").value.trim()) || store.get("invite_nom"); if(w.length < 2){ w = (prompt("Votre prénom et votre nom :") || "").trim(); if(w.length < 2) return; store.set("invite_nom", w); if($("who")) $("who").value = w; }
       const st = $("ptSt"); b.disabled = true; st.textContent = "Envoi de votre portrait…";
       try{ const im = new Image(); im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg(S, 900)); await im.decode();
-        const c = document.createElement("canvas"); c.width = c.height = 1000; const x = c.getContext("2d"); x.fillStyle = "#" + (["f3e9d8", "e3eef7", "f6e3ea", "e6f2e6"][Math.floor(Math.random() * 4)]); x.fillRect(0, 0, 1000, 1000); x.drawImage(im, 50, 50, 900, 900);
+        const c = document.createElement("canvas"); c.width = c.height = 1000; const x = c.getContext("2d"); x.fillStyle = "#" + S.bg; x.fillRect(0, 0, 1000, 1000); x.drawImage(im, 50, 50, 900, 900);
         const bl = await new Promise(r => c.toBlob(r, "image/jpeg", .92));
         const j = await call({ action: "guestput", who: w, name: "portrait-" + Date.now() + ".jpg", mime: "image/jpeg", portrait: hote.n, data: toB64(await bl.arrayBuffer()) });
         if(!j.ok) throw new Error(j.error); st.textContent = "🎉 Bravo ! Votre portrait de " + hote.n + " est envoyé."; }
