@@ -435,7 +435,7 @@ async function form(){
   $("ti").textContent = n.title; $("da").textContent = n.date;
   /* ouvert depuis la vitrine (« 🙂 Où j'apparais ») : seulement la recherche par selfie, sans lien invités */
   if(P.get("moi") === "1" && !key){ document.title = "Où j'apparais · " + n.title;
-    $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}">← Retour à l'album</a>`);
+    $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}#moi">← Retour à l'album</a>`);
     $("ld").textContent = "Les photos où vous apparaissez s'ajouteront à l'onglet « Où j'apparais » de l'album, sur ce téléphone."; $("ld").insertAdjacentHTML("afterend", '<div id="pr"></div>'); moi(); return; }
   const CK = "chk_" + album; let chk = null; try{ chk = JSON.parse(store.get(CK) || "null"); }catch(e){}
   const garde = f => { if(f && f.ok){ try{ store.set(CK, JSON.stringify(Object.assign({}, f, { at: Date.now() }))); }catch(e){} } };
@@ -1130,7 +1130,7 @@ async function send(files){
   if(att){ $("ps").insertAdjacentHTML("beforeend", `<span style="display:block;margin-top:6px">⏳ ${att} photo${att > 1 ? "s" : ""} en attente de réseau : ${att > 1 ? "elles sont gardées" : "elle est gardée"} sur votre téléphone et ${att > 1 ? "partiront" : "partira"} toute${att > 1 ? "s" : ""} seule${att > 1 ? "s" : ""} dès que la connexion revient, même si vous fermez cette page.</span>`); setTimeout(outRun, 5000); }
   $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : dup || att ? "" : "Rien n'a été envoyé."}${dup ? " " + dup + (dup > 1 ? " étaient déjà dans l'album : elles n'ont pas été renvoyées." : " était déjà dans l'album : elle n'a pas été renvoyée.") : ""}</p>
     <button class="btn" type="button" id="more">Ajouter d'autres photos ou vidéos</button>
-    <a class="btn alt" href="./?g=${encodeURIComponent(album)}">Voir l'album</a>`);
+    <a class="btn alt" href="./?g=${encodeURIComponent(album)}#${ph.length || !vi.length ? "vos-photos" : "vos-videos"}">Voir l'album</a>`);
   $("go").disabled = false; $("who").disabled = false; showSent();
   $("more").onclick = pick;
 }

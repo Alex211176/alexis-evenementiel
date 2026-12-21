@@ -33,6 +33,7 @@ h1{font:400 clamp(44px,8vw,96px)/1.02 Cormorant,Georgia,serif;margin:0;text-wrap
 .date{font:italic 400 clamp(19px,2.4vw,26px)/1.3 Cormorant,Georgia,serif;margin:14px 0 0;opacity:.9}
 .down{display:inline-block;margin-top:34px;padding:12px 26px;border:1px solid rgba(255,255,255,.7);border-radius:999px;text-decoration:none;font-size:15px;transition:background .2s}
 .down:hover{background:rgba(255,255,255,.14)}
+.dest main{min-height:100svh}   /* arrivée directe sur un onglet : même presque vide, il remplit l'écran sous la couverture */
 nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .bar{max-width:1400px;margin:0 auto;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
@@ -347,6 +348,19 @@ const folderUrl = id => `https://drive.google.com/drive/folders/${encodeURICompo
 const coll = new Intl.Collator("fr", {numeric:true, sensitivity:"base"});
 
 let sets = [], cur = 0;
+/* 🔗 arriver directement sur un onglet : album/?g=…#chat, #moi, #vos-photos, #livre-d-or… (ou le nom de l'onglet : « Noir & blanc » → #noir-blanc).
+   DEST = onglet demandé, tant qu'il n'est pas trouvé ; ensuite c'est un choix comme un clic (la reconnexion automatique ne le remplace pas). */
+const slug = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const DESTS = { "chat": x => x.chat, "best-of": x => x.best && x.photos.length, "favoris": x => x.mine, "moi": x => x.moi, "activite": x => x.act, "livre-d-or": x => x.audio,
+  "vos-photos": x => x.guest && !x.video, "vos-videos": x => x.guest && x.video, "defis": x => x.defis, "portraits": x => x.portraits };
+const destLue = () => { let h = ""; try{ h = slug(decodeURIComponent(location.hash.slice(1))); }catch(e){} return h === "photos" ? "" : h; };   /* #photos : ancre de la couverture */
+let DEST = destLue();
+function destVoir(){ document.body.classList.add("dest"); document.getElementById("photos").scrollIntoView(); }
+function destAller(){
+  if(!DEST) return false; const i = sets.findIndex(DESTS[DEST] || (x => slug(x.name) === DEST)); if(i < 0) return false;
+  DEST = ""; cur = i; BO.picked = true; render(); destVoir(); return true;
+}
+addEventListener("hashchange", () => { DEST = destLue(); destAller(); });
 
 $("brand").textContent = CONFIG.brand;
 { const f = $("foot"), a = document.createElement("a"); a.href = CONFIG.site; a.textContent = CONFIG.brand; a.className = "site"; f.appendChild(a); if(CONFIG.contact) f.append(" · " + CONFIG.contact); }
@@ -422,7 +436,7 @@ function chVu(){ const s = sets[cur]; if(!s || !s.chat || document.hidden || !CH
 function chTabTxt(){ const b = document.querySelector("#tabs [data-chat]"); if(b) b.textContent = chLabel(); }
 function chPrend(r){
   if(!r || !r.ok) return false; CH.moi = r.moi || CH.moi; CH.off = !!r.off; CH.bloque = !!r.bloque; if(r.emo) CH.emo = r.emo;
-  if(r.same) return false; const avant = CH.l.map(m => m.id); CH.v = r.v; CH.l = r.l || [];
+  if(r.same){ const prem = !CH.init; CH.init = true; return prem ? [] : false; } const avant = CH.l.map(m => m.id); CH.v = r.v; CH.l = r.l || [];
   const neufs = CH.init ? CH.l.filter(m => !avant.includes(m.id) && !chMien(m)) : []; CH.init = true; return neufs;
 }
 function chToast(m){
@@ -434,13 +448,12 @@ function chToast(m){
   t.textContent = "💬 " + (m.a ? "Alexis" : m.n) + " : " + m.t; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; }, 7000);
 }
 async function chLire(){
-  try{ const r = await boCall({ action: "chatvue", sec: chSec(), v: CH.v }); const neufs = chPrend(r); if(!r.ok) return;
+  try{ const r = await boCall({ action: "chatvue", sec: chSec(), v: CH.v }); const prem = !CH.init, neufs = chPrend(r); if(!r.ok) return;
     const montre = !CH.off || CH.l.length; let s = sets.find(x => x.chat);
-    if(!montre && s){ const c = sets[cur]; sets.splice(sets.indexOf(s), 1); cur = Math.max(0, sets.indexOf(c)); render(); return; }
-    if(montre && !s){ const c = sets[cur]; s = { id: "chat", name: "Chat", chat: true, photos: [] }; sets.push(s); sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(c));
-      if(location.hash === "#chat" && !BO.picked){ cur = sets.indexOf(s); setTimeout(() => document.getElementById("photos").scrollIntoView(), 300); } render(); return; }
+    if(!montre && s && sets.length > 1){ const c = sets[cur]; sets.splice(sets.indexOf(s), 1); cur = Math.max(0, sets.indexOf(c)); render(); return; }
+    if(montre && !s){ const c = sets[cur]; s = { id: "chat", name: "Chat", chat: true, photos: [] }; sets.push(s); sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(c)); if(!destAller()) render(); return; }
     if(neufs === false) return;
-    if(sets[cur] === s) chDraw(); chTabTxt(); if(neufs.length) chToast(neufs[neufs.length - 1]);
+    if(sets[cur] === s){ chDraw(prem); $("count").textContent = CH.l.length + " message" + (CH.l.length > 1 ? "s" : ""); } chTabTxt(); if(neufs.length) chToast(neufs[neufs.length - 1]);
   }catch(e){}
 }
 function chatTab(){ chLire(); let n = 0; setInterval(() => { n++; const s = sets[cur], ici = s && s.chat; if(!document.hidden && !CH.ouvert && (ici || n % 4 === 0)) chLire(); }, 5000);
@@ -513,7 +526,7 @@ function chDraw(bas){
     b.onclick = async () => { if(!CH.off && !confirm("Clôturer le chat ?\nPlus personne ne pourra y écrire ; les messages restent visibles.")) return; b.disabled = true; await chEcrit({ op: CH.off ? "on" : "off" }); b.disabled = false; };
     A.appendChild(b); }
   chCloche(A);
-  L.innerHTML = !CH.l.length ? `<p style="text-align:center;color:var(--soft);margin:20px 0">Aucun message pour l'instant. Lancez la conversation !</p>`
+  L.innerHTML = !CH.init && !CH.l.length ? `<p style="text-align:center;color:var(--soft);margin:20px 0">Ouverture du chat…</p>` : !CH.l.length ? `<p style="text-align:center;color:var(--soft);margin:20px 0">Aucun message pour l'instant. Lancez la conversation !</p>`
     : CH.l.map(m => { const mien = chMien(m), R = Object.entries(m.r || {}), peutSup = mien || chAdmin();
       return `<div data-id="${escC(m.id)}" style="align-self:${mien ? "flex-end" : "flex-start"};max-width:86%;cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:${mien ? "16px 16px 4px 16px" : "16px 16px 16px 4px"};padding:8px 12px;font-size:15px;line-height:1.35;overflow-wrap:anywhere;${mien ? "background:#1f2a24;color:#fff" : "background:color-mix(in srgb,var(--line) 60%,transparent)"}${m.a ? ";border:1.5px solid #c9a24a" : ""}">`
         + `<b style="display:block;font-size:12px;font-weight:600;opacity:.75;margin-bottom:2px">${escC(m.a ? "🎧 Alexis" : m.n)}<i style="font-style:normal;font-weight:400;opacity:.8;margin-left:6px">${quand(m.le)}</i></b>${escC(m.t).replace(/\n/g, "<br>")}`
@@ -522,7 +535,7 @@ function chDraw(bas){
         + (CH.ouvert === m.id && !CH.off ? `<div style="display:flex;gap:6px;align-items:center;margin-top:7px;flex-wrap:wrap">${CH.emo.map(e => `<button type="button" data-e="${e}" style="font-size:22px;background:rgba(255,255,255,.85);border:0;border-radius:50%;width:38px;height:38px;padding:0;cursor:pointer">${e}</button>`).join("")}${peutSup ? '<button type="button" data-sup="1" style="font:inherit;font-size:13px;border:0;border-radius:12px;padding:8px 10px;background:rgba(255,255,255,.85);color:#a3262a;cursor:pointer">Supprimer</button>' : ""}</div>` : "") + `</div>`; }).join("");
   $("chW").style.display = CH.off || CH.bloque ? "none" : "flex";
   if(CH.bloque) $("chN").textContent = "Vous ne pouvez plus écrire dans ce chat.";
-  if(enBas) setTimeout(() => $("chW") && $("chW").scrollIntoView({ block: "end" }), 0);
+  if(enBas) setTimeout(() => { const w = $("chatG"); if(w) scrollTo(0, Math.max($("cover").offsetHeight, w.getBoundingClientRect().bottom + scrollY - innerHeight + 10)); }, 0);   /* derniers messages, sans remonter sur la couverture */
   chVu();
 }
 /* 🕘 fil d'activité (tout le monde ; invités : sans suppressions, masquage ni retouches des autres invités, et seulement les photos qu'ils peuvent voir) : cœurs, Best of, commentaires, retouches, suppressions, masquage, défis (script : action activite)
@@ -602,7 +615,7 @@ function render(){
     const b = document.createElement("button");
     b.className = "tab"; b.role = "tab"; b.textContent = x.chat ? chLabel() : x.act ? "🕘 Activité" : x.name + " (" + (x.photos.length + (x.best && x.audioFavs ? x.audioFavs.length : 0)) + ")"; if(x.chat) b.dataset.chat = "1";   /* nombre de documents de l'onglet */
     b.setAttribute("aria-selected", i === cur);
-    b.addEventListener("click", () => { cur = i; BO.picked = true; render(); });
+    b.addEventListener("click", () => { cur = i; BO.picked = true; DEST = ""; if(destLue()) history.replaceState(history.state, "", location.pathname + location.search); render(); });
     $("tabs").appendChild(b);
   });
   if(s.chat){ $("count").textContent = CH.l.length + " message" + (CH.l.length > 1 ? "s" : ""); document.querySelector(".dens").style.display = "none"; $("zip").style.display = "none";
@@ -1769,13 +1782,14 @@ async function gedKeep(p, btn){
 const isPriv = p => { try{ return !!JSON.parse(p.description || "{}").prive; }catch(e){ return false; } };
 let HIDDEN_SETS = [];
 function privApply(){
+  const curSet = sets[cur];
   sets = sets.concat(HIDDEN_SETS); HIDDEN_SETS = [];
   sets.forEach(x => { if(x.hid){ x.photos = x.photos.concat(x.hid).sort((a, b) => coll.compare(a.name, b.name)); x.hid = null; } });
   if(!BO.role){
     sets.forEach(x => { if(x.best) return; const cache = p => isPriv(p) || (x.gedit && !gedMine(p)), h = x.photos.filter(cache); if(h.length){ x.hid = h; x.photos = x.photos.filter(p => !cache(p)); } });
     HIDDEN_SETS = sets.filter(x => !x.best && !x.photos.length && x.hid); sets = sets.filter(x => !HIDDEN_SETS.includes(x));   /* onglet entièrement masqué */
   }
-  sets.sort((a, b) => rank(a) - rank(b)); if(cur >= sets.length) cur = 0;
+  sets.sort((a, b) => rank(a) - rank(b)); { const i = sets.indexOf(curSet); if(i >= 0) cur = i; else if(cur >= sets.length) cur = 0; }   /* des onglets masqués réapparaissent : on reste sur le même */
   sets.concat(HIDDEN_SETS).forEach(x => { if(!x.best) x.photos.concat(x.hid || []).forEach(p => { if(!PH.has(p.id)) PH.set(p.id, p); }); });   /* photos réapparues (connexion) : connues de la visionneuse */
 }
 /* affiché tout de suite ; l'envoi se fait en arrière-plan (annulé avec un message s'il échoue) */
@@ -2168,7 +2182,7 @@ function boInit(){
   $("zip").addEventListener("click", e => { if(sets[cur] && sets[cur].best){ e.preventDefault(); zipBest(); }
     else if(sets[cur] && sets[cur].audio){ e.preventDefault(); import("./livredor.js?v=" + LOV).then(m => m.downloadSet(sets[cur])); } });
   const saved = store.get(boKey()) || store.get("bo_admin");
-  if(saved) boLogin(saved, true).then(ok => { const bi = sets.findIndex(x => x.best); if(ok && !BO.picked && bi >= 0 && sets[bi].photos.length && cur !== bi){ cur = bi; render(); } }).catch(() => {});
+  if(saved) boLogin(saved, true).then(ok => { if(destAller()) return; const bi = sets.findIndex(x => x.best); if(ok && !BO.picked && bi >= 0 && sets[bi].photos.length && cur !== bi){ cur = bi; render(); } }).catch(() => {});
 }
 /* Conversion noir & blanc dans le navigateur (même rendu que les N&B livrés), EXIF conservées, orientation redressée */
 const BWLUT = (() => { const l = new Uint8ClampedArray(256); for(let i = 0; i < 256; i++){ const x = i/255; l[i] = Math.round(255*(x - 0.12*Math.sin(2*Math.PI*x)/(2*Math.PI))); } return l; })();
@@ -2220,7 +2234,7 @@ async function start(){
   if(!CONFIG.apiKey || CONFIG.apiKey.startsWith("COLLER")){
     showMsg("Galerie à configurer", "Renseigne la clé API dans <code>CONFIG.apiKey</code> en haut du script."); return; }
   if(!rootId){ showMsg("Lien incomplet", "Ce lien de galerie ne précise pas de dossier. Merci de contacter Alexis."); return; }
-  showMsg("Chargement…", "Ouverture de votre album.");
+  showMsg("Chargement…", "Ouverture de votre album."); if(DEST) destVoir();
   try{
     const root = await api("/" + encodeURIComponent(rootId), {fields:"id,name,description", supportsAllDrives:"true"});
     let [title, date] = root.name.split("|").map(s => s.trim());
@@ -2279,11 +2293,13 @@ async function start(){
     const apf = items.find(f => f.name === "_apercus" && f.mimeType === "application/vnd.google-apps.folder");
     if(apf && sets.some(x => x.raw)){ try{ (await list(apf.id)).forEach(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; if(im.width && Math.max(im.width, im.height || 0) < 1000) SMALLTH.add(m[1]); else RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
     linkRaws();
+    if(DEST === "chat") sets.push({ id: "chat", name: "Chat", chat: true, photos: [] });   /* onglet ouvert tout de suite, messages dès qu'ils arrivent (même si l'album est encore vide) */
+    sets.sort((a,b) => rank(a) - rank(b));
     if(!sets.length){ showMsg("Bientôt vos photos", `Elles arriveront ici après la fête. En attendant, préparez votre événement dans <a href="/espace/?g=${encodeURIComponent(rootId)}">votre espace client →</a>`); try{ boInit(); }catch(e){ console.warn(e); } return; }   /* album encore vide : Alexis peut déjà se connecter (code événement, lien invités) */
     const first = (sets.find(x => !x.video && !x.raw) || sets[0]).photos[0];
     const cid = coverId || (first && first.id);
     COVER = cid; if(cid) setImg($("coverImg"), cid, 2400);
-    render();
+    if(!destAller()) render();
     boInit();
     reopenAfterSave();
     chatTab();
