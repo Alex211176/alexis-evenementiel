@@ -81,6 +81,22 @@ body.souris #hl{opacity:.95}
 @keyframes bnd{to{transform:translateX(-100%)}}
 body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{bottom:19vh}body.bandeau #s{bottom:6.4vh}
 #pz{position:fixed;top:3vh;left:50%;transform:translateX(-50%);font-size:2.4vh;background:var(--card);padding:.8vh 1.4vw;border-radius:99px;z-index:5}
+/* ✨ révélation photos : attente (mosaïque floutée + QR + compteur), compte à rebours, mur de photos */
+#rva,#rvr,#rvm{position:fixed;inset:0;color:#fff;overflow:hidden}
+#rva{z-index:3;background:radial-gradient(circle at 50% 30%,#2d2416,#0b0905 75%)}#rvr{z-index:50;background:#07060b;display:grid;place-items:center;text-align:center}#rvm{z-index:51;background:#07060b}
+.rvt{position:absolute;inset:0;display:flex;flex-direction:column;gap:.5vh}.rvt .r{flex:1;min-height:0;display:flex;gap:.5vh}.rvt .t{flex:1;min-width:0;position:relative;overflow:hidden;background:#17130c}
+.rvt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.rvt img.m{filter:blur(1.6vh);transform:scale(1.2)}
+#rva .rvt,#rvr .rvt{opacity:.5}
+.rvcarte{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5vw;background:rgba(10,8,5,.82);border-radius:3vh;padding:5vh 5vw;box-shadow:0 2vh 8vh rgba(0,0,0,.6)}
+.rvcarte .q{width:36vh;flex:none;text-align:center;color:#f3e4bd}.rvcarte .q .qt{font:400 3vh/1.15 Georgia,serif;color:#fff;margin-bottom:1.6vh}.rvcarte .q .qs{font-size:1.9vh;margin-top:1.4vh}.rvcarte .q .qq{padding:1.6vh}
+.rvcarte h1{font:400 6.4vh/1.05 Georgia,serif;margin:0;white-space:nowrap}.rvcarte .n{font:400 15vh/1 Georgia,serif;color:#ffd60a;margin:2vh 0 0}.rvcarte .l{font-size:3.2vh}.rvcarte .h{font-size:3vh;margin-top:3vh;color:#f3e4bd}
+#rvr .c{position:relative;font:400 52vh/1 Georgia,serif;text-shadow:0 0 8vh rgba(255,214,10,.55);font-variant-numeric:tabular-nums}#rvr .c.p{animation:rvp 1s ease-out}@keyframes rvp{from{transform:scale(1.25);opacity:.4}40%{opacity:1}to{transform:none}}
+#rvr p{position:absolute;left:0;right:0;bottom:7vh;margin:0;font-size:4vh}
+#rvm .rvt img.n{opacity:0;transform:scale(1.12);transition:opacity 1.6s ease,filter 2.4s ease,transform 2.8s ease;transition-delay:var(--d,0s)}#rvm.flou .rvt img.n{filter:blur(2.4vh)}#rvm.on .rvt img.n{opacity:1;filter:none;transform:none}
+#rvm .rvt span{position:absolute;left:0;right:0;bottom:0;padding:3vh 1vw .8vh;font-size:2vh;background:linear-gradient(transparent,rgba(0,0,0,.75));opacity:0;transition:opacity 1s 3s}#rvm.on .rvt span{opacity:1}
+#rvm h1{position:absolute;left:0;right:0;top:50%;margin:0;transform:translateY(-50%);text-align:center;font:400 15vh/1.05 Georgia,serif;text-shadow:0 .6vh 4vh #000,0 0 1.4vh rgba(0,0,0,.9);transition:opacity 1.5s;text-wrap:balance;padding:0 5vw}#rvm.fini h1{opacity:0}
+#rvm canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
 </style></head>
 <body class="t-nuit m-plein">
 <div id="fond"></div>
@@ -96,7 +112,8 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
 <div id="ann" hidden></div>
 <div id="clt" hidden></div>
 <div id="spl" hidden></div>
-<div id="aide">F : plein écran · ← → : défiler · Espace : pause · S : son des vidéos · C : classement · P : podium · Q : QR code · M : changer de mode</div>
+<div id="rva" hidden></div><div id="rvr" hidden></div><div id="rvm" hidden></div>
+<div id="aide">F : plein écran · ← → : défiler · Espace : pause · S : son des vidéos · C : classement · P : podium · Q : QR code · M : changer de mode · V deux fois : révéler les photos</div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script>
 /* 📺 Écran en direct : tout ce que les invités envoient (photos, vidéos, défis photo, missions photo, messages, photobooth), les nouveautés d'abord.
@@ -112,7 +129,8 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
   function vidSrc(id){ const c = VC.get(id); if(c){ VC.delete(id); VC.set(id, c); return Promise.resolve(c.url); }   // un seul téléchargement : on lit depuis la mémoire
     return fetch(media(id)).then(r => { if(!r.ok) throw 0; return r.blob(); }).then(b => { const v = { url: URL.createObjectURL(b), n: b.size }; VC.set(id, v); vcTaille += b.size;
       while(vcTaille > 800e6 && VC.size > 1){ const [k, o] = VC.entries().next().value; URL.revokeObjectURL(o.url); vcTaille -= o.n; VC.delete(k); } return v.url; }).catch(() => media(id)); }
-  const th = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, media = id => `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&key=${KEY}`;
+  const RVU = new Map();   // ✨ photos de la révélation déjà chargées sur cet ordinateur : id → adresse locale
+  const th = (id, w) => RVU.get(id) || `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`, media = id => `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&key=${KEY}`;
   /* 📡 coupure réseau : une requête sans réponse au bout de 20 s est abandonnée ; l'erreur est marquée « reseau » (≠ lien non valable) */
   const call = b => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
     return fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album, k }, b)), signal: ac.signal })
@@ -146,12 +164,12 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
     const sig = A.map(x => x.id).join(); document.body.classList.toggle("bandeau", A.length > 0); $("bnd").hidden = !A.length; if(sig === bndSig) return; bndSig = sig;
     const el = $("bnd").firstElementChild, txt = A.map(x => `<i>🎙</i>« ${esc(sansGuillemets(x.msg))} »${x.who ? ` — ${esc(x.who)}` : ""}`).join("");
     el.innerHTML = txt; el.style.setProperty("--d", Math.max(25, A.reduce((n, x) => n + String(x.msg || "").length + 20, 0) * .22) + "s"); el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
-  function filtrer(){ L = TOUT.filter(x => !x.att && montre(x) && !enBandeau(x) && (!E.partie || x.p === E.partie)); file = file.filter(x => montre(x) && !enBandeau(x)); bandeau(); }
+  function filtrer(){ L = TOUT.filter(x => !x.att && montre(x) && !enBandeau(x) && (!E.partie || x.rv || x.p === E.partie)); file = file.filter(x => montre(x) && !enBandeau(x)); bandeau(); }
   /* ⚡ messages éclairs : les nouveaux défilent un par un (8 s chacun) par-dessus le diaporama, puis de temps en temps un ancien */
   let eclVus = null, eclFile = [], eclTous = [], eclOn = false, eclT = 0;
   function eclairs(L){ L = (L || []).filter(x => !x.att); eclTous = L; if((E.src || {}).eclair === false){ eclFile = []; return; }
     if(eclVus === null){ eclVus = new Set(L.map(x => x.id)); return; } L.slice().reverse().forEach(x => { if(!eclVus.has(x.id)){ eclVus.add(x.id); eclFile.push(x); } }); if(!eclOn) eclSuivant(); }
-  function eclSuivant(){ const el = $("ecl"); if(prioOn || !$("clt").hidden){ el.hidden = true; eclOn = false; clearTimeout(eclT); eclT = setTimeout(eclSuivant, 5000); return; }   // ⭐ priorité à l'écran : les messages éclairs attendent
+  function eclSuivant(){ const el = $("ecl"); if(prioOn || rvOcc() || !$("clt").hidden){ el.hidden = true; eclOn = false; clearTimeout(eclT); eclT = setTimeout(eclSuivant, 5000); return; }   // ⭐ priorité à l'écran : les messages éclairs attendent
     let x = eclFile.shift();
     if(!x || (E.src || {}).eclair === false){ eclOn = false; el.hidden = true; return; }
     eclOn = true; el.innerHTML = `⚡ <b>${esc(x.n)}</b>${esc(x.t)}`; el.hidden = false; el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
@@ -167,10 +185,10 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
   const ko = (x, w) => !!x && !x.txt && (PRE.get(x.id + "@" + (w || W)) || {}).st === "ko";
   const pret = (x, w) => !!x && (x.txt || (PRE.get(x.id + "@" + (w || W)) || {}).st === "ok");
   const SPL = []; let splOn = false;
-  function splash(){ if(splOn || !SPL.length) return; const occupe = !$("clt").hidden || !$("ann").hidden || pause || prioOn; if(occupe){ setTimeout(splash, 4000); return; }
+  function splash(){ if(splOn || !SPL.length) return; const occupe = !$("clt").hidden || !$("ann").hidden || pause || prioOn || rvOcc(); if(occupe){ setTimeout(splash, 4000); return; }
     const x = SPL.shift(); if(!montre(x) || !TOUT.some(y => y.id === x.id && !y.att)) return splash();   // masquée entre-temps : on saute
     splOn = true; pre(x).then(bon => { if(!bon){ splOn = false; return splash(); }
-    if(prioOn || !$("clt").hidden){ SPL.unshift(x); splOn = false; return setTimeout(splash, 4000); }   // ⭐ priorité lancée entre-temps : la nouveauté attend   // pas chargée : on ne la montre pas à moitié
+    if(prioOn || rvOcc() || !$("clt").hidden){ SPL.unshift(x); splOn = false; return setTimeout(splash, 4000); }   // ⭐ priorité lancée entre-temps : la nouveauté attend   // pas chargée : on ne la montre pas à moitié
     const el = $("spl"), dur = SPL.length ? 4500 : 6500;
     el.innerHTML = `<div class="t">✨ Nouveau${x.v ? "lle vidéo" : ""} !</div><img src="${th(x.id, W)}" alt="" onerror="this.style.visibility='hidden'"><div class="w">${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who || "")}</div>`;
     el.hidden = false; setTimeout(() => { el.hidden = true; splOn = false; setTimeout(splash, 400); }, dur); }); }
@@ -198,7 +216,7 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
       if(debut) $("vide").textContent = VIDE;
       R.forEach(x => { if(!x.att && !vus.has(x.id)){ vus.add(x.id); if(!debut && montre(x) && (!E.partie || x.p === E.partie)){ x.nouveau = 1;
         if(!x.txt && SPL.length < 6){ SPL.push(x); if(E.mode === "mosaique") file.push(x); } else file.push(x); } } });   // ✨ une nouveauté visible jaillit en plein écran ; sinon elle passe juste après celle en cours
-      TOUT = R; if(r.ecr && !local) appliquer(r.ecr); else filtrer(); eclairs(r.ecl); splash();
+      TOUT = rvMeler(R); if(r.ecr && !local) appliquer(r.ecr); else filtrer(); eclairs(r.ecl); splash();
       if(debut){ debut = false; demarrer(); } else if(E.mode === "pellicule") pellicule(false);
       if(!cur && L.length && (E.mode === "plein" || E.mode === "polaroid")) suivant();
       R.slice(0, 4).forEach(x => pre(x, E.mode === "mosaique" ? 900 : W));
@@ -245,7 +263,7 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
     if(x.v){ el = document.createElement("video"); { const v = el; vidSrc(x.id).then(u => { if(!v.isConnected) return; v.src = u; clearTimeout(tmr); tmr = setTimeout(fini, x.k === "message" ? 120000 : 45000); v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }); } el.autoplay = true; el.muted = !E.son; el.playsInline = true; el.poster = th(x.id, W);
       el.onended = fini; el.onerror = () => { const im = new Image(); im.src = th(x.id, W); el.replaceWith(im); clearTimeout(tmr); tmr = setTimeout(fini, dur); };
       tmr = setTimeout(fini, 90000);   // une vidéo : jusqu'à sa fin (le chrono repart quand elle est chargée)
-    } else { el = new Image(); el.src = th(x.id, W); el.onerror = () => { const o = PRE.get(x.id + "@" + W); if(o){ o.st = "ko"; o.t = Date.now(); } clearTimeout(tmr); tmr = setTimeout(fini, 300); }; tmr = setTimeout(fini, dur); }
+    } else { el = new Image(); el.src = th(x.id, W); el.onerror = () => { const o = PRE.get(x.id + "@" + W); if(o){ o.st = "ko"; o.t = Date.now(); } clearTimeout(tmr); tmr = setTimeout(fini, 300); }; tmr = setTimeout(fini, x.rvd && RVD ? RVD.duree * 1000 : dur); }
     if(E.mode === "polaroid"){ const f = document.createElement("figure"); f.className = "pol"; f.style.setProperty("--r", (Math.random() * 6 - 3).toFixed(1) + "deg"); f.style.margin = 0; f.appendChild(el);
       const c = document.createElement("figcaption"); c.textContent = [x.who, x.t].filter(Boolean).join(" · "); f.appendChild(c); s.appendChild(f); $("bar").hidden = true; }
     else { s.appendChild(el); legende(x); }
@@ -256,7 +274,7 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
     if(!$("clt").hidden){ clearTimeout(tmr); tmr = setTimeout(prochain, 3000); return; }   // révélation / podium à l'écran : rien ne passe devant
     if(M && M.lance && clTmr && Date.now() > clTmr){ clTmr = Date.now() + 4 * 60000; return classement(false, prochain); }   // classement toutes les 4 min
     suivant(); }
-  function suivant(){ if(E.mode === "mosaique") return mosaique(false); if(E.mode === "pellicule") return;
+  function suivant(){ if(rvPlein()){ clearTimeout(tmr); tmr = setTimeout(suivant, 1500); return; } if(E.mode === "mosaique") return mosaique(false); if(E.mode === "pellicule") return;
     if(!L.length && !file.length){ cur = null; $("s").innerHTML = ""; $("bar").hidden = true; $("vide").hidden = false; return; }
     file.slice(0, 3).forEach(x => pre(x)); for(let k = 1; k <= Math.min(4, L.length); k++) pre(L[(i + k) % L.length]);   // on charge d'avance les suivantes (en grand : jamais l'index comme largeur)
     const f = file.findIndex(x => pret(x)); if(f >= 0) return montrer(file.splice(f, 1)[0]);
@@ -265,7 +283,7 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
   function precedent(){ if(!L.length || E.mode === "mosaique" || E.mode === "pellicule") return; i = (i - 1 + L.length) % L.length; montrer(L[i]); }
   /* mosaïque : 6 cases, une case change toutes les 3,5 s (les nouveautés d'abord) */
   let mosI = 0, mosK = 0, mosAtt = 0;
-  function mosaique(init){ clearTimeout(tmr); const box = $("mos"), ph = L.filter(x => !x.txt);
+  function mosaique(init){ clearTimeout(tmr); if(rvPlein()){ tmr = setTimeout(() => mosaique(true), 1500); return; } const box = $("mos"), ph = L.filter(x => !x.txt);
     if(!ph.length){ box.innerHTML = ""; $("vide").hidden = false; return; } $("vide").hidden = true;
     const q = !!E.qr, n = Math.min(q ? 5 : 6, ph.length), tot = n + (q ? 1 : 0), [c, r] = [[1, 1], [1, 1], [2, 1], [3, 1], [2, 2], [3, 2], [3, 2]][tot];   /* peu de photos : moins de cases, jamais de doublon ; QR affiché = une case à lui */
     if(init || box.children.length !== tot || box.dataset.q !== String(q)){
@@ -342,6 +360,93 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
   document.addEventListener("dblclick", () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
   let mv = 0; document.addEventListener("mousemove", () => { document.body.classList.add("souris"); clearTimeout(mv); mv = setTimeout(() => document.body.classList.remove("souris"), 2500); });
   try{ navigator.wakeLock && navigator.wakeLock.request("screen").catch(() => {}); }catch(e){}
+  /* ---------- ✨ Révélation photos ----------
+     Les originaux restent dans un dossier privé : cet écran les charge d'avance avec SA clé (jamais celle des invités) et les garde sur l'ordinateur.
+     L'heure est celle du serveur (écart mesuré, gardé en mémoire) : la révélation part à l'heure même si Internet coupe.
+     Secours : touche V deux fois = révéler tout de suite, même hors ligne. */
+  const RVK = "rvx:" + album, RVC = "revel-img-v1", RVI = new Map(); let RVD = null, rvOff = 0, rvE = "", rvForce = null, rvKo = new Set(), rvVue = "", rvMur = null, rvCharge = false, rvSyncN = 0;
+  const rvNow = () => Date.now() + rvOff, rvOcc = () => rvVue === "rebours" || rvVue === "mur", rvPlein = () => rvOcc() || (rvVue === "attente" && !prioOn);
+  { const u = new URL(location.href); if(u.searchParams.get("e")){ try{ localStorage.setItem("rve_" + album, u.searchParams.get("e")); }catch(e){} u.searchParams.delete("e"); history.replaceState(null, "", u); } try{ rvE = localStorage.getItem("rve_" + album) || ""; }catch(e){} }
+  function rvMemo(){ try{ localStorage.setItem(RVK, JSON.stringify({ d: RVD, off: rvOff, force: rvForce, ko: [...rvKo], l: [...RVI.values()].map(x => ({ id: x.id, who: x.who, le: x.le, m: x.m })) })); }catch(e){} }
+  const rvT0 = () => rvForce || (RVD && RVD.t0) || 0, rvFait = () => !!rvT0() && rvNow() >= rvT0(), rvFinMur = () => rvT0() + Math.max(15000, RVD.delai || 0);
+  const rvPretes = () => [...RVI.values()].filter(x => RVU.has(x.id) && !rvKo.has(x.id));
+  async function rvCle(){ if(rvE) return true; let pw = ""; try{ pw = localStorage.getItem("bo_admin") || ""; }catch(e){} if(!pw) return false;
+    const r = await call({ action: "rvcle", pw }); if(!r.ok) return false; rvE = r.e; try{ localStorage.setItem("rve_" + album, rvE); }catch(e){} return true; }
+  /* état : toutes les 3 s si l'option est prévue, sinon une fois par minute */
+  async function rvLire(){ let ms = 60000;
+    try{ const a = Date.now(), r = await call({ action: "rvetat", e: rvE, n: rvPretes().length, tot: RVI.size }), b = Date.now();
+      if(r.ok){ const off = r.rv ? r.rv.now + (b - a) / 2 - b : 0; if(r.rv && (!RVD || Math.abs(off - rvOff) > 400)) rvOff = off;
+        RVD = r.rv; if(r.ko) rvKo = new Set(r.ko); if(RVD){ ms = 3000; rvCle().catch(() => {}); } rvMemo(); rvTic(); } }
+    catch(e){ if(RVD) ms = 3000; }
+    if(rvForce) call({ action: "rvcmd", op: "now", e: rvE, t: rvForce }).then(r => { if(r.ok){ RVD = r.rv; rvForce = null; rvMemo(); } }).catch(() => {});
+    setTimeout(rvLire, ms); }
+  async function rvListe(){ if(!RVD || !rvE || (rvFait() && rvNow() > RVD.gal + 60000)) return;
+    try{ const r = await call({ action: "rvliste", e: rvE }); if(!r.ok){ if(r.error === "lien"){ rvE = ""; try{ localStorage.removeItem("rve_" + album); }catch(e){} } return; }
+      const ids = new Set(r.l.map(x => x.id)); if(!RVD.gal || rvNow() < RVD.gal) for(const id of [...RVI.keys()]) if(!ids.has(id)) RVI.delete(id);   // retirée ou masquée ; après l'ouverture de la galerie, les photos quittent le dossier privé : on garde les nôtres
+      r.l.forEach(x => { RVI.set(x.id, x); vus.add(x.id); }); rvMemo(); }catch(e){}
+    rvCharger(); }
+  /* chargement d'avance, 3 par 3, gardé sur l'ordinateur (relu après un rechargement de la page, même hors ligne) */
+  const rvUrl = id => location.origin + "/rv/" + album + "/" + id;
+  async function rvCharger(){ if(rvCharge) return; rvCharge = true;
+    try{ const C = await caches.open(RVC); let L = [...RVI.keys()].filter(id => !RVU.has(id));
+      for(const id of L){ const r = await C.match(rvUrl(id)); if(r) RVU.set(id, URL.createObjectURL(await r.blob())); }
+      L = L.filter(id => !RVU.has(id));
+      while(L.length && rvE){ const lot = L.splice(0, 3), r = await call({ action: "rvimg", e: rvE, ids: lot, w: 1920 }); if(!r.ok) break;
+        for(const id of Object.keys(r.im)){ const b = await (await fetch("data:" + r.im[id].t + ";base64," + r.im[id].b)).blob(); await C.put(rvUrl(id), new Response(b, { headers: { "Content-Type": r.im[id].t } })).catch(() => {}); RVU.set(id, URL.createObjectURL(b)); } }
+    }catch(e){} finally{ rvCharge = false; } }
+  /* photos révélées mêlées au diaporama ; avant l'heure (ou re-floutées) : aucune */
+  function rvMeler(R){ if(!RVD) return R; const ok = rvFait() && rvVue !== "mur" && rvVue !== "rebours"; if(!ok) return R.filter(x => !x.rv && !RVI.has(x.id));
+    const vu = new Set(), A = R.filter(x => !x.rv && !rvKo.has(x.id)).map(x => { if(RVI.has(x.id)){ vu.add(x.id); x.rvd = 1; if(!RVD.auteur) x.who = ""; } return x; });
+    return rvPretes().filter(x => !vu.has(x.id)).map(x => ({ id: x.id, v: 0, txt: 0, k: "", who: RVD.auteur ? x.who : "", t: "", le: x.le, rv: 1, rvd: 1 })).concat(A); }
+  const rvGrille = n => { const ar = innerWidth / innerHeight; let c = Math.max(1, Math.round(Math.sqrt(n * ar * .75))); while(Math.ceil(n / c) * c - n >= c) c--; return [c, Math.ceil(n / c)]; };
+  const rvTuiles = (L, f) => { const n = L.length, r = rvGrille(n)[1]; let k = 0; return `<div class="rvt">${Array.from({ length: r }, (_, j) => { const nb = Math.floor((j + 1) * n / r) - Math.floor(j * n / r), t = L.slice(k, k + nb); k += nb; return `<div class="r">${t.map((x, i) => `<div class="t">${f(x, k - nb + i)}</div>`).join("")}</div>`; }).join("")}</div>`; };   // rangées équilibrées : jamais de case vide
+  const rvMini = x => x.m ? `<img class="m" src="${esc(x.m)}" alt="">` : "", rvFond = () => { const L = RVD.mos ? [...RVI.values()].filter(x => x.m && !rvKo.has(x.id)).slice(-40) : []; return L.length ? rvTuiles(L, rvMini) : ""; };
+  const rvHeure = t => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }), rvDans = ms => { const m = Math.ceil(ms / 60000), h = Math.floor(m / 60); return h ? h + " h " + String(m % 60).padStart(2, "0") : m + " min"; };
+  let rvSig = "";
+  function rvAttente(){ const el = $("rva"), n = Math.max(RVD.n || 0, RVI.size), sig = [[...RVI.keys()].join(), RVD.mos, rvKo.size].join("|");
+    if(!el.firstChild){ el.innerHTML = '<div class="f"></div><div class="rvcarte"><div class="q"></div><div><h1>✨ Révélation photos</h1><div class="n"></div><div class="l"></div><div class="h"></div></div></div>'; rvSig = ""; }
+    if(sig !== rvSig){ rvSig = sig; el.querySelector(".f").innerHTML = rvFond(); }
+    const q = el.querySelector(".q"), h = $("qr").innerHTML; if(q._h !== h){ q._h = h; q.innerHTML = h; const t = q.querySelector(".qt"), s = q.querySelector(".qs"); if(t) t.textContent = "📸 Prenez vos photos !"; if(s) s.textContent = "Scannez, visez, c'est envoyé"; }
+    const mets = (c, t) => { const e = el.querySelector(c); if(e.textContent !== t) e.textContent = t; }, t0 = rvT0(), nw = rvNow();
+    mets(".n", String(n)); mets(".l", n > 1 ? "photos attendent d'être dévoilées" : "photo attend d'être dévoilée");
+    mets(".h", RVD.pause ? "⏸ La révélation arrive bientôt" : t0 ? "Rendez-vous à " + rvHeure(t0) + " · dans " + rvDans(t0 - nw) + (RVD.fin && RVD.finAv ? (nw < RVD.fin ? " · photos jusqu'à " + rvHeure(RVD.fin) : " · les photos sont closes") : "") : "Surprise pendant la soirée !"); }
+  /* le mur : prêt derrière le compte à rebours, dévoilé à zéro */
+  async function rvPreparer(){ const L = rvPretes().sort(() => Math.random() - .5), n = Math.min(24, L.length); rvMur = { L, n, i: n, on: false, k: 0 };
+    const el = $("rvm"); el.className = RVD.effet === "fondu" ? "" : "flou";
+    const petit = async x => { try{ const b = await createImageBitmap(await (await fetch(RVU.get(x.id))).blob()), k = Math.min(1, 900 / Math.max(b.width, b.height)), c = document.createElement("canvas"); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext("2d").drawImage(b, 0, 0, c.width, c.height); b.close(); return URL.createObjectURL(await new Promise(r => c.toBlob(r, "image/jpeg", .85))); }catch(e){ return RVU.get(x.id); } };
+    rvMur.petit = petit; const nom = x => RVD.auteur && x.who ? `<span>${esc(x.who)}</span>` : ""; rvMur.nom = nom;
+    el.innerHTML = (n ? rvTuiles(L.slice(0, n), (x, i) => (RVD.effet === "fondu" ? "" : rvMini(x)) + `<img class="n" data-i="${i}" style="--d:${(Math.random() * 1.2).toFixed(2)}s" alt="">` + nom(x)) : "") + `<h1>${esc(RVD.msg)}</h1><canvas></canvas>`;
+    const mur = rvMur; for(let i = 0; i < n; i++){ const u = await petit(L[i]); if(rvMur !== mur) return; const im = el.querySelector(`[data-i="${i}"]`); if(im) im.src = u; } }
+  function rvDevoiler(){ const el = $("rvm"), mur = rvMur; mur.on = true; const age = rvNow() - rvT0(); void el.offsetWidth; el.classList.add("on");
+    if(age > 12000) el.classList.add("fini"); else { setTimeout(() => el.classList.add("fini"), 12000 - age); if(RVD.conf) rvConfettis(el.querySelector("canvas")); }
+    /* plus de photos que de cases : elles défilent, une case à la fois */
+    const tour = async () => { if(rvMur !== mur) return; if(mur.L.length > mur.n){ const x = mur.L[mur.i++ % mur.L.length], u = await mur.petit(x), d = el.querySelectorAll(".rvt .t")[mur.k++ % mur.n]; if(rvMur !== mur || !d) return;
+        const old = d.querySelector("img.n"), im = new Image(); im.className = "n"; im.style.opacity = 0; im.src = u; try{ await im.decode(); }catch(e){} d.appendChild(im); void im.offsetWidth; im.style.opacity = ""; const s = d.querySelector("span"); if(s) d.appendChild(s), s.textContent = x.who; setTimeout(() => { if(old) old.remove(); }, 1800); }
+      setTimeout(tour, 2500); }; setTimeout(tour, 14000); }
+  function rvConfettis(c){ if(!c) return; const w = c.width = innerWidth, h = c.height = innerHeight, x = c.getContext("2d"), C = ["#ffd60a", "#ff4fa3", "#5ac8fa", "#fff", "#7ee081", "#ff8a3d"], fin = performance.now() + 14000;
+    const P = Array.from({ length: 220 }, () => ({ x: Math.random() * w, y: -Math.random() * h, v: h * (.12 + Math.random() * .2), d: (Math.random() - .5) * w * .05, r: Math.random() * 7, vr: (Math.random() - .5) * 8, s: h * (.008 + Math.random() * .012), c: C[Math.floor(Math.random() * C.length)] })); let av = performance.now();
+    const f = t => { const dt = Math.min(.05, (t - av) / 1000); av = t; x.clearRect(0, 0, w, h); if(!c.isConnected || t > fin) return; x.globalAlpha = Math.min(1, (fin - t) / 2000);
+      P.forEach(p => { p.y += p.v * dt; p.x += p.d * dt; p.r += p.vr * dt; if(p.y > h + 20 && fin - t > 4000) p.y = -20; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2 * Math.abs(Math.cos(p.r * 2)) + 1); x.restore(); }); requestAnimationFrame(f); }; requestAnimationFrame(f); }
+  function rvAller(v){ if(v === rvVue) return; const av = rvVue; rvVue = v; $("rva").hidden = v !== "attente"; $("rvr").hidden = v !== "rebours"; $("rvm").hidden = v !== "mur"; document.body.classList.toggle("rvp", !!v && v !== "diapo");
+    if(v === "rebours" || v === "mur"){ fermer(); prioOn = false; devant(); clearTimeout(tmr); $("s").innerHTML = ""; }
+    if(v === "attente"){ clearTimeout(tmr); if(!prioOn) $("s").innerHTML = ""; }
+    if(v === "rebours"){ $("rvr").innerHTML = rvFond() + `<div class="c"></div><p>✨ ${Math.max(RVD.n || 0, RVI.size)} photos vont se dévoiler</p>`; rvPreparer(); }
+    if(v === "mur"){ const mur = rvMur ? Promise.resolve() : rvPreparer(); mur.then(() => {}); setTimeout(() => { if(rvVue === "mur") rvDevoiler(); }, 60); }
+    if(v !== "mur" && v !== "rebours"){ rvMur = null; $("rvm").innerHTML = ""; $("rvr").innerHTML = ""; }
+    TOUT = rvMeler(TOUT); file = file.filter(x => !x.rvd || v === "diapo"); filtrer();
+    if(v === "diapo" && av){ file = TOUT.filter(x => x.rvd).sort((a, b) => String(a.le).localeCompare(String(b.le))).concat(file.filter(x => !x.rvd)); }   // d'abord les photos dévoilées, dans l'ordre de la soirée
+    if((v === "diapo" || !v) && av && !debut){ i = -1; demarrer(); } else if(av === "diapo" && !v && !debut) demarrer(); }
+  /* chef d'orchestre : 5 fois par seconde, tout se déduit de l'heure */
+  function rvTic(){ if(!RVD){ if(rvVue) rvAller(""); return; } const n = rvNow(), t0 = rvT0(), reb = Math.min(RVD.reb * 1000, 600000); let v;
+    if(t0 && n >= t0) v = n < rvFinMur() ? "mur" : "diapo"; else if(t0 && n >= t0 - reb && !RVD.pause) v = "rebours"; else v = !RVD.oubli && RVD.vue !== "diapo" && (!RVD.debut || n >= RVD.debut || RVI.size) && !prioOn ? "attente" : "";
+    rvAller(v);
+    if(v === "attente") rvAttente();
+    if(v === "rebours"){ const s = Math.max(1, Math.ceil((t0 - n) / 1000)), c = $("rvr").querySelector(".c"), t = s > 99 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : String(s); if(c && c.textContent !== t){ c.textContent = t; c.classList.remove("p"); void c.offsetWidth; c.classList.add("p"); } }
+    if(v === "diapo"){ const manque = rvPretes().some(x => !TOUT.some(y => y.id === x.id)), trop = TOUT.some(x => x.rvd && rvKo.has(x.id)); if(manque || trop){ TOUT = rvMeler(TOUT); filtrer(); if(trop && cur && rvKo.has(cur.id)) suivant(); } }
+    if(((t0 && RVD.gal && n > RVD.gal + 2000) || RVD.x) && Date.now() > rvSyncN){ rvSyncN = Date.now() + 6000; call({ action: "rvsync", e: rvE }).then(r => { rvSyncN = Date.now() + (r.ok && r.reste ? 1500 : 60000); }).catch(() => {}); } }
+  let rvV = 0; document.addEventListener("keydown", e => { if(e.key.toLowerCase() !== "v" || e.metaKey || e.ctrlKey || !RVD || rvFait()) return; if(Date.now() - rvV < 1500){ rvV = 0; rvForce = Math.round(rvNow() + 10000); RVD.pause = 0; RVD.gal = RVD.gal && RVD.t0 ? rvForce + (RVD.gal - RVD.t0) : rvForce + 300000; rvMemo(); rvTic(); } else rvV = Date.now(); });
+  try{ const m = JSON.parse(localStorage.getItem(RVK) || "null"); if(m && m.d){ RVD = m.d; rvOff = m.off || 0; rvForce = m.force || null; rvKo = new Set(m.ko || []); (m.l || []).forEach(x => { RVI.set(x.id, x); vus.add(x.id); }); rvCharger(); } }catch(e){}
+  setInterval(rvTic, 200); setInterval(rvListe, 10000); setTimeout(rvListe, 2500); rvLire();
   appliquer({}); lire(); ecoute(); missions(); setInterval(lire, 15000); setInterval(ecoute, 3000); setInterval(missions, 30000);
 })();
 </script>

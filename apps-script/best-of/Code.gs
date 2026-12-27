@@ -107,6 +107,7 @@ function handle_(req) {
     if (!tk || tk.split('|')[0] !== String(req.token) || Date.now() > +tk.split('|')[1]) return { ok: false, error: 'jeton' };
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return putFiles_(album, req); } finally { lk.releaseLock(); }
   }
+  if (/^rv(etat|put|sync|cle|cmd|liste|img)$/.test(req.action)) return rv_(album, req);   // ✨ révélation photos
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
   if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair' || req.action === 'tplget' || req.action === 'chatget' || req.action === 'chatpost' || req.action === 'chatdel' || req.action === 'chatreac') {
     const k = props_().getProperty('gst_' + album);
@@ -124,7 +125,7 @@ function handle_(req) {
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
@@ -935,6 +936,7 @@ function guestPut_(album, req) {
   if (req.pb && !pbOn_(album)) return { ok: false, error: 'photobooth' };   // seulement si le photobooth est prévu sur la fiche
   const pbOrig = req.pb ? String(req.orig || '').replace(/[^\w-]/g, '').slice(0, 80) || 'x' : '';   // 🖼 version « template photobooth » faite par le téléphone de l'invité
   const pbSrc = !pbOrig && (req.pbsrc === 1 || req.pbsrc === true || /^booth-\d+\.jpe?g$/i.test(orig));   // aussi les pages restées en cache (sans pbsrc) : le nom « booth-<n>.jpg » suffit   // 📸 prise brute du photobooth (avant le montage) : onglet « Photobooth (originaux) »
+  if (!pbOrig && !pbSrc && !mis && !por && !bin && !defi && rvBloque_(album)) return { ok: false, error: 'revelation' };   // ✨ avant la révélation, rien n'entre dans « Vos photos »
   let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, pbOrig ? 'Photobooth' : pbSrc ? PBO_NAME : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
   const name = (pbOrig ? 'Photobooth - ' : mis ? 'Mission - ' : por ? 'Portrait de ' + por.n + ' par ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
   if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
@@ -1079,6 +1081,7 @@ function guestVid_(album, req) {
   const mc = req.mission ? misConf_(album) : null, mis = mc && (mc.liste || []).find(x => x.id === String(req.mission) && x.ouverte);
   if (req.mission && !mis) return { ok: false, error: 'mission fermée' };
   const table = String(req.table || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
+  if (!msg && !mis && rvBloque_(album)) return { ok: false, error: 'revelation' };
   let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, msg ? MSG_NAME : mis ? MIS_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }
   if (mis) { CacheService.getScriptCache().remove('mr_' + album); CacheService.getScriptCache().remove('gl_' + album); }
   const name = (msg ? 'Message - ' : mis ? 'Mission - ' : '') + who + ' - ' + String(req.name || 'video.mp4').replace(/[\/\\]/g, '-').slice(0, 80);
@@ -1091,6 +1094,165 @@ function guestVid_(album, req) {
   if (r.getResponseCode() !== 200 || !loc) return { ok: false, error: 'drive ' + r.getResponseCode() };
   return { ok: true, url: loc, name: name };
 }
+
+/* ------------------------------------------------------------------ */
+/* ✨ Révélation photos : les photos prises par les invités restent secrètes jusqu'à l'heure, puis se dévoilent d'un coup sur l'écran.
+   - réglages : fiche de l'événement (d.jeux.revel, option d.jeux.choix.revel = oui), Alexis seul
+   - originaux : dossier PRIVÉ hors de l'album (« _Révélation (privé) »/<idAlbum>) ; ils ne rejoignent « Vos photos » qu'à l'ouverture de la galerie
+   - miniature floutée : quelques pixels, tirés de l'original côté serveur (Drive) et rangés dans la description du fichier (m)
+   - état en direct : propriété rv_<album> = { h: heure décalée (ms), p: temps restant si pause (ms), t: heure de la révélation lancée au bouton (ms),
+     v: 'diapo' = écran habituel pendant l'attente, ko: photos masquées, bk: 1 = photos à ramener dans le dossier privé, m: 1 = tout est dans l'album }
+   Tout se déduit de l'heure du SERVEUR ; l'écran garde une copie de l'état et continue seul si Internet coupe. */
+const RV_ROOT = '_Révélation (privé)', RV_LOT = 20;
+const RV_DEF = { max: 12, debut: '', fin: 15, pellicule: false, heure: '', decl: 'deux', reb: 60, msg: 'Bonne année !', effet: 'flou', confettis: true, delai: 5, duree: 6, auteur: true, mosaique: true, galerie: '5', qui: 'tous' };
+function rvNum_(v, d, a, b) { const n = Math.floor(+v); return v === '' || v == null || !isFinite(n) ? d : Math.max(a, Math.min(b, n)); }
+function rvMs_(s) { const m = String(s || '').match(/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/); return m ? Utilities.parseDate(m[1] + ' ' + m[2], 'Europe/Paris', 'yyyy-MM-dd HH:mm').getTime() : 0; }
+/* réglages de la fiche, null si l'option n'est pas cochée (gardés 5 min en mémoire : lire la fiche est lent) */
+function rvConf_(album) {
+  const c = CacheService.getScriptCache(), hit = c.get('rvc_' + album); if (hit) return JSON.parse(hit);
+  const d = espData_(album) || {}, J = d.jeux || {}; let r = null;
+  if ((J.choix || {}).revel === 'oui') { const x = Object.assign({}, RV_DEF, J.revel || {}), date = (d.fiche || {}).date || '', ev = evtGet_(album);
+    r = { max: rvNum_(x.max, 12, 0, 500), debut: rvMs_(x.debut) || (ev ? Date.parse(ev.from) : 0) || rvMs_(date + 'T00:00'), fin: rvNum_(x.fin, 15, 0, 1440) * 60e3, pellicule: x.pellicule === true, heure: rvMs_(x.heure),
+      decl: ['heure', 'bouton', 'deux'].indexOf(x.decl) >= 0 ? x.decl : 'deux', reb: rvNum_(x.reb, 60, 5, 600), msg: String(x.msg == null ? '' : x.msg).slice(0, 80), effet: x.effet === 'fondu' ? 'fondu' : 'flou', confettis: x.confettis !== false,
+      delai: rvNum_(x.delai, 5, 0, 120) * 60e3, duree: rvNum_(x.duree, 6, 2, 60), auteur: x.auteur !== false, mosaique: x.mosaique !== false,
+      galerie: x.galerie === 'lendemain' ? 'lendemain' : rvNum_(x.galerie, 5, 0, 1440) * 60e3, qui: x.qui === 'clients' ? 'clients' : 'tous', jour: rvMs_(date + 'T00:00') };
+    if (r.decl === 'bouton') r.heure = 0; }
+  c.put('rvc_' + album, JSON.stringify(r), 300); return r;
+}
+function rvEtat_(album) { const c = CacheService.getScriptCache(), hit = c.get('rv_' + album); if (hit) return JSON.parse(hit);
+  let e = {}; try { e = JSON.parse(props_().getProperty('rv_' + album) || '{}'); } catch (x) {} e.ko = e.ko || []; c.put('rv_' + album, JSON.stringify(e), 600); return e; }
+function rvSave_(album, e) { props_().setProperty('rv_' + album, JSON.stringify(e)); CacheService.getScriptCache().put('rv_' + album, JSON.stringify(e), 600); }
+function rvN_(album) { try { return JSON.parse(props_().getProperty('rvn_' + album) || '{}'); } catch (e) { return {}; } }   // nombre de photos par téléphone
+/* heure de la révélation (0 = pas fixée), fin des envois, ouverture de la galerie */
+function rvPhase_(cf, e, now) {
+  const t0 = e.p ? 0 : e.t || (e.x ? 0 : e.h || cf.heure || 0);   // x : re-floutée, l'heure fixe ne relance rien
+  let gal = 0; if (t0) { if (cf.galerie === 'lendemain') { const j = Utilities.formatDate(new Date((cf.jour || t0) + 36 * 3600e3), 'Europe/Paris', 'yyyy-MM-dd'); gal = Math.max(t0, rvMs_(j + 'T10:00')); } else gal = t0 + cf.galerie; }
+  const fait = !!t0 && now >= t0, vise = t0 || (e.p ? now + e.p : 0), fin = vise ? vise - cf.fin : 0;
+  /* jamais révélée le lendemain à midi (oubli) : l'envoi normal reprend, les photos restent secrètes jusqu'au bouton d'Alexis */
+  const oubli = !fait && cf.jour > 0 && now > Math.max(cf.jour + 36 * 3600e3, vise ? vise + 12 * 3600e3 : 0);
+  return { t0: t0, gal: gal, fin: fin, fait: fait, ouverte: !!gal && now >= gal, bloque: !fait && !oubli, oubli: oubli };
+}
+function rvActif_(album) { const cf = rvConf_(album); if (!cf) return null; const e = rvEtat_(album); return { cf: cf, e: e, ph: rvPhase_(cf, e, Date.now()) }; }
+/* ce que tout le monde peut savoir (aucune photo, aucun identifiant) */
+function rvPub_(album, sec) {
+  const a = rvActif_(album); if (!a) return null; const N = rvN_(album), u = chatU_(album, sec).slice(0, 8), cf = a.cf, tot = Object.keys(N).reduce((s, k) => s + N[k], 0);
+  return { now: Date.now(), t0: a.ph.t0, pause: a.e.p || 0, debut: cf.debut, fin: a.ph.fin, finAv: cf.fin, gal: a.ph.gal, oubli: a.ph.oubli, max: cf.max, pris: u ? N[u] || 0 : 0, n: tot, pel: cf.pellicule, msg: cf.msg, reb: cf.reb, qui: cf.qui,
+    effet: cf.effet, conf: cf.confettis, delai: cf.delai, duree: cf.duree, auteur: cf.auteur, mos: cf.mosaique, vue: a.e.v || '', x: a.e.x ? 1 : 0 };
+}
+function rvFolder_(album, creer) {
+  const c = CacheService.getScriptCache(), hit = c.get('rvf_' + album); if (hit) return hit;
+  const r = DriveApp.getRootFolder(), it = r.getFoldersByName(RV_ROOT); let root = it.hasNext() ? it.next() : null; if (!root) { if (!creer) return ''; root = r.createFolder(RV_ROOT); }
+  const a = root.getFoldersByName(album), f = a.hasNext() ? a.next() : creer ? root.createFolder(album) : null; if (!f) return '';
+  c.put('rvf_' + album, f.getId(), 21600); return f.getId();
+}
+const RV_API = 'https://www.googleapis.com/drive/v3/files';
+function rvH_() { return { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }; }
+function rvDesc_(f) { try { return JSON.parse(f.description || '{}') || {}; } catch (e) { return {}; } }
+function rvFiles_(folder) {
+  const out = []; let pt = ''; if (!folder) return out;
+  do { const r = UrlFetchApp.fetch(RV_API + '?pageSize=1000&orderBy=createdTime&q=' + encodeURIComponent("'" + folder + "' in parents and trashed = false") + '&fields=' + encodeURIComponent('nextPageToken,files(id,name,mimeType,description,createdTime,thumbnailLink)') + (pt ? '&pageToken=' + pt : ''), { headers: rvH_(), muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('drive ' + r.getResponseCode());
+    const j = JSON.parse(r.getContentText()); pt = j.nextPageToken || ''; (j.files || []).forEach(f => { if (/^image\//.test(f.mimeType || '')) { f.d = rvDesc_(f); out.push(f); } }); } while (pt);
+  return out;
+}
+function rvTaille_(link, w) { return String(link || '').replace(/=s\d+[^=]*$/, '') + '=s' + w; }
+/* images réduites tirées des originaux privés (par lots, en parallèle) ; secours : l'original lui-même */
+function rvImages_(files, w, secours) {
+  const out = {}, av = files.filter(f => f.thumbnailLink);
+  if (av.length) UrlFetchApp.fetchAll(av.map(f => ({ url: rvTaille_(f.thumbnailLink, w), headers: rvH_(), muteHttpExceptions: true }))).forEach((r, i) => { try { const t = String(r.getHeaders()['Content-Type'] || r.getHeaders()['content-type'] || ''); if (r.getResponseCode() === 200 && /^image\//.test(t)) out[av[i].id] = { t: t.split(';')[0], b: Utilities.base64Encode(r.getContent()) }; } catch (e) {} });
+  if (secours) files.forEach(f => { if (!out[f.id]) try { const b = DriveApp.getFileById(f.id).getBlob(); out[f.id] = { t: b.getContentType(), b: Utilities.base64Encode(b.getBytes()) }; } catch (e) { console.warn('révélation', f.id, e); } });
+  return out;
+}
+/* miniatures floutées manquantes : Drive met parfois quelques secondes à préparer la sienne, on complète à la lecture suivante */
+function rvMinis_(files) {
+  const L = files.filter(f => !f.d.m && f.thumbnailLink).slice(0, 15); if (!L.length) return;
+  const im = rvImages_(L, 24, false), faits = L.filter(f => im[f.id] && im[f.id].b.length < 6000); if (!faits.length) return;
+  faits.forEach(f => { f.d.m = 'data:' + im[f.id].t + ';base64,' + im[f.id].b; });
+  UrlFetchApp.fetchAll(faits.map(f => ({ url: RV_API + '/' + f.id, method: 'patch', contentType: 'application/json', headers: rvH_(), muteHttpExceptions: true, payload: JSON.stringify({ description: JSON.stringify(f.d) }) })));
+}
+/* photo prise par un invité avant la révélation */
+function rvPut_(album, req) {
+  const a = rvActif_(album); if (!a) return { ok: false, error: 'revelation' };
+  const who = String(req.who || '').replace(/[\/\\:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60); if (who.length < 2) return { ok: false, error: 'nom' };
+  const u = chatU_(album, req.sec).slice(0, 8); if (!u) return { ok: false, error: 'type' };
+  const pid = String(req.pid || '').replace(/[^\w-]/g, '').slice(0, 40); if (pid.length < 6) return { ok: false, error: 'type' };
+  const now = Date.now(), le = Math.min(now, Math.floor(+req.le) || now);   // heure de la prise de vue (à l'heure du serveur) : une photo prise à temps mais envoyée plus tard est acceptée
+  if (a.cf.debut && le < a.cf.debut - 60e3) return { ok: false, error: 'ferme' };
+  if (a.ph.fait || a.e.t ? le > a.ph.t0 + 60e3 : a.ph.fin && le > a.ph.fin + 60e3) return { ok: false, error: 'ferme' };   // révélée plus tôt au bouton : tout ce qui a été pris avant compte
+  const bytes = Utilities.base64Decode(String(req.data || '')); if (!bytes.length || bytes.length > 30e6) return { ok: false, error: 'taille' };
+  if (!((bytes[0] & 255) === 0xFF && (bytes[1] & 255) === 0xD8)) return { ok: false, error: 'type' };   // la page envoie toujours du JPEG
+  const name = who + ' - rv-' + u + '-' + pid + '.jpg', ck = 'rvp_' + u + pid, c = CacheService.getScriptCache(); let folder;
+  /* place réservée sous verrou : ni doublon si le téléphone renvoie la même photo, ni dépassement du nombre permis */
+  const lk = LockService.getScriptLock(); lk.waitLock(25000);
+  try { folder = rvFolder_(album, true); const deja = c.get(ck) || rvTrouve_(folder, name); if (deja === '…') return { ok: false, error: 'encours' }; if (deja) return { ok: true, skipped: true, pris: rvN_(album)[u] || 0 };
+    const N = rvN_(album); if (a.cf.max && (N[u] || 0) >= a.cf.max) return { ok: false, error: 'quota', pris: N[u] };
+    N[u] = (N[u] || 0) + 1; props_().setProperty('rvn_' + album, JSON.stringify(N)); c.put(ck, '…', 90); } finally { lk.releaseLock(); }
+  try { const f = DriveApp.getFolderById(folder).createFile(Utilities.newBlob(bytes, 'image/jpeg', name)), id = f.getId();
+    const m = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]{20,3000}$/.test(String(req.mini || '')) ? String(req.mini) : '';   // secours du téléphone si Drive n'a pas encore d'aperçu
+    f.setDescription(JSON.stringify(Object.assign({ invite: who, le: Utilities.formatDate(new Date(le), 'Europe/Paris', "yyyy-MM-dd HH'h'mm'm'ss"), rv: 1 }, m ? { ms: m } : {})));
+    c.put(ck, id, 21600); if (a.e.m) { const l3 = LockService.getScriptLock(); l3.waitLock(25000); try { const e = rvEtat_(album); delete e.m; rvSave_(album, e); } finally { l3.releaseLock(); } }   // arrivée après le rangement : à déplacer aussi
+    return { ok: true, pris: rvN_(album)[u] || 0 };
+  } catch (e) { c.remove(ck); const l2 = LockService.getScriptLock(); l2.waitLock(25000); try { const N = rvN_(album); if (N[u]) N[u]--; props_().setProperty('rvn_' + album, JSON.stringify(N)); } finally { l2.releaseLock(); } throw e; }
+}
+function rvTrouve_(folder, name) { const it = DriveApp.getFolderById(folder).getFilesByName(name); return it.hasNext() ? it.next().getId() : ''; }
+/* clé de l'écran : donnée au Mac d'Alexis seulement ; elle permet de charger les originaux avant l'heure (jamais la clé des invités) */
+function rvCle_(album) { let k = props_().getProperty('rve_' + album); if (!k) { k = Utilities.getUuid().replace(/-/g, ''); props_().setProperty('rve_' + album, k); } return k; }
+function rvListe_(album, a, admin) {
+  const ko = {}; a.e.ko.forEach(i => ko[i] = 1); const F = rvFiles_(rvFolder_(album, false)); rvMinis_(F);
+  return F.filter(f => admin || !ko[f.id]).map(f => Object.assign({ id: f.id, who: f.d.invite || '', le: f.d.le || '', m: f.d.m || f.d.ms || '' }, ko[f.id] ? { ko: 1 } : {}));
+}
+/* galerie : à l'heure d'ouverture, les photos (sauf masquées) rejoignent « Vos photos » par lots ; après « Re-flouter », elles reviennent dans le dossier privé */
+function rvSync_(album) {
+  const a = rvActif_(album); if (!a) return { ok: true, reste: 0 }; const retour = !a.ph.fait && !!a.e.bk; if (!retour && !a.ph.ouverte) return { ok: true, reste: 0 };
+  if (!retour && a.e.m) return { ok: true, reste: 0 };
+  const lk = LockService.getScriptLock(); if (!lk.tryLock(3000)) return { ok: true, reste: 1 };
+  try { const priv = rvFolder_(album, true), pub = subFolder_(album, GUEST_NAME).getId(), ko = {}; a.e.ko.forEach(i => ko[i] = 1);
+    const L = rvFiles_(retour ? pub : priv).filter(f => retour ? f.d.rv : !ko[f.id]), lot = L.slice(0, RV_LOT);
+    let bon = 0; if (lot.length) UrlFetchApp.fetchAll(lot.map(f => { const d = Object.assign({}, f.d); if (!retour) { delete d.m; delete d.ms; if (a.cf.qui === 'clients') { d.prive = true; d.rvp = 1; } } else if (d.rvp) { delete d.prive; delete d.rvp; }
+      return { url: RV_API + '/' + f.id + '?addParents=' + (retour ? priv : pub) + '&removeParents=' + (retour ? pub : priv) + '&fields=id', method: 'patch', contentType: 'application/json', headers: rvH_(), muteHttpExceptions: true, payload: JSON.stringify({ description: JSON.stringify(d) }) }; }))
+      .forEach(r => { if (r.getResponseCode() === 200) bon++; else console.warn('révélation, déplacement', r.getResponseCode(), r.getContentText().slice(0, 200)); });
+    const reste = L.length - bon; ['gl_', 'ga_'].forEach(k => CacheService.getScriptCache().remove(k + album));
+    if (!reste) { const e = rvEtat_(album); if (retour) delete e.bk; else e.m = 1; rvSave_(album, e); }
+    return { ok: true, reste: reste }; } finally { lk.releaseLock(); }
+}
+/* télécommande (et touche de secours de l'écran, « now » seulement) */
+function rvCmd_(album, op, req) {
+  const lk = LockService.getScriptLock(); lk.waitLock(20000);
+  try { const a = rvActif_(album); if (!a) return { ok: false, error: 'option' }; const e = a.e, now = Date.now(), ph = a.ph;
+    if (op === 'now') { if (ph.fait) return { ok: true }; if (a.cf.decl === 'heure' && !req.force) return { ok: false, error: 'heure fixe' };
+      delete e.p; delete e.x; delete e.bk; delete e.m; const t = +req.t; e.t = t && t > now - 12 * 3600e3 && t <= now ? t : now + 10e3; }   // 10 s de compte à rebours : le temps que l'écran reçoive l'ordre
+    else if (op === 'pause') { if (ph.fait || !ph.t0) return { ok: false, error: 'rien à mettre en pause' }; e.p = Math.max(5e3, ph.t0 - now); delete e.t; delete e.h; }
+    else if (op === 'play') { if (!e.p) return { ok: false, error: 'pas en pause' }; e.h = now + Math.max(10e3, e.p); delete e.p; delete e.x; }
+    else if (op === 'plus') { if (ph.fait) return { ok: false, error: 'déjà révélées' }; if (e.p) e.p += 300e3; else if (ph.t0) { e.h = ph.t0 + 300e3; delete e.t; } else return { ok: false, error: 'pas d\'heure prévue' }; }
+    else if (op === 'heure') { const t = rvMs_(req.heure); if (t <= now + 10e3) return { ok: false, error: 'heure passée' }; if (ph.fait) return { ok: false, error: 'déjà révélées' }; e.h = t; delete e.t; delete e.p; delete e.x; }
+    else if (op === 'flou') { if (!ph.fait) return { ok: true }; delete e.t; delete e.h; delete e.p; delete e.m; e.x = 1; if (ph.ouverte) e.bk = 1; }
+    else if (op === 'zero') {   // après un essai : tout repart de zéro ; les photos d'essai restent dans un dossier privé renommé, rien n'est effacé
+      const f = rvFolder_(album, false); if (f) DriveApp.getFolderById(f).setName(album + ' (essai du ' + stamp_() + ')');
+      CacheService.getScriptCache().remove('rvf_' + album); props_().deleteProperty('rvn_' + album); rvSave_(album, { ko: [] }); return { ok: true }; }
+    else if (op === 'vue') { if (req.v === 'diapo') e.v = 'diapo'; else delete e.v; }
+    else if (op === 'ko') { const id = String(req.id || ''); if (!/^[\w-]{10,60}$/.test(id)) return { ok: false, error: 'photo' }; e.ko = e.ko.filter(x => x !== id); if (req.on) e.ko.push(id); else if (e.m) delete e.m; e.ko = e.ko.slice(-150); }
+    else return { ok: false, error: 'action' };
+    rvSave_(album, e); return { ok: true }; } finally { lk.releaseLock(); }
+}
+/* aiguillage : invités (clé du lien), écran (clé de l'écran), Alexis (mot de passe) */
+function rv_(album, req) {
+  const admin = !!req.pw && role_(album, String(req.pw)) === 'admin', ke = props_().getProperty('rve_' + album), ecran = !!ke && !!req.e && String(req.e) === ke, k = props_().getProperty('gst_' + album);
+  if (!admin && !ecran && (!k || String(req.k || '') !== k)) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
+  const c = CacheService.getScriptCache();
+  if (req.action === 'rvetat') { if (ecran) c.put('rvs_' + album, JSON.stringify({ le: Date.now(), n: Math.floor(+req.n) || 0, tot: Math.floor(+req.tot) || 0 }), 21600);
+    return Object.assign({ ok: true, rv: rvPub_(album, req.sec) }, ecran ? { ko: rvEtat_(album).ko } : {}); }
+  if (req.action === 'rvput') return rvPut_(album, req);
+  if (req.action === 'rvsync') return rvSync_(album);
+  if (!admin && !ecran) { Utilities.sleep(800); return { ok: false, error: 'admin' }; }
+  if (req.action === 'rvcle') return admin ? { ok: true, e: rvCle_(album) } : { ok: false, error: 'admin' };
+  if (req.action === 'rvcmd') { if (!admin && req.op !== 'now') return { ok: false, error: 'admin' }; const r = rvCmd_(album, String(req.op || ''), ecran && !admin ? { t: req.t, force: true } : req); return r.ok ? { ok: true, rv: rvPub_(album, '') } : r; }
+  const a = rvActif_(album); if (!a) return { ok: true, rv: null, l: [] };
+  if (req.action === 'rvliste') return { ok: true, rv: rvPub_(album, ''), l: rvListe_(album, a, admin), decl: a.cf.decl, ecran: admin && c.get('rvs_' + album) ? (s => Object.assign(s, { s: Math.round((Date.now() - s.le) / 1000) }))(JSON.parse(c.get('rvs_' + album))) : null };
+  if (req.action === 'rvimg') { const ids = (Array.isArray(req.ids) ? req.ids : []).map(String).filter(x => /^[\w-]{10,60}$/.test(x)).slice(0, 12), w = +req.w <= 400 ? 400 : 1920, ko = {}; a.e.ko.forEach(i => ko[i] = 1);
+    const F = rvFiles_(rvFolder_(album, false)).filter(f => ids.indexOf(f.id) >= 0 && (admin || !ko[f.id])); return { ok: true, im: rvImages_(F, w, w > 400) }; }
+  return { ok: false, error: 'action' };
+}
+function rvBloque_(album) { const a = rvActif_(album); return !!a && a.ph.bloque; }
 
 /* ------------------------------------------------------------------ */
 /* Espace client : une fiche par événement, PRIVÉE (téléphones, e-mails…), hors de l'album public :
@@ -1661,8 +1823,8 @@ function trameAdd_(cat, membres, pub, nomDonne) {
   return { ok: true, id: String(maxId + 1), ligne: last + 1 };
 }
 function espJeu_(album, role, g, data, resume, who) {
-  if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique', 'missions', 'portrait', 'cadenas'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
-  if (g === 'cadenas' && role !== 'admin') return { ok: false, error: 'admin' };   // 🔒 animations gardées secrètes pour les clients : Alexis seul
+  if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique', 'missions', 'portrait', 'cadenas', 'revel'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
+  if ((g === 'cadenas' || g === 'revel') && role !== 'admin') return { ok: false, error: 'admin' };   // 🔒 animations gardées secrètes pour les clients : Alexis seul
   const d = espData_(album) || { fiche: {}, statut: 'contact', cree: stamp_(), hist: [] };
   if (role !== 'admin' && espVerrou_(d)) return { ok: false, error: 'verrou' };
   const txt = JSON.stringify(data); if (txt.length > 90000) return { ok: false, error: 'trop long' };
@@ -1675,8 +1837,9 @@ function espJeu_(album, role, g, data, resume, who) {
   if (g === 'm12' && !('secret' in nv) && prev.secret) nv.secret = true;
   if (g === 'missions' && role !== 'admin') { if (prev.debut) nv.debut = prev.debut; else delete nv.debut; }   // seul Alexis lance les missions le jour J   // seul Alexis lève le secret (secret: false)
   d.jeux[g] = nv;
+  if (g === 'revel' && String(prev.heure || '') !== String(nv.heure || '')) { const e = rvEtat_(album); if (e.h || e.p || e.x) { delete e.h; delete e.p; delete e.x; rvSave_(album, e); } }   // ✨ nouvelle heure sur la fiche : elle remplace les décalages faits à la télécommande
   if (resume) d.hist.push({ le: stamp_(), par: role === 'admin' ? 'Alexis' : (who.slice(0, 60) || 'Client'), champ: 'jeu.' + g, avant: '', apres: resume.slice(0, 600) });
-  d.hist = d.hist.slice(-3000); espSave_(album, d);
+  d.hist = d.hist.slice(-3000); espSave_(album, d); CacheService.getScriptCache().remove('rvc_' + album);
   return { ok: true };
 }
 function jeuSync_(album, role, g) {

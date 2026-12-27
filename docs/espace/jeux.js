@@ -147,6 +147,8 @@ window.JEUX = (() => {
             ["portrait", fini("portrait", ((j.jeux.portrait || {}).hotes || []).length), `<a class="qsec" data-g="portrait"><span class="ic">🎨</span><div class="t">Portrait-robot${badge(j, "portrait")}<small>Les invités composent sur leur téléphone le portrait des personnes fêtées ; révélation sur l'écran</small></div><span style="color:var(--soft)">›</span></a>`],
             ["missions", fini("missions", ((j.jeux.missions || {}).liste || []).length), `<a class="qsec" data-g="missions"><span class="ic">🎯</span><div class="t">Missions photo${badge(j, "missions")}<small>Des situations à prendre en photo pendant la fête, par table ou chacun pour soi, avec classement à l'écran${((j.jeux.missions || {}).liste || []).length ? " · " + j.jeux.missions.liste.length + " missions" : ""}</small></div><span style="color:var(--soft)">›</span></a>`],
             ["defis", fini("defis", true), `<a class="qsec" data-g="defis"><span class="ic">📸</span><div class="t">Défis photo${badge(j, "defis")}<small>Pendant la fête, vos invités reproduisent des photos modèles et votent pour les meilleures${(j.jeux.defis || {}).on && j.jeux.defis.on.length ? ` · ${j.jeux.defis.on.length} défis choisis` : " · tous proposés"}</small></div><span style="color:var(--soft)">›</span></a>`],
+            /* ✨ révélation photos : proposée à Alexis ; les clients ne la voient que si elle est cochée */
+            ...(j.role === "admin" || C.revel === "oui" ? [["revel", fini("revel", (j.jeux.revel || {}).heure || (j.jeux.revel || {}).decl === "bouton"), `<a class="qsec" data-g="revel"><span class="ic">✨</span><div class="t">Révélation photos${badge(j, "revel")}<small>Les photos des invités restent floutées, puis se dévoilent d'un coup sur l'écran${(j.jeux.revel || {}).heure ? " · " + rvQuand(j.jeux.revel.heure) : ""}</small></div><span style="color:var(--soft)">›</span></a>`]] : []),
             ...Object.entries(window.SECRETS || {}).map(([k, S]) => { const cp = (j.complices || []).filter(x => x.jeu === k); return [k, fini(k, cp.length), `<a class="qsec" data-g="${k}"><span class="ic">${S.ic}</span><div class="t">${S.t}${badge(j, k)}<small>Une surprise préparée en secret par un ami${cp.length ? " · confié à " + E.esc(cp.map(x => x.nom).join(", ")) : ""}</small></div><span style="color:var(--soft)">›</span></a>`]; }),
             ...ANIMS.filter(a => !a.si || a.si(R)).map(a => [a.g, R[a.k] === "Non" || (R[a.k] === "Oui" && a.q.every(k => !Q[k] || (a.opt || []).includes(k) || (Q[k].vis && !Q[k].vis(R)) || (Array.isArray(R[k]) ? R[k].length : R[k] != null && String(R[k]).trim() !== ""))), `<a class="qsec" data-g="${a.g}"><span class="ic">${a.ic}</span><div class="t">${a.t}${repBadge(j, a.k)}<small>${a.d}</small></div><span style="color:var(--soft)">›</span></a>`]),
             ["m12", fini("m12", m12.secret || ((m12.cal || []).filter(c => c && c.o).length >= 12)), `<a class="qsec" data-g="m12"><span class="ic">📅</span><div class="t">Jeu des 12 mois${badge(j, "m12")}<small>13 joueurs, un objet à rapporter par mois, des gages${m12.secret ? " · 🤫 préparé en secret" + ((j.complices || []).some(x => x.jeu === "m12") ? " par " + E.esc((j.complices || []).filter(x => x.jeu === "m12").map(x => x.nom).join(", ")) : "") : m12.objets ? ` · ${m12.objets.length + ((m12.plus || {}).objets || []).length} objets choisis` : ""}</small></div><span style="color:var(--soft)">›</span></a>`] ];
@@ -179,7 +181,7 @@ window.JEUX = (() => {
         const deja = [].concat((j.rep || {}).blind_pl || []).filter(x => !L.includes(x)); L.push(...deja);   // un choix retiré depuis reste visible
       }
       animV(E, j, an); scrollTo(0, 0); return; }
-    (g === "bin" ? binomes : g === "defis" ? defisV : g === "missions" ? missionsV : g === "portrait" ? portraitV : g === "photobooth" ? ((E, j) => window.OPTIONS.view(E, j, "pb")) : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
+    (g === "bin" ? binomes : g === "defis" ? defisV : g === "missions" ? missionsV : g === "portrait" ? portraitV : g === "revel" ? revelV : g === "photobooth" ? ((E, j) => window.OPTIONS.view(E, j, "pb")) : (window.SECRETS || {})[g] ? ((E, j, C, lock) => secretV(E, j, C, lock, g)) : douze)(E, j, C, lock); scrollTo(0, 0);
   }
 
   /* ---------------- complices : confier un jeu en secret à un ami (lien + code à lui envoyer) ---------------- */
@@ -377,6 +379,52 @@ window.JEUX = (() => {
     if(admin) (async () => { try{ const g = await E.call({ action: "guestlink", album: E.G, pw: E.pw }); if(!g.ok) throw 0;
       const l = await E.call({ action: "gstlist", album: E.G, k: g.k });
       photos = (l.res || []).filter(x => !x.v && !x.txt).map(x => x.id).slice(0, 120); }catch(e){ photos = []; } draw(); })();
+  }
+
+  /* ---------------- ✨ Révélation photos : tous les réglages (Alexis) ; les clients voient seulement le principe et l'heure ---------------- */
+  const rvQuand = h => { const d = new Date(h); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
+  const RVD = { max: 12, debut: "", fin: 15, pellicule: false, heure: "", decl: "deux", reb: 60, msg: "Bonne année !", effet: "flou", confettis: true, delai: 5, duree: 6, auteur: true, mosaique: true, galerie: "5", qui: "tous" };
+  function revelV(E, j){
+    const app = E.app, admin = j.role === "admin", date = (j.fiche || {}).date || "", J = j.jeux.revel = Object.assign({}, RVD, j.jeux.revel || {});
+    const minuit = () => { if(!/^\d{4}-\d\d-\d\d$/.test(date)) return ""; const x = new Date(date + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10) + "T00:00"; };
+    const back = () => { document.getElementById("jxback").onclick = () => { sv && sv.flush(); view(E, j); }; }; let sv = null;
+    if(!admin){ app.innerHTML = `<button class="btn sm" id="jxback">← Animations</button><h1 style="margin-top:14px">✨ Révélation photos</h1>
+      <p class="sub">Pendant la fête, vos invités prennent des photos depuis leur téléphone. Elles restent floutées, puis se dévoilent toutes d'un coup sur l'écran${J.heure ? ", " + E.esc(rvQuand(J.heure)) : ""}. L'album s'ouvre ensuite.</p>
+      <div class="card">Alexis s'occupe des réglages. Une envie particulière (heure, message à l'écran) ? Dites-le-lui.</div>`; back(); return; }
+    const LAB = { max: "photos par invité", debut: "ouverture", fin: "fin des envois", pellicule: "pellicule", heure: "heure", decl: "déclenchement", reb: "compte à rebours", msg: "message", effet: "effet", confettis: "confettis", delai: "avant le diaporama", duree: "durée par photo", auteur: "prénom", mosaique: "mosaïque floutée", galerie: "ouverture de la galerie", qui: "visible par" };
+    sv = saver(E, j, "revel", (a, b) => Object.keys(LAB).filter(k => a[k] !== b[k] && !(a[k] == null && b[k] === RVD[k])).map(k => LAB[k] + " : " + b[k]).join(" · "));
+    /* un choix rapide ou une valeur libre : tout est réglable */
+    const nb = (k, l, L, u, aide) => { const v = J[k], libre = !L.some(x => String(x[0]) === String(v)); return `<label class="f" style="margin-top:14px">${l}</label><div class="chips">${L.map(([x, t]) => `<button type="button" class="chip${String(v) === String(x) ? " on" : ""}" data-rk="${k}" data-rv="${x}" style="font:inherit;cursor:pointer;min-height:44px">${t}</button>`).join("")}
+      ${u ? `<span style="display:inline-flex;align-items:center;gap:6px"><input type="number" inputmode="numeric" min="0" data-rn="${k}" value="${libre ? E.esc(v) : ""}" placeholder="Autre" aria-label="${l} : autre valeur" style="width:84px;min-height:44px">${u}</span>` : ""}</div>${aide ? `<small style="display:block;color:var(--soft);margin-top:4px">${aide}</small>` : ""}`; };
+    const on = [["true", "Oui"], ["false", "Non"]];
+    const draw = () => { app.innerHTML = `<button class="btn sm" id="jxback">← Animations</button><h1 style="margin-top:14px">✨ Révélation photos</h1>
+      <p class="sub">Les invités prennent des photos depuis leur téléphone. Elles restent floutées, puis se dévoilent d'un coup sur l'écran. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "revel", false).replace("Ce jeu vous tente ?", "Prévue pour cet événement ?").replace('id="jxchx"', 'id="jxchx" data-rvc="1"')}
+      <div class="card priv"><h2 style="font-size:23px">1. Prise de photos</h2>
+        ${nb("max", "Photos par invité", [[6, "6"], [12, "12"], [24, "24"], [0, "Illimité"]], "photos")}
+        <label class="f" style="margin-top:14px" for="rvdeb">Ouverture des envois</label><input type="datetime-local" id="rvdeb" data-rd="debut" value="${E.esc(J.debut)}"><small style="display:block;color:var(--soft);margin-top:4px">Vide : au début de l'événement.</small>
+        ${nb("fin", "Fin des envois avant la révélation", [[0, "Pile à l'heure"], [5, "5 min"], [15, "15 min"], [30, "30 min"]], "min")}
+        ${nb("pellicule", "Autoriser les photos de la pellicule", on, "", "Non : le bouton ouvre directement l'appareil photo.")}</div>
+      <div class="card priv"><h2 style="font-size:23px">2. Révélation</h2>
+        <label class="f" for="rvh">Date et heure</label><div class="row" style="gap:8px;flex-wrap:wrap"><input type="datetime-local" id="rvh" data-rd="heure" value="${E.esc(J.heure)}" style="flex:1;min-width:210px">${minuit() ? '<button type="button" class="btn sm" id="rvmin">🌙 Minuit</button>' : ""}</div>
+        ${!J.heure && J.decl !== "bouton" ? '<small style="display:block;color:var(--warn);margin-top:4px">⚠️ Heure à régler : sans elle, la révélation ne part qu\'au bouton.</small>' : ""}
+        ${nb("decl", "Déclenchement", [["heure", "⏰ Heure fixe"], ["bouton", "👆 Bouton"], ["deux", "Les deux"]], "")}
+        ${nb("reb", "Compte à rebours plein écran", [[10, "10 s"], [30, "30 s"], [60, "60 s"]], "s")}
+        <label class="f" style="margin-top:14px" for="rvmsg">Message</label><input id="rvmsg" data-rt="msg" maxlength="80" value="${E.esc(J.msg)}">
+        ${nb("effet", "Effet", [["flou", "Flou vers net"], ["fondu", "Fondu"]], "")}${nb("confettis", "Confettis", on, "")}</div>
+      <div class="card priv"><h2 style="font-size:23px">3. Écran géant</h2>
+        ${nb("mosaique", "Mosaïque floutée en attendant", on, "", "Avec le QR code et le compteur de photos.")}
+        ${nb("delai", "Mur de photos avant le diaporama", [[0, "Aussitôt"], [2, "2 min"], [5, "5 min"], [10, "10 min"]], "min")}
+        ${nb("duree", "Durée par photo", [[4, "4 s"], [6, "6 s"], [8, "8 s"], [12, "12 s"]], "s")}${nb("auteur", "Prénom de l'auteur", on, "")}</div>
+      <div class="card priv"><h2 style="font-size:23px">4. Téléphones des invités</h2>
+        ${nb("galerie", "Ouverture de la galerie", [["0", "En même temps"], ["5", "5 min après"], ["30", "30 min après"], ["lendemain", "Le lendemain 10 h"]], "min")}
+        ${nb("qui", "Visible par", [["tous", "Tous les invités"], ["clients", "Clients seulement"]], "")}</div>
+      <div class="card priv"><b style="font-weight:400">Pendant la soirée</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Révéler, Pause, +5 min, Masquer et Re-flouter sont sur la télécommande. Tu es le seul à voir les photos avant l'heure.</small><a class="btn sm" target="_blank" href="/album/telecommande.html?g=${encodeURIComponent(E.G)}&t=${encodeURIComponent((j.fiche || {}).titre || "")}">📱 Télécommande</a></div>`;
+      wireChoix(E, j, "revel"); back(); const m = document.getElementById("rvmin"); m && (m.onclick = () => maj("heure", minuit())); };
+    const maj = (k, v) => { J[k] = v; sv.later(); const y = scrollY; draw(); scrollTo(0, y); };
+    app.onclick = e => { const b = e.target.closest("[data-rk]"); if(!b) return; const k = b.dataset.rk, v = b.dataset.rv; maj(k, typeof RVD[k] === "boolean" ? v === "true" : typeof RVD[k] === "number" ? +v : v); };
+    app.onchange = e => { const d = e.target.dataset; if(d.rn){ const n = Math.max(0, Math.floor(+e.target.value || 0)); if(e.target.value !== "") maj(d.rn, typeof RVD[d.rn] === "number" ? n : String(n)); } else if(d.rd) maj(d.rd, e.target.value); };
+    app.oninput = e => { if(e.target.dataset.rt){ J.msg = e.target.value; sv.later(); } };
+    draw();
   }
 
   /* 📺 diaporama en direct de tout ce qu'envoient les invités (photos, vidéos, défis, missions, photobooth), avec le lien invités */

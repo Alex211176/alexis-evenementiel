@@ -429,8 +429,61 @@ async function prepare(file){
   const b = await new Promise(r => c.toBlob(r, "image/jpeg", .92));
   return { name: file.name.replace(/\.[^.]+$/, "") + ".jpg", mime: "image/jpeg", buf: await b.arrayBuffer() };
 }
+/* ---------- ✨ Révélation photos : l'invité prend ses photos ici ; elles partent en tâche de fond, restent floutées, puis se dévoilent sur l'écran ----------
+   Toutes les heures viennent du serveur (RV.off = écart avec l'horloge du téléphone). */
+const RV = { d: null, off: 0, sig: "", vu: false };
+const rvSec = () => { let s = store.get("chat_sec") || ""; if(s.length < 12){ s = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); store.set("chat_sec", s); } return s; };   // même identité que le chat
+const rvNow = () => Date.now() + RV.off;
+function rvPhase(d){ const n = rvNow(); if(!d || d.oubli) return "libre"; if(d.t0 && n >= d.t0) return n >= d.gal ? "libre" : "devoile"; if(d.debut && n < d.debut) return "avant"; if(d.fin && n > d.fin) return "ferme"; return "ouvert"; }
+const RVL = () => { try{ return JSON.parse(store.get("rv_" + album) || "[]"); }catch(e){ return []; } }, rvlSet = l => store.set("rv_" + album, JSON.stringify(l.slice(-60)));
+function rvRecu(d){ if(!d) return; RV.d = d; RV.off = d.now - Date.now(); }
+async function rvLire(){ try{ const r = await call({ action: "rvetat", sec: rvSec() }); if(r.ok){ if(!r.rv) return location.reload(); rvRecu(r.rv); rvDraw(); } }catch(e){} }
+/* photo envoyée, ou refusée pour de bon */
+function rvSuite(it, j){ const l = RVL(), x = l.find(y => y.p === it.b.pid); if(x){ x.s = j.ok ? 1 : 2; if(!j.ok) x.e = j.error; rvlSet(l); } if(RV.d && j.pris != null) RV.d.pris = j.pris; RV.sig = ""; rvDraw(); }
+async function rvPrendre(files){
+  const who = $("who").value.trim(), d = RV.d; let reste = await rvReste();
+  for(const f of files){ if(reste <= 0){ $("rvS").textContent = "Vous avez pris toutes vos photos."; break; } reste--;
+    try{ const le = rvNow(), bmp = await createImageBitmap(f), img = (m, q) => { const k = Math.min(1, m / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k)); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); return new Promise(r => c.toBlob(b => b ? r(b) : r(null), "image/jpeg", q)); };
+      const g = await img(3000, .9), p = await img(24, .6); bmp.close && bmp.close(); if(!g || !p) throw new Error("image");
+      const mini = "data:image/jpeg;base64," + toB64(await p.arrayBuffer()), pid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const l = RVL(); l.push({ p: pid, m: mini, s: 0 }); rvlSet(l);
+      await outAdd({ rv: 1, b: { action: "rvput", who, sec: rvSec(), pid, le: Math.round(le), mini, data: toB64(await g.arrayBuffer()) } });   // gardée sur le téléphone d'abord : rien ne se perd si le réseau coupe
+      RV.sig = ""; await rvDraw(); OUT.re = true; outRun();
+    }catch(e){ console.warn("révélation", e); $("rvS").textContent = "Cette photo n'a pas pu être lue. Réessayez."; } } }
+async function rvReste(){ const d = RV.d; if(!d.max) return 999; const att = (await outAll()).filter(x => x.rv && x.album === album).length; return Math.max(0, d.max - (d.pris || 0) - att); }
+const rvHeure = t => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const rvDans = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + " h " + String(m).padStart(2, "0") : m ? m + " min" + (m < 5 ? " " + String(s % 60).padStart(2, "0") + " s" : "") : s + " s"; };
+async function rvDraw(){
+  const d = RV.d, box = $("rvB"); if(!d || !box) return; const ph = rvPhase(d), n = rvNow();
+  if(ph === "libre"){ if(!RV.vu){ RV.vu = true; $("rvT").textContent = $("ld").textContent = ""; $("f").hidden = true;
+      box.innerHTML = d.oubli ? "" : d.qui === "clients" ? '<p class="done">✨ C\'est dévoilé !</p><p class="note">Les organisateurs partageront les photos avec vous.</p>' : `<p class="done">✨ C'est dévoilé !</p><a class="btn" href="./?g=${encodeURIComponent(album)}#vos-photos">📖 Voir toutes les photos</a>`;
+      box.insertAdjacentHTML("beforeend", '<button class="btn alt" type="button" id="rvPlus">Ajouter d\'autres photos ou vidéos</button>'); $("rvPlus").onclick = () => location.reload();
+      setTimeout(() => call({ action: "rvsync" }).catch(() => {}), Math.random() * 15000); } return; }
+  RV.vu = false; const reste = await rvReste();
+  $("f").hidden = ph === "devoile"; $("go").disabled = ph !== "ouvert" || reste <= 0; $("go").textContent = ph === "ouvert" && reste <= 0 ? "Toutes vos photos sont prises 🎉" : d.pel ? "📸 Prendre ou choisir des photos" : "📸 Prendre une photo";
+  $("rvT").textContent = ph === "avant" ? "Les photos ouvrent à " + rvHeure(d.debut) + "." : ph === "ferme" ? "Les photos sont closes. Rendez-vous devant l'écran" + (d.t0 ? " à " + rvHeure(d.t0) + " (dans " + rvDans(d.t0 - n) + ")" : "") + " !"
+    : ph === "devoile" ? "✨ Regardez l'écran ! L'album s'ouvre " + (d.gal - n > 12 * 3600e3 || new Date(d.gal).getDate() !== new Date(n).getDate() ? new Date(d.gal).toLocaleDateString("fr-FR", { weekday: "long" }) + " à " + rvHeure(d.gal) : "dans " + rvDans(d.gal - n)) + "."
+    : d.pause ? "Révélation en pause : elle reprend bientôt." : d.t0 ? "Révélation à " + rvHeure(d.t0) + ", dans " + rvDans(d.t0 - n) + (d.fin && d.finAv ? ". Photos jusqu'à " + rvHeure(d.fin) + "." : ".") : "Révélation surprise pendant la soirée !";
+  const l = RVL(), sig = JSON.stringify([ph, reste, l.map(x => x.s), d.max, d.pris]); if(sig === RV.sig) return; RV.sig = sig;
+  const L = l.filter(x => x.s !== 2 || x.e !== "vu");
+  box.innerHTML = (d.max ? `<div class="rvc" role="img" aria-label="${reste} photo${reste > 1 ? "s" : ""} restante${reste > 1 ? "s" : ""}"><b>${reste}</b><span>photo${reste > 1 ? "s" : ""} restante${reste > 1 ? "s" : ""} sur ${d.max}</span></div>` : "")
+    + (L.length ? `<div class="thumbs rvg">${L.map(x => `<div class="${x.s === 1 ? "ok" : x.s ? "ko" : "att"}"><img src="${x.m}" alt="Photo floutée"></div>`).join("")}</div><p class="note">🔒 Vos photos restent floutées jusqu'à la révélation.${L.some(x => !x.s) ? " ⏳ = envoi en cours : il reprend tout seul si le réseau coupe." : ""}</p>` : "");
+  if(l.some(x => x.s === 2)){ const m = l.find(x => x.s === 2).e; $("rvS").textContent = m === "ferme" ? "Une photo est arrivée après la fin des envois." : m === "quota" ? "Une photo dépassait le nombre permis." : "Une photo n'a pas été acceptée."; }
+}
+function rvForm(){
+  $("ld").textContent = "Prenez vos photos ici : elles restent floutées, puis se dévoilent toutes d'un coup sur l'écran.";
+  $("ld").insertAdjacentHTML("afterend", `<style>.rvc{margin:22px 0 0}.rvc b{display:block;font:400 64px/1 Cormorant,Georgia,serif}.rvc span{font-size:14px;color:var(--soft)}.thumbs.rvg img{filter:blur(5px);transform:scale(1.25);opacity:.9}#rvT{font-size:16px;margin:0 0 18px}</style>
+    <p id="rvT" aria-live="polite"></p><form id="f"><label for="who">Votre prénom</label><input type="text" id="who" autocomplete="given-name" placeholder="ex. Julie" required>
+    <button class="btn" type="submit" id="go" disabled>📸 Prendre une photo</button><input type="file" id="fi" accept="image/*"${RV.d.pel ? " multiple" : ' capture="environment"'} hidden><p class="note" id="rvS" aria-live="polite"></p></form><div id="rvB"></div><div id="pr"></div>`);
+  $("who").value = store.get("invite_nom");
+  $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); $("rvS").textContent = ""; $("fi").value = ""; $("fi").click(); });
+  $("fi").addEventListener("change", () => { const fs = [...$("fi").files]; if(fs.length) rvPrendre(fs); });
+  rvDraw(); setInterval(rvDraw, 1000);
+  const boucle = () => setTimeout(() => { if(!document.hidden && !RV.vu) rvLire(); boucle(); }, 40000 + Math.random() * 25000); boucle(); rvLire();
+  document.addEventListener("visibilitychange", () => { if(!document.hidden && !RV.vu) rvLire(); });
+}
 async function form(){
-  const chkP = key ? call({ action: "guestcheck" }).catch(() => ({ ok: false, error: "réseau" })) : null;   // en même temps que le titre, pas après
+  const chkP = key ? call({ action: "guestcheck", sec: rvSec() }).catch(() => ({ ok: false, error: "réseau" })) : null;   // en même temps que le titre, pas après
   const n = await names(); document.title = "Les photos · " + n.title; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(m) m.content = String(n.title || "Photos fête").slice(0, 24); }   // nom de l'icône sur l'écran d'accueil
   $("ti").textContent = n.title; $("da").textContent = n.date;
   /* ouvert depuis la vitrine (« 🙂 Où j'apparais ») : seulement la recherche par selfie, sans lien invités */
@@ -440,7 +493,9 @@ async function form(){
   const CK = "chk_" + album; let chk = null; try{ chk = JSON.parse(store.get(CK) || "null"); }catch(e){}
   const garde = f => { if(f && f.ok){ try{ store.set(CK, JSON.stringify(Object.assign({}, f, { at: Date.now() }))); }catch(e){} } };
   if(chk && chk.ok && Date.now() - (chk.at || 0) < 12 * 3600e3){   // déjà venu : on affiche avec les réglages connus, on vérifie derrière
+    const avant = chk;
     chkP.then(f => { if(f.ok){ garde(f);
+      if(!!f.rev !== !!avant.rev && !$("pbm")){ location.reload(); return; } if(f.rev && RV.d){ rvRecu(f.rev); rvDraw(); }   // ✨ révélation activée ou retirée depuis la dernière visite
       /* 🖼 fonds photobooth changés depuis la dernière visite (réimport, case corrigée) : on prend aussitôt les nouveaux */
       const sig = L => JSON.stringify((L || []).map(t => [t.id, t.slots]));
       window.IMP = f.imp || null;
@@ -483,14 +538,18 @@ async function form(){
   })();
   if($("garde")) $("garde").onclick = () => { const g = $("gardeP"); g.hidden = !g.hidden; if(!g.hidden) g.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
   document.body.insertAdjacentHTML("beforeend", `<p style="text-align:center;font-size:13px;margin:0 0 40px"><a href="/photos/?code=1" style="color:var(--soft)">Un autre événement ? Saisir un code</a></p>`);
+  const rvOn = !FINI && chk.rev && (RV.d = chk.rev, RV.off = 0, rvPhase(chk.rev) !== "libre"); if(!rvOn) RV.d = null;
+  if(rvOn) rvForm(); else {
   $("ld").textContent = FINI ? "Vous avez encore des photos ou des vidéos de la fête ? Ajoutez-les : elles rejoindront l'album de l'événement, dans l'onglet « Vos photos »."
     : "Ajoutez vos photos et vidéos de la journée : elles rejoindront l'album de l'événement, dans l'onglet « Vos photos ».";
   $("ld").insertAdjacentHTML("afterend", `<form id="f"><label for="who">Votre prénom et votre nom</label><input type="text" id="who" autocomplete="name" placeholder="ex. Julie Martin" required>
     <button class="btn" type="submit" id="go">Choisir mes photos et vidéos</button><input type="file" id="fi" accept="image/*,video/*" multiple hidden>
     <p class="note">Vous pouvez en choisir plusieurs d'un coup. Elles sont envoyées en qualité d'origine. Votre nom accompagne chaque photo dans l'album.</p></form><div id="pr"></div>`);
+  }
   $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.chat) chat();   /* 💬 le chat reste après la fête, jusqu'à ce qu'Alexis le clôture ; clôturé, il reste lisible */
   if(FINI) store.set(PBK, "");   /* 🗓 après la fête : plus d'animations de la soirée (une icône photobooth sur l'écran d'accueil rouvre la page normale) */
   else { if((chk.tpl || []).length){ pbSection(chk.tpl); if(store.get(PBK)) pbMode(); else chk.tpl.forEach(t => tplImage(t).catch(() => {})); } if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis); }
+  if(rvOn) return;
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
@@ -1054,21 +1113,21 @@ async function outAll(){ let l = []; try{ l = await outOp("readonly", st => st.g
 async function outSet(it){ if(OUT.mem.includes(it)) return; try{ await outOp("readwrite", st => st.put(it)); }catch(e){} }
 async function outDel(it){ OUT.mem = OUT.mem.filter(x => x !== it); try{ await outOp("readwrite", st => st.delete(it.id)); }catch(e){} }
 async function outRun(){
-  if(OUT.busy) return; OUT.busy = true;
+  if(OUT.busy) return; OUT.busy = true; OUT.re = false;
   try{ for(const it of await outAll()){
       const go = async b => { const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album: it.album, k: it.k }, b)) }); if(!r.ok) throw new Error("http " + r.status); const j = await r.json();
-        if(!j.ok && /^(lien|type|template)$/.test(j.error)) return null; if(!j.ok) throw new Error(j.error); return j; };   // lien révoqué : on abandonne cet envoi
+        if(!j.ok && it.rv && /^(lien|type|quota|ferme|taille|nom|revelation)$/.test(j.error)) return j; if(!j.ok && /^(lien|type|template)$/.test(j.error)) return null; if(!j.ok) throw new Error(j.error); return j; };   // lien révoqué : on abandonne cet envoi
       try{
-        if(it.b){ await go(it.b); }
+        if(it.b){ const j = await go(it.b); if(it.rv){ await outDel(it); rvSuite(it, j); continue; } }
         else if(it.pb){ const x = it.pb;
           while(x.shots.length){ const j = await go({ action: "guestput", who: x.who, name: "booth-" + Date.now() + ".jpg", mime: "image/jpeg", pbsrc: 1, data: x.shots[0] }); if(j === null) break; if(!x.orig) x.orig = j.id; x.shots.shift(); await outSet(it); }
           const jf = await go({ action: "guestput", who: x.who, name: "photobooth-" + Date.now() + ".jpg", mime: "image/jpeg", pb: 1, orig: x.orig || "", imp: x.imp || 0, data: x.c });
           if(jf && jf.id && x.tk) PBID[x.tk] = jf.id; }
         await outDel(it);
-      }catch(e){ console.warn("envoi reporté", e); break; } }   // pas de réseau : on réessaiera plus tard, dans l'ordre
-  }finally{ OUT.busy = false; outMaj(); }
+      }catch(e){ console.warn("envoi reporté", e); if(e.message === "revelation") continue; break; } }   // pas de réseau : on réessaiera plus tard, dans l'ordre
+  }finally{ OUT.busy = false; outMaj(); if(OUT.re) setTimeout(outRun, 50); }
 }
-async function outMaj(){ const n = (await outAll()).filter(x => x.album === album).length; let b = $("outB");
+async function outMaj(){ const n = (await outAll()).filter(x => x.album === album && !(x.rv && Date.now() - x.le < 45000)).length; let b = $("outB");
   if(!n){ if(b) b.remove(); return; }
   if(!b){ b = document.createElement("div"); b.id = "outB"; b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;background:#1f2a24;color:#fff;border-radius:99px;padding:9px 16px;font-size:13px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100vw - 24px);text-align:center"; document.body.appendChild(b); b.onclick = outRun; }
   b.textContent = "⏳ " + n + " envoi" + (n > 1 ? "s" : "") + " en attente de réseau · " + (n > 1 ? "ils partiront" : "il partira") + " tout seul" + (n > 1 ? "s" : "") + " dès que la connexion revient"; }

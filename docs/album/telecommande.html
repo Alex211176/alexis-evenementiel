@@ -34,6 +34,9 @@ input{font:inherit;width:100%;background:#0d0c0b;color:var(--fg);border:1px soli
 #st{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#333;padding:8px 14px;border-radius:99px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
 #st.on{opacity:1}
 a{color:var(--acc)}
+#rvEt{font:400 30px/1.15 Georgia,serif;text-align:center;font-variant-numeric:tabular-nums;margin:4px 0 12px}#rvEt small{display:block;font:14px -apple-system,system-ui,sans-serif;color:var(--soft);margin-top:4px}
+#rvBt{display:grid;grid-template-columns:1fr 1fr;gap:8px}#rvBt button{font-size:18px;padding:18px 8px}#rvBt .go{grid-column:1/-1;background:var(--acc);color:#1a1408;border-color:var(--acc);font-size:21px;padding:22px 8px}button:disabled{opacity:.4}
+#rvEc{font-size:14px;margin:12px 0}#rvcard small.x{display:block;color:var(--soft);font-size:12px;margin-top:8px}
 </style></head>
 <body>
 <h1>📺 Télécommande</h1><p class="sub" id="ti">Chargement…</p>
@@ -41,6 +44,10 @@ a{color:var(--acc)}
   <div class="card"><div class="big"><button data-c="prev" aria-label="Précédente">⏮</button><button class="pp" id="pp" aria-label="Pause">⏸</button><button data-c="next" aria-label="Suivante">⏭</button></div>
     <button id="son" class="sonb">🔇 Son des vidéos coupé</button>
     <div class="row" style="margin-top:8px"><button data-c="cl">🏆 Classement</button><button data-c="pod">🥇 Podium</button><button data-c="off">✕ Fermer</button></div></div>
+  <div class="card" id="rvcard" hidden><b>✨ RÉVÉLATION PHOTOS</b><div id="rvEt" aria-live="off"></div><div id="rvBt"></div><div id="rvEc"></div>
+    <div class="chips" id="rvVu" style="margin-bottom:10px"></div><div id="rvNb" style="font-size:14px;color:var(--soft);margin-bottom:8px"></div><div class="grid" id="rvG"></div><button id="rvPl" hidden style="width:100%;margin-top:8px"></button>
+    <small class="x">Tu es le seul à voir ces photos avant l'heure. Une photo masquée n'est jamais projetée et ne rejoint pas la galerie. Sans Internet sur ton téléphone : touche V deux fois sur le clavier du Mac.</small>
+    <button data-rvo="zero" style="margin-top:10px;font-size:13px;padding:8px 12px">🧹 Remettre à zéro après un essai</button></div>
   <div class="card" id="imcard" hidden><b>🖨 IMPRESSION</b><div id="imMac" style="font-size:14px;margin-bottom:8px">…</div>
     <div class="chips" id="imMode"></div><div id="imNb" style="margin-top:8px"></div><div id="imQ" style="margin-top:6px"></div>
     <small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Les photos partent vers le Mac (ou la borne), qui les imprime sur la DNP (programme « Impression photobooth »). 🖨 sur une photo plus bas : l'imprimer toi-même. Dans la galerie, tu as toujours le bouton 🖨 quand tu es connecté.</small></div>
@@ -175,13 +182,42 @@ a{color:var(--acc)}
     if(d.imn) return imCall({ action: "impset", set: IM && IM.conf.libre ? { max: +d.imn } : { nb: +d.imn } }, "🖨 " + d.imn);
     if(d.imx){ if(d.imx === "tout" && !confirm("Annuler tous les tirages en attente ?")) return; return imCall({ action: "impannule", j: d.imx, tout: d.imx === "tout" }, "✕ Annulé"); }
     if(d.imp){ const n = +prompt("Combien de tirages ?", "1"); if(!(n >= 1)) return; return imCall({ action: "impadd", id: d.imp, n: Math.min(10, Math.floor(n)) }, "🖨 Envoyé à l'imprimante"); } }, true);
+  /* ✨ révélation photos : commandes en direct (Alexis seul) ; les photos secrètes ne sont lisibles qu'avec le mot de passe */
+  let RV = null, rvO = 0, rvL = [], rvEc = null, rvDecl = "deux", rvBusy = false, rvTout = false; const RVI = new Map();
+  const rvH = t => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }), rvD = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), p = n => String(n).padStart(2, "0"); return (h ? h + " h " + p(Math.floor(s % 3600 / 60)) + " min " : Math.floor(s / 60) + " min ") + p(s % 60) + " s"; };
+  function rvEtat(){ if(!RV) return; const n = Date.now() + rvO, fait = RV.t0 && n >= RV.t0, e = $("rvEt"); if(!e) return;
+    e.innerHTML = fait ? (n < RV.gal ? `✨ Révélées à ${rvH(RV.t0)}<small>Galerie dans ${rvD(RV.gal - n)}</small>` : `✨ Révélées à ${rvH(RV.t0)}<small>Galerie ouverte ${RV.qui === "clients" ? "aux clients" : "aux invités"}</small>`)
+      : RV.pause ? `⏸ En pause<small>Il restera ${rvD(RV.pause)} à la reprise</small>` : RV.t0 ? `${rvD(RV.t0 - n)}<small>Révélation à ${rvH(RV.t0)}${RV.fin ? " · envois jusqu'à " + rvH(RV.fin) : ""}</small>` : `Pas d'heure prévue<small>${rvDecl === "heure" ? "Règle l'heure sur la fiche" : "Elle partira au bouton"}</small>`; }
+  function rvDraw(){ $("rvcard").hidden = !RV; if(!RV) return; const n = Date.now() + rvO, fait = RV.t0 && n >= RV.t0, vis = rvL.filter(x => !x.ko).length, ec = rvEc;
+    $("rvBt").innerHTML = (fait ? `<button data-rvo="flou" style="grid-column:1/-1">🌫 Re-flouter</button>` : (rvDecl === "heure" ? "" : `<button data-rvo="now" class="go">✨ Révéler maintenant</button>`)
+      + (RV.pause ? `<button data-rvo="play">▶ Reprendre</button>` : `<button data-rvo="pause"${RV.t0 ? "" : " disabled"}>⏸ Pause</button>`) + `<button data-rvo="plus"${RV.t0 || RV.pause ? "" : " disabled"}>+5 min</button>`);
+    $("rvEc").innerHTML = !ec || ec.s > 40 ? "⚠️ Écran pas connecté : ouvre-le sur le Mac depuis ton espace (bouton 📺 Écran)." : ec.n >= vis ? `✅ Écran prêt : ${ec.n} photo${ec.n > 1 ? "s" : ""} chargée${ec.n > 1 ? "s" : ""}, la révélation marchera même sans Internet.` : `⏳ Écran connecté : ${ec.n} photo${ec.n > 1 ? "s" : ""} chargée${ec.n > 1 ? "s" : ""} sur ${vis}.`;
+    $("rvVu").innerHTML = fait ? "" : [["", "✨ Écran d'attente"], ["diapo", "🖼 Diaporama habituel"]].map(([v, l]) => `<button data-rvv="${v}" class="${(RV.vue || "") === v ? "on" : ""}">${l}</button>`).join("");
+    const L = rvL.slice().reverse(), M = rvTout ? L : L.slice(0, 12);
+    $("rvNb").textContent = rvL.length ? `${vis} photo${vis > 1 ? "s" : ""} secrète${vis > 1 ? "s" : ""}${rvL.length - vis ? " · " + (rvL.length - vis) + " masquée" + (rvL.length - vis > 1 ? "s" : "") : ""}` : fait && n >= RV.gal ? "Les photos sont dans « Vos photos » : masque-les plus bas, comme les autres." : "Aucune photo pour l'instant.";
+    $("rvG").innerHTML = M.map(x => `<div class="ph${x.ko ? " ko" : ""}"><img src="${RVI.get(x.id) || x.m || ""}" alt="Photo de ${esc(x.who)}"><span class="v">${esc(x.who)}</span><div class="bt"><button data-rvk="${esc(x.id)}" data-on="${x.ko ? "" : 1}" aria-label="${x.ko ? "Remettre" : "Masquer"}">${x.ko ? "↺ Remettre" : "🙈 Masquer"}</button></div></div>`).join("");
+    $("rvPl").hidden = rvTout || L.length <= 12; $("rvPl").textContent = "Voir les " + L.length + " photos"; rvEtat(); rvVoir(M); }
+  async function rvVoir(M){ if(rvBusy) return; const L = M.filter(x => !RVI.has(x.id)).slice(0, 12); if(!L.length) return; rvBusy = true; let bon = false;
+    try{ const r = await call({ action: "rvimg", pw, ids: L.map(x => x.id), w: 400 }); if(r.ok){ Object.entries(r.im).forEach(([id, x]) => { bon = true; RVI.set(id, "data:" + x.t + ";base64," + x.b); }); } }catch(e){} rvBusy = false; if(bon) rvDraw(); }
+  async function rvLire(){ try{ const r = await call({ action: "rvliste", pw }); if(!r.ok) return; RV = r.rv; rvL = r.l || []; rvEc = r.ecran; rvDecl = r.decl || "deux"; if(RV) rvO = RV.now - Date.now(); rvDraw();
+      if(RV && ((RV.t0 && RV.gal && RV.now > RV.gal) || RV.x)) call({ action: "rvsync", pw }).catch(() => {}); }catch(e){} }
+  const rvCmd = async (b, msg) => { try{ const r = await call(Object.assign({ action: "rvcmd", pw }, b)); if(!r.ok) throw new Error(r.error); if(r.rv){ RV = r.rv; rvO = RV.now - Date.now(); } rvDraw(); toast(msg); }catch(e){ toast("⚠️ " + e.message); rvLire(); } };
+  document.body.addEventListener("click", e => { const b = e.target.closest("[data-rvo],[data-rvv],[data-rvk],#rvPl"); if(!b) return; e.stopPropagation(); const d = b.dataset;
+    if(b.id === "rvPl"){ rvTout = true; return rvDraw(); }
+    if(d.rvv != null) return rvCmd({ op: "vue", v: d.rvv }, d.rvv ? "🖼 Diaporama habituel" : "✨ Écran d'attente");
+    if(d.rvk){ const x = rvL.find(y => y.id === d.rvk); if(x){ if(d.on) x.ko = 1; else delete x.ko; rvDraw(); } return rvCmd({ op: "ko", id: d.rvk, on: !!d.on }, d.on ? "🙈 Jamais projetée" : "↺ Remise"); }
+    if(d.rvo === "now" && !confirm("Révéler toutes les photos maintenant ? (compte à rebours de 10 s)")) return;
+    if(d.rvo === "flou" && !confirm("Re-flouter ? Les photos quittent l'écran et la galerie. Celles déjà enregistrées par un invité restent chez lui.")) return;
+    if(d.rvo === "zero" && !confirm("Remettre à zéro après un essai ? Les photos d'essai et les compteurs disparaissent de la soirée (les photos restent dans un dossier privé de ton Drive).")) return;
+    rvCmd({ op: d.rvo }, { now: "✨ C'est parti !", pause: "⏸ Pause", play: "▶ Reprise", plus: "+5 min", flou: "🌫 Re-floutées", zero: "🧹 Remis à zéro" }[d.rvo]); if(d.rvo === "zero"){ RVI.clear(); setTimeout(rvLire, 800); } }, true);
+  setInterval(rvEtat, 1000);
   (async () => {
     if(!pw || !album){ $("ti").innerHTML = "Ouvre la télécommande depuis ton espace (bouton 📺 Écran), connecté en administrateur."; return; }
     try{ const g = await call({ action: "guestlink", pw }); if(!g.ok) throw new Error(g.error); k = g.k;
       $("ouvrir").href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
       $("ti").textContent = P.get("t") || "Écran en direct"; $("app").hidden = false;
       try{ const c = await call({ action: "guestcheck", k }); const H = (c.portrait || {}).hotes || []; $("ptcard").hidden = !H.length;
-        window.PTH = H; ptDraw(); }catch(e){} await lire(); chLire(); imLire(); setInterval(() => { if(!document.hidden){ lire(); chLire(); imLire(); } }, 10000);
+        window.PTH = H; ptDraw(); }catch(e){} rvLire(); await lire(); chLire(); imLire(); setInterval(() => { if(!document.hidden){ lire(); chLire(); imLire(); } }, 10000); setInterval(() => { if(!document.hidden) rvLire(); }, 5000);
     }catch(e){ $("ti").textContent = "Accès impossible (" + e.message + ")."; }
   })();
 })();
