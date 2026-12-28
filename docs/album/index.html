@@ -1588,7 +1588,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "42";
+const EDV = "43";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -1725,7 +1725,7 @@ async function batchThumbs(){
   if(!todo.length){ st.textContent = "Tous les négatifs ont déjà leur aperçu."; return; }
   if(!confirm(todo.length + " aperçu(s) à créer. Compter environ 1 à 2 secondes par négatif ; laissez la page ouverte. Continuer ?")) return;
   b.disabled = true; let ok = 0, ko = 0, pack = [], next = 0, doneN = 0;
-  const flush = async () => { if(!pack.length) return; const items = pack; pack = []; try{ const j = await boSend({ action: "putthumbs", items }); ok += j.n || 0; }catch(e){ ko += items.length; console.error(e); } };
+  const flush = async () => { if(!pack.length) return; const items = pack; pack = []; try{ const j = await boCall({ action: "putthumbs", pw: BO.pw, items }); if(!j.ok) throw new Error(j.error); ok += j.n || 0; }catch(e){ ko += items.length; console.error(e); } };
   const worker = async () => { while(next < todo.length){ const p = todo[next++];
     try{ const r = await rawPreview(p.id, true); const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.onerror = rej; fr.readAsDataURL(r.blob); });
       pack.push({ rawId: p.id, name: p.name, data }); if(pack.length >= 8) await flush(); }

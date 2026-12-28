@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 42 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 43 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -119,13 +119,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 42 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 43 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 43 | Anciennes versions servies à Alexis seul, même quand leur dossier Drive est fermé |
 | 42 | Négatif réservé chargé en quatre morceaux à la fois, avec progression |
 | 41 | Curseurs du Portrait presque deux fois plus rapides (environ 150 → 80 ms par image sur un appareil lent simulé), résultat identique au pixel près |
 | 40 | Dossier Négatifs fermé : bouton Original et retouche depuis le négatif aussi pour les photos dont le négatif est dans « Rejetés » |

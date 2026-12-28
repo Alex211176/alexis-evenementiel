@@ -317,14 +317,16 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
     try { return req.action === 'espput' ? espPut_(album, role, req.champs || {}, String(req.who || '')) : espStatut_(album, role, String(req.statut || ''), String(req.note || '')); } finally { lk.releaseLock(); }
   }
-  if (req.action === 'head') return head_(album, req);
+  if (req.action === 'head') return head_(album, req, role);
   if (req.action === 'dupscan') return { ok: true, files: albumFiles_(album).map(f => ({ id: f.id, name: f.name, folder: f.folder, mime: f.mimeType, md5: f.md5, size: +f.size || 0,
     dur: f.videoMediaMetadata ? +f.videoMediaMetadata.durationMillis || 0 : 0, w: (f.imageMediaMetadata || f.videoMediaMetadata || {}).width || 0, h: (f.imageMediaMetadata || f.videoMediaMetadata || {}).height || 0, desc: f.description || '' })) };
   if (req.action === 'facebo') return faceBo_(album, req);   // 🙂 visages pour le Best of : Alexis et clients connectés seulement (jamais le lien invités)
-  if (req.action === 'file') return file_(album, String(req.fileId || ''));
+  if (req.action === 'file') return file_(album, String(req.fileId || ''), role);
   if (req.action === 'raws') return raws_(album);          // négatifs fermés au public : liste, aperçus et fichiers servis aux seules personnes connectées
+  if (req.action === 'histth') return role === 'admin' ? histTh_(album, req.ids || []) : { ok: false, error: 'admin' };   // vignettes des anciennes versions (_historique peut être fermé au public)
+  if (req.action === 'putthumbs') return role === 'admin' ? putThumbs_(album, req.items || []) : { ok: false, error: 'admin' };   // aperçus des négatifs, plusieurs envois à la fois
   if (req.action === 'rawth') return rawTh_(album, req.ids || []);
-  if (req.action === 'part') return part_(album, req);
+  if (req.action === 'part') return part_(album, req, role);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -361,9 +363,6 @@ function handle_(req) {
       case 'create':    // nouvelle photo couleur créée à partir d'un négatif
         if (role !== 'admin' && props_().getProperty('edit_' + album) !== '1') return { ok: false, error: 'retouche non autorisée' };
         return create_(album, role, req);
-      case 'putthumbs': // aperçus des négatifs (dossier caché _apercus)
-        if (role !== 'admin') return { ok: false, error: 'admin' };
-        return putThumbs_(album, req.items || []);
       case 'triget':    // tri automatique des négatifs : sélection enregistrée (_apercus/_tri.json)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return triGet_(album);
@@ -500,7 +499,7 @@ function handle_(req) {
       case 'delete':    // suppression récupérable (le fichier part dans _historique)
         return delete_(album, role, req);
       case 'file':      // secours quand Drive refuse le téléchargement direct (négatifs RAW…)
-        return file_(album, String(req.fileId || ''));
+        return file_(album, String(req.fileId || ''), role);
       case 'history':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return { ok: true, entries: journal_(album).filter(x => !req.name || x.name === req.name || x.newName === req.name) };
@@ -846,8 +845,22 @@ function create_(album, role, req) {
   log_(album, { le: at, par: who, role: role, action: 'création depuis le négatif', name: name, folder: folder.getName(), newId: nf.getId(), ops: String(req.ops || '').slice(0, 500) });
   return { ok: true, files: [{ from: raw.getId(), id: nf.getId(), name: name, folder: folder.getId(), folderName: folder.getName() }], ...state_(album) };
 }
+/* aperçus rangés dans Négatifs (fermé au public avec lui) ; création du dossier une seule fois, même si plusieurs envois arrivent ensemble */
+function apercus_(album) {
+  const r = rawFolder_(album); if (!r) return subFolder_(album, '_apercus');
+  const a = rawSub_(album, '_apercus'); if (a) return a;
+  const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return rawSub_(album, '_apercus') || r.createFolder('_apercus'); } finally { lk.releaseLock(); }
+}
+function histTh_(album, ids) {
+  const h = histFolder_(album).getId(), rh = rawSub_(album, HIST_NAME), items = [];
+  ids.map(String).filter(id => /^[\w-]{10,}$/.test(id)).slice(0, 12).forEach(id => {
+    try { const f = DriveApp.getFileById(id), p = f.getParents().next().getId(); if (p !== h && !(rh && rh.getId() === p)) throw new Error('hors historique');
+      const b = f.getThumbnail(); if (!b) throw new Error('pas de vignette'); items.push({ id: id, mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()) }); }
+    catch (e) { items.push({ id: id, error: String(e && e.message || e).slice(0, 80) }); } });
+  return { ok: true, items: items };
+}
 function putThumbs_(album, items) {
-  const f = rawSub_(album, '_apercus') || subFolder_(album, '_apercus'); let n = 0;
+  const f = apercus_(album); let n = 0;
   items.slice(0, 20).forEach(it => {
     const id = String(it.rawId || ''); if (!/^[\w-]{10,}$/.test(id) || !it.data) return;
     const name = id + '.jpg', ex = f.getFilesByName(name);
@@ -2241,22 +2254,22 @@ function delete_(album, role, req) {
 
 /** Contenu d'un fichier de l'album en base64 (max ~40 Mo). */
 /** Début d'un fichier (aperçu JPEG intégré aux RAW), quand Drive refuse le téléchargement direct. */
-function head_(album, req) {
+function head_(album, req, role) {
   const ids = (req.fileIds || [req.fileId]).map(String).slice(0, 4);
   const n = Math.min(Math.max(+req.n || 655360, 1024), 3 * 1024 * 1024), items = [];
   for (const id of ids) {
     try {
       if (!/^[\w-]{10,}$/.test(id)) throw new Error('fichier');
-      const f = lisible_(id, album); if (!f) throw new Error('hors album');
+      const f = lisible_(id, album, role); if (!f) throw new Error('hors album');
       items.push({ id: id, b64: Utilities.base64Encode(bytes_(id, 0, Math.min(n, f.getSize()))) });
     } catch (e) { items.push({ id: id, error: String(e && e.message || e) }); }
   }
   return { ok: true, items: items };
 }
 
-function file_(album, id) {
+function file_(album, id, role) {
   if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
-  const f = lisible_(id, album); if (!f) return { ok: false, error: 'hors album' };
+  const f = lisible_(id, album, role); if (!f) return { ok: false, error: 'hors album' };
   if (f.getSize() > 40 * 1024 * 1024) return { ok: false, error: 'trop gros' };
   const b = f.getBlob();
   return { ok: true, name: f.getName(), mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()) };
@@ -2273,8 +2286,8 @@ function rawFolder_(album) {
 }
 /** Sous-dossier réservé du dossier Négatifs (null si l'album n'en a pas : tout reste comme avant). */
 /* lecture seule : fichier de l'album, ou négatif rangé dans un sous-dossier de Négatifs */
-function lisible_(id, album) {
-  const f = inAlbum_(id, album); if (f) return f;
+function lisible_(id, album, role) {
+  const f = inAlbum_(id, album); if (f) { if (role !== 'admin') { const ps = f.getParents(); if (ps.hasNext() && ps.next().getName() === HIST_NAME) return null; } return f; }   // anciennes versions : Alexis seul
   const g = DriveApp.getFileById(id), r = RAW_FILE.test(g.getName()) ? rawFolder_(album) : null; if (!r) return null;
   const ps = g.getParents(); while (ps.hasNext()) { const gs = ps.next().getParents(); while (gs.hasNext()) if (gs.next().getId() === r.getId()) return g; }
   return null;
@@ -2308,9 +2321,9 @@ function rawTh_(album, ids) {
 /* UrlFetch refuse les négatifs (« Erreur inattendue », avec ou sans Range) : lecture par DriveApp */
 function bytes_(id, off, len) { const b = DriveApp.getFileById(id).getBlob().getBytes(); return off || b.length > len ? b.slice(off, off + len) : b; }
 /** Un morceau d'un fichier de l'album (8 Mo au plus) : les gros négatifs se téléchargent en plusieurs morceaux. */
-function part_(album, req) {
+function part_(album, req, role) {
   const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
-  const f = lisible_(id, album); if (!f) return { ok: false, error: 'hors album' };
+  const f = lisible_(id, album, role); if (!f) return { ok: false, error: 'hors album' };
   const t = f.getSize(), off = Math.max(0, Math.floor(+req.off || 0)), n = Math.min(Math.max(1, Math.floor(+req.n || 0)), 8 * 1024 * 1024, t - off);
   if (n <= 0) return { ok: false, error: 'position' };
   return { ok: true, total: t, b64: Utilities.base64Encode(bytes_(id, off, n)) };

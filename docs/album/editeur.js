@@ -1626,7 +1626,7 @@ export async function openEditor(photo){
       if(!es.length){ lst.textContent = "Aucune retouche enregistrée pour cette photo."; return; }
       es.forEach(x => {
         const row = el("div", { class: "hist" }, [
-          x.histId ? el("img", { src: ALB.thumb(x.histId, 200), alt: "" }) : el("img", { alt: "" }),
+          x.histId ? el("img", { "data-h": x.histId, alt: "" }) : el("img", { alt: "" }),
           el("div", { html: `<b>${x.action}</b> · ${x.le}<br>${x.par || ""}${x.ops ? "<br><span style='color:#999'>" + x.ops + "</span>" : ""}${x.histId ? "<br><span style='color:#777'>vignette : version d'avant</span>" : ""}` })
         ]);
         if(x.histId){ const b = el("button", { class: "pill", text: "Restaurer" }); b.onclick = async () => {
@@ -1637,6 +1637,11 @@ export async function openEditor(photo){
         }; row.appendChild(b); }
         lst.appendChild(row);
       });
+      /* vignettes des versions d'avant : servies par le script (dossier fermé au public) ; à défaut, lien direct */
+      const V = [...lst.querySelectorAll("img[data-h]")];
+      for(let i = 0; i < V.length && d.isConnected; i += 8){ const L = V.slice(i, i + 8); let R = [];
+        try{ const r = await ALB.boCall({ action: "histth", pw: ALB.BO.pw, ids: L.map(m => m.dataset.h) }); R = r.ok ? r.items : []; }catch(e){}
+        L.forEach(m => { const r = R.find(y => y.id === m.dataset.h && y.b64); m.src = r ? "data:" + r.mime + ";base64," + r.b64 : ALB.thumb(m.dataset.h, 200); }); }
     }catch(e){ d.querySelector(".lst").textContent = "Historique indisponible (" + ALB.boErr(e) + ")."; }
   }
 

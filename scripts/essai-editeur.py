@@ -79,7 +79,7 @@ GED = "Retouches des invités"
 def api(q):
     a, le = q.get("action"), time.strftime("%Y-%m-%d %Hh%Mm%S"); F = E["f"]; i = str(q.get("fileId", "")); etat = {"favs": E["best"], "bw": [], "bestId": BEST}
     role = "couple" if str(q.get("pw", "")).lower().startswith("client") else "admin"; who = q.get("who") or "Alexis"
-    if a not in ("login", "history", "setprive", "save", "restore", "delete", "toggle", "gedit", "raws", "rawth", "part", "head", "file"): return {"ok": False, "error": "absent de l'essai"}
+    if a not in ("login", "history", "setprive", "save", "restore", "delete", "toggle", "gedit", "raws", "rawth", "part", "head", "file", "histth"): return {"ok": False, "error": "absent de l'essai"}
     if a == "login": return {"ok": True, "role": role, "hasCouplePw": True, "coupleEdit": True, "guestEdit": False, "settings": {}, **etat}
     if a in ("raws", "rawth", "part") and not A.ferme: return {"ok": True, "dir": None}
     if a == "raws":
@@ -92,6 +92,7 @@ def api(q):
         b = open(F[i]["c"], "rb").read(); o = int(q["off"]); return {"ok": True, "total": len(b), "b64": base64.b64encode(b[o:o + int(q["n"])]).decode()}
     if a == "head": return {"ok": True, "items": [{"id": x, "b64": base64.b64encode(open(F[x]["c"], "rb").read(int(q["n"]))).decode()} for x in q["fileIds"]]}
     if a == "history": return {"ok": True, "entries": [x for x in E["j"] if not q.get("name") or q["name"] in (x["name"], x.get("newName"))]}
+    if a == "histth": return {"ok": True, "items": [{"id": x, "mime": "image/jpeg", "b64": base64.b64encode(open(F[x]["c"], "rb").read()).decode()} for x in q["ids"] if x in F]}
     if a == "restore":
         h = str(q.get("histId", "")); f = F.get(h); m = js(f and f["desc"])
         if role != "admin" or not f or f["d"] != HIST or not m.get("name"): return {"ok": False, "error": "hors historique"}
@@ -183,7 +184,7 @@ class H(BaseHTTPRequestHandler):
             i = q.get("id") or p.split("/")[-1].split("=")[0]
             if i == ROOT: return self.rep({"id": ROOT, "name": "Essai de l'éditeur | 26 septembre 2026", "mimeType": "application/vnd.google-apps.folder"})
             f = E["f"].get(i); c = f and f["c"]
-            if f and A.ferme and RAWD.search(E["d"].get(f["d"], "")): LOG.append(["direct refusé", "", i, ""]); f = None   # dossier fermé au public
+            if f and A.ferme and (f["d"] == HIST or RAWD.search(E["d"].get(f["d"], ""))): LOG.append(["direct refusé", "", i, ""]); f = None   # dossier fermé au public
         if not f: return self.rep({"error": {"message": "absent"}}, code=404)
         if p.startswith("/faux/drive/") and q.get("alt") != "media": return self.rep(fiche(i))
         m = re.search(r"=[ws](\d+)", p) or re.match(r"w(\d+)", q.get("sz", "")); b = None
