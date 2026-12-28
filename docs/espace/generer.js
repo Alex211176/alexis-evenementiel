@@ -210,42 +210,45 @@ window.GENTPL = (() => {
   const promoLu = () => { try{ return JSON.parse(localStorage.getItem("gt_promo")) || {}; }catch(e){ return {}; } };
   const promoGarde = m => { try{ localStorage.setItem("gt_promo", JSON.stringify(m)); }catch(e){} };
 
-  /* écran plein : aperçu, texte, police, couleur, puis « Enregistrer » → fini(tpl) reçoit la liste des fonds à jour */
-  function ouvrir(E, j, t, fini){
-    polices(); const o = { texte: texteDepart(j), police: policeDepart(j), coul: "", fort: false, zt: 1, zs: 1 }; let code = FORMATS[t.f] ? t.f : "4x6-portrait-1photo", P = null, tour = 0;
-    const m = Object.assign({ on: false, t: PROMO, bord: "g", z: 1 }, promoLu()), avecPromo = () => Object.assign({}, o, m.on ? { promo: m.t, bord: m.bord, zp: m.z } : {});
+  /* écran plein : aperçu, texte, police, couleur, puis « Enregistrer » → fini(tpl) reçoit la liste des fonds à jour.
+     opt (reprise d'un autre événement) : regl = réglages de départ, rang = « 2 sur 3 », suite(réglages) appelé après l'enregistrement, suite(null) si on ferme */
+  function ouvrir(E, j, t, fini, opt){
+    opt = opt || {}; const G0 = opt.regl || {};
+    polices(); const o = { texte: G0.texte || texteDepart(j), police: POLICES[G0.police] ? G0.police : policeDepart(j), coul: G0.coul || "", fort: !!G0.fort, zt: +G0.zt || 1, zs: +G0.zs || 1 }; let code = FORMATS[t.f] ? t.f : "4x6-portrait-1photo", P = null, tour = 0;
+    const m = Object.assign({ on: false, t: PROMO, bord: "g", z: 1 }, promoLu(), G0.promo || {}), avecPromo = () => Object.assign({}, o, m.on ? { promo: m.t, bord: m.bord, zp: m.z } : {});
     const taille = (id, l, v) => `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><label for="${id}" style="flex:0 0 104px;font-size:14px">${l}</label><input type="range" id="${id}" min="50" max="250" step="5" value="${v * 100}" style="flex:1;min-width:0;height:44px;padding:0"><output for="${id}" style="flex:0 0 52px;text-align:right;font-size:14px">${Math.round(v * 100)} %</output></div>`;
     const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);overflow:auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Générer le fond");
     const chips = (n, L, v) => `<div class="chips">${L.map(([k, l]) => `<label class="chip${k === v ? " on" : ""}"><input type="radio" name="${n}" value="${k}"${k === v ? " checked" : ""}> ${l}</label>`).join("")}</div>`;
-    ov.innerHTML = `<div class="row" style="position:sticky;top:0;z-index:2;justify-content:space-between;flex-wrap:nowrap;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--card)"><small>✨ ${E.esc(t.name)}</small><button class="btn sm" data-x="1">Fermer</button></div>
+    ov.innerHTML = `<div class="row" style="position:sticky;top:0;z-index:2;justify-content:space-between;flex-wrap:nowrap;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--card)"><small>✨ ${opt.rang ? opt.rang + " · " : ""}${E.esc(t.name)}</small><button class="btn sm" data-x="1">Fermer</button></div>
       <div style="max-width:620px;margin:0 auto;padding:14px"><div class="card priv"><div data-ap="1" style="position:sticky;z-index:1;min-height:120px;text-align:center;background:var(--card);margin:0 -8px;padding:8px;border-radius:0 0 12px 12px"></div>
         <div style="margin-top:12px">${chips("gtf", Object.entries(FORMATS).map(([k, F]) => [k, F.l]), code)}</div>
         <label class="f" for="gt1">Le texte</label><textarea id="gt1" rows="2" maxlength="120">${E.esc(o.texte)}</textarea>
         <small style="display:block;color:var(--soft)">Réparti tout seul sur une ou plusieurs lignes selon la place. « · » met la suite en petit dessous ; un retour à la ligne force la coupure.</small>
-        <label class="f">Taille</label>${taille("gtz", "Titre", 1)}${taille("gts", "Petite ligne", 1)}<button class="btn sm" data-ta="1" style="margin-top:6px">Tailles automatiques</button>
+        <label class="f">Taille</label>${taille("gtz", "Titre", o.zt)}${taille("gts", "Petite ligne", o.zs)}<button class="btn sm" data-ta="1" style="margin-top:6px">Tailles automatiques</button>
         <label class="f">Écriture</label>${chips("gtp", Object.entries(POLICES).map(([k, p]) => [k, `<span style="font-family:'${p.f}';font-size:17px">${p.l}</span>`]), o.police)}
         <label class="f" for="gtc">Couleur du texte</label><div class="row"><input type="color" id="gtc" style="width:64px;height:44px;padding:4px"><button class="btn sm" data-co="1">Couleur du modèle</button></div>
-        <label class="chip" style="margin-top:12px"><input type="checkbox" id="gtv"> Fond uni derrière le texte (si l'ancien se voit encore)</label>
+        <label class="chip${o.fort ? " on" : ""}" style="margin-top:12px"><input type="checkbox" id="gtv"${o.fort ? " checked" : ""}> Fond uni derrière le texte (si l'ancien se voit encore)</label>
         <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:12px"><label class="chip${m.on ? " on" : ""}"><input type="checkbox" id="gtm"${m.on ? " checked" : ""}> 📣 Message promotionnel sur un bord</label>
           <div data-pr="1"${m.on ? "" : " hidden"}><label class="f" for="gtmt">Le message</label><input id="gtmt" maxlength="90" value="${E.esc(m.t)}"><label class="f">Emplacement</label>${chips("gtb", Object.entries(BORDS), m.bord)}${taille("gtmz", "Taille", m.z)}
             <small style="display:block;color:var(--soft)">Gardé pour les prochaines soirées, sur cet appareil.</small></div></div>
         <button class="btn pri" data-ok="1" style="width:100%;margin-top:14px" disabled>✓ Enregistrer dans les fonds de la soirée</button><small data-st="1" style="display:block;margin-top:8px;color:var(--soft)" aria-live="polite"></small></div></div>`;
     const q = s => ov.querySelector(s), ok = q("[data-ok]"), st = q("[data-st]"), ap = q("[data-ap]"), hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
     const prete = () => Promise.all([document.fonts.load(POLICES[o.police].w + " 40px '" + POLICES[o.police].f + "'", o.texte || "A"), document.fonts.load("500 40px '" + POLICE2 + "'", o.texte || "A"), document.fonts.load("600 40px '" + POLICE2 + "'", m.t || "A")]).catch(() => {});
-    const montrer = async () => { const n = ++tour; await prete(); if(n !== tour || !P) return; const c = dessiner(P, avecPromo()); c.style.cssText = "max-width:100%;max-height:42vh;border-radius:8px;vertical-align:top"; ap.replaceChildren(c); if(!o.coul) q("#gtc").value = hex(P.coul[0]); };
+    const montrer = async () => { const n = ++tour; await prete(); if(n !== tour || !P) return; const c = dessiner(P, avecPromo()); c.style.cssText = "max-width:100%;max-height:42vh;border-radius:8px;vertical-align:top"; ap.replaceChildren(c); q("#gtc").value = o.coul || hex(P.coul[0]); };
     /* bords sans place dans ce format : cachés ; si c'était le choix, le message passe à gauche */
     const bordsVus = () => ov.querySelectorAll('[name="gtb"]').forEach(r => { r.closest(".chip").style.display = P.F.bords[r.value] ? "" : "none"; r.checked = r.value === bordDe(P.F, m.bord); r.closest(".chip").classList.toggle("on", r.checked); });
     const charger = async () => { const voulu = code; P = null; ok.disabled = true; st.textContent = ""; ap.innerHTML = "<p class='sub'>⏳ Préparation du modèle…</p>";
       try{ const p = await preparer(t.slug, voulu); if(voulu !== code) return; P = p; ok.disabled = false; bordsVus(); montrer(); }catch(err){ if(voulu === code) ap.innerHTML = "<p class='sub'>Ce modèle n'existe pas dans ce format, ou n'a pas pu être chargé.</p>"; } };
+    const regl = () => ({ ...o, promo: { on: m.on, t: m.t, bord: m.bord, z: m.z } });   // gardés avec le fond, pour le refaire à l'identique avec un autre texte
     const fermer = () => { ov.remove(); document.body.style.overflow = ""; };
     ov.oninput = e => { const x = e.target; if(x.id === "gt1") o.texte = x.value; else if(x.id === "gtc") o.coul = x.value; else if(x.id === "gtv") o.fort = x.checked; else if(x.id === "gtz") o.zt = x.value / 100; else if(x.id === "gts") o.zs = x.value / 100; else if(x.id === "gtm"){ m.on = x.checked; q("[data-pr]").hidden = !m.on; } else if(x.id === "gtmt") m.t = x.value; else if(x.id === "gtmz") m.z = x.value / 100; else if(x.name === "gtb") m.bord = x.value; else if(x.name === "gtp") o.police = x.value; else if(x.name === "gtf"){ code = x.value; charger(); } 
       if(x.type === "radio") ov.querySelectorAll(`[name="${x.name}"]`).forEach(r => r.closest(".chip").classList.toggle("on", r.checked)); if(x.type === "range") x.nextElementSibling.value = x.value + " %"; if(/^gt(m|mt|mz|b)$/.test(x.id || x.name)) promoGarde(m); if(x.type === "checkbox") x.closest(".chip").classList.toggle("on", x.checked); st.textContent = ""; montrer(); };
-    ov.onclick = async e => { if(e.target.closest("[data-x]")) return fermer(); if(e.target.closest("[data-co]")){ o.coul = ""; return montrer(); }
+    ov.onclick = async e => { if(e.target.closest("[data-x]")){ fermer(); opt.suite && opt.suite(null); return; } if(e.target.closest("[data-co]")){ o.coul = ""; return montrer(); }
       if(e.target.closest("[data-ta]")){ o.zt = o.zs = 1; ["#gtz", "#gts"].forEach(k => { q(k).value = 100; q(k).nextElementSibling.value = "100 %"; }); return montrer(); }
       if(!e.target.closest("[data-ok]") || !P) return; ok.disabled = true; st.textContent = "⏳ Enregistrement…"; const Q = P;
       try{ await prete(); const F = Q.F, c = dessiner(Q, { ...avecPromo(), vert: true }), data = c.toDataURL("image/jpeg", .94).split(",")[1], slots = casesDe(F);
-        const x = await E.call(Object.assign({ action: "tplput", album: E.G, pw: E.pw, nom: (t.name + " - " + F.l).slice(0, 60), mime: "image/jpeg", w: c.width, h: c.height, slots, data }, Q.rond ? { pp: 1 } : {}));
-        if(!x.ok) throw new Error(x.error); fini(x.tpl || []); st.textContent = "✓ Fond « " + F.l + " » ajouté. Tu peux faire un autre format, ou fermer."; E.toast("✓ Fond ajouté"); }
+        const x = await E.call(Object.assign({ action: "tplput", album: E.G, pw: E.pw, nom: (t.name + " - " + F.l).slice(0, 60), mime: "image/jpeg", w: c.width, h: c.height, slots, data, gen: { slug: Q.slug, name: t.name, f: Q.code, ...regl() } }, Q.rond ? { pp: 1 } : {}));
+        if(!x.ok) throw new Error(x.error); fini(x.tpl || []); if(opt.suite){ fermer(); opt.suite(regl()); return; } st.textContent = "✓ Fond « " + F.l + " » ajouté. Tu peux faire un autre format, ou fermer."; E.toast("✓ Fond ajouté"); }
       catch(err){ st.textContent = "Non enregistré (" + (err.message || err) + "). Réessaie."; } if(P) ok.disabled = false; };
     document.body.appendChild(ov); document.body.style.overflow = "hidden"; ap.style.top = ov.firstElementChild.offsetHeight + "px"; charger(); }
   return { ouvrir, possible, preparer, dessiner, casesDe, polices, texteDepart, couper, FORMATS, POLICES };

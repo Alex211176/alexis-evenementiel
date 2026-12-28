@@ -1588,7 +1588,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "43";
+const EDV = "44";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -1845,7 +1845,7 @@ async function visPanel(){
   $d("#vsX").onclick = close; d.addEventListener("click", e => { if(e.target === d) close(); });
   const albumPh = () => sets.filter(x => x.vis !== false && !x.best && !x.video && !x.audio && !x.raw && !/n(oir)?\s*&?\s*b/i.test(x.name)).flatMap(x => x.photos).filter(p => !String(p.id).startsWith("tmp") && (p.mimeType || "").startsWith("image/"));
   let V = null, done = null;
-  const charger = async () => { if(!V){ V = await import("./visages.js?v=5"); } await V.charger(false, st); return V; };
+  const charger = async () => { if(!V){ V = await import("./visages.js?v=6"); } await V.charger(false, st); return V; };
   /* comparaison côté serveur, avec les photos déjà analysées par Alexis */
   const chercher = async () => {
     const j = await boCall({ action: "facebo", pw: BO.pw, m: V.M, descs: VISP.map(p => p.d) }); if(!j.ok) throw new Error(boErr(j.error));
@@ -2351,7 +2351,7 @@ function boInit(){
     if(BO.fcBusy) return; BO.fcBusy = true;
     const b = $("boFcGo"), st = t => { $("boFcSt").textContent = t; const e = $("svs"); if(auto){ e.hidden = !t; e.textContent = t ? "🙂 " + t.split(" — ")[0] : ""; } }; b.disabled = true;
     try{
-      const V = await import("./visages.js?v=5"); await V.charger(true, auto ? () => {} : st);
+      const V = await import("./visages.js?v=6"); await V.charger(true, auto ? () => {} : st);
       const done = await fcStat(), all = fcSets().flatMap(x => x.photos).filter(p => !String(p.id).startsWith("tmp") && (p.mimeType || "").startsWith("image/"));
       if(BO.fcM && BO.fcM !== V.M) done.clear();   // empreintes de l'ancienne méthode : tout est refait
       const ids = new Set(all.map(p => p.id)), drop = [...done].filter(id => !ids.has(id)), todo = all.filter(p => !done.has(p.id));

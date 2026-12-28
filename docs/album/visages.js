@@ -20,6 +20,13 @@ export async function charger(mac, st){
   [det, rec] = await Promise.all([ort.InferenceSession.create(MOD + "yunet.onnx", o), ort.InferenceSession.create(MOD + "sface.onnx", o)]);
 }
 
+/* détecteur seul (0,2 Mo de modèle, sans reconnaissance de personne) : boîtes et 5 points, pour le Portrait de l'éditeur */
+export async function reperer(c){
+  if(!ort){ ort = await import(ORT + "ort.wasm.min.mjs"); ort.env.wasm.wasmPaths = ORT; ort.env.wasm.numThreads = (self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1); }
+  if(!det) det = await ort.InferenceSession.create(MOD + "yunet.onnx", { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+  return detecter(c, .6, 1600);
+}
+
 /* empreinte 128 nombres ↔ texte compact (octets signés, base64) */
 export function pack(v){ const q = new Int8Array(128); for(let i = 0; i < 128; i++) q[i] = Math.max(-127, Math.min(127, Math.round(v[i] * 330))); let s = ""; new Uint8Array(q.buffer).forEach(b => s += String.fromCharCode(b)); return btoa(s); }
 export function unpack(b64){ const t = atob(b64), v = new Float32Array(128); for(let i = 0; i < 128; i++) v[i] = ((t.charCodeAt(i) << 24) >> 24) / 330; return v; }
@@ -31,8 +38,8 @@ async function image(src){
 }
 
 /* détection : tous les visages (boîte + 5 points : yeux, nez, coins de la bouche) */
-async function detecter(c, seuil = .6){
-  const s = Math.min(1, TAILLE / Math.max(c.width, c.height)), nw = Math.round(c.width * s), nh = Math.round(c.height * s);
+async function detecter(c, seuil = .6, taille = TAILLE){
+  const s = Math.min(1, taille / Math.max(c.width, c.height)), nw = Math.round(c.width * s), nh = Math.round(c.height * s);
   const W = Math.ceil(nw / 32) * 32, H = Math.ceil(nh / 32) * 32;
   const t = document.createElement("canvas"); t.width = W; t.height = H; const x = t.getContext("2d", { willReadFrequently: true });
   x.fillStyle = "#000"; x.fillRect(0, 0, W, H); x.drawImage(c, 0, 0, nw, nh);

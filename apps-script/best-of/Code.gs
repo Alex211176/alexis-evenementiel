@@ -384,7 +384,7 @@ function handle_(req) {
           const slots = (req.slots || []).slice(0, 8).map(z => (z || []).slice(0, 4).map(v => Math.max(0, Math.min(1, +v || 0)))).filter(z => z.length === 4 && z[2] > .03 && z[3] > .03);
           if (!slots.length) return { ok: false, error: 'zones' };
           const f = subFolder_(album, '_apercus').createFile(Utilities.newBlob(bytes, mime, 'Template photobooth - ' + String(req.nom || 'fond').replace(/[\/\\]/g, ' ').slice(0, 60) + (mime === 'image/png' ? '.png' : '.jpg')));
-          const T = tplData_(album); T.items.push(Object.assign({ id: f.getId(), nom: String(req.nom || 'Fond').slice(0, 60), w: +req.w || 0, h: +req.h || 0, slots: slots }, req.pp ? { pp: 1 } : {})); tplSave_(album, T);   // pp : ce qui n'est pas vert dans la case passe par-dessus la photo
+          const T = tplData_(album); T.items.push(Object.assign({ id: f.getId(), nom: String(req.nom || 'Fond').slice(0, 60), w: +req.w || 0, h: +req.h || 0, slots: slots }, req.pp ? { pp: 1 } : {}, tplGen_(req.gen))); tplSave_(album, T);   // pp : ce qui n'est pas vert dans la case passe par-dessus la photo
           return { ok: true, tpl: T.items }; }
       case 'tpldel':
         if (role !== 'admin') return { ok: false, error: 'admin' };
@@ -1953,7 +1953,14 @@ function impEtat_(album) {
 function tplFile_(album, creer) { const fo = subFolder_(album, '_apercus'), it = fo.getFilesByName('_templates.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_templates.json', '{"items":[]}', 'application/json') : null; }
 function tplData_(album) { const f = tplFile_(album, false); try { const d = f ? JSON.parse(f.getBlob().getDataAsString()) : {}; return { items: Array.isArray(d.items) ? d.items : [] }; } catch (e) { return { items: [] }; } }
 function tplSave_(album, d) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { tplFile_(album, true).setContent(JSON.stringify(d)); } finally { lk.releaseLock(); } CacheService.getScriptCache().remove('tp_' + album); }
-function tplListe_(album) { const c = CacheService.getScriptCache(), h = c.get('tp_' + album); if (h) return JSON.parse(h); const l = tplData_(album).items; try { c.put('tp_' + album, JSON.stringify(l), 300); } catch (e) {} return l; }
+function tplListe_(album) { const c = CacheService.getScriptCache(), h = c.get('tp_' + album); if (h) return JSON.parse(h); const l = tplData_(album).items.map(t => { const x = Object.assign({}, t); delete x.gen; return x; }); try { c.put('tp_' + album, JSON.stringify(l), 300); } catch (e) {} return l; }
+/* ✨ réglages d'un fond généré (modèle, format, texte, écriture, tailles, message) : pour le refaire avec un autre texte ; pas envoyés aux invités (tplListe_) */
+function tplGen_(g) {
+  if (!g || typeof g !== 'object' || !/^[\w-]{1,120}$/.test(String(g.slug || ''))) return {};
+  const t = (v, n) => String(v == null ? '' : v).slice(0, n), z = v => Math.max(.5, Math.min(2.5, +v || 1)), p = g.promo || {};
+  return { gen: { slug: t(g.slug, 120), name: t(g.name, 80), f: t(g.f, 40), texte: t(g.texte, 120), police: t(g.police, 20), coul: /^#[0-9a-f]{6}$/i.test(g.coul || '') ? g.coul : '', fort: !!g.fort, zt: z(g.zt), zs: z(g.zs),
+    promo: { on: !!p.on, t: t(p.t, 90), bord: /^[gdhb]$/.test(p.bord || '') ? p.bord : 'g', z: z(p.z) } } };
+}
 /* 📺 diaporama en direct : tout ce qui arrive des invités (photos, vidéos, défis, missions, photobooth) */
 function gstList_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('gl_' + album); if (hit) return JSON.parse(hit);
