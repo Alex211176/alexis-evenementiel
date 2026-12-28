@@ -12,6 +12,11 @@ window.OPTIONS = (() => {
     "4x6-portrait-3photo": "4×6 Portrait · 3 photos", "4x6-portrait-1photo": "4×6 Portrait · 1 photo", "4x6-portrait-1photo-bottom": "4×6 Portrait · 1 photo (bas)",
     "4x6-landscape-3photo": "4×6 Paysage · 3 photos", "4x6-landscape-1photo": "4×6 Paysage · 1 photo", "4x6-landscape-3photo-vertical": "4×6 Paysage · 3 verticales", "square-1photo": "Carré · 1 photo" };
   const apercu = t => t.f ? CDN + "/" + encodeURIComponent(t.slug) + "/photo-layout-" + t.f + "_preview.jpg?width=400&format=jpg" : vignette(t.slug);
+  /* ✨ page restée ouverte, ou gardée en mémoire par le téléphone : avant de générer, on prend la version en ligne du générateur (2,5 s au plus, sinon celle déjà là) */
+  async function genFrais(){ try{ const v = h => (h.match(/generer\.js\?v=(\d+)/) || [])[1], ac = new AbortController(), t = setTimeout(() => ac.abort(), 2500);
+      const neuf = v(await (await fetch("/espace/index.html?f=" + Date.now(), { cache: "no-store", signal: ac.signal })).text()); clearTimeout(t);
+      const ici = v([...document.scripts].map(x => x.src).filter(x => /generer\.js/.test(x)).pop() || ""); if(!neuf || neuf === ici) return;
+      await new Promise(ok => { const x = document.createElement("script"); x.src = "/espace/generer.js?v=" + neuf; x.onload = x.onerror = ok; document.head.appendChild(x); setTimeout(ok, 4000); }); }catch(e){} }
   const IMPR = ["Illimitée", "Sans impression (galerie en ligne)", "À définir"];
 
   /* Onglets de l'espace : ceux des prestations cochées au premier contact (fiche). Fiche sans prestations (anciens
@@ -98,7 +103,7 @@ window.OPTIONS = (() => {
         document.getElementById("optx").oninput = e => save("pb_texte", e.target.value, 700);
         document.getElementById("open").oninput = e => save("pb_envie", e.target.value, 700);
         app.onchange = e => { const c = e.target.closest("[data-ch]"); if(!c) return; save(c.dataset.ch, e.target.value); c.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.querySelector("input").checked)); };
-        app.onclick = e => { const gn = admin && e.target.closest("[data-gen]"); if(gn){ GENTPL.ouvrir(E, j, tpls()[+gn.dataset.gen], T => { FONDS = T; draw(); }); return; }
+        app.onclick = e => { const gn = admin && e.target.closest("[data-gen]"); if(gn){ if(gn.disabled) return; gn.disabled = true; genFrais().then(() => { gn.disabled = false; GENTPL.ouvrir(E, j, tpls()[+gn.dataset.gen], T => { FONDS = T; draw(); }); }); return; }
           const fd = e.target.closest("[data-fdel]"); if(fd){ if(!confirm("Retirer ce fond ? Les photos déjà faites restent.")) return; const id = fd.dataset.fdel; FONDS = FONDS.filter(t => t.id !== id); draw();
             E.call({ action: "tpldel", album: E.G, pw: E.pw, id }).then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => E.toast("Non retiré (" + err.message + ")")); return; }
           const d = e.target.closest("[data-tdel]"); if(d){ const L2 = tpls(); L2.splice(+d.dataset.tdel, 1); setTpls(L2); draw(); } }; };

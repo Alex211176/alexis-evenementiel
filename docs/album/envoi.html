@@ -1122,8 +1122,13 @@ function pbImp(t){
     for(let i = n; i >= 1; i--){ const q = document.createElement("button"); q.type = "button"; q.className = "b"; q.textContent = "🖨 " + i; q.onclick = () => go(i); bar.insertBefore(q, bar.firstChild); }
     PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, 8000); };   // sans choix : retour en live (en auto, le nombre prévu)
 }
-/* 🖨 photobooth ouvert des heures : le réglage d'impression est relu chaque minute */
-setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok) window.IMP = f.imp || null; }).catch(() => {}); }, 60000);
+/* 🖨 photobooth ouvert des heures : le réglage d'impression et les fonds sont relus chaque minute.
+   Fond ajouté ou refait : pris en compte sans recharger, jamais au milieu d'une prise ; si le cadre affiché a été retiré, retour au choix. */
+function pbFonds(T){ const sig = L => JSON.stringify((L || []).map(t => [t.id, t.slots])); if(!Array.isArray(T) || !T.length || sig(T) === sig(window.TPLG)) return;
+  if(PB.busy || PB.rec || PB.attente || PB.shots.length) return;   // on réessaie à la minute suivante
+  window.TPLG = T; T.forEach(t => tplImage(t).catch(() => {}));
+  if(!PB.t || !T.some(t => t.id === PB.t.id && JSON.stringify(t.slots) === JSON.stringify(PB.t.slots))){ PB.t = null; pbChoix(); } else if(document.querySelector("#pbB .ch")) pbChoix(); }
+setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
 /* la photo acceptée rejoint la file d'envoi (invisible pour l'invité) */
 function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.conv++;
   const tk = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
