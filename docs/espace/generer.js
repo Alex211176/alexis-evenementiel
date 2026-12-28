@@ -5,7 +5,7 @@
      tourne : texte à la verticale dans le modèle ; tout se fait (et se note ici) sur l'image couchée d'un quart de tour, redressée à la fin
      slots : cases photo · rond : médaillon qui mord sur la photo · zones : ancien titre et ancienne 2e ligne · temoin : décor voisin sans texte
      a : angles où son bord se voit hors de la photo
-     dedans : son intérieur, repeint s'il laisse voir la photo d'exemple [rayon, demi-largeur testée, puis où prendre la couleur : décalage et hauteur sous la photo]
+     dedans : son intérieur, repeint s'il laisse voir la photo d'exemple [rayon, demi-largeur testée, puis où prendre la couleur : décalage et hauteur sous la photo, 1 si le bord droit de la photo passe aussi dessous]
      place : où écrire (centre, largeur, hauteur, taille maxi, R = rayon utile d'un médaillon, ligne = réticence à passer à la ligne) · flou : voile « fond uni »
      bords : message promotionnel, [position de son axe, taille des lettres] pour g(auche), d(roite), h(aut), b(as), quand il y a la place */
 window.GENTPL = (() => {
@@ -47,7 +47,7 @@ window.GENTPL = (() => {
       zones: [[620, 985, 610, 115], [740, 1105, 360, 75]], temoin: [[1240, 1000, 70, 150], [530, 1000, 70, 150]],
       place: { x: 922, y: 1083, w: 900, h: 190, px: 112 }, flou: [922, 1083, 480, 108],
       bords: { g: [118, 34], h: [1750, 30], b: [68, 32] } },
-    "square-1photo": { l: "Carré · 1 photo", W: 1200, H: 1200, slots: [[88, 83, 1016, 1016]], rond: { x: 990, y: 988, r: 192, jeu: 9, a: [-50, 140], dedans: [146, 55, 8, 14] },
+    "square-1photo": { l: "Carré · 1 photo", W: 1200, H: 1200, slots: [[88, 83, 1016, 1016]], rond: { x: 990, y: 988, r: 192, jeu: 9, a: [-50, 140], dedans: [146, 55, 8, 14, 1] },
       zones: [[825, 940, 330, 88], [870, 1058, 240, 48]], temoin: [[910, 900, 160, 38], [930, 1110, 120, 12]],
       place: { x: 990, y: 1008, w: 230, h: 168, px: 60, R: 118 }, flou: [990, 1010, 155, 90],
       bords: { g: [46, 24], d: [1154, 24], h: [42, 24] } } };
@@ -122,12 +122,12 @@ window.GENTPL = (() => {
     if(T[1].sur < .008) T[1] = T[0];
     F.zones.forEach((z, i) => effacer(g, z, T[i].c));
     /* médaillon transparent posé sur la photo : on verrait la photo d'exemple au travers → intérieur repeint de sa couleur */
-    if(rond && F.rond.dedans){ const [R, l, dy, h] = F.rond.dedans, b = F.slots[0][1] + F.slots[0][3] - 2, L = y => moy(g, rond.x - l, y, 2 * l, 3), u = L(b - 9), v = L(b + 7);
-      if(u.reduce((n, k, i) => n + Math.abs(k - v[i]), 0) > 60){ const f = moy(g, rond.x - l * .75, b + dy, l * 1.5, h).map(Math.round).join(","), gr = g.createRadialGradient(rond.x, rond.y, R * .9, rond.x, rond.y, R); gr.addColorStop(0, `rgb(${f})`); gr.addColorStop(1, `rgba(${f},0)`); g.fillStyle = gr; g.beginPath(); g.arc(rond.x, rond.y, R, 0, 7); g.fill(); } }
+    if(rond && F.rond.dedans){ const [R, l, dy, h, dr] = F.rond.dedans, b = F.slots[0][1] + F.slots[0][3] - 2, L = y => moy(g, rond.x - l, y, 2 * l, 3), ec = (u, v) => u.reduce((n, k, i) => n + Math.abs(k - v[i]), 0), e = F.slots[0][0] + F.slots[0][2] - 2, C = x => moy(g, x, rond.y - 75, 3, 40);
+      if(ec(L(b - 9), L(b + 7)) > 60 || dr && ec(C(e - 9), C(e + 7)) > 36){ const f = moy(g, rond.x - l * .75, b + dy, l * 1.5, h).map(Math.round).join(","), gr = g.createRadialGradient(rond.x, rond.y, R * .9, rond.x, rond.y, R); gr.addColorStop(0, `rgb(${f})`); gr.addColorStop(1, `rgba(${f},0)`); g.fillStyle = gr; g.beginPath(); g.arc(rond.x, rond.y, R, 0, 7); g.fill(); } }
     /* texte trop pâle sur ce fond (certains modèles) : on prend la couleur la plus lisible */
     const A = F.place, fond = lum(moy(g, A.x - 150, A.y - A.h / 3, 300, A.h * .66)), lit = c => { const a = lum(c); return (Math.max(a, fond) + .05) / (Math.min(a, fond) + .05); };
     const coul = T.map(t => lit(t.c) >= 2.4 ? t.c : T.map(u => u.c).concat([[30, 26, 24], [255, 255, 255]]).find(u => lit(u) >= 4) || t.c);
-    return { F, code, slug, net: c, coul, rond }; }
+    return { F, code, slug, net: c, coul, rond, vus: T }; }
 
   /* dessine le fond. o = { texte, police, coul (facultatif), fort, vert } ; vert : case photo prête pour l'import, sinon la photo d'exemple reste (aperçu) */
   function dessiner(P, o){
@@ -166,7 +166,7 @@ window.GENTPL = (() => {
     const T = R.filter(r => !r.s), S = R.find(r => r.s), il = (T[1] ? T[1].y - T[0].y : T[0].px / (pol.k || 1) * 1.12) * zt, ec = S ? (S.y - T[T.length - 1].y - S.px * .95 - il / zt / 2) * zt : 0, max = F.W * .94;
     R.forEach(r => { const z = r.s ? zs : zt, k = Math.min(1, max / (r.w * z)); r.px *= z * k; });
     const H = il * T.length + (S ? ec + S.px * 1.5 : 0); T.forEach((r, i) => r.y = -H / 2 + il * (i + .5)); if(S) S.y = -H / 2 + il * T.length + ec + S.px * .95;
-    const bas = o.promo && bordDe(F, o.bord) === "b" ? F.bords.b[0] - F.bords.b[1] * (o.zp || 1) - 4 : F.H - 14, y0 = Math.min(A.y, bas - H / 2);   // ne déborde ni en bas, ni sur le message promotionnel
+    const bas = o.promo && !F.tourne && bordDe(F, o.bord) === "b" ? F.bords.b[0] - F.bords.b[1] * (o.zp || 1) - 4 : F.H - 14, y0 = Math.min(A.y, bas - H / 2);   // ne déborde ni en bas, ni sur le message promotionnel
     R.forEach(r => { g.font = r.p.w + " " + r.px + "px '" + r.p.f + "'"; g.fillStyle = o.coul || `rgb(${P.coul[r.s ? 1 : 0].join(",")})`; g.fillText(r.t, A.x, y0 + r.y + r.px * .34); }); }
   /* message promotionnel le long d'un bord, sur une pastille claire ou sombre selon le décor : toujours lisible */
   const bordDe = (F, b) => F.bords[b] ? b : "g";
