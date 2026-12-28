@@ -1353,9 +1353,9 @@ export async function openEditor(photo){
     }
     else {
       const asp = el("div", { class: "row" });
-      ASPECTS.forEach(([id, n]) => asp.appendChild(el("button", { class: "chip" + (ED.P.aspect === id ? " on" : ""), on: { click: () => { snap(); ED.P.aspect = id; fitAspect(); buildTools(); redraw(); } } }, [document.createTextNode(n.toUpperCase())])));
+      ASPECTS.forEach(([id, n]) => asp.appendChild(el("button", { class: "chip" + (ED.P.aspect === id ? " on" : ""), on: { click: () => { snap(); if(id === "original" || ED.P.aspect === "libre" || ED.P.aspect === "original") ED.P.portrait = debout(); ED.P.aspect = id; fitAspect(); buildTools(); redraw(); } } }, [document.createTextNode(n.toUpperCase())])));
       const acts = el("div", { class: "row", style: "justify-content:center;gap:9px" }, [
-        el("button", { class: "ic", title: "Pivoter de 90°", "aria-label": "Pivoter de 90°", text: "⟲", on: { click: () => { snap(); ED.P.rot = (ED.P.rot + 3) % 4; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; fitAspect(); redraw(); } } }),
+        el("button", { class: "ic", title: "Pivoter de 90°", "aria-label": "Pivoter de 90°", text: "⟲", on: { click: () => { snap(); ED.P.rot = (ED.P.rot + 3) % 4; ED.P.portrait = !ED.P.portrait; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; fitAspect(); redraw(); } } }),
         el("button", { class: "ic", title: "Miroir", "aria-label": "Miroir", text: "⇋", on: { click: () => { snap(); ED.P.flip = !ED.P.flip; ED.P.rot = (4 - ED.P.rot) % 4; ED.P.angle = -ED.P.angle; ED.P.ph = -(ED.P.ph || 0); const c = ED.P.crop; c.x = 1 - c.x - c.w; redraw(); } } }),
         el("button", { class: "pill", style: "white-space:nowrap;padding:0 12px;height:38px;font-size:14px", text: "✨ Droit", title: "Redresser automatiquement : horizon et murs", on: { click: () => { const R = redresse(drawGeo(base(ED.P), { ...ED.P, angle: 0, pv: 0, ph: 0 }, 1)); if(!R || (Math.abs(R.angle - ED.P.angle) < .15 && Math.abs(R.pv - (ED.P.pv || 0)) < .03)){ flash(R || geoChanged({ ...ED.P, crop: { x: 0, y: 0, w: 1, h: 1 }, rot: 0, flip: false }) ? "Rien à redresser de plus" : "Déjà droite, ou pas assez de lignes sûres : utilisez le curseur Redresser"); return; } snap(); Object.assign(ED.P, { angle: R.angle, pv: R.pv, ph: 0 }); buildTools(); redraw(); flash("Redressée : " + R.angle.toFixed(1).replace(".", ",") + "°" + (R.pv ? ", verticales corrigées" : "")); } } }),
         el("button", { class: "ic", title: "Orientation du cadre (portrait / paysage)", "aria-label": "Orientation du cadre", text: "▯▭", style: "font-size:13px", on: { click: () => { snap(); ED.P.portrait = !ED.P.portrait; fitAspect(); redraw(); } } }),
@@ -1368,12 +1368,15 @@ export async function openEditor(photo){
     updUI();
   }
   /* rapport largeur/hauteur visé, en pixels */
+  /* photo affichée debout ? Un format choisi part dans le même sens qu'elle ; ▯▭ le retourne ensuite si on veut */
+  const debout = () => { const [w, h] = frameSize(pvSrc.width, pvSrc.height, ED.P); return h > w; };
   const targetRatio = () => { const a = ASPECTS.find(x => x[0] === ED.P.aspect); let r = a && a[2]; if(ED.P.aspect === "original") r = Math.max(ED.P.ratio0, 1 / ED.P.ratio0); if(!r) return 0; const land = !ED.P.portrait; return land ? r : 1 / r; };
   function fitAspect(){
     const r = targetRatio(); if(!r || !geo){ if(geo) geoKey = ""; return; }
     if(gkey(ED.P) !== geoKey){ geo = drawGeo(vue(ED.P), ED.P, 1); geoKey = gkey(ED.P); }
     const c = ED.P.crop, FW = geo.width, FH = geo.height;
     let w = c.w * FW, h = c.h * FH, cx = (c.x + c.w / 2) * FW, cy = (c.y + c.h / 2) * FH;
+    if(c.w > .999 || c.h > .999){ w = FW; h = FH; }   /* cadre encore bord à bord : on repart de la photo entière, sinon il rétrécit à chaque changement de format */
     if(w / h > r) w = h * r; else h = w / r;
     if(w > FW){ w = FW; h = w / r; } if(h > FH){ h = FH; w = h * r; }
     const x = clamp(cx - w / 2, 0, FW - w), y = clamp(cy - h / 2, 0, FH - h);

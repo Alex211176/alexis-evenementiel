@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 49 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 50 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -82,6 +82,8 @@ Ciel · Exposition · Éclat · Hautes lumières · Ombres · Contraste · Lumin
 Essentiels · Mariage · Subtil · HDR · Chaud et froid · Cinéma · Vintage · Saisons · Soirée · Noir et blanc · Les vôtres. L'Intensité apparaît une fois un filtre choisi.
 
 **Recadrer**
+Les formats prennent le sens de la photo affichée, debout ou couchée ; **▯▭** retourne le cadre. **Original** redonne les proportions de la photo.
+
 Formats, rotation, miroir, **✨ Droit**, Redresser, Verticales, Horizontales.
 *Limites* : depuis la v34, ✨ Droit ne touche à rien quand plusieurs inclinaisons sont possibles (utilisez alors Redresser) ; il peut encore se tromper sur un gros plan, une foule ou une photo volontairement penchée ; une forte correction rogne les bords.
 
@@ -133,13 +135,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 49 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 50 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 50 | Recadrer : « Original » et les autres formats prennent le sens de la photo (debout ou couchée) |
 | 49 | Masques : 🪄 Baguette, une zone de même couleur délimitée d'un appui, avec réglage de la précision |
 | 48 | Gomme et pinceau : un cercle montre la vraie taille sur la photo pendant le réglage et le zoom |
 | 47 | Ciel blanc : le bleu remplit aussi les trous des feuillages, bouton « Feuillages » |
