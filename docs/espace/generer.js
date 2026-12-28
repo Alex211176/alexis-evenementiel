@@ -47,7 +47,7 @@ window.GENTPL = (() => {
       zones: [[620, 985, 610, 115], [740, 1105, 360, 75]], temoin: [[1240, 1000, 70, 150], [530, 1000, 70, 150]],
       place: { x: 922, y: 1083, w: 900, h: 190, px: 112 }, flou: [922, 1083, 480, 108],
       bords: { g: [118, 34], h: [1750, 30], b: [68, 32] } },
-    "square-1photo": { l: "Carré · 1 photo", W: 1200, H: 1200, slots: [[88, 83, 1016, 1016]], rond: { x: 990, y: 988, r: 192, a: [-50, 140], dedans: [146, 55, 8, 14] },
+    "square-1photo": { l: "Carré · 1 photo", W: 1200, H: 1200, slots: [[88, 83, 1016, 1016]], rond: { x: 990, y: 988, r: 192, jeu: 9, a: [-50, 140], dedans: [146, 55, 8, 14] },
       zones: [[825, 940, 330, 88], [870, 1058, 240, 48]], temoin: [[910, 900, 160, 38], [930, 1110, 120, 12]],
       place: { x: 990, y: 1008, w: 230, h: 168, px: 60, R: 118 }, flou: [990, 1010, 155, 90],
       bords: { g: [46, 24], d: [1154, 24], h: [42, 24] } } };
@@ -108,7 +108,7 @@ window.GENTPL = (() => {
   function medaillon(g, F){
     const { x, y, r, a: A } = F.rond, d = g.getImageData(0, 0, F.W, F.H).data, L = (a, b) => { const i = (Math.min(F.H - 1, Math.round(b)) * F.W + Math.min(F.W - 1, Math.round(a))) * 4; return d[i] + d[i + 1] + d[i + 2]; };
     const N = []; let bv = 0;
-    for(let cy = y - 10; cy <= y + 10; cy += 2) for(let rr = r - 18; rr <= r + 14; rr++){ let s = 0; for(let a = A[0]; a <= A[1]; a += 4){ const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180); s += Math.min(150, Math.abs(L(x + (rr + 3) * u, cy + (rr + 3) * v) - L(x + (rr - 3) * u, cy + (rr - 3) * v))); }
+    for(let cy = y - 10; cy <= y + 10; cy += 2) for(let rr = r - (F.rond.jeu || 18); rr <= r + (F.rond.jeu || 14); rr++){ let s = 0; for(let a = A[0]; a <= A[1]; a += 4){ const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180); s += Math.min(150, Math.abs(L(x + (rr + 3) * u, cy + (rr + 3) * v) - L(x + (rr - 3) * u, cy + (rr - 3) * v))); }
       N.push({ s, x, y: cy, r: rr }); bv = Math.max(bv, s); }
     return N.filter(n => n.s >= bv * .75).sort((a, b) => b.r - a.r || b.s - a.s)[0]; }   // l'anneau a souvent plusieurs filets : on veut le bord extérieur
 
