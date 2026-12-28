@@ -70,8 +70,8 @@ body.souris #aide{opacity:.95}
 #msn{position:fixed;top:3vh;left:2.5vw;max-width:34vw;background:var(--card);border-left:.5vh solid var(--acc);border-radius:1.4vh;padding:1.2vh 1.4vw;z-index:4;box-shadow:0 1vh 3vh rgba(0,0,0,.35);color:var(--fg)}
 #msn small{display:block;font-size:1.6vh;letter-spacing:.14em;text-transform:uppercase;color:var(--acc);margin-bottom:.4vh}
 #msn b{display:block;font-size:2.4vh;font-weight:600;line-height:1.25}#msn b+b{margin-top:.6vh;padding-top:.6vh;border-top:1px solid rgba(255,255,255,.15)}#msn i{display:block;font-style:normal;font-size:1.7vh;opacity:.75;margin-top:.6vh}
-#ecl{position:fixed;left:50%;bottom:14vh;transform:translateX(-50%);max-width:80vw;background:var(--card);border:.3vh solid var(--acc);border-radius:99px;padding:1.4vh 3vw;font-size:3.2vh;z-index:6;box-shadow:0 1vh 4vh rgba(0,0,0,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:eclIn .5s cubic-bezier(.2,.8,.3,1.2)}
-#ecl b{color:var(--acc);font-weight:600;margin-right:1vw}
+#ecl{position:fixed;left:50%;bottom:14vh;transform:translateX(-50%);max-width:86vw;background:var(--card);border:.3vh solid var(--acc);border-radius:99px;padding:1.4vh 3vw;font-size:3.2vh;z-index:6;box-shadow:0 1vh 4vh rgba(0,0,0,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:eclIn .5s cubic-bezier(.2,.8,.3,1.2)}
+#ecl b{color:var(--acc);font-weight:600;margin-right:1vw}#ecl small{font-size:2.5vh;opacity:.75;margin-right:1vw;font-variant-numeric:tabular-nums}
 @keyframes eclIn{from{opacity:0;transform:translate(-50%,4vh)}to{opacity:1;transform:translate(-50%,0)}}
 #hl{position:fixed;bottom:2vh;right:2vw;font-size:1.6vh;background:rgba(128,128,128,.3);color:#fff;padding:.6vh 1vw;border-radius:99px;z-index:9;opacity:0;transition:opacity .4s}
 body.souris #hl{opacity:.95}
@@ -165,6 +165,9 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     const el = $("bnd").firstElementChild, txt = A.map(x => `<i>🎙</i>« ${esc(sansGuillemets(x.msg))} »${x.who ? ` — ${esc(x.who)}` : ""}`).join("");
     el.innerHTML = txt; el.style.setProperty("--d", Math.max(25, A.reduce((n, x) => n + String(x.msg || "").length + 20, 0) * .22) + "s"); el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
   function filtrer(){ L = TOUT.filter(x => !x.att && montre(x) && !enBandeau(x) && (!E.partie || x.rv || x.p === E.partie)); file = file.filter(x => montre(x) && !enBandeau(x)); bandeau(); }
+  /* 🕘 heure d'envoi d'un message (heure de Paris) : « 21h47 » ; « le » vient du script (« 2026-12-28 21h47m05 », déjà à Paris) ou de Drive (date ISO) */
+  const heureMsg = le => { const m = /^\d{4}-\d\d-\d\d (\d\d)h(\d\d)/.exec(le || ""); if(m) return m[1] + "h" + m[2]; const d = new Date(le || NaN);
+    return isNaN(d) ? "" : d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h"); };
   /* ⚡ messages éclairs : les nouveaux défilent un par un (8 s chacun) par-dessus le diaporama, puis de temps en temps un ancien */
   let eclVus = null, eclFile = [], eclTous = [], eclOn = false, eclT = 0;
   function eclairs(L){ L = (L || []).filter(x => !x.att); eclTous = L; if((E.src || {}).eclair === false){ eclFile = []; return; }
@@ -172,7 +175,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   function eclSuivant(){ const el = $("ecl"); if(prioOn || rvOcc() || !$("clt").hidden){ el.hidden = true; eclOn = false; clearTimeout(eclT); eclT = setTimeout(eclSuivant, 5000); return; }   // ⭐ priorité à l'écran : les messages éclairs attendent
     let x = eclFile.shift();
     if(!x || (E.src || {}).eclair === false){ eclOn = false; el.hidden = true; return; }
-    eclOn = true; el.innerHTML = `⚡ <b>${esc(x.n)}</b>${esc(x.t)}`; el.hidden = false; el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
+    eclOn = true; const h = heureMsg(x.le); el.innerHTML = `⚡ ${h ? `<small>${h}</small>` : ""}<b>${esc(x.n)}</b>${esc(x.t)}`; el.hidden = false; el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
     clearTimeout(eclT); eclT = setTimeout(() => { el.hidden = true; eclT = setTimeout(eclSuivant, 1500); }, 8000); }
   setInterval(() => { if(!eclOn && eclTous.length && (E.src || {}).eclair !== false && Math.random() < .5){ eclFile.push(eclTous[Math.floor(Math.random() * Math.min(30, eclTous.length))]); eclSuivant(); } }, 45000);
   /* ✨ splash : chaque nouvelle photo / vidéo autorisée (catégorie cochée, modération respectée) s'affiche en grand quelques secondes, puis l'écran reprend */
@@ -267,7 +270,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   function montrer(x){
     clearTimeout(tmr); cur = x; const s = $("s"); s.innerHTML = ""; $("vide").hidden = true;
     let ok = false; const fini = () => { if(!ok){ ok = true; prochain(); } };
-    if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><small style="display:block;font-size:2vh;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin-bottom:2vh">${x.k === "audio" ? "🎙 Livre d'or · message vocal" : "💌 Livre d'or"}</small><q>${esc(sansGuillemets(x.msg))}</q>${x.who ? `<b>— ${esc(x.who)}</b>` : ""}</div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
+    if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><small style="display:block;font-size:2vh;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin-bottom:2vh">${x.k === "audio" ? "🎙 Livre d'or · message vocal" : "💌 Livre d'or"}</small><q>${esc(sansGuillemets(x.msg))}</q>${x.who || heureMsg(x.le) ? `<b>${[x.who ? "— " + esc(x.who) : "", heureMsg(x.le)].filter(Boolean).join(" · ")}</b>` : ""}</div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
     $("fond").style.backgroundImage = `url("${th(x.id, 400)}")`;
     let el;
     if(x.v){ el = document.createElement("video"); { const v = el; vidSrc(x.id).then(u => { if(!v.isConnected) return; v.src = u; clearTimeout(tmr); tmr = setTimeout(fini, x.k === "message" ? 120000 : 45000); v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }); } el.autoplay = true; el.muted = !E.son; el.playsInline = true; el.poster = th(x.id, W);
