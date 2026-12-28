@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 45 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 46 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -31,7 +31,7 @@ Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauc
 - **Coller sur des photos…** : en bas, une fois des réglages copiés (partie 5).
 
 **Photo en grand.** iPhone : boutons en grille sous la photo. Mac : barre en haut.
-Selon la personne : N&B/Couleur, Retoucher, Best of, Favori, Avis (commentaires), Imprimer, Couverture, Publique/Privée, Supprimer (récupérable), Infos, Original (le négatif), Télécharger. « Modèle » n'apparaît que sur un défi photo, « Avant » et « Garder » que sur une retouche d'invité.
+Selon la personne : N&B/Couleur, Retoucher, Best of, Favori, Avis (commentaires), Imprimer, Couverture, Publique/Privée, Supprimer (récupérable), Infos, Original (le négatif), Télécharger. « Modèle » n'apparaît que sur un défi photo, « Garder » que sur une retouche d'invité. **Avant** montre le négatif à la place de la photo (Alexis, si le négatif existe) ; sur une retouche d'invité, la photo d'origine. Un second appui revient à l'après.
 
 **Retouche par un invité** (si elle est ouverte dans ⚙ Gérer l'album) : bouton **Modifier**, puis Enregistrer et son nom. La retouche part toujours **en copie** dans « Retouches des invités » ; la photo d'origine ne change jamais. Chaque invité ne voit que ses propres retouches ; Alexis et les clients les voient toutes et peuvent les garder. Sur iPhone, la copie est limitée à 16 millions de points. Si la connexion coupe, l'album propose de réessayer sans refaire la retouche, tant que la page reste ouverte.
 
@@ -62,6 +62,8 @@ Alexis choisit si ✨ Auto s'applique à l'ouverture : **Gérer l'album > Régla
 | Voir l'avant | rester appuyé | rester appuyé |
 | Remettre un curseur au neutre | deux appuis dessus | double clic |
 | Annuler | ↶ | Cmd + Z |
+
+**Avant / après** : l'avant est toujours le négatif, même après plusieurs enregistrements, et il suit le cadrage si la photo a été recadrée. Sans négatif, Alexis voit la première version gardée ; à défaut, la photo telle qu'à l'ouverture. Ce qui est affiché est écrit sur la photo. L'avant est l'image que l'appareil a intégrée au négatif (1600 points) : elle reste moins nette au zoom.
 
 Un bord estompé signale d'autres boutons : faire glisser la rangée.
 
@@ -122,13 +124,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 45 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 46 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 46 | Avant / après : toujours par rapport au négatif ; bouton Avant en plein écran pour Alexis |
 | 45 | Onglet Négatifs : aperçus réservés chargés par petits paquets simultanés |
 | 44 | Portrait : visages tournés et de profil. Sur 40 photos d'essai, 147 visages repérés sur 163, contre 91 avant |
 | 43 | Anciennes versions servies à Alexis seul, même quand leur dossier Drive est fermé |

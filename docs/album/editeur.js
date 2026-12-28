@@ -791,6 +791,21 @@ const STYK = "ed_styles";
 function getStyles(){ try{ const l = JSON.parse(localStorage.getItem(STYK) || "[]"); return Array.isArray(l) ? l.filter(x => x && x.nom && (x.st || x.courbe)) : []; }catch(e){ return []; } }
 function putStyle(o){ const l = getStyles().filter(x => x.nom !== o.nom); l.unshift(o); try{ localStorage.setItem(STYK, JSON.stringify(l.slice(0, 12))); }catch(e){} }
 function delStyle(nom){ try{ localStorage.setItem(STYK, JSON.stringify(getStyles().filter(x => x.nom !== nom))); }catch(e){} }
+/* « Avant » : retrouve dans l'image du négatif (n) le cadrage de la photo (p), même recadrée ; renvoie la partie correspondante, ou null si le cadrage n'est pas retrouvé */
+function caleSur(n, p){
+  const gris = (c, w, h, x = 0, y = 0, sw = c.width, sh = c.height) => { const t = document.createElement("canvas"); t.width = w; t.height = h; const g = t.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(c, x, y, sw, sh, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data, o = new Float32Array(w * h); for(let i = 0; i < o.length; i++) o[i] = Math.sqrt(.3 * d[i*4] + .59 * d[i*4+1] + .11 * d[i*4+2]); return o; };
+  const L = 72, q = L / Math.max(n.width, n.height), W = Math.round(n.width * q), H = Math.round(n.height * q), N = gris(n, W, H), r = p.width / p.height;
+  const pleine = Math.min(W, H * r), ressemble = (w, h, P, x, y) => { let a = 0, b = 0, c = 0, d = 0, e = 0; const k = w * h; for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){ const u = N[(y + j) * W + x + i], v = P[j * w + i]; a += u; b += v; c += u * u; d += v * v; e += u * v; } const s = (c - a * a / k) * (d - b * b / k); return s > 0 ? (e - a * b / k) / Math.sqrt(s) : 0; };
+  let m = { s: -1 }, vu = 0;
+  for(let w = Math.round(pleine); w >= pleine * .4 && w > 12; w--){ const h = Math.min(H, Math.round(w / r)); if(h < 10 || h === vu && w < pleine * .5) continue; vu = h; const P = gris(p, w, h); for(let y = 0; y + h <= H; y++) for(let x = 0; x + w <= W; x++){ const s = ressemble(w, h, P, x, y); if(s > m.s) m = { s, x, y, w, h }; } }
+  if(m.s < .75) return null;
+  if(Math.abs(r / (n.width / n.height) - 1) < .02 && m.w >= pleine - 1.5) return { x: 0, y: 0, w: 1, h: 1, s: m.s };
+  /* affinage : même recherche, plus fine, autour du résultat */
+  const Z = 4, q2 = q * Z, W2 = Math.round(n.width * q2), H2 = Math.round(n.height * q2), N2 = gris(n, W2, H2); let f = { s: -1 };
+  for(let w = Math.max(20, (m.w - 1) * Z); w <= Math.min(W2, (m.w + 1) * Z); w++){ const h = Math.round(w / r); if(h > H2) continue; const P = gris(p, w, h);
+    for(let y = Math.max(0, (m.y - 1) * Z); y <= Math.min(H2 - h, (m.y + 2) * Z); y++) for(let x = Math.max(0, (m.x - 1) * Z); x <= Math.min(W2 - w, (m.x + 2) * Z); x++){ let a = 0, b = 0, c = 0, d = 0, e = 0, k = 0; for(let j = 0; j < h; j += 3) for(let i = j % 2; i < w; i += 3){ const u = N2[(y + j) * W2 + x + i], v = P[j * w + i]; a += u; b += v; c += u * u; d += v * v; e += u * v; k++; } const t = (c - a * a / k) * (d - b * b / k), s = t > 0 ? (e - a * b / k) / Math.sqrt(t) : 0; if(s > f.s) f = { s, x, y, w, h }; } }
+  return f.s < .7 ? null : { x: f.x / W2, y: f.y / H2, w: f.w / W2, h: f.h / H2, s: f.s };
+}
 /* Photo (de l'album, de l'historique ou de l'appareil) réduite dans un canvas */
 async function srcCanvas(src, max){
   let blob = src.file;
@@ -954,6 +969,20 @@ export async function openEditor(photo){
   pvSrc.getContext("2d").drawImage(full.bmp, 0, 0, pvSrc.width, pvSrc.height);
   const jpgPv = pvSrc;                               /* « Avant » = la photo telle qu'elle est dans l'album */
   const rawFile = rawDirect ? photo : pickRaw(photo); let RAW = null, rawKey = "";
+  /* « Avant » (appui long) : toujours le négatif, quel que soit le nombre d'enregistrements ; sans négatif, la première version gardée ; sinon la photo ouverte */
+  const AV = { p: null, img: null, nom: "" }, moiA = ED;
+  const chercheAvant = () => AV.p || (AV.p = (async () => { const ALB = A(), inf = (ALB.gedInfo && ALB.gedInfo(photo)) || {}, conn = !!ALB.BO.role;
+    if(rawDirect) return;
+    const nu = async id => { const r = await ALB.rawPreview(id, true), b = await createImageBitmap(r.blob), c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); return c; };
+    const src = inf.copieDe && ALB.PH.get(inf.copieDe), neg = conn && ((src && ALB.rawFor && ALB.rawFor(src)) || rawFile);
+    if(neg) try{ const c = await nu(neg.id), k = caleSur(c, jpgPv); AV.brut = c;
+      if(k && (k.w < 1 || k.h < 1)){ const d = document.createElement("canvas"); d.width = Math.max(1, Math.round(k.w * c.width)); d.height = Math.max(1, Math.round(k.h * c.height)); d.getContext("2d").drawImage(c, k.x * c.width, k.y * c.height, k.w * c.width, k.h * c.height, 0, 0, d.width, d.height); AV.img = d; } else AV.img = c;
+      AV.nom = "Avant · négatif"; return; }catch(e){ console.warn("avant : négatif", e); }
+    if(src) try{ AV.img = await srcCanvas({ id: src.id }, 1600); AV.nom = "Avant · photo d'origine"; return; }catch(e){ console.warn("avant : origine", e); }
+    if(isAdmin && (inf.retouche || inf.precedent)) try{ const j = await ALB.boCall({ action: "history", pw: ALB.BO.pw, name: photo.name }), v = (j.entries || []).filter(x => x.histId).sort((a, b) => a.le < b.le ? -1 : 1)[0]; if(v){ AV.img = await srcCanvas({ id: v.histId, hist: true }, 1600); AV.nom = "Avant · première version"; } }catch(e){ console.warn("avant : historique", e); }
+  })().then(() => { AV.fini = true; if(ED === moiA && ED.cmp){ tag.textContent = AV.nom || "Avant · photo ouverte"; redraw(); } }));
+  const imgAvant = () => (isRaw() && AV.brut) || AV.img || jpgPv;
+  setTimeout(() => { if(ED === moiA) chercheAvant(); }, 1200);   /* prêt avant le premier appui */
   if(rawFile && A().BO.role) q('[data-a="raw"]').hidden = false;   /* invités : retouche du JPEG seulement */
   const isRaw = () => !!RAW;
   const rawRebuild = () => { if(!RAW) return; const e = effAdj(ED.P), k = RAWK.map(x => e[x] || 0).join("|"); if(k === rawKey) return; rawKey = k; pvSrc = rawStage(RAW.pv.data, RAW.pv.w, RAW.pv.h, e); geoKey = ""; };
@@ -966,7 +995,7 @@ export async function openEditor(photo){
   const netCache = () => { clearTimeout(netT); if(nt){ nt.remove(); nt.width = 0; nt = null; } };
   const netPlan = d => { clearTimeout(netT); if(!ED || !ED.zv) return; if(ED.zv.z < 1.15 || ED.tab === "crop") return netCache(); netT = setTimeout(netFaire, d || 200); };
   async function netFaire(){
-    if(ED !== moiZ || (PTS.size && !ED.cmp) || occupe || ED.trait || (isRaw() && !ED.cmp) || raf || ED.zv.z < 1.15 || ED.tab === "crop") return;
+    if(ED !== moiZ || (ED.cmp && imgAvant() !== jpgPv) || (PTS.size && !ED.cmp) || occupe || ED.trait || (isRaw() && !ED.cmp) || raf || ED.zv.z < 1.15 || ED.tab === "crop") return;
     if(!NET){ try{ NET = await import("./net.js?v=" + ((A() && A().EDV) || "")); }catch(e){ return; } return netPlan(1); }
     const P = ED.cmp ? fresh() : ED.P, V = ED.zv, SR = stage.getBoundingClientRect(), SW = SR.width, SH = SR.height, f = Math.min(1, (SW - 8) / cv.width, (SH - 8) / cv.height), w0 = cv.width * f, h0 = cv.height * f, L = (SW - w0) / 2, T = (SH - h0) / 2;
     const bord = (S, t, d, n, m) => { const a = (-S / 2 - t) / V.z + S / 2 - d, b = (S / 2 - t) / V.z + S / 2 - d, k = (b - a) * m; return [clamp((a - k) / n, 0, 1), clamp((b + k) / n, 0, 1)]; };   /* un peu plus que l'écran, pour pouvoir déplacer */
@@ -1056,7 +1085,7 @@ export async function openEditor(photo){
     }
     const q = ED.vif && !ED.cmp && msP > 22 ? Math.max(.4, Math.round(Math.sqrt(18 / msP) * 20) / 20) : 1, src = q < 1 ? geoVif(q) : geo, t0 = performance.now(), out = cropCanvas(src, P);
     const cw = Math.max(1, Math.round(P.crop.w * geo.width)), ch = Math.max(1, Math.round(P.crop.h * geo.height)); if(cv.width !== cw || cv.height !== ch){ cv.width = cw; cv.height = ch; }
-    if(ED.cmp){ cv.width = jpgPv.width; cv.height = jpgPv.height; g.drawImage(jpgPv, 0, 0); }
+    if(ED.cmp){ const a = imgAvant(); cv.width = a.width; cv.height = a.height; g.drawImage(a, 0, 0); }
     else { const tmp = out === src ? (() => { const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); return c; })() : out;
       const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height), sm = ED.tab === "masque" && (P.masques || [])[ED.mq], mv = sm && (ED.mvoir || ED.mtire || !masqueOn(sm)), mc = mv && sm.t === "ciel" ? alphaCiel(d, P.carte ? carteVue(P) : null) : null; adjust(d, adjPart(P, isRaw()));
       if(mv){ const f = masqueForce(P, sm, d.width, d.height, mc), a = d.data; if(f) for(let y = 0, i = 0; y < d.height; y++) for(let x = 0; x < d.width; x++, i += 4){ const k = f(x, y) * .55; a[i] += (255 - a[i]) * k; a[i+1] += (60 - a[i+1]) * k; a[i+2] += (80 - a[i+2]) * k; } }   /* zone montrée en rouge */
@@ -1064,7 +1093,7 @@ export async function openEditor(photo){
     if(ED.trait && !ED.cmp){ g.strokeStyle = g.fillStyle = "rgba(255,70,90,.5)"; g.lineCap = g.lineJoin = "round"; const T = ED.trait, X = p => [p.u * cv.width, p.v * cv.height], a = X(T[0]), q = T[0].ru * cv.width;
       if(T.length < 2){ g.beginPath(); g.arc(a[0], a[1], q, 0, 7); g.fill(); } else { g.lineWidth = q * 2; g.beginPath(); T.forEach((p, i) => { const z = X(p); i ? g.lineTo(z[0], z[1]) : g.moveTo(z[0], z[1]); }); g.stroke(); } }
   };
-  const redraw = () => { netCache(); if(!raf) raf = requestAnimationFrame(draw); updUI(); };
+  const redraw = () => { netCache(); if(!raf) raf = requestAnimationFrame(() => { if(ED) draw(); }); updUI(); };
 
   /* historique local (annuler / rétablir) */
   const snap = () => { ED.undo.push(clone(ED.P)); if(ED.undo.length > 80) ED.undo.shift(); ED.redo = []; };
@@ -1302,7 +1331,7 @@ export async function openEditor(photo){
       if(m.t === "pinceau"){ const g = pointGomme(e, ED.mTaille || 26); if(!g){ ED.mtire = null; return; } ED.mtire.r = g.r; masqueTire(e); } return; }
     if(ED.tab !== "crop"){
       drag = ED.zv.z > 1.001 ? { pan: true, sx: e.clientX, sy: e.clientY, z0: { ...ED.zv } } : null;
-      clearTimeout(ED.lp); ED.lp = setTimeout(() => { if(moved || presAppui(dep)) return; ED.cmp = true; tag.hidden = false; tag.textContent = "Avant"; redraw(); }, 260);
+      clearTimeout(ED.lp); ED.lp = setTimeout(() => { if(moved || presAppui(dep)) return; ED.cmp = true; chercheAvant(); tag.hidden = false; tag.textContent = AV.fini ? AV.nom || "Avant · photo ouverte" : "Avant · chargement…"; redraw(); }, 260);
       return;
     }
     const V = viewRect(), [u, v, b] = toGeo(e, V), c = ED.P.crop, tol = 28 / b.width * V.w, tolY = 28 / b.height * V.h;
