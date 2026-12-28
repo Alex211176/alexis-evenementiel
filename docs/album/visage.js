@@ -16,13 +16,14 @@ function boite(a, w, h, r){
     for(let x = 0; x < w; x++){ let s = 0; for(let y = -r; y <= r; y++) s += t[clamp(y, 0, h - 1) * w + x]; for(let y = 0; y < h; y++){ a[y * w + x] = s * k; s += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x]; } }
   } return a;
 }
-/* lm = 478 repères [x, y] en 0-1 dans la photo */
-function unVisage(g, W, H, lm, V){
+/* lm = 478 repères [x, y] en 0-1 dans la photo ; K : ce qui ne dépend pas de la force des curseurs, gardé d'un appel à l'autre */
+function unVisage(g, W, H, lm, V, K){
+  const memo = (k, f) => k in K ? K[k] : (K[k] = f());
   let x0 = 1, y0 = 1, x1 = 0, y1 = 0; OVALE.forEach(i => { const [x, y] = lm[i]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
   const mx = (x1 - x0) * .06, my = (y1 - y0) * .06, X = Math.max(0, Math.floor((x0 - mx) * W)), Y = Math.max(0, Math.floor((y0 - my) * H)), RW = Math.min(W, Math.ceil((x1 + mx) * W)) - X, RH = Math.min(H, Math.ceil((y1 + my) * H)) - Y;
   if(RW < 32 || RH < 32) return false;
-  const q = Math.min(1, 340 / Math.max(RW, RH)), w = Math.max(8, Math.round(RW * q)), h = Math.max(8, Math.round(RH * q)), n = w * h, s = cnv(w, h), sg = s.getContext("2d", { willReadFrequently: true });
-  sg.imageSmoothingQuality = "high"; sg.drawImage(g.canvas, X, Y, RW, RH, 0, 0, w, h); const d = sg.getImageData(0, 0, w, h).data;
+  const q = Math.min(1, 340 / Math.max(RW, RH)), w = Math.max(8, Math.round(RW * q)), h = Math.max(8, Math.round(RH * q)), n = w * h;
+  const d = memo("d", () => { const s = cnv(w, h), sg = s.getContext("2d", { willReadFrequently: true }); sg.imageSmoothingQuality = "high"; sg.drawImage(g.canvas, X, Y, RW, RH, 0, 0, w, h); return sg.getImageData(0, 0, w, h).data; });
   const P = i => [(lm[i][0] * W - X) * w / RW, (lm[i][1] * H - Y) * h / RH], D = (a, b) => { const p = P(a), r = P(b); return Math.hypot(p[0] - r[0], p[1] - r[1]); }, fw = (x1 - x0) * W * w / RW;
   const zone = (L, gros, flou) => { const c = cnv(w, h), z = c.getContext("2d", { willReadFrequently: true }); z.fillStyle = z.strokeStyle = "#fff"; z.lineJoin = "round"; z.lineWidth = Math.max(.01, gros * 2);
     L.forEach(l => { z.beginPath(); l.forEach((i, k) => { const p = P(i); k ? z.lineTo(p[0], p[1]) : z.moveTo(p[0], p[1]); }); z.closePath(); z.fill(); if(gros > 0) z.stroke(); });
@@ -31,16 +32,17 @@ function unVisage(g, W, H, lm, V){
   const R = [], G = [], B = []; [50, 280, 205, 425, 101, 330].forEach(i => { const [cx, cy] = P(i), r = Math.max(1, fw * .035); for(let y = Math.round(cy - r); y <= cy + r; y++) for(let x = Math.round(cx - r); x <= cx + r; x++) if(x >= 0 && y >= 0 && x < w && y < h){ const k = (y * w + x) * 4; R.push(d[k]); G.push(d[k+1]); B.push(d[k+2]); } });
   if(R.length < 6) return false; const med = v => v.sort((a, b) => a - b)[v.length >> 1], pr = med(R), pg = med(G), pb = med(B), ps = pr + pg + pb + 1, pl = .2126 * pr + .7152 * pg + .0722 * pb;
   let A = null, O = null, T = null;
-  if(V.peau > .001){
+  if(V.peau > .001){ const Q = memo("peau", () => {
     const ov = zone([OVALE], 0, fw * .02), sauf = zone([OEILD, OEILG, SOURD, SOURG, LEVRES, NEZ], fw * .022, fw * .012), M = new Float32Array(n);
     for(let i = 0; i < n; i++){ const r = d[i*4], v = d[i*4+1], b = d[i*4+2], t = r + v + b + 1, e = Math.hypot(r / t - pr / ps, v / t - pg / ps), l = .2126 * r + .7152 * v + .0722 * b; M[i] = smooth(.45, .95, ov[i]) * (1 - smooth(.05, .5, sauf[i])) * (1 - smooth(.05, .1, e)) * smooth(.22, .45, l / (pl + 1)); }
     boite(M, w, h, Math.max(1, fw * .008));
     const r0 = Math.max(1, fw / 150), r1 = Math.max(3, fw / 24), m0 = boite(Float32Array.from(M), w, h, r0), m1 = boite(Float32Array.from(M), w, h, r1), F = [0, 1, 2].map(c => { const a = new Float32Array(n), b = new Float32Array(n); for(let i = 0; i < n; i++) a[i] = b[i] = d[i*4+c] * M[i]; boite(a, w, h, r0); boite(b, w, h, r1); for(let i = 0; i < n; i++) a[i] = m0[i] > .02 && m1[i] > .02 ? a[i] / m0[i] - b[i] / m1[i] : 0; return a; });
-    A = F; const k = clamp(V.peau, 0, 1) * .85; for(let i = 0; i < n; i++){ const l = Math.abs(.2126 * F[0][i] + .7152 * F[1][i] + .0722 * F[2][i]) / (pl + 20) * 170, z = -k * M[i] / (1 + Math.pow(l / 24, 4)); for(let c = 0; c < 3; c++) F[c][i] = clamp(F[c][i] * z, -30, 30); }
+    const N = new Float64Array(n); for(let i = 0; i < n; i++){ const l = Math.abs(.2126 * F[0][i] + .7152 * F[1][i] + .0722 * F[2][i]) / (pl + 20) * 170; N[i] = 1 + Math.pow(l / 24, 4); } return { M, F, N }; });
+    const k = clamp(V.peau, 0, 1) * .85; A = [0, 1, 2].map(() => new Float32Array(n)); for(let i = 0; i < n; i++){ const z = -k * Q.M[i] / Q.N[i]; for(let c = 0; c < 3; c++) A[c][i] = clamp(Q.F[c][i] * z, -30, 30); }
   }
-  if(V.yeux > .001){ const L = [];   /* œil fermé, trop petit ou flou : on n'y touche pas */ if(D(159, 145) > .17 * D(33, 133) && D(33, 133) * RW / w > 9) L.push(OEILD); if(D(386, 374) > .17 * D(263, 362) && D(263, 362) * RW / w > 9) L.push(OEILG); const net = L.filter(l => { const m = zone([l], 0, 0), v = []; for(let i = 0; i < n; i++) if(m[i] > .5) v.push(.2126 * d[i*4] + .7152 * d[i*4+1] + .0722 * d[i*4+2]); v.sort((a, b) => a - b); return v.length > 5 && v[(v.length * .95) | 0] - v[(v.length * .05) | 0] > .38 * (pl + 20); });
-    if(net.length) O = zone(net, 0, Math.max(1, fw * .005)); }
-  if(V.dents > .001 && D(13, 14) > .07 * D(78, 308) && D(78, 308) * RW / w > 12) T = zone([BOUCHE], 0, Math.max(1, fw * .004));
+  if(V.yeux > .001) O = memo("yeux", () => { const L = [];   /* œil fermé, trop petit ou flou : on n'y touche pas */ if(D(159, 145) > .17 * D(33, 133) && D(33, 133) * RW / w > 9) L.push(OEILD); if(D(386, 374) > .17 * D(263, 362) && D(263, 362) * RW / w > 9) L.push(OEILG); const net = L.filter(l => { const m = zone([l], 0, 0), v = []; for(let i = 0; i < n; i++) if(m[i] > .5) v.push(.2126 * d[i*4] + .7152 * d[i*4+1] + .0722 * d[i*4+2]); v.sort((a, b) => a - b); return v.length > 5 && v[(v.length * .95) | 0] - v[(v.length * .05) | 0] > .38 * (pl + 20); });
+    return net.length ? zone(net, 0, Math.max(1, fw * .005)) : null; });
+  if(V.dents > .001 && D(13, 14) > .07 * D(78, 308) && D(78, 308) * RW / w > 12) T = memo("dents", () => zone([BOUCHE], 0, Math.max(1, fw * .004)));
   if(!A && !O && !T) return false;
   const im = g.getImageData(X, Y, RW, RH), a = im.data, kx = w / RW, ky = h / RH, ko = clamp(V.yeux || 0, 0, 1), kd = clamp(V.dents || 0, 0, 1);
   for(let y = 0, i = 0; y < RH; y++){ const v = clamp((y + .5) * ky - .5, 0, h - 1.001), b = v | 0, fv = v - b, L = b * w;
@@ -52,8 +54,12 @@ function unVisage(g, W, H, lm, V){
       if(touche){ a[i] = r; a[i+1] = e; a[i+2] = f; } } }
   g.putImageData(im, X, Y); return true;
 }
+/* aperçu : l'analyse des visages est gardée tant que la photo affichée est la même ; un visage qui en touche un autre est toujours recalculé */
+const GARDE = new WeakMap();
+const cadre = lm => { let a = 1, b = 1, c = 0, d = 0; OVALE.forEach(i => { const [x, y] = lm[i]; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); }); const m = (c - a) * .07 + .003, n = (d - b) * .07 + .003; return [a - m, b - n, c + m, d + n]; };
 /* renvoie une nouvelle photo ; la source n'est jamais modifiée */
 export function applique(src, faces, V, max){
   const q = max ? Math.min(1, Math.sqrt(max / (src.width * src.height))) : 1, c = cnv(Math.round(src.width * q), Math.round(src.height * q)), g = c.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, c.width, c.height);
-  let n = 0; faces.forEach(f => { if(f.lm && unVisage(g, c.width, c.height, f.lm, V)) n++; }); c.visages = n; return c;
+  let G = max ? null : GARDE.get(src); if(!max && !(G && G.faces === faces)) GARDE.set(src, G = { faces, K: faces.map(() => ({})), seul: faces.map((f, i) => { if(!f.lm) return false; const a = cadre(f.lm); return !faces.some((o, j) => { if(j >= i || !o.lm) return false; const b = cadre(o.lm); return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]; }); }) });
+  let n = 0; faces.forEach((f, i) => { if(f.lm && unVisage(g, c.width, c.height, f.lm, V, G && G.seul[i] ? G.K[i] : {})) n++; }); c.visages = n; return c;
 }
