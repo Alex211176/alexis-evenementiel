@@ -58,12 +58,47 @@ function decale(C, T, w, h, V){
     let c = b.length * 3 * .12 * (u * u + v * v) * 6000 / (h * h) / 40; for(const q of b){ if(!bon(q)){ c += 6000; } else { const o = (q + v * w + u) * 3, z = q * 3; for(let k = 0; k < 3; k++){ const e = C[z + k] - C[o + k]; c += e * e; } } if(c >= m) break; } if(c < m){ m = c; best = [u, v]; } }
   return best;
 }
+/* La moyenne des morceaux donne de bonnes couleurs mais efface la matière. On garde ses grandes masses, et on reprend le grain (détails fins) d'un seul endroit : le morceau retenu pour ce point. */
+const NIV = .7;
+function grain(C, T, M, w, h, force){
+  const n = w * h, r = 2, doux = A => { let S = A; for(let t = 0; t < 2; t++) for(const [d, L] of [[1, w], [w, h]]){ const O = new Float32Array(n * 3); for(let q = 0; q < n; q++){ const p = d === 1 ? q % w : (q / w) | 0; for(let c = 0; c < 3; c++){ let s = 0, k = 0; for(let u = Math.max(-r, -p); u <= Math.min(r, L - 1 - p); u++){ s += S[(q + u * d) * 3 + c]; k++; } O[q*3+c] = s / k; } } S = O; } return S; };
+  const B = doux(C), O = []; for(let q = 0; q < n; q++) if(T[q] && M[q] >= 0){ const m = M[q]; for(let c = 0; c < 3; c++) O.push(B[q*3+c] + (C[m*3+c] - B[m*3+c]) * force + (C[q*3+c] - B[q*3+c]) * (1 - force)); } else if(T[q]) O.push(C[q*3], C[q*3+1], C[q*3+2]);
+  let i = 0; for(let q = 0; q < n; q++) if(T[q]){ C[q*3] = O[i++]; C[q*3+1] = O[i++]; C[q*3+2] = O[i++]; }
+}
+/* Greffe : un bloc voisin intact, de la forme du trou, posé tel quel ; seul l'écart de couleur sur son bord est rattrapé, en s'étalant vers l'intérieur. Pour les murs irréguliers. */
+function greffe(I, T, w, h, V){
+  const E = [{ I, T, V, w, h }]; while(Math.max(E[0].w, E[0].h) > 115){ const a = E[0], W = a.w >> 1, H = a.h >> 1, J = new Float32Array(W * H * 3), U = new Uint8Array(W * H), X = a.V && new Uint8Array(W * H); if(Math.min(W, H) < 24) break;
+    for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ const o = y * W + x; let n = 0; for(let k = 0; k < 4; k++){ const q = (y * 2 + (k >> 1)) * a.w + x * 2 + (k & 1); if(X && a.V[q]) X[o] = 1; if(!a.T[q]){ n++; for(let c = 0; c < 3; c++) J[o*3+c] += a.I[q*3+c]; } } if(n < 4) U[o] = 1; if(n) for(let c = 0; c < 3; c++) J[o*3+c] /= n; } E.unshift({ I: J, T: U, V: X, w: W, h: H }); }
+  let d = decale(E[0].I, E[0].T, E[0].w, E[0].h, E[0].V), cout = 0; if(!d) return null;
+  E.forEach((a, e) => { const { I: C, T: U, V: X, w: W, h: H } = a; if(e) d = [d[0] * 2, d[1] * 2];
+    const B = []; for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ const q = y * W + x; if(U[q]) continue; let k = 0; for(let v = Math.max(0, y - 3); v <= Math.min(H - 1, y + 3) && !k; v++) for(let u = Math.max(0, x - 3); u <= Math.min(W - 1, x + 3); u++) if(U[v*W+u]){ k = 1; break; } if(k) B.push(q); }
+    const pas = Math.max(1, Math.floor(B.length / 700)); let best = null, m = Infinity;
+    for(let v = -2; v <= 2; v++) for(let u = -2; u <= 2; u++){ let s = 0, n = 0; for(let i = 0; i < B.length; i += pas){ const q = B[i], x = q % W + d[0] + u, y = ((q / W) | 0) + d[1] + v, o = y * W + x; if(x < 0 || y < 0 || x >= W || y >= H || U[o] || (X && X[o])){ s += 12000; n++; continue; } for(let c = 0; c < 3; c++){ const z = C[q*3+c] - C[o*3+c]; s += z * z; } n++; } if(s / n < m){ m = s / n; best = [d[0] + u, d[1] + v]; } } d = best; cout = m; });
+  /* écart au bord, étalé dans le trou (du grossier au fin par relaxation) */
+  const n = w * h, Z = [], G = new Float32Array(n * 3), O = new Float32Array(n * 3), dd = d[1] * w + d[0], bon = q => { const x = q % w + d[0], y = ((q / w) | 0) + d[1]; return x >= 0 && y >= 0 && x < w && y < h && !T[y * w + x]; };
+  for(let q = 0; q < n; q++) if(T[q]){ if(!bon(q)) return null; Z.push(q); }
+  const bord = new Uint8Array(n); for(const q of Z){ const x = q % w; for(const o of [x ? q - 1 : q, x < w - 1 ? q + 1 : q, q - w, q + w]) if(o >= 0 && o < n && !T[o] && !bord[o]){ bord[o] = 1; if(!bon(o)) continue; const X = o % w, Y = (o / w) | 0; let k = 0; const A = [0, 0, 0]; for(let v = -4; v <= 4; v++) for(let u = -4; u <= 4; u++){ const x2 = X + u, y2 = Y + v; if(x2 < 0 || y2 < 0 || x2 >= w || y2 >= h) continue; const p = y2 * w + x2; if(T[p] || !bon(p)) continue; k++; for(let c = 0; c < 3; c++) A[c] += I[p*3+c] - I[(p+dd)*3+c]; } if(k) for(let c = 0; c < 3; c++) G[o*3+c] = Math.max(-60, Math.min(60, A[c] / k)); } }
+  const ok = q => q >= 0 && q < n && (T[q] || bord[q]);
+  for(let t = 0; t < 160; t++) for(let i = 0; i < Z.length; i++){ const q = Z[t & 1 ? Z.length - 1 - i : i], x = q % w; let k = 0, r = 0, g = 0, b = 0; for(const o of [x ? q - 1 : -1, x < w - 1 ? q + 1 : -1, q - w, q + w]) if(ok(o)){ k++; r += G[o*3]; g += G[o*3+1]; b += G[o*3+2]; } if(!k) continue; const z = 1.8 / k; G[q*3] += r * z - 1.8 * G[q*3]; G[q*3+1] += g * z - 1.8 * G[q*3+1]; G[q*3+2] += b * z - 1.8 * G[q*3+2]; }
+  for(const q of Z) for(let c = 0; c < 3; c++) O[q*3+c] = I[(q + dd) * 3 + c] + G[q*3+c]; for(const q of Z) for(let c = 0; c < 3; c++) I[q*3+c] = O[q*3+c];
+  return { cout, d };
+}
+/* Matière homogène tout autour du trou (mur de pierres, gravier, feuillage) ? Grain marqué, présent partout, et couleurs d'ensemble régulières. */
+function homogene(C, T, w, h){
+  let x0 = w, x1 = 0, y0 = h, y1 = 0; for(let y = 0; y < h; y++) for(let x = 0; x < w; x++) if(T[y*w+x]){ if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; } const L = Math.max(x1 - x0, y1 - y0) + 1, m = Math.round(L * .7), b = Math.max(8, Math.round(L * .3)), G = [], K = []; let loc = 0;
+  for(let Y = Math.max(1, y0 - m); Y + b < Math.min(h, y1 + m); Y += b >> 1) for(let X = Math.max(1, x0 - m); X + b < Math.min(w, x1 + m); X += b >> 1){ let n = 0, g = 0; const M = [0, 0, 0]; let v = 0; for(let y = Y; y < Y + b; y++) for(let x = X; x < X + b; x++){ const q = y * w + x; if(T[q] || T[q-1] || T[q+1] || T[q-w] || (y + 1 < h && T[q+w]) || x + 1 >= w || y + 1 >= h) continue; n++; for(let c = 0; c < 3; c++){ const p = C[q*3+c]; M[c] += p; v += p * p; g += Math.abs(4 * p - C[q*3+c-3] - C[q*3+c+3] - C[(q-w)*3+c] - C[(q+w)*3+c]); } }
+    if(n < b * b * .7) continue; for(let c = 0; c < 3; c++){ M[c] /= n; v -= n * M[c] * M[c]; } G.push(g / n); K.push(M); loc += Math.sqrt(Math.max(0, v / n)); }
+  if(G.length < 12) return false; G.sort((a, b) => a - b); const med = G[G.length >> 1], p10 = G[(G.length * .1) | 0]; let e = 0; for(let c = 0; c < 3; c++){ const u = K.reduce((s, k) => s + k[c], 0) / K.length; e += K.reduce((s, k) => s + (k[c] - u) ** 2, 0) / K.length; }
+  loc /= K.length; return med > 42 && p10 > med * .6 && Math.sqrt(e) < loc * .8;
+}
 function remplir(I, T, w, h, st, sorte, V){   /* V = zones où ne jamais prendre de matière (visages) */
   /* deux essais rapides en petit : sans croquis (motifs réguliers) et avec (contours) ; le plus cohérent est repris en grand */
+  const sorte0 = sorte;   /* essai en petit : pas de finition */
   if(!sorte){ const q = Math.max(1, Math.ceil(Math.max(w, h) / 230)), W = Math.floor(w / q), H = Math.floor(h / q), J = new Float32Array(W * H * 3), U = new Uint8Array(W * H), X = V && new Uint8Array(W * H);
     for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ const o = y * W + x; let k = 0; for(let v = 0; v < q; v++) for(let u = 0; u < q; u++){ const z = (y * q + v) * w + x * q + u; if(X && V[z]) X[o] = 1; if(T[z]){ U[o] = 1; continue; } k++; J[o*3] += I[z*3]; J[o*3+1] += I[z*3+1]; J[o*3+2] += I[z*3+2]; } if(k){ J[o*3] /= k; J[o*3+1] /= k; J[o*3+2] /= k; } }
-    const a = remplir(J.slice(), U, W, H, null, "simple", X), b = remplir(J.slice(), U, W, H, null, "guide", X), c = remplir(J, U, W, H, null, "bloc", X);
-    sorte = a && b && b.n && b.e < a.e * 1.08 ? "guide" : "simple"; const m = sorte === "guide" ? b : a; if(c && c.bloc && m && c.e < m.e * KBLOC) sorte = "bloc"; }
+    const a = remplir(J.slice(), U, W, H, null, "simple", X), b = remplir(J.slice(), U, W, H, null, "guide", X), J0 = J.slice(), c = remplir(J, U, W, H, null, "bloc", X);
+    sorte = a && b && b.n && b.e < a.e * 1.08 ? "guide" : "simple"; const m = sorte === "guide" ? b : a; if(c && c.bloc && m && c.e < m.e * KBLOC) sorte = "bloc";
+    if(sorte !== "bloc" && m && m.e > 30 && homogene(J0, U, W, H)){ const g = greffe(I, T, w, h, V); if(g){ return { e: g.cout }; } } }
   const R = 3, etages = [{ I, T, V, w, h }];
   for(;;){ const a = etages[etages.length - 1], W = a.w >> 1, H = a.h >> 1; if(Math.min(W, H) < 28) break;
     const J = new Float32Array(W * H * 3), U = new Uint8Array(W * H), X = a.V && new Uint8Array(W * H); let libres = 0;
@@ -111,6 +146,7 @@ function remplir(I, T, w, h, st, sorte, V){   /* V = zones où ne jamais prendre
           M[q] = m; D[q] = d; } }
       vote();
     }
+    if(e === 0 && !sorte0) grain(C, U, M, W, H, NIV);
     if(e === 0){ /* cohérence du résultat, rapportée à la richesse de la matière autour */
       let s = 0, v = 0; for(const q of cib){ let d = 0; const m = M[q]; for(let y = -R; y <= R; y++) for(let x = -R; x <= R; x++) for(let c = 0; c < 3; c++){ const p = C[(q + y * W + x) * 3 + c], z = p - C[(m + y * W + x) * 3 + c]; d += z * z; } s += Math.min(d, 60000); }
       for(let i = 0; i < src.length; i += 7){ const q = src[i]; for(let c = 0; c < 3; c++){ const z = C[q*3+c] - C[(q + 3) * 3 + c]; v += z * z; } } bilan = { e: s / cib.length / 147, v: v / (src.length / 7) / 3, n: K ? K.n : 0, bloc: !!dec }; }
