@@ -89,7 +89,7 @@ window.REPRISE = (() => {
     if(J.choix) out.choix = sansServeur(J.choix);
     if(J.cadenas) out.cadenas = sansServeur(J.cadenas);
     if(J.defis) out.defis = garde(J.defis, ["on", "off", "mode"]);
-    if(J.bin) out.bin = Object.assign(garde(J.bin, ["on", "sep", "preuve"]), { duos: [], titre: "", eviter: "" });
+    if(J.bin) out.bin = Object.assign(garde(J.bin, ["on", "sep", "preuve", "format"]), { duos: [], titre: "", eviter: "" });
     if(J.missions){ const nom = String((j.rep || {}).perso || f.prenoms || "").trim(), M = out.missions = Object.assign(garde(J.missions, ["on", "mode", "gain", "rythme"]), { plus: [] });
       M.liste = (J.missions.liste || []).filter(m => !/^p\d/.test(m.id)).map(m => Object.assign({}, m, { t: nom ? String(m.t).split(nom).join("la personne fêtée") : m.t })); }
     if(J.revel) out.revel = Object.assign(sansServeur(J.revel), { debut: suitDate(J.revel.debut, f.date, date), heure: suitDate(J.revel.heure, f.date, date) });
