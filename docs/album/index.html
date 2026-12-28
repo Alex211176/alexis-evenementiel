@@ -1552,7 +1552,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "28";
+const EDV = "29";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,

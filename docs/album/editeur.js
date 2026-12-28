@@ -889,6 +889,26 @@ export async function openEditor(photo){
 
   /* rendu de l'aperçu */
   let geo = null, geoKey = "", raf = 0;
+  /* 🔍 partie visible en pleine définition, posée par-dessus l'aperçu dès que plus rien ne bouge (net.js) */
+  let NET = null, netT = 0, nt = null, couche = null, coucheK = "";
+  const netCache = () => { clearTimeout(netT); if(nt){ nt.remove(); nt.width = 0; nt = null; } };
+  const netPlan = d => { clearTimeout(netT); if(!ED || !ED.zv) return; if(ED.zv.z < 1.15 || ED.tab === "crop") return netCache(); netT = setTimeout(netFaire, d || 200); };
+  async function netFaire(){
+    if(ED !== moiZ || (PTS.size && !ED.cmp) || occupe || ED.trait || (isRaw() && !ED.cmp) || raf || ED.zv.z < 1.15 || ED.tab === "crop") return;
+    if(!NET){ try{ NET = await import("./net.js?v=" + ((A() && A().EDV) || "")); }catch(e){ return; } return netPlan(1); }
+    const P = ED.cmp ? fresh() : ED.P, V = ED.zv, SR = stage.getBoundingClientRect(), SW = SR.width, SH = SR.height, f = Math.min(1, (SW - 8) / cv.width, (SH - 8) / cv.height), w0 = cv.width * f, h0 = cv.height * f, L = (SW - w0) / 2, T = (SH - h0) / 2;
+    const bord = (S, t, d, n, m) => { const a = (-S / 2 - t) / V.z + S / 2 - d, b = (S / 2 - t) / V.z + S / 2 - d, k = (b - a) * m; return [clamp((a - k) / n, 0, 1), clamp((b + k) / n, 0, 1)]; };   /* un peu plus que l'écran, pour pouvoir déplacer */
+    const [x0, x1] = bord(SW, V.x, L, w0, .12), [y0, y1] = bord(SH, V.y, T, h0, .12); if(x1 - x0 < .002 || y1 - y0 < .002) return;
+    const [FW, FH] = frameSize(W0, H0, P), gw = ED.cmp ? cv.width : geo.width, gh = ED.cmp ? cv.height : geo.height, c = { x: Math.round(P.crop.x * gw) / gw, y: Math.round(P.crop.y * gh) / gh, w: cv.width / gw, h: cv.height / gh };
+    const vrai = (x1 - x0) * c.w * FW, haut = (y1 - y0) * cv.height / ((x1 - x0) * cv.width), tw = Math.min((x1 - x0) * w0 * V.z * Math.min(3, devicePixelRatio || 1), vrai, Math.sqrt((IOS ? 2.2e6 : 4e6) / haut)); if(tw < (x1 - x0) * cv.width * 1.05) return;
+    const M = morceaux(P), petit = ED.cmp ? jpgPv : base(P); let fl = null;
+    if(flouOn(P) && CARTES[srcK()]){ const k = srcK() + JSON.stringify(P.flou); if(k !== coucheK){ couche = PDC.calque(portrait(P), CARTES[srcK()].C, P.flou, IOS ? 800 : 1000); coucheK = k; } fl = g => g.drawImage(couche, 0, 0, W0, H0); }
+    const o = NET.tuile({ cv, R: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, tw, W: W0, H: H0, FW, FH, P: { ...P, crop: c }, persp: perspOn(P) ? perspMap(P) : null, flou: fl,
+      fin: g => { g.drawImage(full.bmp, 0, 0, W0, H0); if(M.length) GOM.pose(g, W0, H0, M); }, bas: g => g.drawImage(petit, 0, 0, W0, H0) });
+    netCache(); nt = o; o.className = "net"; const l = L + x0 * w0, t = T + y0 * h0;
+    o.style.cssText = `inset:auto;margin:0;max-width:none;max-height:none;left:${l}px;top:${t}px;width:${(x1 - x0) * w0}px;height:${(y1 - y0) * h0}px;transform-origin:${SW / 2 - l}px ${SH / 2 - t}px;transform:${cv.style.transform};pointer-events:none`;
+    cv.after(o);
+  }
   const gkey = P => [P.rot, P.flip, P.angle, flouOn(P) && CARTES[srcK()] ? JSON.stringify(P.flou) : "", isRaw() ? "" : (P.gomme || []).join(), perspOn(P) ? P.pv + "/" + P.ph : "", visageOn(P) && VISG[srcK()] ? JSON.stringify(P.visage) : ""].join("|");
   const VISG = {}; let vis1 = null, visK = "", visS = null;   /* visages reconnus, et aperçu retouché */
   const portrait = P => { const b = base(P); if(!visageOn(P) || !VISG[srcK()] || !VSG) return b; const k = srcK() + JSON.stringify(P.visage); if(k !== visK || visS !== b){ vis1 = VSG.applique(b, VISG[srcK()], P.visage); visK = k; visS = b; } return vis1; };
@@ -938,7 +958,7 @@ export async function openEditor(photo){
     const M = new DOMMatrix().translate(FW / 2, FH / 2).rotate(P.angle).scale(z, z).rotate(-P.rot * 90).scale(P.flip ? -1 : 1, 1).inverse(), p = M.transformPoint(new DOMPoint(gx * FW, gy * FH));
     return [clamp(p.x / W + .5, 0, 1), clamp(p.y / H + .5, 0, 1)];
   }
-  const draw = () => { raf = 0;
+  const draw = () => { raf = 0; netPlan();
     rawRebuild();
     if(CARTES[srcK()]) ED.P.carte = CARTES[srcK()].cle;
     if(visageOn(ED.P) && !(VISG[srcK()] && VSG) && !occupe) setTimeout(preparerVisage, 0);
@@ -968,7 +988,7 @@ export async function openEditor(photo){
     if(ED.trait && !ED.cmp){ g.strokeStyle = g.fillStyle = "rgba(255,70,90,.5)"; g.lineCap = g.lineJoin = "round"; const T = ED.trait, X = p => [p.u * cv.width, p.v * cv.height], a = X(T[0]), q = T[0].ru * cv.width;
       if(T.length < 2){ g.beginPath(); g.arc(a[0], a[1], q, 0, 7); g.fill(); } else { g.lineWidth = q * 2; g.beginPath(); T.forEach((p, i) => { const z = X(p); i ? g.lineTo(z[0], z[1]) : g.moveTo(z[0], z[1]); }); g.stroke(); } }
   };
-  const redraw = () => { if(!raf) raf = requestAnimationFrame(draw); updUI(); };
+  const redraw = () => { netCache(); if(!raf) raf = requestAnimationFrame(draw); updUI(); };
 
   /* historique local (annuler / rétablir) */
   const snap = () => { ED.undo.push(clone(ED.P)); if(ED.undo.length > 80) ED.undo.shift(); ED.redo = []; };
@@ -1163,7 +1183,7 @@ export async function openEditor(photo){
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
   const ZMAX = 6, ZTAP = 2.5;
-  const applyZoom = doux => { const z = ED.zv; cv.style.transition = doux ? "transform .24s ease-out" : "none"; cv.style.transform = z.z !== 1 || z.x || z.y ? `translate(${z.x}px,${z.y}px) scale(${z.z})` : ""; };
+  const applyZoom = doux => { if(nt){ if(doux) netCache(); else { const z = ED.zv; nt.style.transform = `translate(${z.x}px,${z.y}px) scale(${z.z})`; } } netPlan(doux ? 300 : 200); const z = ED.zv; cv.style.transition = doux ? "transform .24s ease-out" : "none"; cv.style.transform = z.z !== 1 || z.x || z.y ? `translate(${z.x}px,${z.y}px) scale(${z.z})` : ""; };
   /* garde la photo dans l'écran : pas de vide d'un côté quand elle dépasse de l'autre */
   const zoomBorne = v => { const z = clamp(v.z, 1, ZMAX); if(z < 1.02) return { z: 1, x: 0, y: 0 };
     const mx = Math.max(0, (cv.offsetWidth * z - stage.clientWidth) / 2), my = Math.max(0, (cv.offsetHeight * z - stage.clientHeight) / 2); return { z, x: clamp(v.x, -mx, mx), y: clamp(v.y, -my, my) }; };
@@ -1260,7 +1280,7 @@ export async function openEditor(photo){
     if(!PTS.delete(e.pointerId)) return;
     if(pinch && PTS.size < 2){ pinch = null; if(ED.tab !== "crop"){ const r = [...PTS.values()][0]; if(r) drag = { pan: true, sx: r.x, sy: r.y, z0: { ...ED.zv } }; } }   /* le doigt qui reste continue à déplacer la photo */
     if(PTS.size) return;
-    clearTimeout(ED.lp); if(ED.tab !== "crop") zoomFin();
+    clearTimeout(ED.lp); if(ED.tab !== "crop"){ zoomFin(); netPlan(); }
     if(drag && drag.pan) drag = null;
     const bref = e.type === "pointerup" && dep && dep.seul && !moved && e.timeStamp - dep.le < 260 && ED.tab !== "crop", d = dep; dep = null;
     if(bref && presAppui(d)){   /* second appui au même endroit : zoom ; ce que le premier avait fait est repris */
