@@ -74,7 +74,9 @@ window.GENTPL = (() => {
     const [X, Y, W, H] = z, d = g.getImageData(X, Y, W, H).data, m = moyenne(d, W, H, 28), n = new Float32Array(4096), cle = (a, i) => (a[i] >> 4) << 8 | (a[i + 1] >> 4) << 4 | a[i + 2] >> 4;
     for(let i = 0; i < W * H; i++) if(ecart(d, i * 4, m[i * 3], m[i * 3 + 1], m[i * 3 + 2]) > 90) n[cle(d, i * 4)]++;
     let aire = 0; const t = new Float32Array(4096); temoins.forEach(([x, y, w, h]) => { const e = g.getImageData(x, y, w, h).data; aire += w * h; for(let i = 0; i < e.length; i += 4) t[cle(e, i)]++; });
-    let best = 0, bv = -1; for(let i = 0; i < 4096; i++){ const v = n[i] - t[i] * W * H / aire; if(v > bv){ bv = v; best = i; } }
+    /* fond presque uni : sa couleur, à peine différente autour des lettres, ne doit pas être prise pour celle du texte */
+    const ma = t.indexOf(Math.max(...t)), pres = i => t[ma] > aire * .25 && (Math.abs((i >> 8) - (ma >> 8)) + Math.abs((i >> 4 & 15) - (ma >> 4 & 15)) + Math.abs((i & 15) - (ma & 15))) * 16 < 70;
+    let best = 0, bv = -1; for(let i = 0; i < 4096; i++){ if(pres(i)) continue; const v = n[i] - t[i] * W * H / aire; if(v > bv){ bv = v; best = i; } }
     const c = [(best >> 8) * 16 + 8, (best >> 4 & 15) * 16 + 8, (best & 15) * 16 + 8], s = [0, 0, 0]; let k = 0;
     for(let i = 0; i < d.length; i += 4) if(ecart(d, i, ...c) < 36){ s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; k++; }
     return { c: k ? s.map(v => Math.round(v / k)) : c, sur: bv / (W * H) }; }
@@ -92,10 +94,25 @@ window.GENTPL = (() => {
         for(let c = 0; c < 3; c++) a.c[i * 3 + c] = (b.c[(y0 * b.W + x0) * 3 + c] * (1 - u) + b.c[(y0 * b.W + x1) * 3 + c] * u) * (1 - v) + (b.c[(y1 * b.W + x0) * 3 + c] * (1 - u) + b.c[(y1 * b.W + x1) * 3 + c] * u) * v; } 
       a.p.fill(1); }
     for(let i = 0; i < W * H; i++) if(M[i]) for(let c = 0; c < 3; c++) d[i * 4 + c] = niv[0].c[i * 3 + c]; }
+  /* décor de la même couleur que le texte (feux d'artifice, paillettes) : on repère les lettres, des taches d'un seul tenant faites surtout de la couleur
+     exacte du texte, et on n'efface que dans leur cadre, élargi à l'identique des deux côtés puisque le texte est centré. Pas assez de lettres sûres : toute la zone. */
+  function cadrer(d, W, H, M0, c, z, B){
+    const vu = new Uint8Array(W * H), P = [], L = [], xm = B + z[2] / 2; let dx = 0, y0 = H, y1 = 0;
+    for(let i = 0; i < W * H; i++) if(M0[i] && !vu[i]){ let k = 0, pur = 0, a = W, b = 0, e = H, f = 0; P.length = 0; P.push(i); vu[i] = 1;
+      while(P.length){ const q = P.pop(), x = q % W, y = (q - x) / W; k++; if(ecart(d, q * 4, ...c) < 45) pur++; a = Math.min(a, x); b = Math.max(b, x); e = Math.min(e, y); f = Math.max(f, y);
+        for(let v = -1; v <= 1; v++) for(let u = -1; u <= 1; u++){ const X = x + u, Y = y + v, j = Y * W + X; if(X >= 0 && Y >= 0 && X < W && Y < H && M0[j] && !vu[j]){ vu[j] = 1; P.push(j); } } }
+      const bord = a <= B || b >= B + z[2] - 1 || e <= B || f >= B + z[3] - 1;
+      if(k < 25 || f - e < 7 || pur < k * (bord ? .55 : .35)) continue;
+      L.push([a, b, e, f]); }
+    /* une lettre a des voisines sur la même ligne ; une étincelle isolée au-dessus ou au-dessous n'en est pas une */
+    const N = L.filter(l => L.filter(o => o !== l && Math.min(o[3], l[3]) - Math.max(o[2], l[2]) > (l[3] - l[2]) / 2).length > 2);
+    if(N.length < 4) return; N.forEach(([a, b, e, f]) => { dx = Math.max(dx, xm - a, b - xm); y0 = Math.min(y0, e); y1 = Math.max(y1, f); }); const m = 14; dx += m; y0 -= m; y1 += m;
+    for(let y = 0; y < H; y++) for(let x = 0; x < W; x++) if(Math.abs(x - xm) > dx || y < y0 || y > y1) M0[y * W + x] = 0; }
   function effacer(g, z, c){
     const B = 40, X = z[0] - B, Y = z[1] - B, W = z[2] + 2 * B, H = Math.min(z[3] + 2 * B, g.canvas.height - Y), im = g.getImageData(X, Y, W, H), d = im.data, m = moyenne(d, W, H, 28), M0 = new Uint8Array(W * H), M = new Uint8Array(W * H);
     const dans = f => { for(let y = B; y < B + z[3] && y < H; y++) for(let x = B; x < B + z[2]; x++) f(y * W + x, x, y); };
     dans(i => { const e = ecart(d, i * 4, ...c); if(e < 110 && e < ecart(d, i * 4, m[i * 3], m[i * 3 + 1], m[i * 3 + 2]) + 40) M0[i] = 1; });
+    cadrer(d, W, H, M0, c, z, B);
     /* traits fins adoucis (la couleur est un mélange fond + texte) : gardés seulement s'ils touchent presque le texte déjà repéré */
     const S = new Int32Array((W + 1) * (H + 1)); for(let y = 0; y < H; y++) for(let x = 0; x < W; x++) S[(y + 1) * (W + 1) + x + 1] = M0[y * W + x] + S[y * (W + 1) + x + 1] + S[(y + 1) * (W + 1) + x] - S[y * (W + 1) + x];
     const V = 22; dans((i, x, y) => { if(M0[i]) return; const a = Math.max(0, x - V), b = Math.min(W, x + V), e = Math.max(0, y - V), f = Math.min(H, y + V); if(S[f * (W + 1) + b] - S[e * (W + 1) + b] - S[f * (W + 1) + a] + S[e * (W + 1) + a] < 25) return;
