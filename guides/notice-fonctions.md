@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 39 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 40 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -119,13 +119,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 39 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 40 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 40 | Dossier Négatifs fermé : bouton Original et retouche depuis le négatif aussi pour les photos dont le négatif est dans « Rejetés » |
 | 37-39 | Négatifs fermés au public : réservés à Alexis et aux clients connectés, servis après vérification du mot de passe |
 | 36 | Plus rapide : gomme environ deux fois plus rapide, photo affichée dès l'ouverture, curseurs plus fluides |
 | 35 | Retouche d'un invité protégée : si la connexion coupe, elle est gardée et un nouvel essai est proposé, sans doublon |

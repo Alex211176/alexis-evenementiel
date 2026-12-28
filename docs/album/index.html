@@ -316,7 +316,7 @@ const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
 /* Négatifs : aperçus stockés dans _apercus (RAWTH) ou extraits à la volée du fichier RAW (RAWBLOB) */
 const RAWTH = new Map(), RAWBLOB = new Map();
 /* 🔒 dossier Négatifs fermé au public : liste, aperçus (RAWPT : négatif → aperçu) et fichiers viennent du script, une fois connecté */
-const RAWPT = new Map(), RAWCL = new Set(); let COVER = "", VALID = null;
+const RAWPT = new Map(), RAWCL = new Set(), RAWREJ = new Map(); let COVER = "", VALID = null;
 /* 🗓 jour de l'événement (nom du dossier) : à partir du lendemain midi, ce qui ne sert que pendant la fête disparaît
    (📺 masquer de l'écran, boutons écran géant / diaporama, DNP, templates photobooth). ?apres=1 pour voir la galerie comme après la fête. */
 let EVJ = null; const apresEvt = () => params.get("apres") === "1" || (!!EVJ && Date.now() >= EVJ.getTime() + 36 * 3600e3);
@@ -969,6 +969,10 @@ $("vrG").addEventListener("click", () => VR && VR.gyroToggle());
 
 /* ---- Lien JPG -> RAW par heure de prise de vue ---- */
 const toSec = s => { const d = String(s).replace(/\D/g, ""); if(d.length < 14) return null; return Date.UTC(+d.slice(0,4), +d.slice(4,6)-1, +d.slice(6,8), +d.slice(8,10), +d.slice(10,12), +d.slice(12,14)) / 1000; };
+/* négatifs mis de côté : reliés par leur nom exact à la photo gardée, sans apparaître dans l'onglet */
+const nuNom = n => n.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase();
+function rejLier(){ if(RAWREJ.size) sets.concat(HIDDEN_SETS).filter(x => !x.raw && !x.best).forEach(x => x.photos.concat(x.hid || []).forEach(p => {
+  const r = RAWREJ.get(nuNom(p.name)); if(r && !(p.raws || []).some(y => nuNom(y.name) === nuNom(p.name))) p.raws = [r]; })); }
 function linkRaws(){
   const rs = sets.find(x => x.raw); if(!rs) return;
   const idx = new Map();
@@ -977,6 +981,7 @@ function linkRaws(){
     const t = p.imageMediaMetadata && p.imageMediaMetadata.time; const k = t ? toSec(t) : null; if(k === null) return;
     for(const d of [0, 1, -1, 2, -2]){ const c = idx.get(k + d); if(c){ p.raws = c.slice().sort((a,b) => coll.compare(a.name, b.name)); break; } }
   }));
+  rejLier();
 }
 const mo = n => n ? (n/1048576).toLocaleString("fr-FR",{maximumFractionDigits:1}) + " Mo" : "";
 
@@ -1554,6 +1559,7 @@ async function rawsLoad(){
     if(j.dir && !tous().some(x => x.id === j.dir.id && x.photos.length)){   /* dossier fermé : Drive en donne encore le nom, sans aucun fichier */
       const nu = n => n.replace(/\.[^.]+$/, ""), ph = (j.files || []).map(netFiche).filter(f => /^image\//.test(f.mimeType || "") && !/^\./.test(f.name)).sort((a, b) => coll.compare(nu(a.name), nu(b.name)));
       ph.forEach(p => RAWCL.add(p.id));
+      (j.rej || []).map(netFiche).forEach(p => { RAWREJ.set(nuNom(p.name), p); PH.set(p.id, p); RAWCL.add(p.id); });
       if(ph.length){ const k = sets.findIndex(x => x.id === j.dir.id); HIDDEN_SETS = HIDDEN_SETS.filter(x => x.id !== j.dir.id);
         sets.splice(k < 0 ? sets.length : k, k < 0 ? 0 : 1, Object.assign({ id: j.dir.id, name: window.__label ? window.__label(j.dir.name.normalize("NFC")) : "Négatifs", photos: ph, raw: true, dir: j.dir.name, desc: j.dir.desc }, tabOpt(j.dir.name, j.dir.desc)));
         linkRaws(); privApply(); buildPairs(); rebuildBest(); boLabel(); rerenderKeep(); } }
@@ -1582,7 +1588,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "39";
+const EDV = "40";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -1594,7 +1600,7 @@ window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, 
   /* 🎨 éditeur : photos de l'album qui peuvent servir de référence de style (images seulement), onglet affiché */
   styleSets: () => sets.filter(x => !x.video && !x.raw && !x.audio && !x.chat).map(x => ({ name: x.name, photos: x.photos.filter(p => p && /^image\//.test(p.mimeType || "") && !isRawName(p.name)) })).filter(x => x.photos.length),
   curSetName: () => sets[cur] ? sets[cur].name : "",
-  rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || null; } };
+  rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || RAWREJ.get(b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
    (Drive limite parfois temporairement les téléchargements anonymes.) */
 /* négatif réservé : en un envoi par le script (en morceaux au-delà de 36 Mo, limite d'une réponse) */

@@ -84,7 +84,7 @@ def api(q):
     if a in ("raws", "rawth", "part") and not A.ferme: return {"ok": True, "dir": None}
     if a == "raws":
         k = next((k for k, n in E["d"].items() if RAWD.search(n)), None); L = [fiche(j) for j, f in F.items() if f["d"] == k]
-        return {"ok": True, "dir": k and {"id": k, "name": E["d"][k], "desc": ""}, "files": L, "th": [[x["id"], "ap_" + x["id"], 1080, 1620] for x in L[:1]]}
+        return {"ok": True, "dir": k and {"id": k, "name": E["d"][k], "desc": ""}, "files": [x for x in L if "14.28.28" not in x["name"]], "rej": [x for x in L if "14.28.28" in x["name"]], "th": []}
     if a == "rawth":   # l'essai n'a pas d'aperçus rangés : la page doit alors les extraire du négatif
         return {"ok": True, "items": [{"id": x, "error": "absent"} for x in q["ids"]]}
     if a == "file": return {"ok": True, "name": F[i]["nom"], "b64": base64.b64encode(open(F[i]["c"], "rb").read()).decode()}

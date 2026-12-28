@@ -2247,7 +2247,7 @@ function head_(album, req) {
   for (const id of ids) {
     try {
       if (!/^[\w-]{10,}$/.test(id)) throw new Error('fichier');
-      const f = inAlbum_(id, album); if (!f) throw new Error('hors album');
+      const f = lisible_(id, album); if (!f) throw new Error('hors album');
       items.push({ id: id, b64: Utilities.base64Encode(bytes_(id, 0, Math.min(n, f.getSize()))) });
     } catch (e) { items.push({ id: id, error: String(e && e.message || e) }); }
   }
@@ -2256,7 +2256,7 @@ function head_(album, req) {
 
 function file_(album, id) {
   if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
-  const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
+  const f = lisible_(id, album); if (!f) return { ok: false, error: 'hors album' };
   if (f.getSize() > 40 * 1024 * 1024) return { ok: false, error: 'trop gros' };
   const b = f.getBlob();
   return { ok: true, name: f.getName(), mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()) };
@@ -2272,6 +2272,13 @@ function rawFolder_(album) {
   return null;
 }
 /** Sous-dossier réservé du dossier Négatifs (null si l'album n'en a pas : tout reste comme avant). */
+/* lecture seule : fichier de l'album, ou négatif rangé dans un sous-dossier de Négatifs */
+function lisible_(id, album) {
+  const f = inAlbum_(id, album); if (f) return f;
+  const g = DriveApp.getFileById(id), r = RAW_FILE.test(g.getName()) ? rawFolder_(album) : null; if (!r) return null;
+  const ps = g.getParents(); while (ps.hasNext()) { const gs = ps.next().getParents(); while (gs.hasNext()) if (gs.next().getId() === r.getId()) return g; }
+  return null;
+}
 function rawSub_(album, name) { const r = rawFolder_(album); if (!r) return null; const it = r.getFoldersByName(name); return it.hasNext() ? it.next() : null; }
 function driveAll_(id, champs) {
   const out = [], tok = ScriptApp.getOAuthToken(); let pt = '';
@@ -2285,7 +2292,9 @@ function raws_(album) {
   const r = rawFolder_(album); if (!r) return { ok: true, dir: null };
   const files = driveAll_(r.getId(), 'id,name,mimeType,version,createdTime,description,imageMediaMetadata(width,height,rotation,time),hasThumbnail,size').filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
   const ap = rawSub_(album, '_apercus'), th = ap ? driveAll_(ap.getId(), 'id,name,imageMediaMetadata(width,height)').map(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/), i = f.imageMediaMetadata || {}; return m ? [m[1], f.id, i.width || 0, i.height || 0] : null; }).filter(Boolean) : [];
-  return { ok: true, dir: { id: r.getId(), name: r.getName(), desc: r.getDescription() || '' }, files: files, th: th };
+  /* négatifs mis de côté (sous-dossier « Rejetés »…) : seulement pour retrouver l'original d'une photo gardée */
+  const rej = []; const it = r.getFolders(); while (it.hasNext()) { const d = it.next(); if (!/^_/.test(d.getName())) driveAll_(d.getId(), 'id,name,mimeType,size,imageMediaMetadata(width,height,rotation,time)').forEach(f => { if (RAW_FILE.test(f.name)) rej.push(f); }); }
+  return { ok: true, dir: { id: r.getId(), name: r.getName(), desc: r.getDescription() || '' }, files: files, th: th, rej: rej };
 }
 /** Aperçus JPEG (8 à la fois), seulement ceux du dossier réservé de cet album. */
 function rawTh_(album, ids) {
@@ -2301,7 +2310,7 @@ function bytes_(id, off, len) { const b = DriveApp.getFileById(id).getBlob().get
 /** Un morceau d'un fichier de l'album (8 Mo au plus) : les gros négatifs se téléchargent en plusieurs morceaux. */
 function part_(album, req) {
   const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
-  const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
+  const f = lisible_(id, album); if (!f) return { ok: false, error: 'hors album' };
   const t = f.getSize(), off = Math.max(0, Math.floor(+req.off || 0)), n = Math.min(Math.max(1, Math.floor(+req.n || 0)), 8 * 1024 * 1024, t - off);
   if (n <= 0) return { ok: false, error: 'position' };
   return { ok: true, total: t, b64: Utilities.base64Encode(bytes_(id, off, n)) };
