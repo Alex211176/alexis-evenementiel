@@ -612,6 +612,17 @@ const CSS = `
 #ed .ft.on canvas{border-color:#ffd27a}#ed .ft.on{color:#fff}
 #ed .tabs{display:flex;justify-content:center;gap:6px;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
 #ed .tab{padding:8px 16px;border-radius:999px;color:#aaa;font-size:14px}
+/* téléphone : tout le bandeau tient à l'écran ; « Enregistrer » reste collé à droite quoi qu'il arrive */
+@media (max-width:480px){
+#ed .top{gap:3px;padding-left:6px;padding-right:6px}
+#ed .top .sp{display:none}
+#ed .top .ic{width:31px;height:38px;border-radius:12px;font-size:15px}
+#ed .top .pill{height:38px;padding:0 6px;border-radius:12px;font-size:12.5px;letter-spacing:0;white-space:nowrap}
+#ed .top [data-a="close"]{width:34px;padding:0;font-size:0}
+#ed .top [data-a="close"]::before{content:"✕";font-size:15px}
+#ed .top [data-a="save"]{position:sticky;right:0;margin-left:auto;font-weight:600;box-shadow:0 0 0 3px #0e0e0f}
+#ed .top [data-a="save"]:disabled{opacity:1;background:#5d5136;color:#bbb}
+}
 @media (max-width:480px){#ed .tabs{gap:2px}#ed .tab{padding:8px 7px;font-size:13px}}
 #ed .tab.on{color:#fff;background:rgba(255,255,255,.12)}
 #ed .dlg{position:absolute;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:5}
@@ -650,7 +661,7 @@ export async function openEditor(photo){
   if(!$e("edcss")){ const s = el("style", { id: "edcss" }); s.textContent = CSS; document.head.appendChild(s); }
   const root = el("div", { id: "ed", role: "dialog", "aria-label": "Modifier la photo" });
   root.innerHTML = `<div class="top">
-      <button class="pill" data-a="close">Annuler</button>
+      <button class="pill" data-a="close" title="Annuler et fermer" aria-label="Annuler et fermer">Annuler</button>
       <button class="ic" data-a="undo" title="Annuler la dernière action" aria-label="Annuler la dernière action">↶</button>
       <button class="ic" data-a="redo" title="Rétablir" aria-label="Rétablir">↷</button>
       <span class="sp"></span>
