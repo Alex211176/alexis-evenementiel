@@ -1327,15 +1327,27 @@ function propReste(){
   const N = new Set(PROP.noms.map(n => String(n).normalize("NFC")));
   return col.photos.filter(p => N.has(p.name) && !favOf(p.id) && !faits.has(p.id)).map(p => p.id);
 }
+/* lecture directe ; si Google la refuse (« automated queries »), par le script, comme les négatifs */
+async function propLire(){
+  try{ const x = await fetch(media(PROP.id)); if(!x.ok) throw new Error("HTTP " + x.status); return (await x.json()).noms || []; }catch(e){ console.warn("proposition, lecture directe", e); }
+  const j = await boCall({ action: "file", pw: BO.pw, fileId: PROP.id }); if(!j.ok) throw new Error(j.error || "refus");
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.b64), c => c.charCodeAt(0)))).noms || [];
+}
 async function propShow(){
   const box = $("boProp"), b = $("boPropB"); if(PROP.run) return;
   box.hidden = true; if(BO.role !== "admin" || !PROP.id) return;
-  try{ if(!PROP.noms){ const x = await fetch(media(PROP.id)); if(!x.ok) throw new Error(x.status); PROP.noms = (await x.json()).noms || []; } }catch(e){ console.warn("proposition", e); return; }
+  if(!PROP.noms){
+    box.hidden = false; b.disabled = true; b.textContent = "★ Proposition de Best of"; $("boPropSt").textContent = "Chargement de la proposition…";
+    try{ PROP.noms = await propLire(); }
+    catch(e){ console.warn("proposition", e); if(BO.role !== "admin"){ box.hidden = true; return; } b.disabled = false; b.textContent = "★ Réessayer"; $("boPropSt").textContent = "La proposition n'a pas pu être chargée (" + boErr(e) + ")."; return; }
+    if(BO.role !== "admin"){ box.hidden = true; return; }
+  }
   if(BO.role !== "admin" || PROP.run) return;
   const n = propReste().length; box.hidden = !n; b.disabled = false; b.textContent = "★ Ajouter la proposition au Best of (" + n + " photo" + (n > 1 ? "s" : "") + ")"; $("boPropSt").textContent = "";
 }
 async function propAdd(){
   if(PROP.run || BO.role !== "admin") return;
+  if(!PROP.noms) return propShow();
   const ids = propReste(), st = $("boPropSt"), b = $("boPropB"); if(!ids.length) return;
   if(!confirm("Ajouter " + ids.length + " photo" + (ids.length > 1 ? "s" : "") + " au Best of ?\n\nLes étoiles déjà mises ne changent pas. Gardez cette page ouverte jusqu'à la fin ; en cas de coupure, touchez à nouveau le bouton pour reprendre.")) return;
   PROP.run = true; b.disabled = true; const faits = propFaits(), t0 = Date.now(); let ok = 0, err = null, wl = null;
