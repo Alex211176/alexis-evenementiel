@@ -706,9 +706,18 @@ async function portrait(PC){
 function pbSection(T){
   const box = document.createElement("section"); box.className = "moi"; box.id = "pbs"; $("m").appendChild(box);
   box.innerHTML = `<h2>🖼 Photobooth</h2><p>Entrez dans le photobooth : choisissez votre cadre, souriez, et enchaînez les photos. Elles rejoignent l'album et vous pouvez les garder.</p>
-    <div style="display:flex;gap:8px;overflow-x:auto;margin:10px 0">${T.slice(0, 4).map(t => `<img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w500" alt="" style="height:120px;border-radius:10px;flex:none">`).join("")}</div>
+    <div style="display:flex;gap:8px;overflow-x:auto;margin:10px 0">${T.map((t, i) => `<button type="button" data-cadre="${esc(t.id)}" aria-label="Voir le cadre ${i + 1} en grand" style="flex:none;padding:0;border:0;background:none;line-height:0;cursor:pointer"><img src="${th(t.id, 500)}" alt="" style="height:120px;border-radius:10px"></button>`).join("")}</div>
     <button class="btn" type="button" id="pbIn">📸 Entrer dans le photobooth</button>`;
-  $("pbIn").onclick = () => { const w = $("who").value.trim(); if(w.length >= 2) store.set("invite_nom", w); pbEnter(); };
+  const entrer = id => { const w = $("who").value.trim(); if(w.length >= 2) store.set("invite_nom", w); pbEnter(id); };
+  $("pbIn").onclick = () => entrer();
+  box.querySelectorAll("[data-cadre]").forEach(b => b.onclick = () => pbApercu(b.dataset.cadre, entrer));
+}
+/* 🔍 un cadre touché s'affiche en grand ; « Utiliser ce cadre » ouvre le photobooth directement à la prise de photo, sans repasser par le choix */
+function pbApercu(id, entrer){
+  const o = document.createElement("div"); o.className = "lb"; o.id = "pbZ"; o.style.gridTemplateRows = "minmax(0,1fr) auto"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", "Cadre photobooth");
+  o.innerHTML = `<img src="${th(id, 1200)}" alt="Cadre photobooth"><div class="r"><button type="button" class="btn alt" data-x>Fermer</button><button type="button" class="btn" data-ok>📸 Utiliser ce cadre</button></div>`;
+  o.onclick = e => { if(e.target.closest("[data-ok]")){ o.remove(); entrer(id); } else if(e.target === o || e.target.closest("[data-x]")) o.remove(); };
+  document.body.appendChild(o); o.querySelector("[data-ok]").focus();
 }
 /* 💬 le chat de l'événement vit dans l'album (onglet « Chat » de la galerie) : ici, un simple accès, pour ne pas faire doublon */
 function chat(){
@@ -823,7 +832,7 @@ async function photobooth(Q, who){
 const PBK = "pbmode_" + album;
 const PB = { t: null, stream: null, front: true, raf: 0, shots: [], idle: 0, busy: false, conv: 0, hist: [] };
 const PBID = {};   // 🕘 identifiant dans l'album de chaque photo envoyée (pour la réimprimer depuis les miniatures)
-function pbEnter(){ store.set(PBK, "1"); pbMode(); }
+function pbEnter(id){ store.set(PBK, "1"); pbMode(id); }
 /* pb=1 dans l'adresse tant qu'on est dans le photobooth : « Partager › Sur l'écran d'accueil » crée une icône qui s'ouvre en plein écran, droit dans le photobooth */
 function pbUrl(on){ try{ const u = new URL(location.href); if(on) u.searchParams.set("pb", "1"); else u.searchParams.delete("pb"); if(u.href !== location.href) history.replaceState(history.state, "", u.href); }catch(e){} }
 /* viewport-fit=cover seulement dans le photobooth : en paysage, l'image va jusqu'aux bords (encoche comprise, boutons gardés hors de l'encoche) */
@@ -843,7 +852,8 @@ function pbStop(){ cancelAnimationFrame(PB.raf); clearTimeout(PB.idle); pbRecSto
 function pbExit(){ pbValide(); pbStop(); pbCamOff(); store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
 const pbWho = () => (($("who") && $("who").value.trim()) || store.get("invite_nom") || "Photobooth");
 document.addEventListener("visibilitychange", () => { if(document.hidden){ pbCamOff(); } else { if($("pbm")) pbVeille(true); if($("pbC")) pbPrise(PB.t); } });
-function pbMode(){
+/* id : cadre déjà choisi sur la page → prise de photo directe ; sinon (ou cadre retiré entre-temps) écran de choix */
+function pbMode(id){
   const T = (window.TPLG || []).filter(t => t.slots && t.slots.length); if(!T.length){ store.set(PBK, ""); return; }
   T.forEach(t => tplImage(t).catch(() => {}));   // cadres en pleine taille chargés tout de suite
   pbCam().catch(() => {});                       // la caméra s'allume pendant le choix du cadre
@@ -907,7 +917,8 @@ function pbMode(){
   if(P.get("verrou") === "1"){ o.classList.add("verrou"); const v = document.createElement("div"); v.id = "pbV"; o.appendChild(v); let t = 0;
     const fin = () => clearTimeout(t); v.addEventListener("pointerdown", e => { e.stopPropagation(); fin(); t = setTimeout(() => { if(confirm("Quitter le photobooth ?")) pbExit(); }, 3000); });
     ["pointerup", "pointercancel", "pointerleave"].forEach(n => v.addEventListener(n, fin)); v.addEventListener("contextmenu", e => e.preventDefault()); }
-  pbChoix(); pbAstuce(); pbVidLoad();
+  const t0 = id && T.find(t => t.id === id); if(t0) pbPrise(t0); else pbChoix();
+  pbAstuce(); pbVidLoad();
 }
 /* plein écran quand le navigateur le permet (iPad, Android) ; sur iPhone : « Sur l'écran d'accueil » ouvre la page sans barres */
 function pbPlein(){ const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if(!f || document.fullscreenElement || document.webkitFullscreenElement) return; try{ const r = f.call(d); if(r && r.catch) r.catch(() => {}); }catch(e){} }
