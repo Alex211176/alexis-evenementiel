@@ -96,7 +96,7 @@ window.OPTIONS = (() => {
           const d = e.target.closest("[data-tdel]"); if(d){ const L2 = tpls(); L2.splice(+d.dataset.tdel, 1); setTpls(L2); draw(); } }; };
       /* la galerie du site, ouverte en plein écran : « ✓ Choisir ce modèle » renvoie le modèle ici */
       const galerie = () => { const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);display:flex;flex-direction:column";
-        ov.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)"><small style="color:var(--soft)">Touchez un modèle, puis « ✓ Choisir ce modèle »</small><button class="btn sm" data-x="1">Fermer</button></div>
+        ov.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:clamp(4px,1.4vh,10px) 14px;border-bottom:1px solid var(--line);background:var(--card)"><small style="color:var(--soft)">Touchez un modèle, puis « ✓ Choisir ce modèle »</small><button class="btn sm" data-x="1">Fermer</button></div>
           <iframe src="/templates-photobooth.html?choix=1" style="flex:1;border:0;width:100%"></iframe>`;
         document.body.appendChild(ov); document.body.style.overflow = "hidden";
         const close = () => { removeEventListener("message", recu); ov.remove(); document.body.style.overflow = ""; draw(); };

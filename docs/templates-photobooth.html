@@ -41,6 +41,14 @@ header.hero{padding:150px 0 50px;text-align:center;position:relative;overflow:hi
 .pb-count{color:var(--gris);font-size:0.85rem;white-space:nowrap;letter-spacing:.04em}
 .pb-reset{background:transparent;border:1px solid var(--or-sombre);color:var(--or-clair);border-radius:999px;padding:9px 16px;font-size:0.8rem;letter-spacing:.04em;cursor:pointer;font-family:inherit;white-space:nowrap;transition:.2s}
 .pb-reset:hover{background:var(--or);border-color:var(--or);color:var(--noir)}
+.pb-tog{background:var(--noir-3);border:1px solid var(--or-sombre);color:var(--or-clair);border-radius:999px;padding:9px 16px;font-size:0.85rem;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:8px;min-width:0}
+.pb-tog #pb-tog-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pb-tog .pb-chev{transition:.2s;flex-shrink:0}
+.pb-fopen .pb-tog .pb-chev{transform:rotate(180deg)}
+.toolbar:not(.pb-fopen) .pb-panel{display:none}
+body.pb-choix nav,body.pb-choix header.hero,body.pb-choix footer{display:none}
+body.pb-choix .toolbar{top:0}
+.pb-pick{font:inherit;font-size:15px;font-weight:500;padding:10px 16px;border-radius:999px;border:0;background:var(--or);color:var(--noir);cursor:pointer;margin:0 8px 0 auto;align-self:center;white-space:nowrap}
 .pb-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .pb-fgroup{margin-top:10px}
 .pb-fgroup>summary{display:flex;align-items:center;list-style:none;cursor:default;pointer-events:none;font-size:0.7rem;color:var(--or);text-transform:uppercase;letter-spacing:.18em;margin-bottom:8px}
@@ -106,8 +114,9 @@ footer .brand span{color:var(--or)}
 footer p{color:var(--gris);font-size:0.9rem;margin-bottom:6px}
 footer a{color:var(--or-clair)}
 footer .maj{margin-top:18px;font-size:0.76rem;color:var(--gris)}
-@media(max-width:760px){
- .nav-links{display:none}
+@media(max-width:760px){.nav-links{display:none}}
+/* téléphone en portrait : filtres en accordéon */
+@media (max-width:760px) and (min-height:561px),(max-width:560px){
  .pb-fgroup{margin-top:8px;border:1px solid var(--line);border-radius:6px;background:var(--noir-3);overflow:hidden}
  .pb-fgroup>summary{display:flex;align-items:center;gap:8px;padding:13px 15px;font-size:0.9rem;cursor:pointer;pointer-events:auto;text-transform:none;letter-spacing:normal;color:var(--creme);margin-bottom:0}
  .pb-fgroup>summary .pb-gl{font-family:'Cormorant Garamond',serif;font-size:1.1rem}
@@ -118,6 +127,43 @@ footer .maj{margin-top:18px;font-size:0.76rem;color:var(--gris)}
  .pb-fgroup>.pb-row{padding:13px}
 }
 @media(max-width:600px){ .pb-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px} }
+/* téléphone (portrait ou paysage) : barre fine, les filtres s'ouvrent par-dessus les modèles */
+@media (max-width:760px),(max-height:560px){
+ nav{position:absolute}
+ .toolbar{top:0;padding:8px 0}
+ .toolbar .wrap,main .wrap{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+ .pb-search{flex-wrap:nowrap;gap:10px}
+ .pb-tog{min-height:44px}
+ .pb-reset{min-height:44px;min-width:44px;padding:0 12px;flex-shrink:0}
+ .pb-reset .pb-rl{display:none}
+ .pb-count{margin-left:auto}
+ .pb-panel{position:absolute;top:100%;left:0;right:0;max-height:calc(100vh - 62px);max-height:calc(100dvh - 62px);overflow-y:auto;overscroll-behavior:contain;background:var(--noir-2);border-bottom:1px solid var(--or-sombre);box-shadow:0 18px 30px rgba(0,0,0,.6);padding:4px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left))}
+ main{padding-top:14px}
+ .pb-ov{padding:10px}
+}
+@media (max-width:760px) and (min-height:561px),(max-width:560px){
+ .toolbar:not(.pb-fopen) #pb-q{display:none}
+ .pb-fopen .pb-search{flex-wrap:wrap}
+ .pb-fopen #pb-q{order:9;flex:1 0 100%;height:46px;font-size:16px}
+ .toolbar.pb-fopen{margin-bottom:-56px}
+ .pb-tog{max-width:62%}
+ .pb-mhead{flex-wrap:wrap}
+ .pb-mhinfo{flex:1 1 60%}
+ .pb-pick{order:9;flex:1 0 100%;margin:0 -32px 0 0;min-height:48px}
+}
+/* téléphone en paysage : recherche dans la barre, un filtre par ligne qui défile, vignettes entières */
+@media (max-height:560px) and (min-width:561px){
+ #pb-q{min-width:120px;height:44px;font-size:16px}
+ .pb-tog{max-width:42%}
+ .pb-fgroup{position:relative;padding-left:84px;margin-top:8px}
+ .pb-fgroup>summary{position:absolute;left:0;top:0;height:40px;margin:0;letter-spacing:.1em}
+ .pb-fgroup>.pb-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ .pb-row>button{flex-shrink:0;min-height:40px}
+ .pb-grid{grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px}
+ .pb-meta{padding:6px 10px 8px}
+ .pb-nm{font-size:1rem;-webkit-line-clamp:1;min-height:0}
+ .pb-badge{display:none}
+}
 </style>
 </head>
 <body>
@@ -141,16 +187,19 @@ footer .maj{margin-top:18px;font-size:0.76rem;color:var(--gris)}
  </div>
 </header>
 
-<div class="toolbar">
+<div class="toolbar pb-fopen" id="pb-bar">
  <div class="wrap">
   <div class="pb-search">
+   <button id="pb-tog" class="pb-tog" type="button" aria-expanded="true" aria-controls="pb-panel">🔎 <span id="pb-tog-l">Filtres</span><span class="pb-chev">▾</span></button>
    <input id="pb-q" type="search" placeholder="Rechercher : mariage, doré, fleurs, vintage…" autocomplete="off">
-   <button id="pb-reset" class="pb-reset" type="button" style="display:none">↺ Réinitialiser</button>
+   <button id="pb-reset" class="pb-reset" type="button" aria-label="Réinitialiser les filtres" style="display:none">↺<span class="pb-rl"> Réinitialiser</span></button>
    <span class="pb-count" id="pb-count"></span>
   </div>
+  <div class="pb-panel" id="pb-panel">
   <details class="pb-fgroup" open><summary><span class="pb-gl">Thème</span><span class="pb-cur" id="pb-cur-cat">Tous</span><span class="pb-chev">▾</span></summary><div class="pb-row" id="pb-cats"></div></details>
   <details class="pb-fgroup" open><summary><span class="pb-gl">Couleur</span><span class="pb-cur" id="pb-cur-col">Toutes</span><span class="pb-chev">▾</span></summary><div class="pb-row" id="pb-cols"></div></details>
   <details class="pb-fgroup" open><summary><span class="pb-gl">Format</span><span class="pb-cur" id="pb-cur-fmt">Tous formats</span><span class="pb-chev">▾</span></summary><div class="pb-row" id="pb-fmts"></div></details>
+  </div>
  </div>
 </div>
 
@@ -183,7 +232,10 @@ let fCat="",fFmt=new Set(),fQ="",fCol=-1,curList=[],curPos=-1,lbList=[],lbPos=-1
 const $=id=>document.getElementById(id);
 const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mkUrl=(slug,file,w)=>CDN+'/'+slug+'/'+file+(w?('?width='+w+'&format='+(file.endsWith('.png')?'png':'jpg')):'');
-const mq=window.matchMedia('(max-width:760px)');
+const mq=window.matchMedia('(max-width:760px) and (min-height:561px),(max-width:560px)'); // filtres en accordéon
+const mqTel=window.matchMedia('(max-width:760px),(max-height:560px)'); // téléphone : filtres repliés au départ
+if(PICK)document.body.classList.add('pb-choix');
+function setFiltres(o){$('pb-bar').classList.toggle('pb-fopen',o);$('pb-tog').setAttribute('aria-expanded',o);}
 
 function buildChips(){
  let h='<button class="pb-chip pb-on" data-cat="">Tous <span class="pb-ct">'+T.length+'</span></button>';
@@ -244,6 +296,8 @@ function syncSummaries(){
  $('pb-cur-cat').textContent=fCat?(CATFR[fCat]||fCat):'Tous';
  $('pb-cur-col').textContent=fCol<0?'Toutes':COLORS[fCol].name;
  $('pb-cur-fmt').textContent=fFmt.size===0?'Tous formats':(fFmt.size+' format'+(fFmt.size>1?'s':''));
+ const act=[fCat&&(CATFR[fCat]||fCat),fCol>=0&&COLORS[fCol].name,fFmt.size&&$('pb-cur-fmt').textContent,fQ&&'« '+fQ+' »'].filter(Boolean);
+ $('pb-tog-l').textContent=act.length?act.join(' · '):'Filtres';
 }
 function closeGroup(el){if(mq.matches){const d=el.closest('.pb-fgroup');if(d)d.open=false;}}
 function openModal(idx){
@@ -253,7 +307,7 @@ function openModal(idx){
  const cols=(t.cl||[]).map(i=>'<span class="pb-mc"><span class="pb-sw" style="background:'+COLORS[i].sw+'"></span>'+esc(COLORS[i].name)+'</span>').join('');
  const lc=layouts.map(l=>{const m=l.dim.match(/(\d+)\D+(\d+)/);const r=m?(+m[1]/+m[2]):0.667;return '<a class="pb-lcard" href="'+mkUrl(t.slug,l.file,1400)+'" data-cap="'+esc(t.name+' — '+l.name+' · '+l.dim+' px')+'" target="_blank" rel="noopener"><div class="pb-lthumb" style="aspect-ratio:'+r.toFixed(4)+'"><img loading="lazy" src="'+mkUrl(t.slug,l.file,300)+'" alt="'+esc(l.name)+'" onerror="this.closest(\'.pb-lcard\').style.display=\'none\'"></div><div class="pb-li"><div class="pb-ln">'+esc(l.name)+'</div><div class="pb-ld">'+l.dim+' px</div></div></a>';}).join('');
  lbList=layouts.map(l=>({url:mkUrl(t.slug,l.file,1400),cap:t.name+' — '+l.name+' · '+l.dim+' px'}));
- $('pb-modal').innerHTML='<div class="pb-mhead"><img src="'+mkUrl(t.slug,"marketing-photo-layout.png",400)+'" alt="" onerror="this.style.opacity=0"><div class="pb-mhinfo"><h2>'+esc(t.name)+'</h2><div class="pb-mcat">'+esc(CATFR[t.category]||t.category)+'</div>'+(cols?'<div class="pb-mcolors">'+cols+'</div>':'')+'</div>'+(PICK?'<button class="pb-pick" type="button" data-slug="'+esc(t.slug)+'" data-name="'+esc(t.name)+'" style="font:inherit;font-size:15px;padding:10px 16px;border-radius:999px;border:0;background:#1b1b1b;color:#fff;cursor:pointer;margin:0 8px 0 auto;align-self:center">✓ Choisir ce modèle</button>':'')+'<span class="pb-pos">'+(idx+1)+' / '+curList.length+'</span><button class="pb-close" type="button" aria-label="Fermer">✕</button></div><div class="pb-mbody"><h3>Déclinaisons disponibles ('+layouts.length+')</h3><div class="pb-lgrid">'+lc+'</div></div>';
+ $('pb-modal').innerHTML='<div class="pb-mhead"><img src="'+mkUrl(t.slug,"marketing-photo-layout.png",400)+'" alt="" onerror="this.style.opacity=0"><div class="pb-mhinfo"><h2>'+esc(t.name)+'</h2><div class="pb-mcat">'+esc(CATFR[t.category]||t.category)+'</div>'+(cols?'<div class="pb-mcolors">'+cols+'</div>':'')+'</div>'+(PICK?'<button class="pb-pick" type="button" data-slug="'+esc(t.slug)+'" data-name="'+esc(t.name)+'">✓ Choisir ce modèle</button>':'')+'<span class="pb-pos">'+(idx+1)+' / '+curList.length+'</span><button class="pb-close" type="button" aria-label="Fermer">✕</button></div><div class="pb-mbody"><h3>Déclinaisons disponibles ('+layouts.length+')</h3><div class="pb-lgrid">'+lc+'</div></div>';
  $('pb-prev').style.display=$('pb-next').style.display=curList.length>1?'flex':'none';
  $('pb-ov').scrollTop=0;
  $('pb-ov').classList.add('pb-open');document.body.style.overflow='hidden';
@@ -290,7 +344,14 @@ $('pb-fmts').addEventListener('click',e=>{const b=e.target.closest('.pb-fchip');
 let tmr;$('pb-q').addEventListener('input',e=>{clearTimeout(tmr);tmr=setTimeout(()=>{fQ=e.target.value.trim().toLowerCase();render()},120)});
 $('pb-reset').addEventListener('click',resetFilters);
 mq.addEventListener('change',applyResponsive);
-buildChips();applyResponsive();render();
+mqTel.addEventListener('change',()=>setFiltres(!mqTel.matches));
+$('pb-tog').addEventListener('click',()=>setFiltres(!$('pb-bar').classList.contains('pb-fopen')));
+$('pb-q').addEventListener('keydown',e=>{if(e.key==='Enter'&&mqTel.matches){e.target.blur();setFiltres(false);}});
+// un filtre change : on revient au premier modèle si on était plus bas
+function versHaut(){const y=document.querySelector('main').getBoundingClientRect().top+scrollY-$('pb-bar').offsetHeight;if(scrollY>y)scrollTo({top:Math.max(0,y),behavior:'instant'});}
+['pb-panel','pb-reset'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.closest('button'))versHaut();}));
+$('pb-q').addEventListener('input',()=>setTimeout(versHaut,140));
+buildChips();applyResponsive();setFiltres(!mqTel.matches);render();
 </script>
 </body>
 </html>
