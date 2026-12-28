@@ -14,17 +14,20 @@ const ADJ = [
   ["con", "Contraste", "◐"], ["lum", "Luminosité", "☼"], ["noir", "Point noir", "●"], ["sat", "Saturation", "◉"],
   ["vib", "Vibrance", "❋"], ["chaleur", "Chaleur", "🌡"], ["teinte", "Teinte", "◈"], ["net", "Netteté", "△"], ["vign", "Vignette", "◎"]
 ];
-const FILTRES = [
-  ["", "Original", {}],
-  ["vif", "Vif", { sat: .25, con: .12, vib: .1 }],
-  ["vifchaud", "Vif chaud", { sat: .2, con: .1, chaleur: .3 }],
-  ["viffroid", "Vif froid", { sat: .2, con: .1, chaleur: -.3 }],
-  ["spect", "Spectaculaire", { con: .35, sh: .25, hl: -.3, vib: .1 }],
-  ["doux", "Doux", { con: -.2, sh: .2, bril: .2, sat: -.1 }],
-  ["mono", "Mono", { sat: -1, con: .05 }],
-  ["argent", "Argentique", { sat: -1, con: .25, noir: .15, sh: .1 }],
-  ["noir", "Noir", { sat: -1, con: .5, noir: .25, hl: -.1 }]
+/* ombT / hautT : teinte des ombres / des hautes lumières (+ chaud, − bleu-vert) ; grain : grain de pellicule */
+const PREDEF = [
+  ["Essentiels", [["vif", "Vif", { sat: .25, con: .12, vib: .1 }], ["vifchaud", "Vif chaud", { sat: .2, con: .1, chaleur: .3 }], ["viffroid", "Vif froid", { sat: .2, con: .1, chaleur: -.3 }], ["spect", "Spectaculaire", { con: .35, sh: .25, hl: -.3, vib: .1 }], ["doux", "Doux", { con: -.2, sh: .2, bril: .2, sat: -.1 }]]],
+  ["Mariage", [["mlum", "Lumineux", { lum: .2, sh: .2, hl: -.15, sat: -.05, chaleur: .08 }], ["mpast", "Pastel", { lum: .18, con: -.18, sat: -.18, noir: -.35, hautT: .15 }], ["mrom", "Romantique", { chaleur: .15, bril: .15, sat: -.08, ombT: .12, noir: -.2 }], ["mchamp", "Champêtre", { chaleur: .22, vib: .15, sh: .12, ombT: -.1, hautT: .2 }], ["mor", "Heure dorée", { chaleur: .38, hautT: .35, vib: .15, sh: .1 }], ["meleg", "Élégant", { con: .15, sat: -.15, hl: -.2, noir: .1 }]]],
+  ["Subtil", [["tnat", "Naturel", { sh: .1, hl: -.1, vib: .08 }], ["tclair", "Clair", { lum: .1, sh: .1, noir: -.08 }], ["tchaud", "Tiède", { chaleur: .1, vib: .06 }], ["tfroid", "Frais", { chaleur: -.1, vib: .06 }], ["tmat", "Voile mat", { noir: -.2, con: .06 }]]],
+  ["HDR", [["hdoux", "HDR léger", { sh: .3, hl: -.3, vib: .12, net: .15 }], ["hdr", "HDR", { sh: .55, hl: -.55, con: .12, vib: .2, net: .3 }], ["hchaud", "HDR chaud", { sh: .5, hl: -.5, con: .12, chaleur: .22, net: .25 }], ["hfroid", "HDR froid", { sh: .5, hl: -.5, con: .12, chaleur: -.25, net: .25 }]]],
+  ["Chaud et froid", [["qmiel", "Miel", { chaleur: .3, hautT: .25, noir: -.12 }], ["qbraise", "Braise", { chaleur: .3, ombT: .3, con: .2, lum: -.06 }], ["qazur", "Azur", { chaleur: -.3, vib: .15, lum: .06 }], ["qacier", "Acier", { chaleur: -.25, ombT: -.4, sat: -.25, con: .2 }]]],
+  ["Cinéma", [["cbo", "Bleu-orangé", { con: .18, ombT: -.5, hautT: .35, sat: -.05 }], ["cdoux", "Film doux", { con: -.05, noir: -.4, ombT: -.2, hautT: .2, sat: -.12 }], ["cdram", "Dramatique", { con: .35, hl: -.3, sat: -.2, ombT: -.25, vign: .35 }], ["cnuit", "Nuit", { lum: -.15, chaleur: -.25, ombT: -.4, con: .15 }]]],
+  ["Vintage", [["v70", "Années 70", { noir: -.5, chaleur: .25, hautT: .3, ombT: -.15, sat: -.12, grain: .35 }], ["vfane", "Fané", { noir: -.7, con: -.15, sat: -.3, grain: .2 }], ["vpola", "Instantané", { noir: -.4, hautT: .4, ombT: -.35, con: .1 }], ["vsepia", "Sépia", { sat: -1, ombT: .5, hautT: .5, con: .1 }]]],
+  ["Saisons", [["sprin", "Printemps", { lum: .12, vib: .25, teinte: -.08 }], ["sete", "Été", { chaleur: .15, vib: .3, con: .1, lum: .08 }], ["saut", "Automne", { chaleur: .32, sat: .05, ombT: .2 }], ["shiv", "Hiver", { chaleur: -.25, lum: .1, sat: -.15 }]]],
+  ["Soirée", [["nneon", "Néon", { sat: .2, vib: .2, ombT: -.3, con: .2 }], ["nchaud", "Ambiance", { chaleur: .2, sh: .25, vib: .15 }], ["nnet", "Peaux neutres", { chaleur: -.22, sh: .25, hl: -.25, sat: -.1 }]]],
+  ["Noir et blanc", [["mono", "Mono", { sat: -1, con: .05 }], ["argent", "Argentique", { sat: -1, con: .25, noir: .15, sh: .1 }], ["noir", "Noir", { sat: -1, con: .5, noir: .25, hl: -.1 }], ["bdoux", "Doux", { sat: -1, con: -.1, noir: -.25, sh: .15 }], ["bmat", "Mat", { sat: -1, noir: -.5, con: .1, grain: .25 }], ["bgrain", "Pellicule", { sat: -1, con: .3, grain: .6 }]]]
 ];
+const FILTRES = [["", "Original", {}], ...PREDEF.flatMap(c => c[1])];
 const ASPECTS = [["libre", "Libre"], ["original", "Original"], ["carre", "Carré", 1], ["4:3", "4:3", 4/3], ["3:2", "3:2", 3/2], ["16:9", "16:9", 16/9], ["5:4", "5:4", 5/4]];
 
 const fresh = () => ({ adj: Object.fromEntries(ADJ.map(a => [a[0], 0])), filtre: "", rot: 0, flip: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, aspect: "libre", portrait: false });
@@ -32,6 +35,9 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const geoChanged = P => P.rot || P.flip || Math.abs(P.angle) > .01 || P.crop.x > .001 || P.crop.y > .001 || P.crop.w < .999 || P.crop.h < .999;
 const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001) || !!(P.lights && P.lights.length) || !!(P.courbe && P.courbe.force > .001) || cielOn(P) || sujetOn(P);
 
+/* ⌫ gomme (gomme.js) : P.gomme = [clés] ; les morceaux réparés sont gardés ici, posés sur la photo avant tout autre réglage (JPEG seulement) */
+const gommeOn = P => !!(P.gomme && P.gomme.length), MORCEAUX = new Map(), morceaux = P => (P.gomme || []).map(k => MORCEAUX.get(k)).filter(Boolean);
+let GOM = null; const gom = () => GOM ? Promise.resolve(GOM) : import("./gomme.js?v=" + ((A() && A().EDV) || "")).then(m => GOM = m);
 /* ◍ profondeur de champ (profondeur.js) : P.flou = { k, zone, avant, min, max, src, pt } ; calculée sur la photo avant recadrage et réglages */
 const flouOn = P => !!(P.flou && P.flou.k > .001);
 let PDC = null; const pdc = () => PDC ? Promise.resolve(PDC) : import("./profondeur.js?v=" + ((A() && A().EDV) || "")).then(m => PDC = m);
@@ -161,7 +167,7 @@ const CIELS = [["Naturel", [172, 54, -42]], ["Éclatant", [146, 80, -72]], ["Pro
 const cielDe = c => { const z = cielZone(c.getContext("2d").getImageData(0, 0, c.width, c.height)); return z && z.c.map(v => +v.toFixed(1)); };
 
 /* ---------- calcul ---------- */
-function effAdj(P){ const e = { ...P.adj }, f = (FILTRES.find(x => x[0] === P.filtre) || FILTRES[0])[2]; for(const k in f) e[k] = (e[k] || 0) + f[k]; return e; }
+function effAdj(P){ const e = { ...P.adj }, f = (FILTRES.find(x => x[0] === P.filtre) || FILTRES[0])[2]; const kf = P.filtreF == null ? 1 : P.filtreF; for(const k in f) e[k] = (e[k] || 0) + f[k] * kf; return e; }
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 function toneLUT(e){
   const L = new Float32Array(256);
@@ -188,7 +194,7 @@ function adjust(img, P){
   /* « lumière visage » : éclaircissement doux autour des visages (coordonnées dans l'image avant recadrage) */
   const cr = P.crop || { x: 0, y: 0, w: 1, h: 1 }, lts = LT.map(l => ({ x: (l.x - cr.x) / cr.w * w, y: (l.y - cr.y) / cr.h * h, r2: Math.pow(l.r * Math.hypot(w / cr.w, h / cr.h), 2), g: Math.pow(1 + l.k, 1 / 2.2) - 1 }));
   const kr = 1 + (e.chaleur || 0) * .12, kb = 1 - (e.chaleur || 0) * .12, kg = 1 - (e.teinte || 0) * .08;
-  const sat = clamp(1 + (e.sat || 0), 0, 3), vib = e.vib || 0, vg = e.vign || 0;
+  const sat = clamp(1 + (e.sat || 0), 0, 3), vib = e.vib || 0, vg = e.vign || 0, oT = e.ombT || 0, hT = e.hautT || 0, gr = (e.grain || 0) * 42, gc = Math.max(1, Math.max(w, h) / 1600);
   const cx = w / 2, cy = h / 2, rr = 1 / Math.hypot(cx, cy);
   for(let y = 0, i = 0; y < h; y++){
     const dy = (y - cy) * (y - cy);
@@ -199,6 +205,8 @@ function adjust(img, P){
       let k = sat * ksat;
       if(vib){ const mx = Math.max(r, g, b), mn = Math.min(r, g, b), cs = mx > 0 ? (mx - mn) / mx : 0; k *= 1 + vib * (1 - cs) * 1.2; }
       if(k !== 1){ r = l + (r - l) * k; g = l + (g - l) * k; b = l + (b - l) * k; }
+      if(oT || hT){ const v = clamp(l / 255, 0, 1), o = oT * (1 - v) * (1 - v) * 34 * smooth(0, .12, v), t = hT * v * v * 26 * (1 - smooth(.9, 1, v) * .6); r += o + t; g += o * .1 + t * .35; b -= o * .8 + t; }
+      if(gr){ const hz = Math.sin(((x / gc) | 0) * 12.9898 + ((y / gc) | 0) * 78.233) * 43758.5453, q = (hz - Math.floor(hz) - .5) * gr * (1 - Math.abs(l / 128 - 1) * .6); r += q; g += q; b += q; }
       if(vg){ const d = Math.sqrt((x - cx) * (x - cx) + dy) * rr, f = 1 - vg * .7 * smooth(.35, 1.05, d); r *= f; g *= f; b *= f; }
       if(lts.length){ let m = 1; for(const l of lts){ const d2 = (x - l.x) * (x - l.x) + (y - l.y) * (y - l.y); if(d2 < l.r2 * 4) m += l.g * Math.exp(-d2 / l.r2); }
         if(m !== 1){ const mx = Math.max(r, g, b), lim = mx * m > 250 ? Math.max(1, 250 / mx) : m; r *= lim; g *= lim; b *= lim; } }
@@ -270,9 +278,10 @@ function opsText(P){
   ADJ.forEach(([k, n]) => { if(Math.abs(e[k]) > .001) t.push(n + " " + (e[k] > 0 ? "+" : "") + Math.round(e[k] * 100)); });
   if(P.courbe && P.courbe.force > .001) t.push("style " + (P.courbe.nom ? "« " + P.courbe.nom + " » " : "") + Math.round(P.courbe.force * 100) + " %");
   if(cielOn(P)) t.push("ciel" + (P.ciel.ref && P.ciel.nom ? " (" + P.ciel.nom + ")" : ""));
+  if(gommeOn(P)) t.push("gomme (" + P.gomme.length + ")");
   if(sujetOn(P)) t.push("sujet en valeur " + Math.round(P.sujet.k * 100) + " %");
   if(flouOn(P)) t.push("profondeur de champ " + flouTxt(P.flou.k));
-  if(P.filtre) t.push("filtre " + (FILTRES.find(f => f[0] === P.filtre) || [0, P.filtre])[1]);
+  if(P.filtre) t.push("filtre " + (FILTRES.find(f => f[0] === P.filtre) || [0, P.filtre])[1] + (P.filtreF != null && P.filtreF < 1 ? " " + Math.round(P.filtreF * 100) + " %" : ""));
   if(P.rot) t.push("rotation " + P.rot * 90 + "°"); if(P.flip) t.push("miroir");
   if(Math.abs(P.angle) > .01) t.push("redressement " + P.angle.toFixed(1) + "°");
   if(P.crop.w < .999 || P.crop.h < .999) t.push("recadrage " + (ASPECTS.find(a => a[0] === P.aspect) || [0, "libre"])[1]);
@@ -749,17 +758,17 @@ export async function openEditor(photo){
     </div>
     <div class="stage"><canvas></canvas><div class="msg">Chargement de la photo en pleine définition…</div><div class="tag" hidden></div></div>
     <div class="tools"></div>
-    <div class="tabs"><button class="tab" data-t="rap" title="Actions rapides">⚡ Rapide</button><button class="tab on" data-t="adj">Ajuster</button><button class="tab" data-t="flt">Filtres</button><button class="tab" data-t="crop">Recadrer</button><button class="tab" data-t="flou" title="Profondeur de champ : flouter l'arrière-plan">Profondeur</button></div>`;
+    <div class="tabs"><button class="tab" data-t="rap" title="Actions rapides">⚡ Rapide</button><button class="tab on" data-t="adj">Ajuster</button><button class="tab" data-t="flt" title="Prédéfinis par thème">Filtres</button><button class="tab" data-t="crop">Recadrer</button><button class="tab" data-t="flou" title="Profondeur de champ : flouter l'arrière-plan">Profondeur</button></div>`;
   document.body.appendChild(root); document.body.style.overflow = "hidden";
   const q = s => root.querySelector(s), stage = q(".stage"), cv = q(".stage canvas"), msg = q(".msg"), tag = q(".tag"), tools = q(".tools");
   const isAdmin = A().BO.role === "admin";
   if(isAdmin) q('[data-a="hist"]').hidden = false;
 
   ED = { P: fresh(), undo: [], redo: [], tab: "adj", tool: "expo", photo, cmp: false };
-  const close = () => { root.remove(); document.body.style.overflow = ""; removeEventListener("keydown", onKey); ED = null; };
+  const close = () => { MORCEAUX.clear(); root.remove(); document.body.style.overflow = ""; removeEventListener("keydown", onKey); ED = null; };
   const onKey = e => { if(e.key === "Escape" && !q(".dlg")) tryClose(); if((e.metaKey || e.ctrlKey) && e.key === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); } };
   addEventListener("keydown", onKey);
-  const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw() || flouOn(ED.P);
+  const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw() || flouOn(ED.P) || gommeOn(ED.P);
   const tryClose = () => { const mod = ED.openP ? JSON.stringify({ ...ED.P, carte: undefined }) !== ED.openP : true; if(mod && dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
 
   /* Négatif ouvert directement (onglet Négatifs) : l'aperçu intégré sert d'« Avant », la photo couleur du même nom (si elle existe) est la cible */
@@ -784,11 +793,22 @@ export async function openEditor(photo){
 
   /* rendu de l'aperçu */
   let geo = null, geoKey = "", raf = 0;
-  const gkey = P => [P.rot, P.flip, P.angle, flouOn(P) && CARTES[srcK()] ? JSON.stringify(P.flou) : ""].join("|");
+  const gkey = P => [P.rot, P.flip, P.angle, flouOn(P) && CARTES[srcK()] ? JSON.stringify(P.flou) : "", isRaw() ? "" : (P.gomme || []).join()].join("|");
   /* ◍ profondeur de champ : carte des distances gardée pour la photo et pour le négatif (cadrages différents) */
-  const CARTES = {}, srcK = () => isRaw() ? "raw" : "jpg"; let occupe = "";
-  const vue = P => flouOn(P) && CARTES[srcK()] ? PDC.applique(pvSrc, CARTES[srcK()].C, P.flou, IOS ? 800 : 1000) : pvSrc;
-  const avecFlou = (P, src) => { const c = flouOn(P) && CARTES[srcK()]; return !c ? (x => x) : x => { const o = PDC.applique(x, c.C, P.flou, 1600, MAX_PX); if(x.getContext) x.width = x.height = 0; return o; }; };
+  const CARTES = {}, srcK = () => isRaw() ? "raw" : "jpg" + (ED.P.gomme || []).join(); let occupe = "";
+  let propre = null, propreK = "";   /* aperçu, objets effacés */
+  const base = P => { if(isRaw() || !gommeOn(P)) return pvSrc; const k = P.gomme.join(); if(k !== propreK){ propre = GOM.applique(pvSrc, morceaux(P)); propreK = k; } return propre; };
+  const vue = P => flouOn(P) && CARTES[srcK()] ? PDC.applique(base(P), CARTES[srcK()].C, P.flou, IOS ? 800 : 1000) : base(P);
+  const avecFlou = P => { const c = flouOn(P) && CARTES[srcK()], M = isRaw() ? [] : morceaux(P); return x => { const vide = z => { if(z.getContext) z.width = z.height = 0; };
+    if(M.length){ const o = GOM.applique(x, M, MAX_PX); vide(x); x = o; } if(c){ const o = PDC.applique(x, c.C, P.flou, 1600, MAX_PX); vide(x); x = o; } return x; }; };
+  /* un trait de gomme : réparation calculée sur la photo pleine définition */
+  async function gommer(trait){
+    if(occupe) return; occupe = "gomme"; const moi = ED, st = t => { if(ED === moi){ tag.hidden = false; tag.textContent = t; } }; updUI(); redraw();
+    try{ const m = await gom(), r = await m.efface(full.bmp, trait, morceaux(ED.P), st); if(ED !== moi) return;
+      const k = "g" + Date.now(); MORCEAUX.set(k, r); snap(); ED.P.gomme = [...(ED.P.gomme || []), k]; tag.hidden = true; }
+    catch(e){ console.error(e); if(ED === moi){ tag.hidden = true; alert("L'objet n'a pas pu être effacé (" + (e.message || e) + "). Réessayez."); } }
+    finally{ occupe = ""; if(ED === moi){ ED.trait = null; geoKey = ""; buildTools(); redraw(); } }
+  }
   function miseAuPoint(F, pt){   /* sans point choisi : tous les visages restent nets */
     const c = CARTES[srcK()]; F.src = srcK(); F.pt = pt || null;
     const Z = pt ? [{ x0: pt[0] - .012, x1: pt[0] + .012, y0: pt[1] - .012, y1: pt[1] + .012 }] : c.vis.length ? c.vis : [{ x0: .4, x1: .6, y0: .4, y1: .7 }];
@@ -797,9 +817,9 @@ export async function openEditor(photo){
   async function preparer(){
     const k = srcK(); if(CARTES[k] || occupe) return; occupe = k; const moi = ED; ED.sansCarte = false; const st = t => { if(ED === moi){ tag.hidden = false; tag.textContent = t; } }; updUI();
     try{
-      st("Préparation…"); const R = await carteDe(pvSrc, photo.id + "|" + k + "|" + Date.now(), st); if(ED !== moi) return;
+      st("Préparation…"); const R = await carteDe(base(ED.P), photo.id + "|" + k + "|" + Date.now(), st); if(ED !== moi) return;
       CARTES[k] = R; ED.P.carte = R.cle;
-      const F = ED.P.flou; if(F && (F.min == null || F.src !== k)) miseAuPoint(F); tag.hidden = true;
+      const F = ED.P.flou; if(F && (F.min == null || F.src !== k)) miseAuPoint(F, String(F.src).slice(0, 3) === k.slice(0, 3) ? F.pt : null); tag.hidden = true;
     }catch(e){ console.error(e); if(ED === moi){ ED.sansCarte = true; delete ED.P.flou; delete ED.P.sujet; if(ED.tab === "flou") ED.tab = "adj"; tag.hidden = true; alert("Les distances de la photo n'ont pas pu être calculées (" + (e.message || e) + "). Vérifiez la connexion, puis réessayez."); } }
     finally{ occupe = ""; if(ED === moi){ geoKey = ""; buildTools(); redraw(); } }
   }
@@ -814,7 +834,7 @@ export async function openEditor(photo){
     rawRebuild();
     if(CARTES[srcK()]) ED.P.carte = CARTES[srcK()].cle;
     if((flouOn(ED.P) || sujetOn(ED.P) || (cielOn(ED.P) && ED.cielBlanc)) && !CARTES[srcK()] && !occupe && !ED.sansCarte) setTimeout(preparer, 0);   /* négatif ouvert, réglages repris… */
-    if(flouOn(ED.P) && CARTES[srcK()] && ED.P.flou.src !== srcK()) miseAuPoint(ED.P.flou);
+    if(flouOn(ED.P) && CARTES[srcK()] && ED.P.flou.src !== srcK()) miseAuPoint(ED.P.flou, String(ED.P.flou.src).slice(0, 3) === srcK().slice(0, 3) ? ED.P.flou.pt : null);
     const P = ED.P; if(gkey(P) !== geoKey){ geo = drawGeo(vue(P), P, 1); geoKey = gkey(P); }
     const g = cv.getContext("2d");
     if(ED.tab === "crop"){
@@ -834,6 +854,8 @@ export async function openEditor(photo){
     if(ED.cmp){ cv.width = jpgPv.width; cv.height = jpgPv.height; g.drawImage(jpgPv, 0, 0); }
     else { const tmp = out === geo ? (() => { const c = document.createElement("canvas"); c.width = geo.width; c.height = geo.height; c.getContext("2d").drawImage(geo, 0, 0); return c; })() : out;
       const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height); adjust(d, adjPart(P, isRaw())); g.putImageData(d, 0, 0); }
+    if(ED.trait && !ED.cmp){ g.strokeStyle = g.fillStyle = "rgba(255,70,90,.5)"; g.lineCap = g.lineJoin = "round"; const T = ED.trait, X = p => [p.u * cv.width, p.v * cv.height], a = X(T[0]), q = T[0].ru * cv.width;
+      if(T.length < 2){ g.beginPath(); g.arc(a[0], a[1], q, 0, 7); g.fill(); } else { g.lineWidth = q * 2; g.beginPath(); T.forEach((p, i) => { const z = X(p); i ? g.lineTo(z[0], z[1]) : g.moveTo(z[0], z[1]); }); g.stroke(); } }
   };
   const redraw = () => { if(!raf) raf = requestAnimationFrame(draw); updUI(); };
 
@@ -916,18 +938,20 @@ export async function openEditor(photo){
       requestAnimationFrame(() => { const on = row.querySelector(".on"); on && on.scrollIntoView({ inline: "center", block: "nearest" }); });
     }
     else if(ED.tab === "flt"){
-      const row = el("div", { class: "row" });
-      const th = document.createElement("canvas"), s = 120 / Math.max(geo.width, geo.height); th.width = Math.round(geo.width * s); th.height = Math.round(geo.height * s);
-      th.getContext("2d").drawImage(cropCanvas(geo, ED.P), 0, 0, th.width, th.height);
-      FILTRES.forEach(([id, n]) => {
-        const c = document.createElement("canvas"); c.width = th.width; c.height = th.height; const g = c.getContext("2d"); g.drawImage(th, 0, 0);
-        const d = g.getImageData(0, 0, c.width, c.height); adjust(d, adjPart({ ...ED.P, filtre: id }, isRaw())); g.putImageData(d, 0, 0);
-        /* pas de reconstruction de la rangée : le défilement des filtres reste où il est */
-        row.appendChild(el("button", { class: "ft" + (ED.P.filtre === id ? " on" : ""), on: { click: e => { snap(); ED.P.filtre = id; row.querySelectorAll(".ft").forEach(b => b.classList.toggle("on", b === e.currentTarget)); redraw(); } } }, [c, el("span", { text: n })]));
-      });
+      const act = PREDEF.find(c => c[1].some(f => f[0] === ED.P.filtre)); if(!ED.cat) ED.cat = act ? act[0] : "Mariage";
+      const rc = el("div", { class: "row" }); PREDEF.map(c => c[0]).concat("Les vôtres").forEach(n => rc.appendChild(el("button", { class: "chip" + (ED.cat === n ? " on" : ""), text: n, on: { click: () => { ED.cat = n; buildTools(); } } }))); tools.appendChild(rc);
+      const row = el("div", { class: "row" }), src = cropCanvas(geo, ED.P), s = 130 / Math.max(src.width, src.height), th = document.createElement("canvas"); th.width = Math.round(src.width * s); th.height = Math.round(src.height * s);
+      th.getContext("2d").drawImage(src, 0, 0, th.width, th.height);
+      const vig = Q => { const c = document.createElement("canvas"); c.width = th.width; c.height = th.height; const g = c.getContext("2d"); g.drawImage(th, 0, 0); const d = g.getImageData(0, 0, c.width, c.height); adjust(d, adjPart(Q, isRaw())); g.putImageData(d, 0, 0); return c; };
+      const met = id => { snap(); ED.P.filtre = id; ED.P.filtreF = 1; const x = row.scrollLeft; buildTools(); const n = tools.querySelectorAll(".row")[1]; if(n) n.scrollLeft = x; redraw(); };
+      if(ED.cat === "Les vôtres"){
+        getStyles().forEach(x => row.appendChild(el("button", { class: "ft", title: x.nom, on: { click: () => applyStyle(x, x.nom) } }, [x.courbe ? vig({ ...ED.P, filtre: "", courbe: { ...x.courbe, force: 1 } }) : el("i", { class: "plus", text: "◐" }), el("span", { text: x.nom })])));
+        row.appendChild(el("button", { class: "ft", title: "Créer un style d'après une photo", on: { click: () => styleDlg() } }, [el("i", { class: "plus", text: "＋" }), el("span", { text: "Créer" })]));
+      } else [FILTRES[0], ...PREDEF.find(c => c[0] === ED.cat)[1]].forEach(([id, n]) => row.appendChild(el("button", { class: "ft" + ((ED.P.filtre || "") === id ? " on" : ""), title: n, on: { click: () => met(id) } }, [vig({ ...ED.P, filtre: id, filtreF: 1 }), el("span", { text: n })])));
       tools.appendChild(row);
-      requestAnimationFrame(() => { const on = row.querySelector(".on"); on && on.scrollIntoView({ inline: "center", block: "nearest" }); });
-      tools.appendChild(el("p", { style: "margin:8px 18px 0;color:#888;font-size:12px", text: "Les réglages de l'onglet Ajuster s'ajoutent au filtre choisi." }));
+      requestAnimationFrame(() => [rc, row].forEach(z => { const on = z.querySelector(".on"); on && on.scrollIntoView({ inline: "center", block: "nearest" }); }));
+      if(ED.P.filtre){ const sl = slider(0, 100, 1, Math.round((ED.P.filtreF == null ? 1 : ED.P.filtreF) * 100), v => v + " %", v => { ED.P.filtreF = v / 100; }, null, () => { ED.P.filtreF = 1; return 100; }); sl.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Intensité" })); tools.appendChild(sl); }
+      else tools.appendChild(el("p", { style: "margin:8px 18px 0;color:#888;font-size:12px;text-align:center", text: "S'ajoute aux réglages de l'onglet Ajuster." }));
     }
     else if(ED.tab === "rap"){
       /* ⚡ actions en un appui : un second appui retire l'effet ; le curseur règle la dernière touchée */
@@ -936,12 +960,19 @@ export async function openEditor(photo){
       carte("sujet", "◎", "Sujet en valeur", sujetOn(P), () => { if(occupe) return; snap(); if(sujetOn(P)) delete ED.P.sujet; else { ED.P.sujet = { k: .5 }; ED.sansCarte = false; } buildTools(); redraw(); });
       carte("flou", "◍", "Flou d'arrière-plan", flouOn(P), () => { if(occupe) return; snap(); if(flouOn(P)) delete ED.P.flou; else { ED.P.flou = { k: .45, zone: .2, avant: false }; ED.sansCarte = false; if(CARTES[srcK()]) miseAuPoint(ED.P.flou); } buildTools(); redraw(); });
       carte("ciel", "☁︎", "Améliorer le ciel", cielOn(P), () => { ED.tab = "adj"; ED.tool = "ciel"; ED.sansCarte = false; buildTools(); });
+      carte("gomme", "⌫", "Gommer un objet", gommeOn(P), () => { ED.tab = "gomme"; buildTools(); redraw(); });
       carte("style", "🎨", "Reproduire un style", !!P.courbe, () => styleDlg());
       tools.appendChild(row);
       const lig = (nom, s) => { s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: nom })); return s; }, pct = v => v + " %";
       if(ED.rap === "sujet" && P.sujet) tools.appendChild(lig("Intensité", slider(0, 100, 1, Math.round(P.sujet.k * 100), pct, v => { ED.P.sujet = { k: v / 100 }; }, null, () => { ED.P.sujet = { k: .5 }; return 50; })));
       else if(ED.rap === "flou" && P.flou) tools.appendChild(lig("Ouverture", slider(0, 100, 1, Math.round(P.flou.k * 100), v => flouTxt(v / 100), v => { ED.P.flou.k = v / 100; }, null, () => { ED.P.flou.k = .45; return 45; })));
       else tools.appendChild(el("p", { style: "margin:10px 18px 0;color:#888;font-size:12.5px;text-align:center", text: "Un appui applique, un second appui retire." }));
+    }
+    else if(ED.tab === "gomme"){
+      root.querySelector('.tab[data-t="rap"]').classList.add("on"); const n = (ED.P.gomme || []).length;
+      const s = slider(6, 50, 1, ED.gTaille || 18, v => String(v), v => { ED.gTaille = v; }, null, () => { ED.gTaille = 18; return 18; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); if(isRaw()) s.querySelector("input").disabled = true;
+      tools.append(s, el("p", { style: "margin:4px 22px 8px;color:#aaa;font-size:13px;line-height:1.4;text-align:center", text: isRaw() ? "La gomme travaille sur la photo développée : touchez RAW pour en sortir, ou enregistrez puis rouvrez la photo." : "Passez le doigt sur ce qui doit disparaître, ombre comprise. Deux doigts pour zoomer." }),
+        el("div", { class: "row", style: "justify-content:center" }, [...(n ? [el("button", { class: "chip", text: "Tout remettre (" + n + ")", on: { click: () => { if(occupe) return; snap(); delete ED.P.gomme; buildTools(); redraw(); } } })] : []), el("button", { class: "chip on", text: "Terminé", on: { click: () => { ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); } } })]));
     }
     else if(ED.tab === "flou"){
       const F = ED.P.flou, pret = !!CARTES[srcK()];
@@ -992,6 +1023,9 @@ export async function openEditor(photo){
   }
   const applyZoom = () => { const z = ED.zv; cv.style.transform = z.z > 1.001 ? `translate(${z.x}px,${z.y}px) scale(${z.z})` : ""; };
   ED.resetZoom = () => { ED.zv = { z: 1, x: 0, y: 0 }; applyZoom(); };
+  /* doigt -> position dans la photo et rayon de la gomme (le même à l'écran quel que soit le zoom : zoomer = gommer plus fin) */
+  function pointGomme(e){ const a = versPhoto(e); if(!a) return null; const b = cv.getBoundingClientRect(), R = ED.gTaille || 18, d = e.clientX + 4 < b.right ? 4 : -4, z = versPhoto({ clientX: e.clientX + d, clientY: e.clientY }); if(!z) return null;
+    const W = pvSrc.width, H = pvSrc.height; return { x: a[0], y: a[1], r: Math.hypot((z[0] - a[0]) * W, (z[1] - a[1]) * H) / 4 * R / W, u: (e.clientX - b.left) / b.width, v: (e.clientY - b.top) / b.height, ru: R / b.width }; }
   const PTS = new Map(); let drag = null, pinch = null, lastTap = 0, moved = false;
   const dist = () => { const a = [...PTS.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
   const mid = () => { const a = [...PTS.values()]; return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; };
@@ -1001,11 +1035,12 @@ export async function openEditor(photo){
     stage.setPointerCapture(e.pointerId); PTS.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
     if(PTS.size === 2){   /* deux doigts : pincer */
       clearTimeout(ED.lp); if(ED.cmp){ ED.cmp = false; tag.hidden = true; }
-      drag = null; ED.Vfix = null;
+      drag = null; ED.Vfix = null; if(ED.trait && !occupe){ ED.trait = null; redraw(); }
       pinch = { d0: dist(), m0: mid(), c0: { ...ED.P.crop }, z0: { ...ED.zv }, snapped: false };
       return;
     }
     if(PTS.size > 2) return;
+    if(ED.tab === "gomme"){ if(occupe || isRaw()) return; const p = pointGomme(e); if(p){ ED.trait = [p]; redraw(); } return; }
     if(ED.tab !== "crop"){
       const now = Date.now(); if(now - lastTap < 300){ ED.resetZoom(); lastTap = 0; return; } lastTap = now;
       drag = ED.zv.z > 1.001 ? { pan: true, sx: e.clientX, sy: e.clientY, z0: { ...ED.zv } } : null;
@@ -1036,6 +1071,7 @@ export async function openEditor(photo){
       }
       return;
     }
+    if(ED.tab === "gomme"){ if(ED.trait && !occupe && PTS.size === 1){ const p = pointGomme(e); if(p){ ED.trait.push(p); redraw(); } } return; }
     if(!drag) return;
     if(drag.pan){ ED.zv = { ...drag.z0, x: drag.z0.x + e.clientX - drag.sx, y: drag.z0.y + e.clientY - drag.sy }; applyZoom(); return; }
     if(drag.mode === "move"){
@@ -1062,6 +1098,7 @@ export async function openEditor(photo){
     if(PTS.size < 2) pinch = null;
     if(PTS.size) return;
     clearTimeout(ED.lp);
+    if(ED.tab === "gomme"){ if(ED.trait && !occupe){ if(e.type === "pointerup") gommer(ED.trait.map(({ x, y, r }) => ({ x, y, r }))); else { ED.trait = null; redraw(); } } return; }
     if(ED.tab === "flou" && !ED.cmp && !moved && !drag && e.type === "pointerup" && lastTap && CARTES[srcK()]){ const pt = versPhoto(e); if(pt){ snap(); ED.P.flou = { ...ED.P.flou }; if(ED.P.flou.k <= .001) ED.P.flou.k = .45; const s0 = { ...ED.P.flou }; miseAuPoint(s0); miseAuPoint(ED.P.flou, pt); ED.P.flou.avant = ED.P.flou.avant || ED.P.flou.max < s0.min - .08;   /* mise au point derrière les sujets : ils deviennent flous */ buildTools(); redraw(); flash("Mise au point ici", 1200); } }
     if(ED.cmp){ ED.cmp = false; tag.textContent = "Après"; redraw(); setTimeout(() => { if(!ED || !ED.cmp) tag.hidden = true; }, 700); }
     drag = null; if(ED.Vfix){ ED.Vfix = null; redraw(); } else if(ED.tab === "crop") redraw();
@@ -1081,11 +1118,12 @@ export async function openEditor(photo){
 
   /* 📋 copier les réglages : gardés sur cet appareil, à coller ensuite sur une sélection de photos depuis la galerie */
   function copyClip(){
-    if(!geoChanged(ED.P) && !adjChanged(ED.P)){ tag.hidden = false; tag.textContent = "Aucun réglage à copier"; setTimeout(() => { tag.hidden = true; }, 2000); return; }
-    setClip(ED.P, photo.name);
-    tag.hidden = false; tag.textContent = "📋 Réglages copiés"; setTimeout(() => { tag.hidden = true; }, 2500);
-    const b = q('[data-a="copy"]'); b.textContent = "✓"; setTimeout(() => { b.textContent = "📋"; }, 1500);
-    A().clipChanged && A().clipChanged();
+    if(!copiables(ED.P).length){ tag.hidden = false; tag.textContent = "Aucun réglage à copier"; setTimeout(() => { tag.hidden = true; }, 2000); return; }
+    copieDlg(ED.P, photo.name, () => {
+      tag.hidden = false; tag.textContent = "📋 Réglages copiés"; setTimeout(() => { tag.hidden = true; }, 2500);
+      const b = q('[data-a="copy"]'); b.textContent = "✓"; setTimeout(() => { b.textContent = "📋"; }, 1500);
+      A().clipChanged && A().clipChanged();
+    });
   }
 
   /* bascule JPEG <-> négatif */
@@ -1141,7 +1179,7 @@ export async function openEditor(photo){
             const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file, net = avecFlou(P0);
             const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: clone(P.crop), aspect: P.aspect };
             ALB.startSave({ photo, mode, who, ops: opsText(P0) + (rawSrc ? " — depuis le négatif " + rawSrc.name : ""), preview, twinId: withTwin ? twin : "",
-              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null } } : null,
+              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null } } : null,
               makeFull: async () => {
                 let c;
                 if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
@@ -1209,7 +1247,7 @@ export async function openEditor(photo){
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
             const P0 = clone(P);
             ALB.startSave({ photo, mode: "create", name, who, ops: opsText(P0) + " — depuis le négatif " + photo.name, preview,
-              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null } },
+              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null } },
               makeFull: async () => {
                 const rb = await fetchBuf(photo.id);
                 let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
@@ -1365,18 +1403,45 @@ export async function openEditor(photo){
 
 /* ---------- 📋 copier / coller les réglages sur une sélection ---------- */
 const CLIPK = "ed_clip";
+/* ce qui peut être copié : [clé, nom, est réglé ?, recopie dans Q] */
+const LOTS = (() => { const lot = (id, nom, ks) => [id, nom, P => ks.some(k => Math.abs(P.adj[k] || 0) > .001), (Q, P) => ks.forEach(k => { Q.adj[k] = P.adj[k] || 0; }), ks]; return [
+  lot("lum", "Lumière", ["expo", "bril", "hl", "sh", "con", "lum", "noir"]), lot("coul", "Couleur", ["sat", "vib", "chaleur", "teinte"]), lot("det", "Netteté et vignette", ["net", "vign"]),
+  ["flt", "Filtre prédéfini", P => !!P.filtre, (Q, P) => { Q.filtre = P.filtre; Q.filtreF = P.filtreF; }],
+  ["sty", "Style d'une photo", P => !!(P.courbe && P.courbe.force > .001), (Q, P) => { Q.courbe = P.courbe; }],
+  ["ciel", "Ciel", P => cielOn(P), (Q, P) => { Q.ciel = P.ciel; }], ["suj", "Sujet en valeur", P => sujetOn(P), (Q, P) => { Q.sujet = P.sujet; }], ["flou", "Flou d'arrière-plan", P => flouOn(P), (Q, P) => { Q.flou = P.flou; }],
+  ["cad", "Recadrage et rotation", P => !!P.rot || !!P.flip || P.crop.w < .999 || P.crop.h < .999, (Q, P) => Object.assign(Q, { rot: P.rot, flip: P.flip, crop: P.crop, aspect: P.aspect, portrait: P.portrait })],
+  ["red", "Redressement", P => Math.abs(P.angle || 0) > .01, (Q, P) => { Q.angle = P.angle; }] ]; })();
+const copiables = P => LOTS.filter(l => l[2](P)), ISOLES = { ciel: 1, suj: 1, flou: 1 };
+const lotCopie = (P, ids) => { const Q = { ...fresh(), ratio0: P.ratio0 }; LOTS.forEach(l => { if(ids.includes(l[0]) && l[2](P)) l[3](Q, P); }); return Q; };
+/* « Copier les réglages » : une case par famille réellement réglée ; les cases décochées sont retenues d'une fois sur l'autre */
+function copieDlg(P, name, fini){
+  const L = copiables(P); let non = ["cad", "red"]; try{ non = JSON.parse(localStorage.getItem("ed_noncopie")) || non; }catch(e){}
+  if(!$e("edpcss")){ const st = el("style", { id: "edpcss" }); st.textContent = PCSS; document.head.appendChild(st); }
+  const root = el("div", { id: "edp", role: "dialog", "aria-label": "Copier les réglages" }), box = el("div", { class: "box" }); root.appendChild(box);
+  const on = new Set(L.map(l => l[0]).filter(k => !non.includes(k))); if(!on.size) L.forEach(l => on.add(l[0]));
+  const fermer = () => root.remove(), tout = el("button", { class: "lien" }), ok = el("button", { class: "ok", text: "Copier" });
+  const cases = L.map(l => { const c = el("input", { type: "checkbox" }), d = opsText(lotCopie(P, [l[0]])); c.checked = on.has(l[0]); c.addEventListener("change", () => { c.checked ? on.add(l[0]) : on.delete(l[0]); maj(); });
+    return [l[0], c, el("label", { class: "lot" }, [c, el("span", {}, [el("b", { text: l[1] }), el("small", { text: d + (ISOLES[l[0]] ? " · recalculé sur chaque photo" : l[0] === "cad" ? " · même cadre partout, à vérifier" : "") })])])]; });
+  const maj = () => { ok.disabled = !on.size; tout.textContent = on.size === L.length ? "Tout décocher" : "Tout cocher"; };
+  tout.addEventListener("click", () => { const v = on.size !== L.length; cases.forEach(([k, c]) => { c.checked = v; v ? on.add(k) : on.delete(k); }); maj(); });
+  ok.addEventListener("click", () => { const n2 = new Set(non); L.forEach(l => on.has(l[0]) ? n2.delete(l[0]) : n2.add(l[0])); try{ localStorage.setItem("ed_noncopie", JSON.stringify([...n2])); }catch(e){} setClip(lotCopie(P, [...on]), name); fermer(); fini(); });
+  box.append(el("div", { class: "tete" }, [el("h3", { text: "Copier les réglages" }), tout]), ...cases.map(c => c[2]));
+  const reste = [gommeOn(P) && "la gomme", P.lights && P.lights.length && "les éclairages"].filter(Boolean); if(reste.length) box.appendChild(el("p", { class: "ops", text: "Propre à cette photo, donc non copié : " + reste.join(" et ") + "." }));
+  box.appendChild(el("div", { class: "acts" }, [el("button", { text: "Annuler", on: { click: fermer } }), ok])); root.addEventListener("click", e => { if(e.target === root) fermer(); });
+  maj(); document.body.appendChild(root);
+}
 export function getClip(){ try{ const c = JSON.parse(localStorage.getItem(CLIPK) || "null"); return c && c.P && c.P.adj ? c : null; }catch(e){ return null; } }
 function setClip(P, name){
-  const c = { P: { adj: { ...P.adj }, filtre: P.filtre || "", rot: P.rot, flip: !!P.flip, angle: P.angle, crop: { ...P.crop }, aspect: P.aspect, portrait: !!P.portrait, ratio0: P.ratio0 || 1, courbe: P.courbe ? clone(P.courbe) : null, ciel: cielOn(P) ? clone(P.ciel) : null, sujet: sujetOn(P) ? { ...P.sujet } : null }, ops: opsText(P), name, le: Date.now() };
+  const c = { P: { adj: { ...P.adj }, filtre: P.filtre || "", filtreF: P.filtreF, rot: P.rot, flip: !!P.flip, angle: P.angle, crop: { ...P.crop }, aspect: P.aspect, portrait: !!P.portrait, ratio0: P.ratio0 || 1, courbe: P.courbe ? clone(P.courbe) : null, ciel: cielOn(P) ? clone(P.ciel) : null, sujet: sujetOn(P) ? { ...P.sujet } : null, flou: flouOn(P) ? { k: P.flou.k, zone: P.flou.zone, avant: !!P.flou.avant } : null }, ops: opsText({ ...P, gomme: null }), name, le: Date.now() };
   try{ localStorage.setItem(CLIPK, JSON.stringify(c)); }catch(e){}
 }
-const clipAdj = c => adjChanged({ ...fresh(), adj: { ...fresh().adj, ...c.P.adj }, filtre: c.P.filtre, courbe: c.P.courbe, ciel: c.P.ciel, sujet: c.P.sujet });
+const clipAdj = c => adjChanged({ ...fresh(), adj: { ...fresh().adj, ...c.P.adj }, filtre: c.P.filtre, courbe: c.P.courbe, ciel: c.P.ciel, sujet: c.P.sujet }) || flouOn(c.P);
 const clipGeo = c => geoChanged({ ...fresh(), ...c.P, crop: { ...c.P.crop } });
 /* Réglages à appliquer à une photo de W×H pixels. Le cadre garde son centre et sa taille relative ; à proportions fixes,
    il est réajusté à la photo et suit son orientation (cadre paysage sur une photo en largeur, portrait sur une photo en hauteur). */
 function pasteP(c, useAdj, useGeo, W, H){
   const P = fresh();
-  if(useAdj){ P.adj = { ...P.adj, ...c.P.adj }; P.filtre = c.P.filtre || ""; if(c.P.courbe) P.courbe = clone(c.P.courbe); if(c.P.ciel) P.ciel = clone(c.P.ciel); if(c.P.sujet) P.sujet = { ...c.P.sujet }; }
+  if(useAdj){ P.adj = { ...P.adj, ...c.P.adj }; P.filtre = c.P.filtre || ""; if(c.P.filtreF != null) P.filtreF = c.P.filtreF; if(c.P.courbe) P.courbe = clone(c.P.courbe); if(c.P.ciel) P.ciel = clone(c.P.ciel); if(c.P.sujet) P.sujet = { ...c.P.sujet }; if(c.P.flou) P.flou = { ...c.P.flou }; }
   if(useGeo){
     Object.assign(P, { rot: c.P.rot || 0, flip: !!c.P.flip, angle: c.P.angle || 0, aspect: c.P.aspect || "libre", portrait: !!c.P.portrait, crop: { ...c.P.crop } });
     const [FW, FH] = frameSize(W, H, P), r0 = c.P.ratio0 || 1, srcLand = (P.rot % 2 ? 1 / r0 : r0) >= 1;
@@ -1399,78 +1464,125 @@ const PCSS = `
 #edp input[type=text]{width:100%;padding:9px 10px;border-radius:8px;border:1px solid #444;background:#111;color:#fff;font:inherit;margin-top:4px}
 #edp small{color:#999;display:block;margin-top:2px}
 #edp .ops{margin:0 0 6px;font-size:13.5px;color:#bbb;line-height:1.4}
-#edp .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#edp .tete{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}#edp .tete h3{margin:0}#edp button.lien{background:none;padding:8px 0;color:#ffd27a;font-size:14px}
+#edp .lot{align-items:center;min-height:48px;border-top:1px solid #2c2c2e;cursor:pointer}#edp .lot b{font-weight:500}#edp .lot input{width:22px;height:22px;flex:none;accent-color:#ffd27a}
+@media (max-width:480px){#edp{place-items:end center}#edp .box{width:100vw;border-radius:18px 18px 0 0;padding-bottom:max(20px,env(safe-area-inset-bottom))}#edp .acts button{flex:1;min-height:46px}}
+#edp .aps .ap{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0;align-items:center;font-size:13px;color:#bbb}#edp .aps canvas{width:100%;max-height:30vh;object-fit:contain;border-radius:6px;display:block}#edp [hidden]{display:none!important}
+#edp .acts{position:sticky;bottom:-20px;background:#1c1c1e;padding:10px 0 12px;margin-bottom:-12px;flex-wrap:wrap;display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 #edp button{font:inherit;border:0;cursor:pointer;border-radius:999px;padding:9px 18px;background:rgba(255,255,255,.12);color:#fff}
 #edp button.ok{background:#ffd27a;color:#111;font-weight:600}
 #edp button:disabled{opacity:.4}
 #edp .bar[hidden]{display:none}
+#edp label:has(input[type=radio]:disabled:not(:checked)){display:none}
 #edp .bar{height:6px;border-radius:3px;background:#333;overflow:hidden;margin-top:10px}
 #edp .bar i{display:block;height:100%;width:0;background:#ffd27a;transition:width .3s}
 `;
 /* Dialogue « Coller les réglages » sur les photos choisies dans la galerie. Une photo à la fois (mémoire du téléphone),
    chacune enregistrée comme une retouche normale : historique pour Alexis et les clients, copie dans « Retouches des invités » pour les invités. */
-export function pasteDialog(photos){
+const pl = (n, m) => n + " " + m + (n > 1 ? "s" : "");
+/* une photo à coller : calcul de l'aperçu et de quoi faire le fichier final ; null si le ciel seul est demandé et qu'il n'y en a pas */
+async function colleUne(c, p, f, dire, cielSeul){
+  const W = f.bmp.width, H = f.bmp.height, P = pasteP(c, clipAdj(c), clipGeo(c), W, H); let flouter = x => x;
+  let pv = cropCanvas(drawGeo(f.bmp, P, Math.min(1, 1600 / Math.max(W, H))), P);
+  if(sujetOn(P) || flouOn(P) || (cielOn(P) && !cielDe(pv))){   /* flou, ciel blanc ou sujet : il faut la carte des distances */
+    const q0 = Math.min(1, 1400 / Math.max(W, H)), t = document.createElement("canvas"); t.width = Math.round(W * q0); t.height = Math.round(H * q0); t.getContext("2d").drawImage(f.bmp, 0, 0, t.width, t.height);
+    const R = await carteDe(t, "colle|" + p.id + "|" + Date.now(), dire); P.carte = R.cle;
+    if(flouOn(P)){ const D = PDC.distance(R.C, R.vis.length ? R.vis : [{ x0: .4, x1: .6, y0: .4, y1: .7 }]); P.flou.min = Math.min(...D); P.flou.max = Math.max(...D);
+      flouter = x => PDC.applique(x, R.C, P.flou, 1600, MAX_PX); const z = PDC.applique(t, R.C, P.flou, IOS ? 800 : 1000); pv = cropCanvas(drawGeo(z, P, Math.min(1, 1600 / Math.max(z.width, z.height))), P); }
+    if(cielSeul && !cielPale(pv.getContext("2d").getImageData(0, 0, pv.width, pv.height), carteVue(P))) return null;
+  }
+  if(adjChanged(P)){ const g = pv.getContext("2d"), d = g.getImageData(0, 0, pv.width, pv.height); adjust(d, P); g.putImageData(d, 0, 0); }
+  return { P, pv, flouter };
+}
+export function pasteDialog(photos, suite){   /* suite = lot interrompu à reprendre */
   return new Promise(resolve => {
-    const c = getClip(), ALB = A(); if(!c || !photos.length){ resolve(); return; }
+    const c = suite ? suite.c : getClip(), ALB = A(); if(!c || !photos.length){ resolve(); return; }
     if(!$e("edpcss")){ const st = el("style", { id: "edpcss" }); st.textContent = PCSS; document.head.appendChild(st); }
-    const role = ALB.BO.role, guest = !role, admin = role === "admin", n = photos.length, hasA = clipAdj(c), hasG = clipGeo(c);
+    const role = ALB.BO.role, guest = !role, admin = role === "admin", hasG = clipGeo(c), cielSeul = !hasG && cielOn(c.P) && !flouOn(c.P) && !adjChanged({ ...pasteP(c, true, false, 3, 2), ciel: null });
+    const deja = photos.filter(p => { const d = ALB.gedInfo(p); return d.retouche; }), nd = deja.length;
     const savedName = guest ? (ALB.guestName ? ALB.guestName() : "") : (() => { try{ return localStorage.getItem("ed_who") || ""; }catch(e){ return ""; } })();
     const root = el("div", { id: "edp", role: "dialog", "aria-label": "Coller les réglages" });
-    root.innerHTML = `<div class="box"><h3>Coller les réglages sur ${n} photo${n > 1 ? "s" : ""}</h3>
-      <p class="ops">Réglages copiés${c.name ? " de <b>" + escH(c.name) + "</b>" : ""} : ${escH(c.ops)}</p>
-      <label><input type="checkbox" name="ua" ${hasA ? "checked" : "disabled"}><span>Lumière, couleurs et filtre${c.P.courbe ? " (avec le style 🎨)" : ""}${hasA ? "" : "<small>Aucun sur la photo copiée.</small>"}</span></label>
-      ${hasG ? `<label><input type="checkbox" name="ug"><span>Recadrage, rotation et redressement<small>Même cadre sur chaque photo, adapté à son orientation. À vérifier ensuite photo par photo.</small></span></label>` : ""}
+    root.innerHTML = `<div class="box"><h3>Coller sur ${pl(photos.length, "photo")}</h3>
+      <p class="ops">Réglages${c.name ? " de <b>" + escH(c.name) + "</b>" : ""} : ${escH(c.ops)}</p>
+      ${hasG ? `<p class="ops">Le cadre copié s'adapte à l'orientation de chaque photo : à vérifier ensuite.</p>` : ""}
+      ${nd ? `<label class="lot"><input type="checkbox" name="saute" ${suite && !suite.saute ? "" : "checked"}><span><b>Ne pas toucher ${nd > 1 ? "aux " + nd + " photos déjà retouchées" : "à la photo déjà retouchée"}</b><small>Décochez pour coller aussi dessus : les réglages s'ajoutent à la retouche existante.</small></span></label>` : ""}
+      <button type="button" class="lien" data-ap>Voir un aperçu avant / après</button><div class="aps"></div>
       ${guest ? `<p style="margin:6px 0 4px;opacity:.85;font-size:14px;line-height:1.45">Vos versions sont enregistrées <b>en copies</b> dans l'onglet « Retouches des invités ». Les photos d'origine ne changent pas.</p>
         <label style="display:block">Votre prénom et votre nom<input type="text" name="who" value="${escH(savedName)}" maxlength="60" autocomplete="name" placeholder="ex. Julie Martin"></label>`
-      : `<label><input type="radio" name="m" value="replace" checked><span>Remplacer les photos<small>Les versions actuelles sont conservées dans l'historique : Alexis peut les récupérer à tout moment.</small></span></label>
+      : `<label><input type="radio" name="m" value="replace" checked><span>Remplacer les photos<small>${admin ? "Annulable d'un geste pendant 24 h, puis photo par photo dans l'historique." : "Les versions actuelles sont conservées : Alexis peut les récupérer à tout moment."}</small></span></label>
         <label><input type="radio" name="m" value="copy"><span>Enregistrer des copies<small>Chaque copie se place juste après son originale.</small></span></label>
         ${admin ? "" : `<label style="display:block">Votre prénom (pour l'historique)<input type="text" name="who" value="${escH(savedName)}" maxlength="40"></label>`}`}
-      <p class="st" style="color:#ffd27a;min-height:1.2em;margin:8px 0 0"></p><div class="bar" hidden><i></i></div>
-      <div class="acts"><button type="button" data-x>Annuler</button><button type="button" class="ok" data-go>Coller sur ${n} photo${n > 1 ? "s" : ""}</button></div></div>`;
+      <p class="st" role="status" style="color:#ffd27a;min-height:1.2em;margin:8px 0 0"></p><div class="bar" hidden><i></i></div>
+      <div class="acts"><button type="button" data-x>Annuler</button><button type="button" class="ok" data-go></button></div></div>`;
     document.body.appendChild(root);
-    const q = s => root.querySelector(s), st = q(".st"), go = q("[data-go]"), x = q("[data-x]");
-    let running = false, stop = false;
+    const q = s => root.querySelector(s), st = q(".st"), go = q("[data-go]"), x = q("[data-x]"), ap = q("[data-ap]"), sauter = () => !!(q('input[name="saute"]') && q('input[name="saute"]').checked);
+    let running = false, stop = false, fait = !!suite, reste = null, veille = null;
+    if(suite){ const m = q('input[name="m"][value="' + suite.mode + '"]'); if(m) m.checked = true; root.querySelectorAll('input[name="m"]').forEach(i => i.disabled = true); q("h3").textContent = "Reprendre le collage"; }
+    else if(ALB.lotReste && ALB.lotReste().length) st.textContent = "Un collage interrompu attend encore (" + pl(ALB.lotReste().length, "photo") + "). Ce nouveau collage prendra sa place.";
+    const liste = () => reste || photos.filter(p => !(sauter() && deja.includes(p)));
+    const maj = () => { const k = liste().length; go.disabled = !k; go.textContent = k ? "Coller sur " + pl(k, "photo") : "Aucune photo à traiter"; }; maj();
+    if(nd) q('input[name="saute"]').addEventListener("change", () => { q(".aps").innerHTML = ""; ap.hidden = false; maj(); });
     const close = () => { removeEventListener("beforeunload", guard); root.remove(); resolve(); };
     const guard = e => { if(running){ e.preventDefault(); e.returnValue = ""; } };
     addEventListener("beforeunload", guard);
     x.onclick = () => { if(running){ stop = true; x.disabled = true; x.textContent = "Arrêt après cette photo…"; return; } close(); };
+    /* aperçu sur trois photos réparties dans la sélection : rien n'est enregistré */
+    ap.onclick = async () => {
+      const L = liste(); if(running || !L.length) return; running = true; ap.hidden = true; go.disabled = true; const Z = q(".aps"); Z.innerHTML = "";
+      const E = [...new Set([0, L.length >> 1, L.length - 1])].map(i => L[i]);
+      for(const p of E){ if(stop) break; st.textContent = "Aperçu : " + p.name + "…"; let f = null;
+        try{ f = await loadFull(p.id); const q1 = Math.min(1, 700 / Math.max(f.bmp.width, f.bmp.height)), a = document.createElement("canvas"); a.width = Math.round(f.bmp.width * q1); a.height = Math.round(f.bmp.height * q1); a.getContext("2d").drawImage(f.bmp, 0, 0, a.width, a.height);
+          const r = await colleUne(c, p, f, t => { st.textContent = "Aperçu : " + t; }, cielSeul); let b = null;
+          if(r){ b = document.createElement("canvas"); const k = Math.min(1, 700 / Math.max(r.pv.width, r.pv.height)); b.width = Math.round(r.pv.width * k); b.height = Math.round(r.pv.height * k); b.getContext("2d").drawImage(r.pv, 0, 0, b.width, b.height); }
+          Z.appendChild(el("div", { class: "ap" }, [a, b || el("span", { text: "Pas de ciel : photo laissée telle quelle" })])); }
+        catch(e){ console.error(e); Z.appendChild(el("small", { text: p.name + " : aperçu impossible" })); }
+        try{ f && f.bmp.close && f.bmp.close(); }catch(e){} }
+      st.textContent = ""; running = false; if(stop){ close(); return; } maj();
+    };
     go.onclick = async () => {
-      const ua = !!(q('input[name="ua"]') && q('input[name="ua"]').checked), ug = !!(q('input[name="ug"]') && q('input[name="ug"]').checked);
-      if(!ua && !ug){ st.textContent = "Cochez au moins un type de réglages."; return; }
+      if(fait && !reste && !suite) return;
       const inp = q('input[name="who"]'); let who = inp ? inp.value.trim() : "Alexis";
       if(guest && who.length < 2){ st.textContent = "Indiquez votre nom (il s'affiche sous vos retouches)."; inp.focus(); return; }
       if(guest){ ALB.setGuestName && ALB.setGuestName(who); }
       else if(!admin){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Client") + " (client)"; }
-      const mode = guest ? "gcopy" : q('input[name="m"]:checked').value;
-      root.querySelectorAll("input").forEach(i => i.disabled = true);
-      running = true; go.disabled = true; x.textContent = "Arrêter"; q(".bar").hidden = false;
-      let ok = 0, ko = 0, k = 0, sans = 0; const dire = p => t => { st.textContent = "Photo " + k + "/" + n + " : " + p.name + " : " + t; }; const cielSeul = !ug && cielOn(c.P) && !adjChanged({ ...pasteP(c, true, false, 3, 2), ciel: null });
-      for(const p of photos){
-        if(stop) break;
-        k++; st.textContent = "Photo " + k + "/" + n + " : " + p.name + "…";
-        let f = null;
+      const mode = guest ? "gcopy" : q('input[name="m"]:checked').value, L = liste(), n = L.length, laisse = reste ? 0 : photos.length - n;
+      root.querySelectorAll("input").forEach(i => i.disabled = true); ap.hidden = true; q(".aps").innerHTML = "";
+      running = true; stop = false; go.hidden = true; x.disabled = false; x.onclick = () => { stop = true; x.disabled = true; x.textContent = "Arrêt après cette photo…"; }; x.textContent = "Arrêter"; q(".bar").hidden = false; q(".bar i").style.width = "0";
+      try{ veille = navigator.wakeLock && await navigator.wakeLock.request("screen"); }catch(e){}   /* l'écran du téléphone reste allumé */
+      let ok = 0, k = 0, sans = 0; const rates = [], lot = fait && ALB.lotLit && ALB.lotLit() || { le: Date.now(), ops: c.ops, mode, items: [] }, retente = fait; let serie = 0;
+      Object.assign(lot, { c, saute: sauter(), reste: L.map(p => p.id) }); suite = null; const garde = () => ALB.lotSet && ALB.lotSet(lot); garde();
+      for(const p of L){
+        if(stop || serie >= 3) break;
+        k++; const pid = p.id, pre = "Photo " + k + "/" + n + " : " + p.name; st.textContent = pre + "…"; let f = null;
         try{
           f = await loadFull(p.id);
-          const W = f.bmp.width, H = f.bmp.height, P = pasteP(c, ua, ug, W, H);
-          const pv = cropCanvas(drawGeo(f.bmp, P, Math.min(1, 1600 / Math.max(W, H))), P);
-          if(sujetOn(P) || (cielOn(P) && !cielDe(pv))){   /* ciel blanc ou sujet : il faut la carte des distances */
-            const q0 = Math.min(1, 1400 / Math.max(W, H)), t = document.createElement("canvas"); t.width = Math.round(W * q0); t.height = Math.round(H * q0); t.getContext("2d").drawImage(f.bmp, 0, 0, t.width, t.height);
-            const R = await carteDe(t, "colle|" + p.id + "|" + Date.now(), dire(p)); P.carte = R.cle;
-            if(cielSeul && !cielPale(pv.getContext("2d").getImageData(0, 0, pv.width, pv.height), carteVue(P))){ sans++; f.bmp.close && f.bmp.close(); q(".bar i").style.width = Math.round(k / n * 100) + "%"; continue; }   /* pas de ciel : photo laissée telle quelle */
+          const r = await colleUne(c, p, f, t => { st.textContent = pre + " : " + t; }, cielSeul);
+          if(!r) sans++;
+          else {
+            const { P, pv, flouter } = r, bmp = f.bmp, buf = f.buf, av = { desc: p.description || "", meta: p.imageMediaMetadata, prive: ALB.isPriv(p) };
+            const preview = { blob: await new Promise(z => pv.toBlob(z, "image/jpeg", .9)), w: pv.width, h: pv.height };
+            const o = { photo: p, mode, who, quiet: true, retente, lance: lot.le, ops: "réglages collés : " + opsText(P), preview,
+              makeFull: async () => { const cv = renderFull(flouter(bmp), P, true), blob = await encode(cv, buf); return { blob, data: await b64(blob), w: cv.width, h: cv.height }; } };
+            lot.encours = { id: pid, name: p.name, ...av, avant: mode !== "replace" ? ALB.copiesDe(pid) : [] }; garde();
+            if(await ALB.startSave(o) === false){ rates.push(p); serie++; }
+            else { ok++; serie = 0; (o.fait || []).forEach(z => lot.items.push({ from: z.from, id: z.id, name: p.name, ...av })); }
+            delete lot.encours;
           }
-          if(adjChanged(P)){ const g = pv.getContext("2d"), d = g.getImageData(0, 0, pv.width, pv.height); adjust(d, P); g.putImageData(d, 0, 0); }
-          const preview = { blob: await new Promise(r => pv.toBlob(r, "image/jpeg", .9)), w: pv.width, h: pv.height };
-          const bmp = f.bmp, buf = f.buf;
-          const res = await ALB.startSave({ photo: p, mode, who, quiet: true, ops: "réglages collés : " + opsText(P), preview,
-            makeFull: async () => { const cv = renderFull(bmp, P, true), blob = await encode(cv, buf); return { blob, data: await b64(blob), w: cv.width, h: cv.height }; } });
-          if(res === false) ko++; else ok++;
-        }catch(e){ console.error(e); ko++; }
+          if(!rates.includes(p)) lot.reste = lot.reste.filter(i => i !== pid);
+        }catch(e){ console.error(e); rates.push(p); serie++; }
+        garde();
         try{ f && f.bmp.close && f.bmp.close(); }catch(e){}
         q(".bar i").style.width = Math.round(k / n * 100) + "%";
       }
-      running = false;
-      st.textContent = (ok ? ok + " photo" + (ok > 1 ? "s" : "") + " retouchée" + (ok > 1 ? "s" : "") : "Aucune photo retouchée") + (ko ? ", " + ko + " échec" + (ko > 1 ? "s" : "") + " (photo d'origine inchangée)" : "") + (sans ? ", " + sans + " sans ciel (laissée" + (sans > 1 ? "s" : "") + " telle" + (sans > 1 ? "s" : "") + " quelle" + (sans > 1 ? "s" : "") + ")" : "") + (stop && k < n ? ", " + (n - k) + " non traitée" + (n - k > 1 ? "s" : "") : "") + "." + (mode === "gcopy" && ok ? " Elles sont dans l'onglet « Retouches des invités »." : "");
-      x.disabled = false; x.textContent = "Fermer"; x.onclick = close; go.hidden = true;
+      try{ veille && await veille.release(); }catch(e){} veille = null;
+      running = false; fait = true; reste = rates.concat(L.slice(k)); if(!reste.length) reste = null;
+      st.textContent = (ok ? pl(ok, "photo") + " retouchée" + (ok > 1 ? "s" : "") : "Aucune photo retouchée") + (rates.length ? ", " + pl(rates.length, "échec") : "") + (sans ? ", " + sans + " sans ciel (inchangée" + (sans > 1 ? "s" : "") + ")" : "") + (laisse ? ", " + laisse + " déjà retouchée" + (laisse > 1 ? "s" : "") + " laissée" + (laisse > 1 ? "s" : "") + " de côté" : "") + (k < n ? ", " + (n - k) + " non traitée" + (n - k > 1 ? "s" : "") : "") + "." + (serie >= 3 ? " Arrêt après 3 échecs de suite : vérifiez la connexion, puis touchez Reprendre." : "") + (mode === "gcopy" && ok ? " Elles sont dans l'onglet « Retouches des invités »." : "");
+      x.disabled = false; x.textContent = "Fermer"; x.onclick = close;
+      go.hidden = !reste; go.disabled = false; if(reste) go.textContent = "Reprendre (" + reste.length + ")";
+      const vieux = q("[data-un]"); if(vieux) vieux.remove();
+      if(admin && ALB.lotGet && ALB.lotGet() && lot.items.length){ const u = el("button", { "data-un": "", text: "↩︎ Annuler ce collage" }); q(".acts").insertBefore(u, x);
+        u.onclick = async () => { running = true; u.disabled = x.disabled = go.disabled = true; const R = await ALB.lotAnnule((a, b, nm) => { st.textContent = "Retour en arrière " + a + "/" + b + " : " + nm; }); running = false; x.disabled = false; go.hidden = true; if(R){ st.textContent = ALB.lotBilan(R); if(R.ko) u.disabled = false; else u.remove(); } }; }
+      if(!reste){ lot.reste = []; garde(); }
     };
   });
 }

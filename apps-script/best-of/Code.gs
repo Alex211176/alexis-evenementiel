@@ -500,7 +500,7 @@ function handle_(req) {
         return { ok: true, entries: journal_(album).filter(x => !req.name || x.name === req.name || x.newName === req.name) };
       case 'restore':
         if (role !== 'admin') return { ok: false, error: 'admin' };
-        return restore_(album, String(req.histId || ''), String(req.who || ''));
+        return restore_(album, String(req.histId || ''), String(req.who || ''), String(req.attendu || ''));
       case 'toggle':
         { const r = toggle_(album, String(req.fileId || ''), !!req.on, !!req.bw);
           if (r.ok) act_(album, { a: req.on ? 'best' : 'unbest', id: String(req.fileId), par: actQui_(role, req), r: role }); return r; }
@@ -702,10 +702,13 @@ function replaceFile_(album, file, blob, info) {
   const folder = file.getParents().next(), name = file.getName(), oldId = file.getId();
   const h = histFolder_(album), at = stamp_();
   const nf = folder.createFile(blob.setName(name));
-  nf.setDescription(JSON.stringify(recipe_({ retouche: true, par: info.who, role: info.role, le: at, ops: info.ops, precedent: oldId }, info.recette)));
+  /* ce qui appartient à la photo (privée, envoyée par un invité, défi…) suit la nouvelle version */
+  const avant = file.getDescription() || ''; let garde = {};
+  try { const d = JSON.parse(avant || '{}') || {}; ['retouche', 'par', 'role', 'le', 'ops', 'precedent', 'recette'].forEach(k => delete d[k]); garde = d; } catch (e) {}
+  nf.setDescription(JSON.stringify(recipe_({ ...garde, retouche: true, par: info.who, role: info.role, le: at, ops: info.ops, precedent: oldId }, info.recette)));
   file.moveTo(h);
   file.setName(at + ' — ' + name);
-  file.setDescription(JSON.stringify({ name: name, folder: folder.getId(), remplaceePar: nf.getId(), le: at }));
+  file.setDescription(JSON.stringify({ name: name, folder: folder.getId(), remplaceePar: nf.getId(), le: at, avant: avant }));
   repoint_(album, oldId, nf.getId(), name);
   return { nf: nf, histId: oldId, at: at };
 }
@@ -731,7 +734,8 @@ function save_(album, role, req) {
       const n = copyName_(folder, file.getName());
       const nf = folder.createFile(blob.setName(n));
       const at = stamp_();
-      nf.setDescription(JSON.stringify({ retouche: true, copieDe: id, par: who, role: role, le: at, ops: ops }));
+      let prive = false; try { prive = !!JSON.parse(file.getDescription() || '{}').prive; } catch (e) {}
+      nf.setDescription(JSON.stringify({ retouche: true, copieDe: id, par: who, role: role, le: at, ops: ops, ...(prive ? { prive: true } : {}) }));
       log_(album, { le: at, par: who, role: role, action: 'copie', name: file.getName(), newName: n, folder: folder.getName(), newId: nf.getId(), ops: ops });
       out.push({ from: id, id: nf.getId(), name: n });
     }
@@ -2216,10 +2220,10 @@ function delete_(album, role, req) {
     if (fname === HIST_NAME || fname === BEST_NAME || fname === '_apercus') return { ok: false, error: 'dossier' };
   }
   ids.forEach(id => {
-    const f = DriveApp.getFileById(id), folder = f.getParents().next(), name = f.getName(), at = stamp_();
+    const f = DriveApp.getFileById(id), folder = f.getParents().next(), name = f.getName(), at = stamp_(), avant = f.getDescription() || '';
     repoint_(album, id, null, name);
     f.moveTo(histFolder_(album)); f.setName(at + ' — ' + name);
-    f.setDescription(JSON.stringify({ name: name, folder: folder.getId(), supprimee: true, le: at }));
+    f.setDescription(JSON.stringify({ name: name, folder: folder.getId(), supprimee: true, le: at, avant: avant }));
     log_(album, { le: at, par: who, role: role, action: 'suppression', name: name, folder: folder.getName(), histId: id });
     out.push(id);
   });
@@ -2251,14 +2255,16 @@ function file_(album, id) {
 }
 
 /** Restaure une version de l'historique (la version actuelle est elle-même sauvegardée). */
-function restore_(album, histId, who) {
+function restore_(album, histId, who, attendu) {
   if (!/^[\w-]{10,}$/.test(histId)) return { ok: false, error: 'fichier' };
   const hf = DriveApp.getFileById(histId);
   const pf = hf.getParents().next(); if (pf.getName() !== HIST_NAME || pf.getParents().next().getId() !== album) return { ok: false, error: 'hors historique' };
   let meta = {}; try { meta = JSON.parse(hf.getDescription() || '{}'); } catch (e) {}
   if (!meta.name || !meta.folder) return { ok: false, error: 'version inconnue' };
   const folder = DriveApp.getFolderById(meta.folder);
-  const cur = folder.getFilesByName(meta.name);
+  /* annulation d'un collage : seulement si la version collée est toujours en place (sinon quelqu'un l'a retouchée depuis) */
+  if (attendu) { let a = null; try { a = inAlbum_(attendu, album); } catch (e) {} if (!a || a.getParents().next().getId() !== folder.getId()) return { ok: false, error: 'modifiee' }; }
+  const cur = attendu ? (f => { let n = 0; return { hasNext: () => !n, next: () => { n = 1; return f; } }; })(DriveApp.getFileById(attendu)) : folder.getFilesByName(meta.name);
   const blob = hf.getBlob();
   let res;
   if (cur.hasNext()) {
@@ -2268,6 +2274,7 @@ function restore_(album, histId, who) {
     res = folder.createFile(blob.setName(meta.name));
     log_(album, { le: stamp_(), par: who || 'Alexis', role: 'admin', action: 'restauration', name: meta.name, folder: folder.getName(), newId: res.getId(), depuis: histId });
   }
+  if (meta.avant !== undefined) res.setDescription(meta.avant);   // la version restaurée retrouve ses informations d'avant
   return { ok: true, id: res.getId(), ...state_(album) };
 }
 
