@@ -127,22 +127,57 @@ function carteVue(P){
 /* lecture adoucie entre les points de la carte (0-1) */
 const lisCarte = (V, W, H) => { const kx = V.w / W, ky = V.h / H; return (x, y) => { const u = clamp((x + .5) * kx - .5, 0, V.w - 1.01), v = clamp((y + .5) * ky - .5, 0, V.h - 1.01), a = u | 0, b = v | 0, p = u - a, q = v - b, i = b * V.w + a, D = V.d, e = V.w > 1 ? 1 : 0, f = V.h > 1 ? V.w : 0;
   return ((D[i] * (1 - p) + D[i+e] * p) * (1 - q) + (D[i+f] * (1 - p) + D[i+f+e] * p) * q) / 255; }; };
-/* plus on descend dans l'image, plus il faut être loin pour être du ciel (trouées dans les feuillages en haut, invités en blanc plus bas) */
-const limCiel = (lim, v) => Math.max(.06, lim * (1 - 1.7 * v));
-/* ciel blanc ou très pâle : clair, peu coloré, plus loin que les personnes, relié au haut de l'image */
+/* ciel blanc, gris ou très pâle : clair et peu coloré, comme une façade au soleil. Ce qui les sépare est la distance : le ciel est au plus loin de la carte, une façade jamais.
+   1) départ sur le ciel certain (distance nulle), relié au haut de l'image ; 2) sa couleur, lue sur place ; 3) les bords et les trouées des feuillages ne sont ajoutés que s'ils ont cette couleur. */
 const paleur = (r, g, b) => { const mx = Math.max(r, g, b), l = .2126 * r + .7152 * g + .0722 * b; return l < 135 ? 0 : smooth(135, 200, l) * (1 - smooth(.2, .38, (mx - Math.min(r, g, b)) / mx)); };
+const LOIN = .0035;
 function cielPale(img, V){
-  if(!V) return null; const W = img.width, H = img.height, a = img.data, q = Math.min(1, 400 / Math.max(W, H)), w = Math.max(2, Math.round(W * q)), h = Math.max(2, Math.round(H * q)), n = w * h, lim = clamp(V.min * .62, .1, .32), L = lisCarte(V, w, h);
-  const ok = new Uint8Array(n), Z = new Uint8Array(n), F = [], s = Math.max(2, Math.round(Math.max(w, h) * .014)), R = [], G = [], B = []; let nb = 0, bas = 0;
-  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ const i = (Math.min(H - 1, ((y + .5) / h * H) | 0) * W + Math.min(W - 1, ((x + .5) / w * W) | 0)) * 4; if(paleur(a[i], a[i+1], a[i+2]) > .5 && L(x, y) < limCiel(lim, y / h)) ok[y * w + x] = 1; }
-  for(let y = 0; y < Math.max(1, h * .05); y++) for(let x = 0; x < w; x++){ const j = y * w + x; if(ok[j] && !Z[j]){ Z[j] = 1; F.push(j); } }
-  while(F.length){ const j = F.pop(), x0 = j % w, y0 = (j / w) | 0; nb++; for(let y = Math.max(0, y0 - s); y <= Math.min(h - 1, y0 + s); y++) for(let x = Math.max(0, x0 - s); x <= Math.min(w - 1, x0 + s); x++){ const m = y * w + x; if(!Z[m] && ok[m]){ Z[m] = 1; F.push(m); } } }
-  if(nb < n * .01) return null;
-  const m = new Uint8Array(n), rang = new Uint32Array(h), e = 2;
-  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++) if(Z[y * w + x]){ rang[y]++; const i = (Math.min(H - 1, ((y + .5) / h * H) | 0) * W + Math.min(W - 1, ((x + .5) / w * W) | 0)) * 4; R.push(a[i]); G.push(a[i+1]); B.push(a[i+2]);
-    for(let v = Math.max(0, y - e); v <= Math.min(h - 1, y + e); v++) for(let u = Math.max(0, x - e); u <= Math.min(w - 1, x + e); u++) m[v * w + u] = 1; }
+  if(!V) return null; const W = img.width, H = img.height, a = img.data, q = Math.min(1, 400 / Math.max(W, H)), w = Math.max(2, Math.round(W * q)), h = Math.max(2, Math.round(H * q)), n = w * h, L = lisCarte(V, w, h);
+  const P = new Uint8Array(n), D = new Float32Array(n), Z = new Uint8Array(n), F = [], s = Math.max(2, Math.round(Math.max(w, h) * .014)), R = [], G = [], B = [], T = [0, 1, 2, 3].map(() => new Float32Array(n)); let nb = 0, bas = 0, np = 0;
+  const px = (x, y) => (Math.min(H - 1, ((y + .5) / h * H) | 0) * W + Math.min(W - 1, ((x + .5) / w * W) | 0)) * 4;
+  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ const i = px(x, y), j = y * w + x; D[j] = L(x, y); if(paleur(a[i], a[i+1], a[i+2]) > .5) P[j] = 1; }
+  const gagne = () => { while(F.length){ const j = F.pop(), x0 = j % w, y0 = (j / w) | 0; for(let y = Math.max(0, y0 - s); y <= Math.min(h - 1, y0 + s); y++) for(let x = Math.max(0, x0 - s); x <= Math.min(w - 1, x0 + s); x++){ const m = y * w + x; if(!Z[m] && P[m] && D[m] < LOIN){ Z[m] = 1; F.push(m); } } } };
+  for(let y = 0; y < Math.max(1, h * .05); y++) for(let x = 0; x < w; x++){ const j = y * w + x; if(P[j] && D[j] < LOIN && !Z[j]){ Z[j] = 1; F.push(j); } }
+  gagne();
+  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ const j = y * w + x; if(!Z[j]) continue; nb++; const i = px(x, y); T[3][j] = 1; for(let c = 0; c < 3; c++) T[c][j] = a[i+c]; R.push(a[i]); G.push(a[i+1]); B.push(a[i+2]); }
+  if(nb < n * .008) return null;
+  /* couleur du ciel sur place : moyenne large des points certains, étendue à toute l'image */
+  const med = v => v.sort((x, y) => x - y)[v.length >> 1], c = [med(R), med(G), med(B)], r = Math.max(3, Math.round(Math.max(w, h) * .05));
+  T.forEach(t => { for(let k = 0; k < 2; k++) moyenne(t, w, h, r); }); const loc = new Float32Array(n * 3); for(let j = 0; j < n; j++){ const u = T[3][j], e = u / (u + .02); for(let k = 0; k < 3; k++) loc[j*3+k] = c[k] + (u > 1e-5 ? T[k][j] / u - c[k] : 0) * e; }
+  const pareil = (r, g, b, j) => proche(r, g, b, loc[j*3], loc[j*3+1], loc[j*3+2]);
+  /* bords et trouées */
+  for(let j = 0; j < n; j++) if(P[j] && !Z[j]){ const i = px(j % w, (j / w) | 0); if(pareil(a[i], a[i+1], a[i+2], j) < .5) P[j] = 0; }
+  /* Près d'un bord franc (toit, bras, tête, feuille), la carte déborde un peu sur le ciel : le ciel avance donc, point par point et sur une courte distance, jusqu'au vrai contour de couleur, sinon il resterait un liseré blanc.
+     Une façade brûlée par le soleil a exactement la couleur du ciel, mais elle est derrière un contour et sa distance est unie : elle n'est pas prise. */
+  const lim = new Float32Array(n), X = new Float32Array(n), haut = (A, O, dx, r) => { for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ let v = 0; const q = dx ? x : y, t = dx ? w : h; for(let u = Math.max(0, q - r); u <= Math.min(t - 1, q + r); u++){ const z = A[dx ? y * w + u : u * w + x]; if(z > v) v = z; } O[y * w + x] = v; } };
+  haut(D, X, true, 3); haut(X, lim, false, 3);
+  const qf = Math.min(1, 1100 / Math.max(W, H)), wf = Math.max(2, Math.round(W * qf)), hf = Math.max(2, Math.round(H * qf)), m = new Float32Array(wf * hf), pas = new Uint8Array(wf * hf), rang = new Uint32Array(h), Lf = lisCarte(V, wf, hf), M = Math.max(2, Math.round(Math.max(wf, hf) * .02)), Q = [], pers = V.min * .8, trou = clamp(V.min * .62, .1, .32);
+  /* exactement la couleur du ciel voisin ? */
+  const egal = (i, j) => { const l = (a[i] + a[i+1] + a[i+2]) / 3, L0 = (loc[j*3] + loc[j*3+1] + loc[j*3+2]) / 3; return Math.abs(l - L0) < 7 && Math.abs(a[i] - a[i+2] - loc[j*3] + loc[j*3+2]) + Math.abs(a[i+1] - l - loc[j*3+1] + L0) * 2 < 5; };
+  const gros = (x, y) => Math.min(h - 1, ((y + .5) / hf * h) | 0) * w + Math.min(w - 1, ((x + .5) / wf * w) | 0), pf = (x, y) => (Math.min(H - 1, ((y + .5) / hf * H) | 0) * W + Math.min(W - 1, ((x + .5) / wf * W) | 0)) * 4;
+  const zone = new Float32Array(n); haut(Float32Array.from(Z), X, true, 3); haut(X, zone, false, 3); const large = new Float32Array(n); haut(zone, X, true, 6); haut(X, large, false, 6);
+  for(let y = 0, o = 0; y < hf; y++) for(let x = 0; x < wf; x++, o++) { const j = gros(x, y); if(!large[j]) continue; const d = Lf(x, y); if(d < LOIN ? zone[j] : d > .07 && d < trou && egal(pf(x, y), j)){ m[o] = 1; pas[o] = d < LOIN ? 1 : M; } }   /* le second cas : trouées dans les feuillages */
+  for(let y = 0, o = 0; y < hf; y++) for(let x = 0; x < wf; x++, o++) if(m[o] && ((x && !m[o-1]) || (x < wf - 1 && !m[o+1]) || (y && !m[o-wf]) || (y < hf - 1 && !m[o+wf]))) Q.push(o);
+  for(let k = 0; k < Q.length; k++){ const o = Q[k], x0 = o % wf, y0 = (o / wf) | 0; if(pas[o] > M) continue; for(let v = 0; v < 4; v++){ const x = x0 + (v === 0) - (v === 1), y = y0 + (v === 2) - (v === 3); if(x < 0 || y < 0 || x >= wf || y >= hf) continue; const u = y * wf + x; if(m[u]) continue; const j = gros(x, y), lm = lim[j], d = Lf(x, y), i = pf(x, y); if(!(paleur(a[i], a[i+1], a[i+2]) > .2)) continue;
+    if(!(d < pers && pas[o] * 2 <= M && egal(i, j)) && (d > lm * .85 || proche(a[i], a[i+1], a[i+2], loc[j*3], loc[j*3+1], loc[j*3+2], lm > .16 ? 2.6 : 1) < .3)) continue; m[u] = 1; pas[u] = pas[o] + 1; Q.push(u); } }
+  nb = 0; for(let y = 0; y < h; y++) for(let x = 0; x < w; x++) if(Z[y * w + x]){ rang[y]++; nb++; }
+  /* un point de plus, puis bord adouci */
+  { const B = m.slice(); for(let y = 0, o = 0; y < hf; y++) for(let x = 0; x < wf; x++, o++) if(!B[o] && ((x && B[o-1]) || (x < wf - 1 && B[o+1]) || (y && B[o-wf]) || (y < hf - 1 && B[o+wf]))) m[o] = 1; }
   let t = 0; for(let y = 0; y < h; y++){ t += rang[y]; if(t >= nb * .97){ bas = y + 1; break; } }
-  const med = v => v.sort((x, y) => x - y)[v.length >> 1]; return { w, h, m, bas: Math.max(.05, bas / h), c: [med(R), med(G), med(B)], lim };
+  return { w: wf, h: hf, m, bas: Math.max(.05, bas / h), c, loc, lim, gw: w, gh: h };
+}
+/* moyenne glissante sur place */
+function moyenne(a, w, h, r){
+  const L = new Float32Array(Math.max(w, h)), f = (o, p, n) => { let s = 0, k = 0; for(let i = 0; i < Math.min(r, n); i++){ s += a[o + i * p]; k++; } for(let i = 0; i < n; i++){ if(i + r < n){ s += a[o + (i + r) * p]; k++; } if(i - r - 1 >= 0){ s -= a[o + (i - r - 1) * p]; k--; } L[i] = s / k; } for(let i = 0; i < n; i++) a[o + i * p] = L[i]; };
+  for(let y = 0; y < h; y++) f(y * w, 1, w); for(let x = 0; x < w; x++) f(x, w, h);
+}
+/* même couleur que le ciel voisin ? la teinte compte plus que la clarté */
+const proche = (r, g, b, R, G, B, e = 1) => { const l = (r + g + b) / 3, M = (R + G + B) / 3, t = Math.abs((r - b) - (R - B)) + Math.abs((g - l) - (G - M)) * 2; return (1 - smooth(7, 20 * e, t)) * (1 - smooth(14, 40 * e, M - l)); };   /* e : tolérance, plus large sur les bords flous d'un sujet proche (mélange de ciel et de feuille) */
+/* part de ciel (0-1) d'un point : la zone d'abord, puis la clarté et la couleur du point */
+function partCiel(z, L, a, i, x, y, W, H){
+  const u = clamp((x + .5) / W * z.w - .5, 0, z.w - 1.001), v = clamp((y + .5) / H * z.h - .5, 0, z.h - 1.001), x0 = u | 0, y0 = v | 0, p = u - x0, q = v - y0, o = y0 * z.w + x0, w = z.w, m = (z.m[o] * (1 - p) + z.m[o+1] * p) * (1 - q) + (z.m[o+w] * (1 - p) + z.m[o+w+1] * p) * q;
+  if(m < .02) return 0; const k = paleur(a[i], a[i+1], a[i+2]) * m; if(!k) return 0; if(L(x, y) < LOIN) return k;
+  const j = Math.min(z.gh - 1, ((y + .5) / H * z.gh) | 0) * z.gw + Math.min(z.gw - 1, ((x + .5) / W * z.gw) | 0); return k * proche(a[i], a[i+1], a[i+2], z.loc[j*3], z.loc[j*3+1], z.loc[j*3+2], 2.6);
 }
 const rvb = ([l, u, v]) => [l + v, l - (.2126 * v + .0722 * u) / .7152, l + u];
 function cielBlancAdjust(img, C, V){
@@ -151,9 +186,8 @@ function cielBlancAdjust(img, C, V){
   const cib = base ? rvb([base[0], base[1] * sb, base[2] * sb]) : z.c, dose = C.ref ? f : C.bleu > 0 ? C.bleu : 0;
   /* multiplication : les bords de feuilles et de cheveux gardent leur dessin ; l'horizon reste plus clair */
   const K = z.c.map((v, i) => clamp(cib[i], 4, 255) / Math.max(60, v)), W = img.width, H = img.height, a = img.data, L = lisCarte(V, W, H);
-  for(let y = 0, i = 0; y < H; y++){ const li = Math.min(z.h - 1, ((y + .5) / H * z.h) | 0) * z.w, lm = limCiel(z.lim, y / H), d = dose * (1 - .6 * smooth(.1, 1, y / H / z.bas));
-    for(let x = 0; x < W; x++, i += 4){ if(!z.m[li + Math.min(z.w - 1, ((x + .5) / W * z.w) | 0)]) continue;
-      let k = paleur(a[i], a[i+1], a[i+2]); if(!k) continue; k *= 1 - smooth(lm - .02, lm + .04, L(x, y)); if(!k) continue;
+  for(let y = 0, i = 0; y < H; y++){ const d = dose * (1 - .6 * smooth(.1, 1, y / H / z.bas));
+    for(let x = 0; x < W; x++, i += 4){ const k = partCiel(z, L, a, i, x, y, W, H); if(!k) continue;
       for(let c = 0; c < 3; c++) a[i+c] *= 1 + ((1 + (K[c] - 1) * d) * g0 - 1) * k; } }
   return img;
 }
@@ -200,7 +234,7 @@ function toneLUT(e){
 /* zone de ciel lue sur les couleurs d'origine, avant tout réglage */
 function alphaCiel(img, V){
   const W = img.width, H = img.height, a = img.data, z = cielZone(img), p = z ? null : cielPale(img, V), o = new Uint8Array(W * H); if(!z && !p) return null; const Z = z || p, L = p && lisCarte(V, W, H);
-  for(let y = 0, i = 0, j = 0; y < H; y++){ const l = Math.min(Z.h - 1, ((y + .5) / H * Z.h) | 0) * Z.w, lm = p && limCiel(p.lim, y / H); for(let x = 0; x < W; x++, i += 4, j++) if(Z.m[l + Math.min(Z.w - 1, ((x + .5) / W * Z.w) | 0)]) o[j] = 255 * (z ? bleuite(a[i], a[i+1], a[i+2]) : paleur(a[i], a[i+1], a[i+2]) * (1 - smooth(lm - .02, lm + .04, L(x, y)))); }
+  for(let y = 0, i = 0, j = 0; y < H; y++){ const l = Math.min(Z.h - 1, ((y + .5) / H * Z.h) | 0) * Z.w; for(let x = 0; x < W; x++, i += 4, j++) if(p || Z.m[l + Math.min(Z.w - 1, ((x + .5) / W * Z.w) | 0)]) o[j] = 255 * (z ? bleuite(a[i], a[i+1], a[i+2]) : partCiel(p, L, a, i, x, y, W, H)); }
   return o;
 }
 /* zone dessinée (cercle, dégradé, pinceau), calculée en petit dans la photo d'origine puis tournée et recadrée comme elle */
