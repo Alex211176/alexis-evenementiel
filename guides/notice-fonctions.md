@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 41 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 42 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -17,7 +17,7 @@ Album déjà ouvert : recharger la page pour avoir la dernière version.
 
 Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauche de l'album.
 
-**Album de Céline et Virgile** : depuis le 28/12, le dossier Drive « Négatifs » est fermé. Un visiteur n'en voit que le nom, même avec le lien Drive. Alexis et les clients connectés y accèdent par la page ; ouvrir un négatif demande alors 10 à 25 secondes. **Les autres albums restent partagés par lien** : leurs négatifs sont masqués dans la page, mais encore lisibles dans Drive.
+**Album de Céline et Virgile** : depuis le 28/12, le dossier Drive « Négatifs » est fermé. Un visiteur n'en voit que le nom, même avec le lien Drive. Alexis et les clients connectés y accèdent par la page ; ouvrir un négatif dans l'éditeur demande alors environ 30 secondes (36 s mesurées). **Les autres albums restent partagés par lien** : leurs négatifs sont masqués dans la page, mais encore lisibles dans Drive.
 
 ## 2. La galerie
 
@@ -119,13 +119,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 41 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 42 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 42 | Négatif réservé chargé en quatre morceaux à la fois, avec progression |
 | 41 | Curseurs du Portrait presque deux fois plus rapides (environ 150 → 80 ms par image sur un appareil lent simulé), résultat identique au pixel près |
 | 40 | Dossier Négatifs fermé : bouton Original et retouche depuis le négatif aussi pour les photos dont le négatif est dans « Rejetés » |
 | 37-39 | Négatifs fermés au public : réservés à Alexis et aux clients connectés, servis après vérification du mot de passe |
