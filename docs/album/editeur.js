@@ -658,7 +658,8 @@ async function findFaces(c, fin){
   const W = c.width, H = c.height, out = [], tile = document.createElement("canvas");
   const rec = (a, b) => { const ix = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)), iy = Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)); return ix * iy / Math.min(a.w * a.h, b.w * b.h); };
   const run = (sx, sy, sw, sh, K) => { const k = K || Math.min(1.6, 900 / Math.max(sw, sh)); tile.width = Math.round(sw * k); tile.height = Math.round(sh * k);
-    tile.getContext("2d").drawImage(c, sx, sy, sw, sh, 0, 0, tile.width, tile.height);
+    const tg = tile.getContext("2d"); if(sx < 0 || sy < 0 || sx + sw > W || sy + sh > H){ tg.fillStyle = "#777"; tg.fillRect(0, 0, tile.width, tile.height); }
+    tg.drawImage(c, sx, sy, sw, sh, 0, 0, tile.width, tile.height);
     try{ (fl.detect(tile).faceLandmarks || []).forEach(lm => { let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
       lm.forEach(q => { if(q.x < x0) x0 = q.x; if(q.x > x1) x1 = q.x; if(q.y < y0) y0 = q.y; if(q.y > y1) y1 = q.y; });
       const f = { x0: (sx + x0 * sw) / W, y0: (sy + y0 * sh) / H, x1: (sx + x1 * sw) / W, y1: (sy + y1 * sh) / H }; f.w = f.x1 - f.x0; f.h = f.y1 - f.y0; f.lm = lm.map(q => [(sx + q.x * sw) / W, (sy + q.y * sh) / H]);
@@ -674,6 +675,19 @@ async function findFaces(c, fin){
       const v = out.splice(n).find(o => rec(o, f) > .5); if(v) out.push(v); } }
   const iou = (a, b) => { const ix = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)), iy = Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)), I = ix * iy; return I / Math.min(a.w * a.h, b.w * b.h); };
   const keep = []; out.sort((a, b) => b.w * b.h - a.w * a.h).forEach(f => { if(!keep.some(k => iou(k, f) > .35)) keep.push(f); });
+  /* second détecteur (celui de « Où j'apparais ») : il voit les visages tournés ; chacun est repris en gros plan à plusieurs tailles.
+     Vrai profil, sans repères possibles : gardé seulement s'il est net et assez grand, pour la peau seule (f.profil). Sans connexion : résultat d'avant. */
+  if(fin){ let D = []; try{ D = await (await import("./visages.js?v=6")).reperer(c); }catch(e){ console.warn("second détecteur", e); }
+    const q = 1600 / Math.max(W, H);
+    for(const d of D){ const [a, b, e, g] = d.b, w = e - a, h = g - b, cx = (a + e) / 2, cy = (b + g) / 2, m = Math.max(w, h); if(w * q < 32) continue;
+      if(keep.some(f => cx / W > f.x0 && cx / W < f.x1 && cy / H > f.y0 && cy / H < f.y1)) continue;
+      const boite = { x0: a / W, y0: b / H, x1: e / W, y1: g / H, w: w / W, h: h / H }, n = out.length; let v = null;
+      for(const [z, t] of [[1.5, 448], [2, 320], [2.6, 448], [1.5, 256], [3.2, 640]]){ const k = m * z; run(cx - k / 2, cy - k / 2, k, k, t / k);
+        v = out.splice(n).find(f => rec(f, boite) > .5 && f.w < boite.w * 1.8 && f.w > boite.w * .55 && f.h < boite.h * 1.6); if(v) break; }
+      if(!v && d.s >= .78 && w * q >= 45) v = Object.assign(boite, { profil: d.p.map(p => [p[0] / W, p[1] / H]) });
+      if(v && !keep.some(k => iou(k, v) > .35)) keep.push(v);
+      await new Promise(r => setTimeout(r)); }
+    keep.sort((a, b) => b.w * b.h - a.w * a.h); }
   return keep;
 }
 /* Moyenne linéaire de la peau (centre des joues) des visages, pondérée par leur taille. */
@@ -1172,7 +1186,7 @@ export async function openEditor(photo){
     else if(ED.tab === "visage"){
       root.querySelector('.tab[data-t="rap"]').classList.add("on"); const F = VISG[srcK()], V = ED.P.visage || { peau: 0, yeux: 0, dents: 0 }, def = { peau: 35, yeux: 25, dents: 25 };
       [["peau", "Peau"], ["yeux", "Yeux"], ["dents", "Dents"]].forEach(([k, n]) => { const s = slider(0, 100, 1, Math.round(V[k] * 100), v => v ? String(v) : "non", v => { ED.P.visage = { ...V, ...(ED.P.visage || {}), [k]: v / 100 }; }, null, () => { ED.P.visage = { ...V, ...(ED.P.visage || {}), [k]: def[k] / 100 }; return def[k]; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: n })); if(F && !F.length) s.querySelector("input").disabled = true; tools.appendChild(s); });
-      tools.append(el("p", { style: "margin:2px 18px 6px;color:#888;font-size:12px;text-align:center", text: !F ? "Recherche des visages…" : F.length ? F.length + (F.length > 1 ? " visages reconnus" : " visage reconnu") + ". Les traits et le grain de la peau ne changent pas." : "Aucun visage reconnu sur cette photo." }),
+      tools.append(el("p", { style: "margin:2px 18px 6px;color:#888;font-size:12px;text-align:center", text: !F ? "Recherche des visages…" : F.length ? F.length + (F.length > 1 ? " visages reconnus" : " visage reconnu") + (F.some(f => f.profil) ? " (" + F.filter(f => f.profil).length + " de profil : peau seulement)" : "") + ". Les traits et le grain de la peau ne changent pas." : "Aucun visage reconnu sur cette photo." }),
         el("div", { class: "row", style: "justify-content:center" }, [...(visageOn(ED.P) ? [el("button", { class: "chip", text: "Retirer", on: { click: () => { if(occupe) return; snap(); delete ED.P.visage; ED.tab = "rap"; buildTools(); redraw(); } } })] : []), el("button", { class: "chip on", text: "Terminé", on: { click: () => { ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); } } })]));
     }
     else if(ED.tab === "masque"){

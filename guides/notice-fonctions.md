@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 43 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 44 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -17,7 +17,9 @@ Album déjà ouvert : recharger la page pour avoir la dernière version.
 
 Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauche de l'album.
 
-**Album de Céline et Virgile** : depuis le 28/12, le dossier Drive « Négatifs » est fermé. Un visiteur n'en voit que le nom, même avec le lien Drive. Alexis et les clients connectés y accèdent par la page ; ouvrir un négatif dans l'éditeur demande alors environ 15 à 25 secondes de chargement. **Les autres albums restent partagés par lien** : leurs négatifs sont masqués dans la page, mais encore lisibles dans Drive.
+**Dossiers Drive fermés depuis le 28/12** : « Négatifs » des trois albums qui en ont un (Céline et Virgile, Mathilde et Romain, Sophie et Lilian), et « _historique » de Céline et Virgile. Un visiteur n'en voit que le nom, même avec le lien Drive. Par la page, Alexis et les clients connectés gardent les négatifs ; seul Alexis garde les anciennes versions. Ouvrir un négatif dans l'éditeur demande 15 à 25 secondes de chargement.
+
+**Encore lisibles par lien Drive** : les dossiers « _historique » des autres albums. Un futur dossier « Négatifs » sera à fermer lui aussi : dans Drive, Partager > roue dentée > « Limiter l'accès ».
 
 ## 2. La galerie
 
@@ -97,7 +99,8 @@ Passer le doigt sur l'objet, ombre comprise. **Tout remettre**, **Terminé**.
 
 **Portrait**
 Peau, Yeux, Dents, sur tous les visages reconnus, sans déformer les traits. La v32 reconnaît beaucoup mieux les groupes et les petits visages.
-*Limites* : un visage de plein profil ou très flou est encore ignoré ; « aucun visage » ne se sait qu'après la recherche.
+Depuis la v44, les visages tournés sont reconnus aussi ; un vrai profil ne reçoit que la correction de la peau (yeux et dents intacts), et l'éditeur le précise.
+*Limites* : quelques visages très flous, cachés ou de dos restent ignorés ; « aucun visage » ne se sait qu'après la recherche.
 
 **Masques**
 Sujet, Arrière-plan, Ciel (automatiques) · Cercle, Dégradé, Pinceau (dessinés). **Voir la zone**, **Inverser**, plusieurs masques possibles.
@@ -119,13 +122,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 43 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 44 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 44 | Portrait : visages tournés et de profil. Sur 40 photos d'essai, 147 visages repérés sur 163, contre 91 avant |
 | 43 | Anciennes versions servies à Alexis seul, même quand leur dossier Drive est fermé |
 | 42 | Négatif réservé chargé en quatre morceaux à la fois, avec progression |
 | 41 | Curseurs du Portrait presque deux fois plus rapides (environ 150 → 80 ms par image sur un appareil lent simulé), résultat identique au pixel près |
