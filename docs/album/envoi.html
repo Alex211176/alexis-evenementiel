@@ -553,7 +553,7 @@ function onglets(){
     const gr = (t, l) => l.length ? `${t ? `<p>${t}</p>` : ""}<div class="g" style="grid-template-columns:repeat(${l.length < 5 ? l.length : l.length < 7 ? 3 : 4},1fr)">${l.map(b).join("")}</div>` : "";
     const ph = L.filter(k => ONG[k][4]), au = L.filter(k => !ONG[k][4]), html = L.length < 5 ? gr("", L) : gr(FINI ? "" : "Prendre une photo", ph) + gr("Et aussi", au);
     if(sig !== html){ sig = html; nav.innerHTML = html; bar.innerHTML = "<div>" + L.map(b).join("") + "</div>"; }
-    CH.ici = vu === "chx"; if(CH.ici && av !== "chx" && CH.ouvre) CH.ouvre(); };
+    if(vu === "bnx" && av !== "bnx" && BN.lire) setTimeout(BN.lire, 0); CH.ici = vu === "chx"; if(CH.ici && av !== "chx" && CH.ouvre) CH.ouvre(); };
   CH.maj = maj;
   const va = k => { cible = k; maj(); try{ history.replaceState(history.state, "", "#" + ONG[k][3]); }catch(e){}
     const y = nav.getBoundingClientRect().top + scrollY - 6; scrollTo({ top: y, behavior: scrollY > y ? "auto" : "smooth" }); };
@@ -573,7 +573,7 @@ const accTxt = {
   pbs: () => ["Le photobooth", "Choisissez un cadre et souriez : votre téléphone devient un photobooth." + (window.IMP ? " Vos photos peuvent être imprimées sur place." : "")],
   dfx: () => ["Les défis photo", "Je vous donne un modèle, à vous de le reproduire. Votez ♥ pour vos préférées."],
   msx: c => ["Les missions photo", (c.missions.mode === "tables" ? "À relever avec votre table" : "À relever chacun pour soi") + ", en photo ou en courte vidéo, pour marquer des points."],
-  bnx: () => ["Le jeu des binômes", "Retrouvez la personne qui va avec votre étiquette, puis prenez-vous en photo ensemble."],
+  bnx: c => ["Le jeu des binômes", c.binomes && c.binomes.num ? "Recevez votre carte sur votre téléphone, puis retrouvez la personne qui va avec." : "Retrouvez la personne qui va avec votre étiquette, puis prenez-vous en photo ensemble."],
   moi: () => ["Où j'apparais", "Un selfie, et la page retrouve les photos où l'on vous voit."],
   chx: () => ["Le chat", "Discutez avec tous les invités."],
   voc: () => ["Le livre d'or", "Laissez un mot par écrit, en vocal ou en vidéo."],
@@ -616,6 +616,7 @@ async function form(){
       /* 🖼 fonds photobooth changés depuis la dernière visite (réimport, case corrigée) : on prend aussitôt les nouveaux */
       const sig = L => JSON.stringify((L || []).map(t => [t.id, t.slots]));
       window.IMP = f.imp || null;
+      if(!FINI && !$("pbm") && JSON.stringify(f.binomes || null) !== JSON.stringify(avant.binomes || null)){ if(f.binomes) binome(f.binomes); else if($("bnx")) $("bnx").remove(); }   // 🎭 papier ↔ numérique changé depuis la dernière visite
       if(sig(f.tpl) !== sig(window.TPLG)){ window.TPLG = f.tpl || []; TPLIMG.clear(); if($("pbm") && !PB.busy){ PB.t = null; pbChoix(); } } }
       else if(f.error === "lien"){ store.set(CK, ""); location.reload(); } }); }
   else { chk = await chkP; garde(chk); }
@@ -900,18 +901,65 @@ function eclair(){
    Un fond photobooth est prêt → prise de photo dans le cadre (pbBin) ; sinon l'appareil photo du téléphone.
    Dans les deux cas la photo va dans l'onglet « Binômes » et sur l'écran, et ne s'imprime que si on le demande. */
 function binome(B){
-  const box = document.createElement("section"); box.className = "moi"; box.id = "bnx"; $("m").appendChild(box);
+  const box = $("bnx") || document.createElement("section"); box.className = "moi"; box.id = "bnx"; if(!box.parentNode) $("m").appendChild(box);
+  if(B.num) return binNum(B, box);
   const cadres = () => (window.TPLG || []).some(t => t.slots && t.slots.length);
   if(B.preuve === "photobooth" && !cadres()){ box.innerHTML = `<h2>🎭 Jeu des binômes</h2><p>Vous avez retrouvé votre binôme ? Bravo ! Filez ensemble au <b>photobooth</b> pour immortaliser la rencontre 📸</p>`; return; }
-  box.innerHTML = `<h2>🎭 Jeu des binômes</h2><p>Montrez vos étiquettes et prenez-vous en photo : elle passera sur l'écran !</p>
+  box.innerHTML = `<h2>🎭 Jeu des binômes</h2><p>Montrez vos étiquettes et prenez-vous en photo : elle passera sur l'écran !</p>${BINPH}`;
+  binPhoto();
+}
+const BINPH = `
     <button class="btn" type="button" id="bnB" style="margin-top:14px">📸 Prendre la photo</button><input type="file" id="bnF" accept="image/*" capture="environment" hidden><p class="note" id="bnSt" aria-live="polite"></p>`;
+function binPhoto(){
+  const cadres = () => (window.TPLG || []).some(t => t.slots && t.slots.length);
   $("bnB").onclick = () => { $("bnSt").textContent = ""; if(cadres()) return pbBin(); $("bnF").value = ""; $("bnF").click(); };
   $("bnF").onchange = async () => { const f = $("bnF").files[0]; if(!f) return; $("bnSt").textContent = "Envoi de votre photo…";
     try{ const bmp = await createImageBitmap(f), k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
       c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); const bl = await new Promise(r => c.toBlob(r, "image/jpeg", .9));
-      const j = await putFile({ action: "guestput", who: binWho(), name: "binome-" + Date.now() + ".jpg", mime: "image/jpeg", binome: "", data: toB64(await bl.arrayBuffer()) });
+      const j = await putFile({ action: "guestput", who: binWho(), name: "binome-" + Date.now() + ".jpg", mime: "image/jpeg", binome: BN.nom, data: toB64(await bl.arrayBuffer()) });
       if(!j || !j.ok) throw new Error(j && j.error || "réseau"); if(j.queued){ $("bnSt").textContent = "⏳ Pas de réseau pour l'instant : votre photo est gardée sur le téléphone et partira toute seule dès que la connexion revient."; return; } $("bnSt").textContent = "✓ Bravo ! Votre photo est envoyée 🎉"; }
     catch(err){ $("bnSt").textContent = "Envoi impossible (" + err.message + "). Réessayez."; } };
+}
+/* 📱 binômes tout numérique : la carte arrive sur le téléphone (carte-binome.js), gardée hors réseau ; relue régulièrement car un partenaire peut changer à la fin de la distribution.
+   Une carte par joueur : « Un proche » en ajoute une sur le même téléphone (enfant, batterie vide…). */
+const BN = { nom: "", d: { e: "", cartes: [] } };
+function binNum(B, box){
+  const K = "bn_" + album, KO = "bno_" + album, d = () => BN.d; try{ BN.d = Object.assign({ e: "", cartes: [] }, JSON.parse(store.get(K) || "{}")); }catch(e){}
+  const photo = B.preuve !== "non" && (B.preuve !== "photobooth" || (window.TPLG || []).some(t => t.slots && t.slots.length)); let sig = "", occupe = false, tm = 0, err = "";
+  const js = () => window.CARTE ? Promise.resolve() : new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "carte-binome.js?v=1"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  const O = { cartes: () => d().cartes, titre: () => d().titre, ajout: () => { CARTE.ferme(); ajoute(); }, ferme: () => { store.set(KO, ""); draw(); box.scrollIntoView({ block: "nearest" }); },
+    photo: photo && (c => { BN.nom = nomG(c); $("bnB").click(); }),
+    trouve: async c => { if(!confirm("Vous avez retrouvé " + c.a.join(", ") + " ?")) return; try{ const r = await call({ action: "bintrouve", sec: rvSec(), i: c.i }); if(!r.ok) throw 0; recu(r); CARTE.dessine(); CARTE.message("🎉 Bravo, le groupe est réuni !" + (photo ? " Prenez-vous en photo." : "")); }catch(e){ CARTE.message("Pas de réseau pour l'instant. Réessayez dans un moment."); } } };
+  const nomG = c => [c.p].concat(c.a.map(x => x.replace(/ \(×\d+\)$/, "").replace(/^ton double /, ""))).join(", ").slice(0, 120);
+  const montre = async (geste, i) => { try{ await js(); }catch(e){ err = "La carte n'a pas pu s'ouvrir. Réessayez."; sig = ""; return draw(); } store.set(KO, "1"); CARTE.ouvre(O, geste, i); };
+  const draw = () => { const L = d().cartes, s = JSON.stringify([d().e, L, occupe, err]); if(s === sig) return; sig = s; const st = $("bnSt") ? $("bnSt").textContent : "";
+    const deux = B.sep, btn = (enf, t, cl) => `<button class="btn${cl || ""}" type="button" data-bj="${enf}"${occupe ? " disabled" : ""} style="margin-top:12px">${occupe ? "⏳ Votre carte arrive…" : t}</button>`;
+    box.innerHTML = `<h2>🎭 Jeu des binômes</h2>` + (L.length ? `<p>${L.every(c => c.f) ? "Bravo, vous avez retrouvé votre binôme 🎉" : `Vous êtes <b style="font-weight:500">${L.map(c => esc(c.p)).join("</b> et <b style=\"font-weight:500\">")}</b>. Montrez votre carte autour de vous et trouvez qui va avec !`}</p>
+        <button class="btn" type="button" data-bv style="margin-top:14px">🎭 Voir ma carte en plein écran</button><p class="note">L'écran reste allumé tant que la carte est affichée. Montez la luminosité pour qu'on la voie de loin.</p>
+        ${d().e && L.length < 6 ? `<div id="bnP"><button class="btn alt" type="button" data-bp style="margin-top:8px">＋ Une carte pour un proche sans téléphone</button></div>` : ""}`
+      : d().e ? `<p>Vous allez recevoir la carte d'un personnage. À vous de retrouver la personne qui va avec !</p>${deux ? btn(0, "🎭 Je suis adulte ou ado") + btn(1, "👶 J'ai entre 4 et 10 ans", " alt") : btn(0, "🎭 Recevoir ma carte")}`
+      : `<p>Le jeu n'a pas encore commencé. Restez sur cet onglet : le bouton pour recevoir votre carte apparaîtra ici.</p>`)
+      + (err ? `<p class="note err" role="alert">${esc(err)}</p>` : "")
+      + (L.length ? (photo ? `<p style="margin-top:22px">📸 Une fois réunis, prenez-vous en photo avec une carte affichée : elle passera sur l'écran !</p>${BINPH}` : B.preuve === "photobooth" ? `<p style="margin-top:22px">Une fois réunis, filez ensemble au <b>photobooth</b> 📸</p>` : "") : "");
+    if($("bnB")){ binPhoto(); $("bnSt").textContent = st; } };
+  const recu = r => { if(!r || !r.ok) return; const av = d().cartes; if(r.t === d().t) for(const c of r.cartes){ const a = av.find(x => x.i === c.i);
+      if(a && window.CARTE && CARTE.ouverte){ if(a.p !== c.p || a.id !== c.id){ CARTE.montre(r.cartes.indexOf(c)); BN.d = r; CARTE.dessine(); CARTE.message("🔄 Nouvelle carte ! Vous êtes maintenant " + c.p, 9000); try{ navigator.vibrate && navigator.vibrate([200, 100, 200]); }catch(e){} }
+        else if(a.a.join() !== c.a.join()) setTimeout(() => CARTE.ouverte && CARTE.message("🔄 Vos partenaires ont changé : " + c.a.join(", "), 9000), 0); } }
+    const ch = JSON.stringify(av) !== JSON.stringify(r.cartes); BN.d = r; if(r.cartes[0]) BN.nom = nomG(r.cartes[0]); store.set(K, JSON.stringify(r)); if(ch && window.CARTE && CARTE.ouverte) CARTE.dessine(); draw(); };
+  const joindre = async (i, enf) => { if(occupe) return; occupe = true; err = ""; draw(); let r = null;
+    for(let t = 0; t < 8; t++){ try{ r = await call({ action: "binjoin", sec: rvSec(), i, enf }); }catch(e){ r = { ok: false, error: "réseau" }; } if(r.ok || !/^(attente|réseau)$/.test(r.error)) break; await new Promise(k => setTimeout(k, 1200 + Math.random() * 2500)); }   // tout le monde rejoint en même temps : on insiste
+    occupe = false; if(!r.ok){ err = r.error === "ferme" ? "Le jeu n'est pas ouvert pour le moment." : r.error === "complet" ? "Toutes les cartes sont distribuées." : "Pas de réseau pour l'instant. Réessayez dans un moment."; sig = ""; draw(); return; }
+    recu(r); montre(true, Math.max(0, d().cartes.findIndex(c => c.i === i))); };
+  const ajoute = () => { const i = Math.max(-1, ...d().cartes.map(c => c.i)) + 1; if(!B.sep) return joindre(i, 0); if(!$("bnP")) return; $("bnP").innerHTML = `<p style="margin-top:14px">Cette carte est pour :</p><button class="btn alt" type="button" data-ba="0" style="margin-top:8px">Un adulte ou un ado</button><button class="btn alt" type="button" data-ba="1" style="margin-top:8px">👶 Un enfant de 4 à 10 ans</button>`; $("bnP").scrollIntoView({ block: "center" }); };
+  box.onclick = e => { const b = e.target.closest("button"); if(!b) return; const x = b.dataset;
+    if(x.bj != null) return joindre(0, +x.bj);
+    if(x.ba != null) return joindre(Math.max(-1, ...d().cartes.map(c => c.i)) + 1, +x.ba);
+    if("bp" in x) return ajoute(); if("bv" in x) return montre(true); };
+  /* lecture : souvent tant que la carte peut encore changer, rarement ensuite ; jamais quand on n'est ni sur la carte ni sur l'onglet */
+  const lire = async () => { clearTimeout(tm); if(!document.hidden && ((window.CARTE && CARTE.ouverte) || box.classList.contains("vu") || !box.closest(".ong"))){ try{ recu(await call({ action: "binget", sec: rvSec() })); }catch(e){} }
+    const L = d().cartes, calme = L.length && L.every(c => c.f || c.ok || d().e === "c"); tm = setTimeout(lire, (calme ? 45e3 : 14e3) * (1 + Math.random() * .5)); };
+  BN.lire = lire; draw(); lire(); js().then(() => { if(store.get(KO) && d().cartes.length && !$("pbm")) montre(false); }).catch(() => {});   // page rechargée ou téléphone rallumé : la carte revient
+  document.addEventListener("visibilitychange", () => { if(!document.hidden && box.isConnected) lire(); });
 }
 const binWho = () => { const w = ($("who") && $("who").value.trim()) || store.get("invite_nom") || ""; return w.length < 2 ? "Un binôme" : w; };
 /* 🎯 missions photo : ouvertes une à une (rythme choisi par les clients), relevées par table (QR de la table) ou chacun pour soi */
@@ -1287,7 +1335,7 @@ function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.
     PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: a.le }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
   (async () => { const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
     const who = a.bin ? binWho() : pbWho();   // 🖨 le montage part tout de suite (écran + impression) ; les prises brutes suivent, dans un 2e envoi
-    try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0 } }); outRun();
+    try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "" } }); outRun();
       await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
 addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul
@@ -1316,7 +1364,7 @@ async function outPost(it, b){
 async function outPas(it){
   if(it.b){ const j = await outPost(it, it.b); if(it.rv){ await outDel(it); rvSuite(it, j); return true; } }
   else if(it.pb){ const x = it.pb, le = x.le || it.le;   // noms fixes : un envoi arrivé mais dont la réponse s'est perdue n'est pas enregistré (ni imprimé) deux fois
-    if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", ...(x.bin ? { binome: "" } : { pb: 1, orig: x.orig || "" }), imp: x.imp || 0, data: x.c });
+    if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", ...(x.bin ? { binome: x.binN || "" } : { pb: 1, orig: x.orig || "" }), imp: x.imp || 0, data: x.c });
       if(j && j.id && x.tk) PBID[x.tk] = j.id; x.fait = 1; x.c = ""; }
     else if(x.shots.length){ const j = await outPost(it, { action: "guestput", who: x.who, name: "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, mont: x.prem ? 0 : 1, data: x.shots[0] });
       if(j === null) x.shots = []; else { x.prem = 1; x.shots.shift(); } }

@@ -499,7 +499,7 @@ window.JEUX = (() => {
     const TAILLE = n => ["", "", "Duo", "Trio", "Quatuor", "Quintette", "Sextuor"][n] || n + " personnages";
     const nrm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
     const sv = saver(E, j, "bin", (a, b) => [diff(a.on, b.on, id => (byId[id] || {}).nom || id), JSON.stringify(a.duos) !== JSON.stringify(b.duos) ? "duos perso : " + (b.duos || []).join(" ; ") : "",
-      a.titre !== b.titre ? "titre : " + b.titre : "", a.eviter !== b.eviter ? "à éviter : " + b.eviter : "", a.preuve !== b.preuve ? "preuve : " + b.preuve : ""].filter(Boolean).join(" · "));
+      a.titre !== b.titre ? "titre : " + b.titre : "", a.eviter !== b.eviter ? "à éviter : " + b.eviter : "", a.preuve !== b.preuve ? "preuve : " + b.preuve : "", a.format !== b.format ? "cartes : " + (b.format === "num" ? "sur téléphone" : "papier") : ""].filter(Boolean).join(" · "));
     const dis = lock ? " disabled" : "";
     const titreDef = (f.titre || "") + (f.date ? " – " + E.fdate(f.date, { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
     app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">🎭 Jeu des binômes</h1>
@@ -513,7 +513,10 @@ window.JEUX = (() => {
           .map(([v, l]) => `<label class="chip${J.preuve === v ? " on" : ""}"><input type="radio" name="jxpv" value="${v}"${J.preuve === v ? " checked" : ""}${dis}>${l}</label>`).join("")}</div>
         <small style="display:block;color:var(--soft);margin-top:6px">${J.preuve === "lien" ? "Les binômes se prennent en photo avec leurs étiquettes (dans un cadre photobooth s'il y en a un) : elle passe sur l'écran." : J.preuve === "photobooth" ? "Le lien invités ouvre le photobooth s'il a un cadre, sinon il les invite à y filer ensemble." : "Rien n'est proposé sur le lien invités."}</small></div>`; })()}
       <div class="jx-cnt" id="jxcnt"></div>
-      ${pdfBox(E, j, "bin")}
+      ${j.role === "admin" ? `<div class="card priv"><b style="font-weight:400">Les cartes</b><small style="display:block;color:var(--soft);margin:2px 0 8px">Le papier et le numérique partent des mêmes personnages.</small>
+        <div class="chips" id="jxfm">${[["", "🖨️ Cartes papier"], ["num", "📱 Tout numérique"]].map(([v, l]) => `<label class="chip${(J.format || "") === v ? " on" : ""}"><input type="radio" name="jxfm" value="${v}"${(J.format || "") === v ? " checked" : ""}>${l}</label>`).join("")}</div>
+        ${J.format === "num" ? `<small style="display:block;color:var(--soft);margin:8px 0">Chaque invité reçoit sa carte en plein écran dans l'onglet Binômes de la page invités. Tu ouvres la distribution, puis tu la déclares complète, depuis la télécommande. S'il reste une personne seule, tu choisis de jouer avec elle ou de la placer dans un groupe. Les personnages sont figés à l'ouverture.${(j.jeux.choix || {}).bin === "oui" ? "" : " <b>Il faut aussi que le jeu soit retenu (« Oui » en haut de cette page).</b>"}</small><a class="btn sm" target="_blank" href="/album/telecommande.html?g=${encodeURIComponent(E.G)}&t=${encodeURIComponent(f.titre || "")}#binomes">📱 Ouvrir la télécommande</a>` : ""}</div>` : J.format === "num" ? `<div class="card"><b style="font-weight:400">📱 Cartes sur téléphone</b><small style="display:block;color:var(--soft)">Le jour J, chaque invité recevra sa carte sur son téléphone, avec le lien invités. Rien à imprimer.</small></div>` : ""}
+      ${J.format === "num" && j.role !== "admin" ? "" : pdfBox(E, j, "bin")}
       ${syncBox(E, j, "bin")}
       <div class="card">${lock ? "" : `<div class="row" style="justify-content:flex-end;gap:6px;margin-bottom:8px"><button class="btn sm pri" id="jxcompl" hidden></button><button class="btn sm" id="jxreset">↺ Présélection d'Alexis</button><button class="btn sm" id="jxvide">🗑 Tout vider et recommencer</button></div>`}${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
         return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span>${j.role === "admin" && x.id ? `<button type="button" class="jx-mu priv-in" data-tredit="${E.esc(x.id)}" title="Modifier ce groupe (ta trame)" style="flex:none">✎</button>` : ""}</label>`).join("")}</details>`; }).join("")}</div>
@@ -525,7 +528,9 @@ window.JEUX = (() => {
 `;
     if(!J.titre) J.titre = titreDef;
     let ajoutes = null;   // groupes du dernier « Compléter », pour pouvoir l'annuler
-    const count = () => { let a = 0, e = 0; J.on.forEach(id => { const x = byId[id]; if(!x) return; x.pub === "Enfant" && J.sep ? e += x.n : a += x.n; }); duos().forEach(d => a += d.length);
+    /* 📱 cartes numériques : quelques personnages d'avance (+ 30 %), distribués seulement s'il vient plus de monde que prévu */
+    const reserve = () => { if(J.format !== "num"){ delete J.reserve; return; } J.reserve = presel(C.bin, { sep: J.sep, adultes: Math.ceil((J.adultes || 60) * 1.3), enfants: Math.ceil(J.enfants * 1.3), petits, garde: J.on, duos: duos(), eviter: [J.eviter, rep.bin_eviter].filter(Boolean).join("\n") }); };
+    const count = () => { reserve(); let a = 0, e = 0; J.on.forEach(id => { const x = byId[id]; if(!x) return; x.pub === "Enfant" && J.sep ? e += x.n : a += x.n; }); duos().forEach(d => a += d.length);
       const adultes = J.adultes, enfants = J.enfants;
       const tag = (n, p) => !p ? "" : n === p ? ' <span class="jx-ok">✓ pile</span>' : n > p ? ` <span class="jx-ok">(${n - p} en réserve)</span>` : ` <span class="jx-warn">(il en manque ${p - n})</span>`;
       document.getElementById("jxcnt").innerHTML = J.sep ? `<span>🧑 Adultes et ados : <b>${a}</b> personnages / ${adultes || "?"} joueurs${tag(a, adultes)}</span><span>👶 Enfants : <b>${e}</b> / ${enfants || "?"}${tag(e, enfants)}</span>`
@@ -588,6 +593,7 @@ window.JEUX = (() => {
       catch(err){ E.toast("Ajout impossible (" + err.message + ")"); b.disabled = false; b.textContent = "＋ À ma trame"; } };
     count();
     app.onchange = e => { const t = e.target;
+      if(t.name === "jxfm"){ if(t.value) J.format = t.value; else delete J.format; reserve(); sv.later(); const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y); return; }
       if(t.name === "jxpv"){ J.preuve = t.value; sv.later(); const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y); return; }
       if(t.name === "jxsep"){ J.sep = t.value === "1"; calc(); app.querySelectorAll("#jxsep .chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); }
       else if(t.type === "checkbox"){ J.on = [...app.querySelectorAll(".jx-g input:checked")].map(i => i.value); }
@@ -605,7 +611,7 @@ window.JEUX = (() => {
       if(ajoutes) E.toast("✨ " + ajoutes.length + " groupe" + (ajoutes.length > 1 ? "s ajoutés" : " ajouté") + (document.querySelector("#jxcnt .jx-warn") ? " : la liste est épuisée, ajoutez les vôtres plus bas" : "")); });
     const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Repartir de la présélection d'Alexis" + (J.adultes + J.enfants ? ", calculée pour " + (J.adultes + J.enfants) + " personnes" : "") + " ? Vos groupes cochés et vos groupes à vous seront effacés.")) return;
       const ev = [J.eviter, rep.bin_eviter].filter(Boolean).join("\n");
-      j.jeux.bin = { on: J.adultes + J.enfants ? presel(C.bin, { sep: J.sep, adultes: J.adultes, enfants: J.enfants, petits, eviter: ev }) : C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: J.eviter || "", sep: J.sep, preuve: J.preuve, pdfs: J.pdfs, sid: J.sid, sync: J.sync }; sv.later(); binomes(E, j, C, lock); });
+      j.jeux.bin = { on: J.adultes + J.enfants ? presel(C.bin, { sep: J.sep, adultes: J.adultes, enfants: J.enfants, petits, eviter: ev }) : C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: J.eviter || "", sep: J.sep, preuve: J.preuve, pdfs: J.pdfs, format: J.format, sid: J.sid, sync: J.sync }; sv.later(); binomes(E, j, C, lock); });
     const vd = document.getElementById("jxvide"); vd && (vd.onclick = () => { if(!confirm("Tout vider ? Tous les groupes cochés et vos groupes à vous seront décochés / effacés. (Le texte des étiquettes et les personnages à éviter restent.)")) return;
       j.jeux.bin = Object.assign({}, J, { on: [], duos: [] }); sv.later(); binomes(E, j, C, lock); });
   }

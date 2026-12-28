@@ -54,6 +54,7 @@ a{color:var(--acc)}
   <div class="card"><b>📣 ANNONCE À L'ÉCRAN</b><div class="row" style="flex-wrap:nowrap"><input id="ann" placeholder="Ex. : Le gâteau arrive ! 🎂" maxlength="200"><button id="annok" style="flex:none">Afficher</button></div></div>
   <div class="card"><b>CE QUI PASSE À L'ÉCRAN</b><div class="chips" id="src"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Touche pour montrer ou retirer une catégorie (elle reste dans l'album).</small></div>
   <div class="card" id="ptcard" hidden><b>🎨 PORTRAIT-ROBOT</b><div class="row" id="ptbtn"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Affiche la vraie photo au milieu des portraits des invités. Retouche le bouton pour la retirer de l'écran.</small></div>
+  <div class="card" id="bncard" hidden><b>🎭 BINÔMES SUR TÉLÉPHONE</b><div id="bnEt" style="font-size:15px;line-height:1.45" aria-live="polite"></div><div class="row" id="bnBt" style="margin-top:10px"></div><details id="bnDt" style="margin-top:10px"><summary style="cursor:pointer;color:var(--soft);font-size:14px;padding:6px 0">Les groupes, et retirer un joueur</summary><div id="bnL"></div></details><div class="row" id="bnFin" style="margin-top:8px"></div></div>
   <div class="card" id="chcard" hidden><b>💬 CHAT DES INVITÉS</b><div class="row" style="flex-wrap:nowrap;margin-bottom:8px"><input id="chT" placeholder="Écrire en tant qu'Alexis…" maxlength="300"><button id="chB" style="flex:none">Envoyer</button></div>
     <div class="chips" id="chOn" style="margin-bottom:8px"></div><div id="chL" style="max-height:50vh;overflow-y:auto"></div><div id="chBl"></div></div>
   <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
@@ -152,6 +153,30 @@ a{color:var(--acc)}
   $("chB").onclick = () => { const t = $("chT").value.trim(); if(!t) return; $("chT").value = ""; chCall({ op: "post", txt: t }, "💬 Envoyé"); };
   $("chT").addEventListener("keydown", e => { if(e.key === "Enter") $("chB").click(); });
   const chLire = async () => { try{ const r = await call({ action: "chatadm", pw }); if(!r.ok) throw 0; CH = r; chDraw(); $("chcard").hidden = false; }catch(e){ $("chcard").hidden = true; } };
+  /* 🎭 binômes tout numérique : ouvrir la distribution, la déclarer complète, jouer ou non si une personne reste seule */
+  let BI = null; const s_ = (n, m) => n + " " + m + (n > 1 ? "s" : "");
+  const biDraw = () => { $("bncard").hidden = !BI || !BI.num; if(!BI || !BI.num) return; const G = BI.groupes, nb = BI.nb, att = BI.n[0] + BI.n[1], tr = G.filter(g => g.f).length, joue = nb - (BI.moi ? 1 : 0), et = $("bnEt"), bt = $("bnBt"), but = (op, t, cl) => `<button data-bi="${op}"${cl ? ' style="background:var(--acc);color:#1a1408;border-color:var(--acc)"' : ""}>${t}</button>`, sm = t => `<small style="display:block;color:var(--soft);font-size:13px">${t}</small>`;
+    if(!BI.e){ et.innerHTML = "Pas encore ouvert." + sm("Les invités voient « Le jeu n'a pas encore commencé » dans l'onglet Binômes de leur page. Le QR code habituel suffit."); bt.innerHTML = but("ouvrir", "▶ Ouvrir la distribution", 1); }
+    else if(BI.e === "o"){ const x = BI.sim || {};
+      et.innerHTML = `<b style="font-weight:600">${s_(nb, "carte")} distribuée${nb > 1 ? "s" : ""}</b>${att ? " sur " + att + " attendues" : ""} · ${s_(tr, "groupe")} réuni${tr > 1 ? "s" : ""}`
+        + (nb ? sm(x.seul ? "Si tu arrêtes maintenant, il restera une personne seule (" + esc(x.seul) + ") : tu pourras jouer avec elle ou la placer dans un groupe." : "Si tu arrêtes maintenant, personne ne sera seul" + (x.ch ? " (" + s_(x.ch, "carte") + " changera" + (x.ch > 1 ? "ient" : "it") + " de personnage)." : ".")) : "");
+      bt.innerHTML = nb ? but("clore", "✅ Distribution complète", 1) : ""; }
+    else { et.innerHTML = `<b style="font-weight:600">Distribution complète</b> · ${s_(joue, "invité")}${BI.moi ? " et toi" : ""} · ${tr} / ${s_(G.length, "groupe")} réuni${tr > 1 ? "s" : ""}`
+        + (BI.seul ? (BI.seul.moi ? sm("⚠️ Ton partenaire a été retiré : tu es seul.") : `<div style="margin-top:8px;padding:10px 12px;border-radius:12px;background:#4a3513">⚠️ <b style="font-weight:600">${esc(BI.seul.p)}</b> n'a personne à retrouver. Tu joues avec ?</div>`) : BI.moi ? sm("Tu es <b>" + esc(BI.moi.p) + "</b>. Quelqu'un te cherche !") : sm("Tout le monde a un partenaire. Un retardataire peut encore rejoindre : il sera placé avec quelqu'un."));
+      bt.innerHTML = BI.seul && !BI.seul.moi ? (BI.moi ? "" : but("alexis", "🙋 Oui, je joue", 1)) + but("sansmoi", "👥 Non, dans un groupe") : BI.moi ? but("carte", "🎭 Voir ma carte", 1) : ""; }
+    $("bnL").innerHTML = G.slice().reverse().map(g => `<div class="sw"><div style="min-width:0">${g.f ? "✅ " : ""}${esc(g.nom)}${g.k ? " 👶" : ""}<small>${g.j.map(x => `<button data-bir="${esc(x.u)}|${x.i}" data-n="${esc(x.p)}" style="padding:5px 10px;font-size:13px;margin:4px 4px 0 0">${x.u === "A" ? "🎧 " : ""}${esc(x.p)} ✕</button>`).join("")}${g.man.length ? (BI.e === "o" ? "⏳ attend " : "sans ") + esc(g.man.join(", ")) : ""}</small></div></div>`).join("") || '<small style="color:var(--soft)">Personne pour l\'instant.</small>';
+    $("bnDt").hidden = !BI.e; $("bnFin").innerHTML = (BI.e === "c" ? but("rouvrir", "↺ Rouvrir la distribution") : "") + (BI.e ? but("zero", "🧹 Remettre à zéro") : ""); $("bnFin").style.fontSize = "13px"; };
+  const biCall = async (b, msg) => { try{ const r = await call(Object.assign({ action: "binadm", pw }, b)); if(!r.ok) throw new Error(r.error); BI = r; biDraw(); if(msg) toast(msg); return true; }catch(e){ toast("⚠️ " + e.message); } };
+  const biLire = async () => { try{ const r = await call({ action: "binadm", pw }); if(r.ok){ BI = r; biDraw(); if(window.CARTE && CARTE.ouverte) CARTE.dessine(); } }catch(e){} };
+  const biCarte = () => { const o = () => window.CARTE.ouvre({ cartes: () => BI.moi ? [BI.moi] : [], titre: () => BI.titre, trouve: async c => { const g = BI.groupes.find(x => x.j.some(y => y.u === "A")); if(g && await biCall({ op: "trouve", g: g.g, on: 1 })){ CARTE.dessine(); CARTE.message("🎉 Bravo !"); } } }, true);
+    if(window.CARTE) return o(); const s = document.createElement("script"); s.src = "carte-binome.js?v=1"; s.onload = o; s.onerror = () => toast("⚠️ Carte indisponible"); document.head.appendChild(s); };
+  document.body.addEventListener("click", async e => { const b = e.target.closest("[data-bi],[data-bir]"); if(!b) return; e.stopPropagation(); const d = b.dataset;
+    if(d.bir){ const [u, i] = d.bir.split("|"); if(!confirm("Retirer " + d.n + " du jeu ? Sa carte disparaît de son téléphone.")) return; return biCall({ op: "retirer", u, i: +i }, "✕ " + d.n + " retiré"); }
+    if(d.bi === "carte") return biCarte();
+    if(d.bi === "clore" && !confirm("Distribution complète ? Les personnes restées seules sont regroupées entre elles.")) return;
+    if(d.bi === "zero" && !confirm("Remettre à zéro ? Toutes les cartes disparaissent des téléphones (impossible à annuler).")) return;
+    b.disabled = true; const ok = await biCall({ op: d.bi }, { ouvrir: "▶ Distribution ouverte", clore: "✅ Distribution complète", alexis: "🙋 Tu joues !", sansmoi: "👥 Placé dans un groupe", rouvrir: "↺ Rouverte", zero: "🧹 Remis à zéro" }[d.bi]); b.disabled = false;
+    if(ok && d.bi === "alexis") biCarte(); }, true);
   $("ann").addEventListener("keydown", e => { if(e.key === "Enter") $("annok").click(); });
   /* 🖨 impression : automatique (chaque photo photobooth) ou à la demande de l'invité ; nombre fixe ou au choix de l'invité */
   let IM = null;
@@ -217,7 +242,7 @@ a{color:var(--acc)}
       $("ouvrir").href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
       $("ti").textContent = P.get("t") || "Écran en direct"; $("app").hidden = false;
       try{ const c = await call({ action: "guestcheck", k }); const H = (c.portrait || {}).hotes || []; $("ptcard").hidden = !H.length;
-        window.PTH = H; ptDraw(); }catch(e){} rvLire(); await lire(); chLire(); imLire(); setInterval(() => { if(!document.hidden){ lire(); chLire(); imLire(); } }, 10000); setInterval(() => { if(!document.hidden) rvLire(); }, 5000);
+        window.PTH = H; ptDraw(); }catch(e){} rvLire(); await lire(); chLire(); imLire(); biLire().then(() => { if(location.hash === "#binomes") $("bncard").scrollIntoView(); }); setInterval(() => { if(!document.hidden && (!BI || BI.num)) biLire(); }, 8000); setInterval(() => { if(!document.hidden){ lire(); chLire(); imLire(); } }, 10000); setInterval(() => { if(!document.hidden) rvLire(); }, 5000);
     }catch(e){ $("ti").textContent = "Accès impossible (" + e.message + ")."; }
   })();
 })();
