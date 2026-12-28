@@ -423,7 +423,7 @@ addEventListener("resize", () => { if(Math.abs(innerWidth - rw) > 80){ rw = inne
 
 let DEFMOD = (() => { try{ return localStorage.getItem("defmod") !== "0"; }catch(e){ return true; } })();   /* défis photo : modèle incrusté dans un coin (coché par défaut) */
 /* 💬 le chat de l'événement vit dans la galerie (onglet « Chat ») : tout le monde lit et écrit (même identité que la page invités : chat_sec, invite_nom),
-   réactions avec « qui a réagi », alerte des nouveaux messages ; clôturé par Alexis, il reste lisible. La page invités renvoie ici. */
+   réactions avec « qui a réagi », alerte des nouveaux messages ; clôturé par Alexis, il reste lisible. Pendant la fête, la page invités (envoi.html) affiche la même conversation ; après, elle renvoie ici. */
 const CH = { v: 0, l: [], off: false, bloque: false, moi: "", emo: ["❤️", "😂", "👏", "🔥", "😮"], ouvert: "", qui: "", init: false, vuLe: "" };
 const escC = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const chSec = () => { let s = store.get("chat_sec") || ""; if(s.length < 12){ s = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join(""); store.set("chat_sec", s); } return s; };
