@@ -1,20 +1,31 @@
 /* ✨ Générer un fond photobooth depuis un modèle LumaBooth (Alexis seulement) : l'ancien texte est effacé, celui de l'événement
    est écrit à la place, la case photo devient verte → même fond qu'un import à la main (action tplput).
-   Tous les modèles 4×6 à 1 photo ont la même géométrie : case photo, puis deux lignes de texte (dans un médaillon rond en portrait,
-   sur un bandeau en paysage). Les mesures ci-dessous sont en pixels du modèle (1200×1800 ou 1800×1200). */
+   Pour un format donné, tous les modèles ont la même géométrie (cases photo, place du texte : médaillon rond, bandeau ou cadre),
+   mesurée sur la bibliothèque et notée ci-dessous en pixels du modèle (1200×1800 ou 1800×1200).
+     slots : cases photo · rond : médaillon qui mord sur la photo · zones : ancien titre et ancienne 2e ligne · temoin : décor voisin sans texte
+     place : où écrire (centre, largeur, hauteur, taille maxi, R = rayon utile d'un médaillon) · flou : voile « fond uni » */
 window.GENTPL = (() => {
   const CDN = "https://lumasoft-op.b-cdn.net/booth_apps/assets/overlays";
   const FORMATS = {
-    "4x6-portrait-1photo": { l: "Portrait", W: 1200, H: 1800, slot: [120, 116, 958, 958], rond: { x: 600, y: 1375, r: 345 },
+    "4x6-portrait-1photo": { l: "Portrait · 1 photo", W: 1200, H: 1800, slots: [[120, 115, 960, 960]], rond: { x: 600, y: 1375, r: 345 },
       zones: [[320, 1315, 560, 135], [350, 1452, 500, 85]], temoin: [[430, 1230, 340, 80], [430, 1550, 340, 40]],
-      lignes: [{ y: 1382, max: 480, px: 92 }, { y: 1493, max: 400, px: 42 }], flou: [600, 1432, 290, 135] },
-    "4x6-landscape-1photo": { l: "Paysage", W: 1800, H: 1200, slot: [233, 95, 1330, 860],
+      place: { x: 600, y: 1420, w: 430, h: 300, px: 104, R: 222 }, flou: [600, 1425, 290, 150] },
+    "4x6-portrait-1photo-bottom": { l: "Portrait · 1 photo (bas)", W: 1200, H: 1800, slots: [[175, 175, 850, 1270]], rond: { x: 600, y: 1500, r: 270 },
+      zones: [[370, 1445, 460, 105], [400, 1562, 400, 66]], temoin: [[480, 1375, 240, 65], [480, 1640, 240, 30]],
+      place: { x: 600, y: 1532, w: 340, h: 240, px: 82, R: 176 }, flou: [600, 1530, 230, 120] },
+    "4x6-landscape-1photo": { l: "Paysage · 1 photo", W: 1800, H: 1200, slots: [[231, 95, 1334, 860]],
       zones: [[640, 1018, 520, 94], [640, 1112, 520, 56]], temoin: [[660, 1002, 480, 14], [660, 1172, 480, 22]],
-      lignes: [{ y: 1068, max: 560, px: 82 }, { y: 1140, max: 500, px: 34 }], flou: [900, 1090, 300, 85] } };
+      place: { x: 900, y: 1094, w: 620, h: 132, px: 84 }, flou: [900, 1090, 360, 92] },
+    "4x6-landscape-3photo": { l: "Paysage · 3 photos", W: 1800, H: 1200, slots: [[153, 98, 704, 454], [943, 98, 704, 454], [153, 648, 704, 454]],
+      zones: [[1020, 755, 550, 125], [1040, 912, 510, 80]], temoin: [[1060, 728, 470, 26], [1060, 1000, 470, 24]],
+      place: { x: 1295, y: 872, w: 480, h: 262, px: 100 }, flou: [1295, 872, 300, 160] },
+    "4x6-landscape-3photo-vertical": { l: "Paysage · 3 verticales", W: 1800, H: 1200, slots: [[85, 85, 490, 760], [655, 85, 490, 760], [1225, 85, 490, 760]],
+      zones: [[370, 910, 1060, 150], [540, 1070, 720, 80]], temoin: [[450, 885, 900, 22], [450, 1155, 900, 30]],
+      place: { x: 900, y: 1032, w: 1000, h: 240, px: 130 }, flou: [900, 1030, 620, 165] } };
   const POLICES = { chic: { l: "Élégante", f: "Playfair Display", w: 600 }, manus: { l: "Manuscrite", f: "Great Vibes", w: 400, k: 1.3 }, moderne: { l: "Moderne", f: "Montserrat", w: 600, k: .85 },
     retro: { l: "Rétro", f: "Lobster", w: 400, k: 1.05 }, ludique: { l: "Ludique", f: "Fredoka", w: 600 } };
   const POLICE2 = "Montserrat";
-  const possible = code => !code || !!FORMATS[code];   // sans code : le thème entier, les deux formats sont proposés
+  const possible = code => !code || !!FORMATS[code];   // sans code : le thème entier, tous les formats sont proposés
 
   const lireImage = async url => { const im = new Image(); im.crossOrigin = "anonymous"; im.src = url; await im.decode(); return im; };
   const polices = () => { if(!document.getElementById("gtpol")) document.head.appendChild(Object.assign(document.createElement("link"), { id: "gtpol", rel: "stylesheet",
@@ -53,15 +64,21 @@ window.GENTPL = (() => {
     for(let i = 0; i < W * H; i++) if(M[i]) for(let c = 0; c < 3; c++) d[i * 4 + c] = niv[0].c[i * 3 + c]; }
   function effacer(g, z, c){
     const B = 40, X = z[0] - B, Y = z[1] - B, W = z[2] + 2 * B, H = Math.min(z[3] + 2 * B, g.canvas.height - Y), im = g.getImageData(X, Y, W, H), d = im.data, m = moyenne(d, W, H, 28), M0 = new Uint8Array(W * H), M = new Uint8Array(W * H);
-    for(let y = B; y < B + z[3] && y < H; y++) for(let x = B; x < B + z[2]; x++){ const i = y * W + x, e = ecart(d, i * 4, ...c); if(e < 110 && e < ecart(d, i * 4, m[i * 3], m[i * 3 + 1], m[i * 3 + 2]) + 40) M0[i] = 1; }
+    const dans = f => { for(let y = B; y < B + z[3] && y < H; y++) for(let x = B; x < B + z[2]; x++) f(y * W + x, x, y); };
+    dans(i => { const e = ecart(d, i * 4, ...c); if(e < 110 && e < ecart(d, i * 4, m[i * 3], m[i * 3 + 1], m[i * 3 + 2]) + 40) M0[i] = 1; });
+    /* traits fins adoucis (la couleur est un mélange fond + texte) : gardés seulement s'ils touchent presque le texte déjà repéré */
+    const S = new Int32Array((W + 1) * (H + 1)); for(let y = 0; y < H; y++) for(let x = 0; x < W; x++) S[(y + 1) * (W + 1) + x + 1] = M0[y * W + x] + S[y * (W + 1) + x + 1] + S[(y + 1) * (W + 1) + x] - S[y * (W + 1) + x];
+    const V = 22; dans((i, x, y) => { if(M0[i]) return; const a = Math.max(0, x - V), b = Math.min(W, x + V), e = Math.max(0, y - V), f = Math.min(H, y + V); if(S[f * (W + 1) + b] - S[e * (W + 1) + b] - S[f * (W + 1) + a] + S[e * (W + 1) + a] < 25) return;
+      let pn = 0, nn = 0; for(let k = 0; k < 3; k++){ const u = c[k] - m[i * 3 + k]; pn += (d[i * 4 + k] - m[i * 3 + k]) * u; nn += u * u; } const t = nn ? pn / nn : 0; if(t < .28) return;
+      let r = 0; for(let k = 0; k < 3; k++) r += Math.abs(d[i * 4 + k] - m[i * 3 + k] - t * (c[k] - m[i * 3 + k])); if(r < 60) M0[i] = 1; });
     const R = 5; for(let y = 0; y < H; y++) for(let x = 0; x < W; x++) if(M0[y * W + x]) for(let j = -R; j <= R; j++) for(let k = -R; k <= R; k++) if(j * j + k * k <= R * R + 2){ const a = y + j, b = x + k; if(a >= 0 && b >= 0 && a < H && b < W) M[a * W + b] = 1; }
     combler(d, W, H, M); g.putImageData(im, X, Y); }
 
   /* bord exact du médaillon (portrait) : le cercle où l'image change le plus, mesuré sous la case photo */
   function medaillon(g, F){
-    const { x, y, r } = F.rond, X = 200, Y = 1130, W = 800, H = 640, d = g.getImageData(X, Y, W, H).data, L = (a, b) => { const i = ((Math.round(b) - Y) * W + Math.round(a) - X) * 4; return d[i] + d[i + 1] + d[i + 2]; };
+    const { x, y, r } = F.rond, X = x - 400, Y = y - 60, W = 800, H = F.H - Y, d = g.getImageData(X, Y, W, H).data, L = (a, b) => { const i = (Math.min(H - 1, Math.round(b) - Y) * W + Math.round(a) - X) * 4; return d[i] + d[i + 1] + d[i + 2]; };
     let best = { x, y, r }, bv = 0;
-    for(let cy = y - 10; cy <= y + 10; cy += 2) for(let rr = r - 18; rr <= r + 14; rr++){ let s = 0; for(let a = -35; a <= 215; a += 5){ const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180); s += Math.min(150, Math.abs(L(x + (rr + 3) * u, cy + (rr + 3) * v) - L(x + (rr - 3) * u, cy + (rr - 3) * v))); }
+    for(let cy = y - 10; cy <= y + 10; cy += 2) for(let rr = r - 18; rr <= r + 14; rr++){ let s = 0; for(let a = 0; a <= 180; a += 4){ const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180); s += Math.min(150, Math.abs(L(x + (rr + 3) * u, cy + (rr + 3) * v) - L(x + (rr - 3) * u, cy + (rr - 3) * v))); }
       if(s > bv){ bv = s; best = { x, y: cy, r: rr }; } }
     return best; }
 
@@ -74,54 +91,71 @@ window.GENTPL = (() => {
     F.zones.forEach((z, i) => effacer(g, z, T[i].c));
     return { F, code, slug, net: c, coul: T.map(t => t.c), rond }; }
 
-  /* dessine le fond. o = { l1, l2, police, coul (facultatif), fort, vert } ; vert : case photo prête pour l'import, sinon la photo d'exemple reste (aperçu) */
+  /* dessine le fond. o = { texte, police, coul (facultatif), fort, vert } ; vert : case photo prête pour l'import, sinon la photo d'exemple reste (aperçu) */
   function dessiner(P, o){
     const { F } = P, c = document.createElement("canvas"); c.width = F.W; c.height = F.H; const g = c.getContext("2d"); g.drawImage(P.net, 0, 0);
     if(o.fort){   /* voile doux de la couleur du fond, pour les décors chargés */
       const [x, y, rx, ry] = F.flou, d = P.net.getContext("2d").getImageData(x - rx * .7, y - ry * .7, rx * 1.4, ry * 1.4).data, s = [0, 0, 0]; let n = 0; for(let i = 0; i < d.length; i += 16){ s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; }
       const k = s.map(v => Math.round(v / n)).join(","); g.save(); g.translate(x, y); g.scale(1, ry / rx); const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, `rgba(${k},.97)`); gr.addColorStop(.75, `rgba(${k},.94)`); gr.addColorStop(1, `rgba(${k},0)`); g.fillStyle = gr; g.fillRect(-rx, -rx, 2 * rx, 2 * rx); g.restore(); }
-    const pol = POLICES[o.police] || POLICES.chic; g.textAlign = "center"; g.textBaseline = "alphabetic";
-    [o.l1, o.l2].forEach((t, i) => { t = String(t || "").trim(); if(!t) return; const L = F.lignes[o.l1 && o.l2 ? i : 0], p = i ? { f: POLICE2, w: 500 } : pol; let px = (i && o.l1 ? F.lignes[1].px : F.lignes[0].px) * (p.k || 1);
-      const pose = () => { g.font = p.w + " " + px + "px '" + p.f + "'"; return g.measureText(t); }; let m = pose(); if(m.width > L.max){ px *= L.max / m.width; m = pose(); }
-      g.fillStyle = o.coul || `rgb(${P.coul[i].join(",")})`; g.fillText(t, F.W / 2, L.y + px * .34); });
-    if(o.vert){ const [x, y, w, h] = F.slot; g.save(); g.beginPath(); g.rect(x, y, w, h); if(P.rond){ g.clip(); g.beginPath(); g.rect(0, 0, F.W, F.H); g.arc(P.rond.x, P.rond.y, P.rond.r, 0, 7, true); } g.fillStyle = "#00ff00"; g.fill("evenodd"); g.restore(); }
+    ecrire(g, P, o);
+    if(o.vert) F.slots.forEach(([x, y, w, h]) => { const im = g.getImageData(x, y, w, h), d = im.data, Q = P.rond;
+      for(let b = 0; b < h; b++) for(let a = 0; a < w; a++){ const i = (b * w + a) * 4;
+        if(Q && (x + a - Q.x) ** 2 + (y + b - Q.y) ** 2 < Q.r * Q.r) d[i + 1] = Math.min(d[i + 1], Math.max(d[i], d[i + 2]) + 45);   // médaillon : reste par-dessus la photo (ses verts ne doivent pas être pris pour la case)
+        else { d[i] = d[i + 2] = 0; d[i + 1] = 255; } }
+      g.putImageData(im, x, y); });
     return c; }
-
-  /* texte de départ : celui du client (coupé en deux lignes), sinon le titre et la date de la fiche */
-  function texteDepart(j){
-    const f = j.fiche || {}, dt = String(f.date || "").slice(0, 10).split("-"), date = dt.length === 3 ? dt.reverse().join(".") : "", t = String((j.rep || {}).pb_texte || "").trim();
-    const L = t.split(/\s*(?:\n|·|\||•| [-–—] )\s*/).filter(Boolean); if(L.length > 1) return [L[0], L.slice(1).join(" · ")];
-    const m = (L[0] || "").match(/^(.*?)[\s,]+((?:le\s+)?\d{1,2}[./ ]\S+[./ ]\d{2,4})$/i); if(m) return [m[1], m[2]];
-    return [L[0] || f.titre || f.prenoms || "", date]; }
+  /* mise en ligne automatique : toutes les coupures possibles entre les mots (1 à 3 lignes) sont essayées, on garde celle qui permet
+     les plus grandes lettres dans la place du format. Un retour à la ligne tapé à la main est respecté. */
+  function coupures(t){ const L = t.split("\n").map(x => x.trim()).filter(Boolean); if(L.length > 1) return [L]; const m = (L[0] || "").split(/\s+/), out = [[m.join(" ")]];
+    for(let a = 1; a < m.length; a++){ out.push([m.slice(0, a).join(" "), m.slice(a).join(" ")]); for(let b = a + 1; b < m.length; b++) out.push([m.slice(0, a).join(" "), m.slice(a, b).join(" "), m.slice(b).join(" ")]); }
+    return out; }
+  function miseEnLigne(g, F, t, s, pol){
+    const A = F.place, IL = 1.12, k = pol.k || 1, larg = (x, p) => { g.font = p.w + " 100px '" + p.f + "'"; return g.measureText(x).width / 100; }, P2 = { f: POLICE2, w: 500 }, l2 = s ? larg(s, P2) : 0; let best = null;
+    coupures(t).forEach(L => { const w = L.map(x => larg(x, pol));
+      for(let px = A.px; px >= 14; px -= 2){ const pt = px * k, ps = s ? Math.max(Math.min(px * .46, A.px * .42), 20) : 0, ht = px * IL * L.length, H = ht + (s ? ps * 1.5 : 0); if(H > A.h) continue;
+        const R = L.map((x, i) => ({ t: x, p: pol, px: pt, w: w[i] * pt, y: -H / 2 + px * IL * (i + .5) })); if(s) R.push({ t: s, p: P2, px: ps, w: l2 * ps, y: -H / 2 + ht + ps * .95, s: 1 });
+        const tient = r => { const max = A.R ? 2 * Math.sqrt(Math.max(0, A.R ** 2 - (Math.abs(r.y) + r.px * .3) ** 2)) : A.w; if(r.w <= max) return true; if(!r.s || max < 80) return false; r.px *= max / r.w; return r.px >= 18; };
+        if(!R.every(tient)) continue; const note = px * (1 - .07 * (L.length - 1)); if(!best || note > best.note) best = { note, R }; break; } });
+    return best ? best.R : []; }
+  function ecrire(g, P, o){
+    const { F } = P, pol = POLICES[o.police] || POLICES.chic, [t, s] = couper(o.texte); g.textAlign = "center"; g.textBaseline = "alphabetic"; if(!t) return;
+    miseEnLigne(g, F, t, s, pol).forEach(r => { g.font = r.p.w + " " + r.px + "px '" + r.p.f + "'"; g.fillStyle = o.coul || `rgb(${P.coul[r.s ? 1 : 0].join(",")})`; g.fillText(r.t, F.place.x, F.place.y + r.y + r.px * .34); }); }
+  /* « titre · suite » → grand titre et petite ligne ; une date en fin de texte devient aussi la petite ligne */
+  function couper(x){ x = String(x || "").trim(); const L = x.split(/[^\S\n]*(?:·|\||•)[^\S\n]*/).filter(y => y.trim()); if(L.length > 1) return [L[0], L.slice(1).join(" · ").replace(/\s+/g, " ")];
+    const m = x.match(/^([\s\S]*?)[\s,–—-]+((?:le\s+)?\d{1,2}(?:[./]\d{1,2}[./]| \S+ )\d{2,4})$/i); return m && m[1].trim() ? [m[1].trim(), m[2]] : [x, ""]; }
+  /* texte de départ : celui du client, tel quel ; sinon le titre et la date de la fiche */
+  function texteDepart(j){ const f = j.fiche || {}, dt = String(f.date || "").slice(0, 10).split("-"), t = String((j.rep || {}).pb_texte || "").trim();
+    return t || [f.titre || f.prenoms || "", dt.length === 3 ? dt.reverse().join(".") : ""].filter(Boolean).join(" · "); }
   const policeDepart = j => { const f = j.fiche || {}, t = (f.type || "") + " " + (f.titre || ""), a = window.OPTIONS ? OPTIONS.ages(j) : []; return /mariage/i.test(t) ? "manus" : /bapt/i.test(t) || a.length && Math.min(...a) < 13 ? "ludique" : /entreprise/i.test(t) ? "moderne" : /comit|sbk|salsa/i.test(t) ? "retro" : "chic"; };
 
   /* écran plein : aperçu, texte, police, couleur, puis « Enregistrer » → fini(tpl) reçoit la liste des fonds à jour */
   function ouvrir(E, j, t, fini){
-    polices(); const [d1, d2] = texteDepart(j), o = { l1: d1, l2: d2, police: policeDepart(j), coul: "", fort: false }; let code = FORMATS[t.f] ? t.f : "4x6-portrait-1photo", P = null, tour = 0;
+    polices(); const o = { texte: texteDepart(j), police: policeDepart(j), coul: "", fort: false }; let code = FORMATS[t.f] ? t.f : "4x6-portrait-1photo", P = null, tour = 0;
     const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);overflow:auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Générer le fond");
     const chips = (n, L, v) => `<div class="chips">${L.map(([k, l]) => `<label class="chip${k === v ? " on" : ""}"><input type="radio" name="${n}" value="${k}"${k === v ? " checked" : ""}> ${l}</label>`).join("")}</div>`;
     ov.innerHTML = `<div class="row" style="position:sticky;top:0;z-index:2;justify-content:space-between;flex-wrap:nowrap;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--card)"><small>✨ ${E.esc(t.name)}</small><button class="btn sm" data-x="1">Fermer</button></div>
       <div style="max-width:620px;margin:0 auto;padding:14px"><div class="card priv"><div data-ap="1" style="min-height:160px;text-align:center"></div>
         <div style="margin-top:12px">${chips("gtf", Object.entries(FORMATS).map(([k, F]) => [k, F.l]), code)}</div>
-        <label class="f" for="gt1">Ligne 1</label><input id="gt1" maxlength="60" value="${E.esc(o.l1)}"><label class="f" for="gt2">Ligne 2</label><input id="gt2" maxlength="60" value="${E.esc(o.l2)}">
+        <label class="f" for="gt1">Le texte</label><textarea id="gt1" rows="2" maxlength="120">${E.esc(o.texte)}</textarea>
+        <small style="display:block;color:var(--soft)">Réparti tout seul sur une ou plusieurs lignes selon la place. « · » met la suite en petit dessous ; un retour à la ligne force la coupure.</small>
         <label class="f">Écriture</label>${chips("gtp", Object.entries(POLICES).map(([k, p]) => [k, `<span style="font-family:'${p.f}';font-size:17px">${p.l}</span>`]), o.police)}
         <label class="f" for="gtc">Couleur du texte</label><div class="row"><input type="color" id="gtc" style="width:64px;height:44px;padding:4px"><button class="btn sm" data-co="1">Couleur du modèle</button></div>
         <label class="chip" style="margin-top:12px"><input type="checkbox" id="gtv"> Fond uni derrière le texte (si l'ancien se voit encore)</label>
         <button class="btn pri" data-ok="1" style="width:100%;margin-top:14px" disabled>✓ Enregistrer dans les fonds de la soirée</button><small data-st="1" style="display:block;margin-top:8px;color:var(--soft)" aria-live="polite"></small></div></div>`;
     const q = s => ov.querySelector(s), ok = q("[data-ok]"), st = q("[data-st]"), ap = q("[data-ap]"), hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
-    const prete = () => Promise.all([document.fonts.load(POLICES[o.police].w + " 40px '" + POLICES[o.police].f + "'", o.l1 || "A"), document.fonts.load("500 40px '" + POLICE2 + "'", o.l2 || "A")]).catch(() => {});
+    const prete = () => Promise.all([document.fonts.load(POLICES[o.police].w + " 40px '" + POLICES[o.police].f + "'", o.texte || "A"), document.fonts.load("500 40px '" + POLICE2 + "'", o.texte || "A")]).catch(() => {});
     const montrer = async () => { const n = ++tour; await prete(); if(n !== tour || !P) return; const c = dessiner(P, o); c.style.cssText = "max-width:100%;max-height:62vh;border-radius:8px"; ap.replaceChildren(c); if(!o.coul) q("#gtc").value = hex(P.coul[0]); };
     const charger = async () => { const voulu = code; P = null; ok.disabled = true; st.textContent = ""; ap.innerHTML = "<p class='sub'>⏳ Préparation du modèle…</p>";
       try{ const p = await preparer(t.slug, voulu); if(voulu !== code) return; P = p; ok.disabled = false; montrer(); }catch(err){ if(voulu === code) ap.innerHTML = "<p class='sub'>Ce modèle n'existe pas dans ce format, ou n'a pas pu être chargé.</p>"; } };
     const fermer = () => { ov.remove(); document.body.style.overflow = ""; };
-    ov.oninput = e => { const x = e.target; if(x.id === "gt1") o.l1 = x.value; else if(x.id === "gt2") o.l2 = x.value; else if(x.id === "gtc") o.coul = x.value; else if(x.id === "gtv") o.fort = x.checked; else if(x.name === "gtp") o.police = x.value; else if(x.name === "gtf"){ code = x.value; charger(); } 
+    ov.oninput = e => { const x = e.target; if(x.id === "gt1") o.texte = x.value; else if(x.id === "gtc") o.coul = x.value; else if(x.id === "gtv") o.fort = x.checked; else if(x.name === "gtp") o.police = x.value; else if(x.name === "gtf"){ code = x.value; charger(); } 
       if(x.type === "radio") ov.querySelectorAll(`[name="${x.name}"]`).forEach(r => r.closest(".chip").classList.toggle("on", r.checked)); if(x.id === "gtv") x.closest(".chip").classList.toggle("on", x.checked); st.textContent = ""; montrer(); };
     ov.onclick = async e => { if(e.target.closest("[data-x]")) return fermer(); if(e.target.closest("[data-co]")){ o.coul = ""; return montrer(); }
       if(!e.target.closest("[data-ok]") || !P) return; ok.disabled = true; st.textContent = "⏳ Enregistrement…"; const Q = P;
-      try{ await prete(); const F = Q.F, c = dessiner(Q, { ...o, vert: true }), data = c.toDataURL("image/jpeg", .94).split(",")[1], slot = [F.slot[0] / F.W, F.slot[1] / F.H, F.slot[2] / F.W, F.slot[3] / F.H].map(v => +v.toFixed(4));
-        const x = await E.call(Object.assign({ action: "tplput", album: E.G, pw: E.pw, nom: (t.name + " - " + F.l).slice(0, 60), mime: "image/jpeg", w: F.W, h: F.H, slots: [slot], data }, Q.rond ? { pp: 1 } : {}));
-        if(!x.ok) throw new Error(x.error); fini(x.tpl || []); st.textContent = "✓ Fond " + F.l.toLowerCase() + " ajouté. Tu peux faire l'autre format, ou fermer."; E.toast("✓ Fond ajouté"); }
+      try{ await prete(); const F = Q.F, c = dessiner(Q, { ...o, vert: true }), data = c.toDataURL("image/jpeg", .94).split(",")[1], slots = F.slots.map(z => [z[0] / F.W, z[1] / F.H, z[2] / F.W, z[3] / F.H].map(v => +v.toFixed(4)));
+        const x = await E.call(Object.assign({ action: "tplput", album: E.G, pw: E.pw, nom: (t.name + " - " + F.l).slice(0, 60), mime: "image/jpeg", w: F.W, h: F.H, slots, data }, Q.rond ? { pp: 1 } : {}));
+        if(!x.ok) throw new Error(x.error); fini(x.tpl || []); st.textContent = "✓ Fond « " + F.l + " » ajouté. Tu peux faire un autre format, ou fermer."; E.toast("✓ Fond ajouté"); }
       catch(err){ st.textContent = "Non enregistré (" + (err.message || err) + "). Réessaie."; } if(P) ok.disabled = false; };
     document.body.appendChild(ov); document.body.style.overflow = "hidden"; charger(); }
-  return { ouvrir, possible, preparer, dessiner, polices, texteDepart, FORMATS, POLICES };
+  return { ouvrir, possible, preparer, dessiner, polices, texteDepart, couper, FORMATS, POLICES };
 })();
