@@ -1167,6 +1167,12 @@ async function openLb(i, list){
       }
     });
     pswp.ui.registerElement({
+      name: "info", order: 7, isButton: true, tagName: "button", title: "Infos de la photo",
+      html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6v.1"/></svg>',
+      onInit: (el, ps) => { const upd = () => { el.style.display = BO.role === "admin" && ps.currSlide && PH.get(ps.currSlide.data.fid) ? "" : "none"; };
+        el.addEventListener("click", e => { e.stopPropagation(); const p = PH.get(ps.currSlide && ps.currSlide.data.fid); if(p) infosPhoto(p); }); ps.on("change", upd); upd(); }
+    });
+    pswp.ui.registerElement({
       name: "dl", order: 8, isButton: true, tagName: "a", title: "Télécharger cette photo",
       html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span class="lbl">Photo</span>',
       onInit: (el, ps) => { el.target = "_blank"; el.rel = "noopener"; el.setAttribute("aria-label","Télécharger cette photo");
@@ -1193,7 +1199,7 @@ async function openLb(i, list){
     });
   });
   /* 🏷 légendes des icônes (téléphone) : un mot sous chaque bouton, qui suit l'état de la photo */
-  const LEG = { avap: el => /Revenir/.test(el.title) ? "Après" : "Avant", keep: "Garder", close: "Fermer", modele: "Modèle", fav: el => /Retirer/.test(el.title) ? "Best of ✓" : "Best of", mode: "N&B/Coul.", like: el => /Retirer/.test(el.title) ? "Favori ✓" : "Favori", com: "Avis", priv: el => /Masqué au public \(/.test(el.title) ? "Privée" : "Publique", del: "Supprimer", cover: "Couverture", imp: "Imprimer", edit: "Retoucher", dl: "Télécharger", raw: "Original", zoom: "Zoom" };
+  const LEG = { avap: el => /Revenir/.test(el.title) ? "Après" : "Avant", keep: "Garder", close: "Fermer", modele: "Modèle", fav: el => /Retirer/.test(el.title) ? "Best of ✓" : "Best of", mode: "N&B/Coul.", like: el => /Retirer/.test(el.title) ? "Favori ✓" : "Favori", com: "Avis", priv: el => /Masqué au public \(/.test(el.title) ? "Privée" : "Publique", del: "Supprimer", info: "Infos", cover: "Couverture", imp: "Imprimer", edit: "Retoucher", dl: "Télécharger", raw: "Original", zoom: "Zoom" };
   const legendes = () => { const bar = pswp.element && pswp.element.querySelector(".pswp__top-bar"); if(!bar) return;
     bar.querySelectorAll(".pswp__button").forEach(el => { const k = Object.keys(LEG).find(n => el.classList.contains("pswp__button--" + n)); if(!k) return;
       const v = typeof LEG[k] === "function" ? LEG[k](el) : LEG[k]; if(el.dataset.l !== v) el.dataset.l = v; }); };
@@ -1544,7 +1550,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "20";
+const EDV = "21";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -1917,6 +1923,26 @@ function askName(){ return new Promise(res => {
   const inp = d.querySelector("input"); d.querySelector("button").onclick = () => { d.remove(); res(""); };
   d.querySelector("form").onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if(v.length < 2){ inp.focus(); return; } try{ localStorage.setItem("invite_nom", v); }catch(x){} d.remove(); res(v); };
   document.body.appendChild(d); setTimeout(() => inp.focus(), 50); }); }
+/* ⓘ réglages de prise de vue, lus par Google Drive dans le fichier ; absents : ceux de la version couleur / N&B jumelle */
+async function infosPhoto(p){
+  const d = document.createElement("div"); d.className = "bom"; d.style.zIndex = "200000";
+  d.innerHTML = `<form onsubmit="return false" role="dialog" aria-label="Infos de la photo" style="max-width:460px;width:92vw"><h3 style="margin:0 0 10px;font-weight:400;overflow-wrap:anywhere">${escD(p.name)}</h3><div data-l style="font-size:15px;line-height:1.35">Lecture…</div><div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-x>Fermer</button></div></form>`;
+  const clav = e => { if(e.key === "Escape"){ e.stopImmediatePropagation(); fermer(); } }, fermer = () => { d.remove(); removeEventListener("keydown", clav, true); };
+  addEventListener("keydown", clav, true); d.addEventListener("click", e => { if(e.target === d || e.target.closest("[data-x]")) fermer(); }); document.body.appendChild(d);
+  const lire = id => api("/" + encodeURIComponent(id), { fields: "size,createdTime,imageMediaMetadata", supportsAllDrives: "true" });
+  try{
+    const id = rid(p.id); if(String(id).startsWith("tmp")) throw new Error("retouche en cours d'envoi");
+    const f = await lire(id); let m = f.imageMediaMetadata || {}, note = ""; const w = m.width || 0, h = m.height || 0, j = CP.get(p.id);
+    if(!m.cameraModel && j){ try{ const x = (await lire(rid(j))).imageMediaMetadata || {}; if(x.cameraModel){ m = { ...x }; note = "Réglages lus sur l'autre version (couleur / noir & blanc)."; } }catch(e){} }
+    const v = n => String(+(+n).toFixed(1)).replace(".", ","), t = String(m.time || "").match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/) || p.name.match(/(20\d\d)-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d)/);
+    const marque = m.cameraMake && m.cameraModel && !m.cameraModel.toLowerCase().startsWith(m.cameraMake.toLowerCase()) ? m.cameraMake + " " : "";
+    const L = [["Prise le", t ? `${t[3]}/${t[2]}/${t[1]} à ${t[4]} h ${t[5]} min ${t[6]} s` : ""], ["Appareil", m.cameraModel ? marque + m.cameraModel : ""], ["Objectif", m.lens], ["Focale", m.focalLength ? v(m.focalLength) + " mm" : ""], ["Ouverture", m.aperture ? "f/" + v(m.aperture) : ""],
+      ["Vitesse", m.exposureTime ? (m.exposureTime < .4 ? "1/" + Math.round(1 / m.exposureTime) : v(m.exposureTime)) + " s" : ""], ["Sensibilité", m.isoSpeed ? m.isoSpeed + " ISO" : ""], ["Correction", m.exposureBias ? (m.exposureBias > 0 ? "+" : "") + v(m.exposureBias) + " IL" : ""], ["Flash", m.cameraModel && m.flashUsed !== undefined ? (m.flashUsed ? "déclenché" : "non") : ""],
+      ["Dimensions", w ? w + " × " + h + " px (" + v(w * h / 1e6) + " Mpx)" : ""], ["Fichier", f.size ? mo(+f.size) : ""], ["Négatif", (p.raws || []).map(r => r.name).join(", ")]].filter(x => x[1]);
+    if(!m.cameraModel) note = "Ce fichier ne contient pas les réglages de l'appareil.";
+    d.querySelector("[data-l]").innerHTML = L.map(x => `<div style="display:flex;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)"><span style="flex:0 0 96px;color:var(--soft)">${x[0]}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere">${escD(x[1])}</span></div>`).join("") + (note ? `<p style="font-size:13px;color:var(--soft);margin:10px 0 0">${note}</p>` : "");
+  }catch(e){ d.querySelector("[data-l]").textContent = "Infos indisponibles (" + (e.message || e) + ")."; }
+}
 /* 🖨 impression depuis la galerie : réglage relu à chaque ouverture de la visionneuse (au plus une fois par minute) */
 const IMPG = { on: false, at: 0, upd: null };
 function impgLoad(){ if(Date.now() - IMPG.at < 60e3) return; IMPG.at = Date.now();

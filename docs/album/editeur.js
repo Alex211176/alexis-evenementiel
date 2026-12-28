@@ -32,6 +32,11 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const geoChanged = P => P.rot || P.flip || Math.abs(P.angle) > .01 || P.crop.x > .001 || P.crop.y > .001 || P.crop.w < .999 || P.crop.h < .999;
 const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001) || !!(P.lights && P.lights.length) || !!(P.courbe && P.courbe.force > .001);
 
+/* ◍ profondeur de champ (profondeur.js) : P.flou = { k, zone, avant, min, max, src, pt } ; calculée sur la photo avant recadrage et réglages */
+const flouOn = P => !!(P.flou && P.flou.k > .001);
+let PDC = null; const pdc = () => PDC ? Promise.resolve(PDC) : import("./profondeur.js?v=" + ((A() && A().EDV) || "")).then(m => PDC = m);
+const flouTxt = k => k <= .001 ? "aucun" : "f/" + (8 * Math.pow(2, -3 * k)).toFixed(1).replace(".", ",").replace(",0", "");
+
 /* ---------- calcul ---------- */
 function effAdj(P){ const e = { ...P.adj }, f = (FILTRES.find(x => x[0] === P.filtre) || FILTRES[0])[2]; for(const k in f) e[k] = (e[k] || 0) + f[k]; return e; }
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -140,6 +145,7 @@ function opsText(P){
   const t = []; const e = P.adj;
   ADJ.forEach(([k, n]) => { if(Math.abs(e[k]) > .001) t.push(n + " " + (e[k] > 0 ? "+" : "") + Math.round(e[k] * 100)); });
   if(P.courbe && P.courbe.force > .001) t.push("style " + (P.courbe.nom ? "« " + P.courbe.nom + " » " : "") + Math.round(P.courbe.force * 100) + " %");
+  if(flouOn(P)) t.push("profondeur de champ " + flouTxt(P.flou.k));
   if(P.filtre) t.push("filtre " + (FILTRES.find(f => f[0] === P.filtre) || [0, P.filtre])[1]);
   if(P.rot) t.push("rotation " + P.rot * 90 + "°"); if(P.flip) t.push("miroir");
   if(Math.abs(P.angle) > .01) t.push("redressement " + P.angle.toFixed(1) + "°");
@@ -552,7 +558,7 @@ const CSS = `
 #ed .ft.on canvas{border-color:#ffd27a}#ed .ft.on{color:#fff}
 #ed .tabs{display:flex;justify-content:center;gap:6px;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
 #ed .tab{padding:8px 16px;border-radius:999px;color:#aaa;font-size:14px}
-@media (max-width:420px){#ed .tab{padding:8px 11px}}
+@media (max-width:480px){#ed .tabs{gap:2px}#ed .tab{padding:8px 7px;font-size:13px}}
 #ed .tab.on{color:#fff;background:rgba(255,255,255,.12)}
 #ed .dlg{position:absolute;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:5}
 #ed .box{background:#1c1c1e;border-radius:16px;padding:20px;width:min(440px,92vw);max-height:86vh;overflow:auto}
@@ -603,7 +609,7 @@ export async function openEditor(photo){
     </div>
     <div class="stage"><canvas></canvas><div class="msg">Chargement de la photo en pleine définition…</div><div class="tag" hidden></div></div>
     <div class="tools"></div>
-    <div class="tabs"><button class="tab on" data-t="adj">Ajuster</button><button class="tab" data-t="flt">Filtres</button><button class="tab" data-t="crop">Recadrer</button><button class="tab" data-s="style" title="Reproduire le style d'une autre photo (photo retouchée de référence, ou avant / après)">🎨 Style</button></div>`;
+    <div class="tabs"><button class="tab on" data-t="adj">Ajuster</button><button class="tab" data-t="flt">Filtres</button><button class="tab" data-t="crop">Recadrer</button><button class="tab" data-t="flou" title="Profondeur de champ : flouter l'arrière-plan">Profondeur</button><button class="tab" data-s="style" title="Reproduire le style d'une autre photo (photo retouchée de référence, ou avant / après)">🎨 Style</button></div>`;
   document.body.appendChild(root); document.body.style.overflow = "hidden";
   const q = s => root.querySelector(s), stage = q(".stage"), cv = q(".stage canvas"), msg = q(".msg"), tag = q(".tag"), tools = q(".tools");
   const isAdmin = A().BO.role === "admin";
@@ -613,7 +619,7 @@ export async function openEditor(photo){
   const close = () => { root.remove(); document.body.style.overflow = ""; removeEventListener("keydown", onKey); ED = null; };
   const onKey = e => { if(e.key === "Escape" && !q(".dlg")) tryClose(); if((e.metaKey || e.ctrlKey) && e.key === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); } };
   addEventListener("keydown", onKey);
-  const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw();
+  const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw() || flouOn(ED.P);
   const tryClose = () => { const mod = ED.openP ? JSON.stringify(ED.P) !== ED.openP : true; if(mod && dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
 
   /* Négatif ouvert directement (onglet Négatifs) : l'aperçu intégré sert d'« Avant », la photo couleur du même nom (si elle existe) est la cible */
@@ -638,10 +644,40 @@ export async function openEditor(photo){
 
   /* rendu de l'aperçu */
   let geo = null, geoKey = "", raf = 0;
-  const gkey = P => [P.rot, P.flip, P.angle].join("|");
+  const gkey = P => [P.rot, P.flip, P.angle, flouOn(P) && CARTES[srcK()] ? JSON.stringify(P.flou) : ""].join("|");
+  /* ◍ profondeur de champ : carte des distances gardée pour la photo et pour le négatif (cadrages différents) */
+  const CARTES = {}, srcK = () => isRaw() ? "raw" : "jpg"; let occupe = "";
+  const vue = P => flouOn(P) && CARTES[srcK()] ? PDC.applique(pvSrc, CARTES[srcK()].C, P.flou, IOS ? 800 : 1000) : pvSrc;
+  const avecFlou = (P, src) => { const c = flouOn(P) && CARTES[srcK()]; return !c ? (x => x) : x => { const o = PDC.applique(x, c.C, P.flou, 1600, MAX_PX); if(x.getContext) x.width = x.height = 0; return o; }; };
+  function miseAuPoint(F, pt){   /* sans point choisi : tous les visages restent nets */
+    const c = CARTES[srcK()]; F.src = srcK(); F.pt = pt || null;
+    const Z = pt ? [{ x0: pt[0] - .012, x1: pt[0] + .012, y0: pt[1] - .012, y1: pt[1] + .012 }] : c.vis.length ? c.vis : [{ x0: .4, x1: .6, y0: .4, y1: .7 }];
+    const D = PDC.distance(c.C, Z); F.min = Math.min(...D); F.max = Math.max(...D);
+  }
+  async function preparer(){
+    const k = srcK(); if(CARTES[k] || occupe) return; occupe = k; const moi = ED, st = t => { if(ED === moi){ tag.hidden = false; tag.textContent = t; } }; updUI();
+    try{
+      st("Préparation…"); const m = await pdc(), base = pvSrc, C = await m.carte(base, st); if(ED !== moi) return;
+      st("Recherche des visages…"); await new Promise(r => setTimeout(r, 30)); let fs = []; try{ fs = await findFaces(base); }catch(e){} if(ED !== moi) return;
+      /* les tout petits visages du fond ne comptent pas */
+      const g = fs.length ? Math.max(...fs.map(f => f.w * f.h)) : 0;
+      CARTES[k] = { C, vis: fs.filter(f => f.w * f.h > g * .2).map(f => ({ x0: f.x0 + f.w * .25, x1: f.x1 - f.w * .25, y0: f.y0 + f.h * .3, y1: f.y1 - f.h * .2 })) };
+      const F = ED.P.flou; if(F && (F.min == null || F.src !== k)) miseAuPoint(F); tag.hidden = true;
+    }catch(e){ console.error(e); if(ED === moi){ delete ED.P.flou; if(ED.tab === "flou") ED.tab = "adj"; tag.hidden = true; alert("La profondeur de champ n'a pas pu être calculée (" + (e.message || e) + "). Vérifiez la connexion, puis réessayez."); } }
+    finally{ occupe = ""; if(ED === moi){ geoKey = ""; buildTools(); redraw(); } }
+  }
+  /* point touché à l'écran -> position dans la photo d'origine (avant rotation, miroir, redressement et recadrage) */
+  function versPhoto(e){
+    const b = cv.getBoundingClientRect(), u = (e.clientX - b.left) / b.width, v = (e.clientY - b.top) / b.height; if(u < 0 || v < 0 || u > 1 || v > 1) return null;
+    const P = ED.P, c = P.crop, W = pvSrc.width, H = pvSrc.height, [FW, FH] = frameSize(W, H, P), t = P.angle * Math.PI / 180, ct = Math.abs(Math.cos(t)), sn = Math.abs(Math.sin(t)), z = Math.max((FW * ct + FH * sn) / FW, (FW * sn + FH * ct) / FH);
+    const M = new DOMMatrix().translate(FW / 2, FH / 2).rotate(P.angle).scale(z, z).rotate(-P.rot * 90).scale(P.flip ? -1 : 1, 1).inverse(), p = M.transformPoint(new DOMPoint((c.x + u * c.w) * FW, (c.y + v * c.h) * FH));
+    return [clamp(p.x / W + .5, 0, 1), clamp(p.y / H + .5, 0, 1)];
+  }
   const draw = () => { raf = 0;
     rawRebuild();
-    const P = ED.P; if(gkey(P) !== geoKey){ geo = drawGeo(pvSrc, P, 1); geoKey = gkey(P); }
+    if(flouOn(ED.P) && !CARTES[srcK()] && !occupe) setTimeout(preparer, 0);   /* négatif ouvert, réglages repris… */
+    if(flouOn(ED.P) && CARTES[srcK()] && ED.P.flou.src !== srcK()) miseAuPoint(ED.P.flou);
+    const P = ED.P; if(gkey(P) !== geoKey){ geo = drawGeo(vue(P), P, 1); geoKey = gkey(P); }
     const g = cv.getContext("2d");
     if(ED.tab === "crop"){
       /* vue centrée sur le cadre (avec une marge) : quand on fait glisser la photo, le cadre reste fixe et l'image bouge, comme sur iPhone */
@@ -669,7 +705,7 @@ export async function openEditor(photo){
   const redo = () => { if(!ED.redo.length) return; ED.undo.push(clone(ED.P)); ED.P = ED.redo.pop(); buildTools(); redraw(); };
   const updUI = () => {
     q('[data-a="undo"]').disabled = !ED.undo.length; q('[data-a="redo"]').disabled = !ED.redo.length;
-    q('[data-a="save"]').disabled = !dirty();
+    q('[data-a="save"]').disabled = !dirty() || !!occupe;
     root.querySelectorAll(".tb[data-k]").forEach(b => b.classList.toggle("set", Math.abs(ED.P.adj[b.dataset.k]) > .001));
   };
 
@@ -718,6 +754,20 @@ export async function openEditor(photo){
       requestAnimationFrame(() => { const on = row.querySelector(".on"); on && on.scrollIntoView({ inline: "center", block: "nearest" }); });
       tools.appendChild(el("p", { style: "margin:8px 18px 0;color:#888;font-size:12px", text: "Les réglages de l'onglet Ajuster s'ajoutent au filtre choisi." }));
     }
+    else if(ED.tab === "flou"){
+      const F = ED.P.flou, pret = !!CARTES[srcK()];
+      if(!pret && !occupe){ if(!F){ snap(); ED.P.flou = { k: .45, zone: .2, avant: false }; } setTimeout(preparer, 0); }
+      const G = ED.P.flou || (ED.P.flou = { k: 0, zone: .2, avant: false }); if(pret && G.min == null) miseAuPoint(G);
+      const lig = (nom, s) => { s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: nom })); if(!pret) s.querySelector("input").disabled = true; return s; };
+      const cur = f => { f(ED.P.flou); };
+      tools.append(
+        lig("Ouverture", slider(0, 100, 1, Math.round(G.k * 100), v => flouTxt(v / 100), v => { cur(F => F.k = v / 100); }, null, () => { cur(F => F.k = 0); })),
+        lig("Zone nette", slider(0, 100, 1, Math.round(G.zone * 100), v => v + " %", v => { cur(F => F.zone = v / 100); }, null, () => { cur(F => F.zone = 0); })),
+        el("div", { class: "row", style: "justify-content:center" }, [
+          el("button", { class: "chip" + (!G.pt ? " on" : ""), text: "Net : visages", title: "Remettre la mise au point sur les visages", on: { click: () => { if(!CARTES[srcK()]) return; snap(); ED.P.flou = { ...ED.P.flou, avant: false }; miseAuPoint(ED.P.flou); buildTools(); redraw(); } } }),
+          el("button", { class: "chip" + (G.avant ? " on" : ""), text: "Premier plan flou", title: "Flouter aussi ce qui est devant les sujets", on: { click: () => { snap(); ED.P.flou = { ...ED.P.flou, avant: !ED.P.flou.avant }; buildTools(); redraw(); } } })]),
+        el("p", { style: "margin:4px 18px 0;color:#888;font-size:12px;text-align:center", text: pret ? "Touchez la photo à l'endroit qui doit rester net." : "Calcul sur votre appareil : la photo n'est envoyée nulle part." }));
+    }
     else {
       const asp = el("div", { class: "row" });
       ASPECTS.forEach(([id, n]) => asp.appendChild(el("button", { class: "chip" + (ED.P.aspect === id ? " on" : ""), on: { click: () => { snap(); ED.P.aspect = id; fitAspect(); buildTools(); redraw(); } } }, [document.createTextNode(n.toUpperCase())])));
@@ -735,7 +785,7 @@ export async function openEditor(photo){
   const targetRatio = () => { const a = ASPECTS.find(x => x[0] === ED.P.aspect); let r = a && a[2]; if(ED.P.aspect === "original") r = Math.max(ED.P.ratio0, 1 / ED.P.ratio0); if(!r) return 0; const land = !ED.P.portrait; return land ? r : 1 / r; };
   function fitAspect(){
     const r = targetRatio(); if(!r || !geo){ if(geo) geoKey = ""; return; }
-    if(gkey(ED.P) !== geoKey){ geo = drawGeo(pvSrc, ED.P, 1); geoKey = gkey(ED.P); }
+    if(gkey(ED.P) !== geoKey){ geo = drawGeo(vue(ED.P), ED.P, 1); geoKey = gkey(ED.P); }
     const c = ED.P.crop, FW = geo.width, FH = geo.height;
     let w = c.w * FW, h = c.h * FH, cx = (c.x + c.w / 2) * FW, cy = (c.y + c.h / 2) * FH;
     if(w / h > r) w = h * r; else h = w / r;
@@ -823,6 +873,7 @@ export async function openEditor(photo){
     if(PTS.size < 2) pinch = null;
     if(PTS.size) return;
     clearTimeout(ED.lp);
+    if(ED.tab === "flou" && !ED.cmp && !moved && !drag && e.type === "pointerup" && lastTap && CARTES[srcK()]){ const pt = versPhoto(e); if(pt){ snap(); ED.P.flou = { ...ED.P.flou }; if(ED.P.flou.k <= .001) ED.P.flou.k = .45; const s0 = { ...ED.P.flou }; miseAuPoint(s0); miseAuPoint(ED.P.flou, pt); ED.P.flou.avant = ED.P.flou.avant || ED.P.flou.max < s0.min - .08;   /* mise au point derrière les sujets : ils deviennent flous */ buildTools(); redraw(); flash("Mise au point ici", 1200); } }
     if(ED.cmp){ ED.cmp = false; tag.textContent = "Après"; redraw(); setTimeout(() => { if(!ED || !ED.cmp) tag.hidden = true; }, 700); }
     drag = null; if(ED.Vfix){ ED.Vfix = null; redraw(); } else if(ED.tab === "crop") redraw();
   };
@@ -894,14 +945,14 @@ export async function openEditor(photo){
           if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Client") + " (client)"; }
           try{
             /* aperçu immédiat (définition écran) ; la pleine définition est calculée et envoyée en arrière-plan */
-            const pv = cropCanvas(drawGeo(pvSrc, P, 1), P), pg = pv === pvSrc ? null : pv.getContext("2d");
+            const pv = cropCanvas(drawGeo(vue(P), P, 1), P), pg = pv === pvSrc ? null : pv.getContext("2d");
             const pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
             if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, adjPart(P, isRaw())); cg.putImageData(d0, 0, 0); }
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
-            const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file;
+            const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file, net = avecFlou(P0);
             const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: clone(P.crop), aspect: P.aspect };
             ALB.startSave({ photo, mode, who, ops: opsText(P0) + (rawSrc ? " — depuis le négatif " + rawSrc.name : ""), preview, twinId: withTwin ? twin : "",
-              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null } } : null,
+              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null } } : null,
               makeFull: async () => {
                 let c;
                 if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
@@ -909,8 +960,8 @@ export async function openEditor(photo){
                   let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
                   const sc = Math.min(1, Math.sqrt(MAX_PX / (dd.w * dd.h)));
                   const base = rawStage(dd.data, dd.w, dd.h, effAdj(P0), Math.round(dd.w * sc), Math.round(dd.h * sc)); dd.data = null;
-                  c = renderFull(base, adjPart(P0, true), true);
-                } else c = renderFull(bmp, P0, true);
+                  c = renderFull(net(base), adjPart(P0, true), true);
+                } else c = renderFull(net(bmp), P0, true);
                 const blob = await encode(c, buf), r = { blob, data: await b64(blob), w: c.width, h: c.height };
                 if(withTwin){ const tf = await loadFull(twin), tc = renderFull(tf.bmp, G, false), tb = await encode(tc, tf.buf);
                   r.pair = { blob: tb, data: await b64(tb), w: tc.width, h: tc.height, ops: opsText(G) + " (repris de la version " + (kind === "nb" ? "N&B" : "couleur") + ")" }; }
@@ -936,13 +987,13 @@ export async function openEditor(photo){
           if(who.length < 2){ st.textContent = "Indiquez votre nom (il s'affiche sous votre retouche)."; inp.focus(); return; }
           go.disabled = true; if(ALB.setGuestName) ALB.setGuestName(who);
           try{
-            const pv = cropCanvas(drawGeo(pvSrc, P, 1), P);
+            const pv = cropCanvas(drawGeo(vue(P), P, 1), P);
             const pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
             if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, adjPart(P, false)); cg.putImageData(d0, 0, 0); }
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
-            const P0 = clone(P), bmp = full.bmp, buf = full.buf;
+            const P0 = clone(P), bmp = full.bmp, buf = full.buf, net = avecFlou(P0);
             ALB.startSave({ photo, mode: "gcopy", who, ops: opsText(P0), preview,
-              makeFull: async () => { const c = renderFull(bmp, P0, true), blob = await encode(c, buf); return { blob, data: await b64(blob), w: c.width, h: c.height }; } });
+              makeFull: async () => { const c = renderFull(net(bmp), P0, true), blob = await encode(c, buf); return { blob, data: await b64(blob), w: c.width, h: c.height }; } });
             close();
           }catch(e){ console.error(e); st.textContent = "Échec de la préparation (" + ALB.boErr(e) + ")."; go.disabled = false; }
         };
@@ -964,18 +1015,18 @@ export async function openEditor(photo){
           let who = needName ? d.querySelector('input[name="who"]').value.trim() : "Alexis";
           if(needName){ try{ localStorage.setItem("ed_who", who); }catch(e){} who = (who || "Client") + " (client)"; }
           try{
-            const pv = cropCanvas(drawGeo(pvSrc, P, 1), P), pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
+            const pv = cropCanvas(drawGeo(vue(P), P, 1), P), pc = document.createElement("canvas"); pc.width = pv.width; pc.height = pv.height; const cg = pc.getContext("2d"); cg.drawImage(pv, 0, 0);
             if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, adjPart(P, true)); cg.putImageData(d0, 0, 0); }
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
             const P0 = clone(P);
             ALB.startSave({ photo, mode: "create", name, who, ops: opsText(P0) + " — depuis le négatif " + photo.name, preview,
-              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null } },
+              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null } },
               makeFull: async () => {
                 const rb = await fetchBuf(photo.id);
                 let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
                 const sc = Math.min(1, Math.sqrt(MAX_PX / (dd.w * dd.h)));
                 const base = rawStage(dd.data, dd.w, dd.h, effAdj(P0), Math.round(dd.w * sc), Math.round(dd.h * sc)); dd.data = null;
-                const c = renderFull(base, adjPart(P0, true), true), blob = await encode(c, new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]).buffer);
+                const c = renderFull(net(base), adjPart(P0, true), true), blob = await encode(c, new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]).buffer);
                 return { blob, data: await b64(blob), w: c.width, h: c.height };
               } });
             close();
@@ -994,7 +1045,7 @@ export async function openEditor(photo){
     let m;
     if(it.courbe){ P.courbe = { ...clone(it.courbe), force: 1, nom: nom || "" }; ED.tool = "style"; m = "🎨 Style appliqué" + (it.courbe.exact === false ? " (cadrages différents : approché)" : "") + " · intensité réglable"; }
     else {
-      rawRebuild(); geo = drawGeo(pvSrc, P, 1); geoKey = gkey(P);
+      rawRebuild(); geo = drawGeo(vue(P), P, 1); geoKey = gkey(P);
       const c = cropCanvas(geo, P), r = styleFit(smallData(c, 200), it.st, raw ? FITK.filter(k => !RAWK.includes(k)) : FITK);
       Object.assign(P.adj, r.adj); ED.tool = "expo";
       m = r.far ? "🎨 Photos assez différentes : style approché, ajustez les curseurs" : "🎨 Style repris : ajustez les curseurs si besoin";
