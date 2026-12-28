@@ -580,14 +580,16 @@ const accTxt = {
   ptx: c => { const H = c.portrait.hotes; return ["Le portrait-robot", "Dessinez le visage " + (H.length > 1 ? "des personnes fêtées" : (/^[aeiouyhéèêàâîôû]/i.test(H[0].n) ? "d'" : "de ") + H[0].n) + " : il passera sur l'écran."]; },
   ecx: () => ["Un petit mot", "Écrivez une dédicace : elle défilera sur l'écran géant."]
 };
+/* « DJ » sauf si la fiche liste des prestations sans le DJ (« sansdj ») */
+const accMetiers = r => { const R = r || [], dj = !R.includes("sansdj"), M = [dj ? "DJ animateur" : "animateur"].concat(R.includes("photo") ? "photographe" : [], R.includes("360") ? "vidéaste 360°" : []);
+  return M.length > 1 ? M.slice(0, -1).join(", ") + " et " + M[M.length - 1] : dj ? "le DJ animateur" : "l'animateur"; };
 function accueil(chk, n){
   if(FINI) return; const K = "accueil_" + album;
   const ouvrir = () => {
     if($("accV")) return; const L = Object.keys(ONG).filter(k => $(k)).sort((a, b) => ONG[a][0] - ONG[b][0]), avant = document.activeElement;
-    const R = chk.roles || [], M = ["DJ animateur"].concat(R.includes("photo") ? "photographe" : [], R.includes("360") ? "vidéaste 360°" : []), metiers = M.length > 1 ? M.slice(0, -1).join(", ") + " et " + M[M.length - 1] : "le DJ animateur";
     const o = document.createElement("div"); o.className = "acc"; o.id = "accV"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-labelledby", "accT");
     o.innerHTML = `<div class="bo"><div class="tx" tabindex="-1"><h2 id="accT">Bienvenue !</h2>${n.title && n.title !== "Vos photos" ? `<p class="ev">${esc(n.title)}</p>` : ""}
-      <p>Moi, c'est Alexis, ${metiers} de l'événement. Voici ce que je vous ai préparé sur cette page :</p>
+      <p>Moi, c'est Alexis, <span id="accM">${accMetiers(chk.roles)}</span> de l'événement. Voici ce que je vous ai préparé sur cette page :</p>
       <ul>${L.map(k => { const [t, x] = accTxt[k](chk); return `<li><button type="button" data-go="${k}"><i aria-hidden="true">${k === "f" && RV.d ? "✨" : ONG[k][1]}</i><span><b>${esc(t)}</b>${esc(x)}</span></button></li>`; }).join("")}</ul>
       <p>${L.length > 1 ? "Faites ce qui vous plaît, dans l'ordre que vous voulez. " : ""}Pour revenir ici plus tard, touchez « 📌 Garder ce lien ».</p><p>Amusez-vous bien !</p><p class="si">Alexis</p></div>
       <div class="pi"><label><input type="checkbox" id="accR"${store.get(K) === "revoir" ? " checked" : ""}> Revoir ce message la prochaine fois</label><button type="button" class="btn" data-ok>C'est parti !</button></div></div>`;
@@ -611,7 +613,7 @@ async function form(){
   const garde = f => { if(f && f.ok){ try{ store.set(CK, JSON.stringify(Object.assign({}, f, { at: Date.now() }))); }catch(e){} } };
   if(chk && chk.ok && Date.now() - (chk.at || 0) < 12 * 3600e3){   // déjà venu : on affiche avec les réglages connus, on vérifie derrière
     const avant = chk;
-    chkP.then(f => { if(f.ok){ garde(f);
+    chkP.then(f => { if(f.ok){ garde(f); avant.roles = f.roles; if($("accM")) $("accM").textContent = accMetiers(f.roles);   // fiche modifiée : le mot d'accueil suit aussitôt
       if(!!f.rev !== !!avant.rev && !$("pbm")){ location.reload(); return; } if(f.rev && RV.d){ rvRecu(f.rev); rvDraw(); }   // ✨ révélation activée ou retirée depuis la dernière visite
       /* 🖼 fonds photobooth changés depuis la dernière visite (réimport, case corrigée) : on prend aussitôt les nouveaux */
       const sig = L => JSON.stringify((L || []).map(t => [t.id, t.slots]));

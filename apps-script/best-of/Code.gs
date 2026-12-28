@@ -1632,11 +1632,11 @@ function pbLu_(album) {
   const P = ((d.fiche || {}).prestations || []); if (P.length) return P.indexOf('Photobooth') >= 0;
   return (d.rep || {}).pb === 'Oui';
 }
-/* 📷 ce que fait Alexis en plus de l'animation, d'après la fiche (« Photographie », « Captation 360° ») : dit dans son mot d'accueil aux invités ; gardé 2 min */
+/* 📷 ce que fait Alexis d'après la fiche (« Photographie », « Captation 360° » ; « sansdj » si des prestations sont cochées sans « DJ ») : dit dans son mot d'accueil aux invités ; gardé 2 min */
 function rolesFiche_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('roles_' + album); if (hit) return JSON.parse(hit);
   const d = espData_(album) || {}, P = (d.fiche || {}).prestations || [], q = d.rep || {}, a = (lab, k) => P.length ? P.indexOf(lab) >= 0 : q[k] === 'Oui';
-  const r = [].concat(a('Photographie', 'photos') ? 'photo' : [], a('Captation 360°', 'opt_360') ? '360' : []);
+  const r = [].concat(a('Photographie', 'photos') ? 'photo' : [], a('Captation 360°', 'opt_360') ? '360' : [], P.length && P.indexOf('DJ') < 0 && P.indexOf('DJ / animation') < 0 ? 'sansdj' : []);
   c.put('roles_' + album, JSON.stringify(r), 120); return r;
 }
 function livreOn_(album) {
