@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 A = argparse.ArgumentParser(); A.add_argument("docs"); A.add_argument("essai"); A.add_argument("--port", type=int, default=8791)
-A.add_argument("--wifi", action="store_true"); A.add_argument("--ouvrir", action="store_true"); A.add_argument("--ancien", action="store_true"); A = A.parse_args()
+A.add_argument("--wifi", action="store_true"); A.add_argument("--ouvrir", action="store_true"); A.add_argument("--ancien", action="store_true"); A.add_argument("--ferme", action="store_true"); A = A.parse_args()
 DOCS, SRC, TRAV = os.path.realpath(A.docs), os.path.join(A.essai, "photos"), os.path.join(A.essai, "_travail")
 ROOT, HIST, BEST = "ALBUM_ESSAI_01", "DOSSIER_historique", "DOSSIER_bestof"
 SECRET, V, PANNE, LOG = secrets.token_urlsafe(9), threading.RLock(), {"n": 0, "type": "", "sur": "save"}, []
@@ -74,12 +74,22 @@ def remplace(i, chemin, info):
     return n
 
 
+RAWD = re.compile(r"n[ée]gatif|raw|cr[23w]?\b", re.I)
 GED = "Retouches des invités"
 def api(q):
     a, le = q.get("action"), time.strftime("%Y-%m-%d %Hh%Mm%S"); F = E["f"]; i = str(q.get("fileId", "")); etat = {"favs": E["best"], "bw": [], "bestId": BEST}
     role = "couple" if str(q.get("pw", "")).lower().startswith("client") else "admin"; who = q.get("who") or "Alexis"
-    if a not in ("login", "history", "setprive", "save", "restore", "delete", "toggle", "gedit"): return {"ok": False, "error": "absent de l'essai"}
+    if a not in ("login", "history", "setprive", "save", "restore", "delete", "toggle", "gedit", "raws", "rawth", "part", "head"): return {"ok": False, "error": "absent de l'essai"}
     if a == "login": return {"ok": True, "role": role, "hasCouplePw": True, "coupleEdit": True, "guestEdit": False, "settings": {}, **etat}
+    if a in ("raws", "rawth", "part") and not A.ferme: return {"ok": True, "dir": None}
+    if a == "raws":
+        k = next((k for k, n in E["d"].items() if RAWD.search(n)), None); L = [fiche(j) for j, f in F.items() if f["d"] == k]
+        return {"ok": True, "dir": k and {"id": k, "name": E["d"][k], "desc": ""}, "files": L, "th": [[x["id"], "ap_" + x["id"], 1080, 1620] for x in L[:1]]}
+    if a == "rawth":   # l'essai n'a pas d'aperçus rangés : la page doit alors les extraire du négatif
+        return {"ok": True, "items": [{"id": x, "error": "absent"} for x in q["ids"]]}
+    if a == "part":
+        b = open(F[i]["c"], "rb").read(); o = int(q["off"]); return {"ok": True, "total": len(b), "b64": base64.b64encode(b[o:o + int(q["n"])]).decode()}
+    if a == "head": return {"ok": True, "items": [{"id": x, "b64": base64.b64encode(open(F[x]["c"], "rb").read(int(q["n"]))).decode()} for x in q["fileIds"]]}
     if a == "history": return {"ok": True, "entries": [x for x in E["j"] if not q.get("name") or q["name"] in (x["name"], x.get("newName"))]}
     if a == "restore":
         h = str(q.get("histId", "")); f = F.get(h); m = js(f and f["desc"])
@@ -164,13 +174,15 @@ class H(BaseHTTPRequestHandler):
             if p == "/faux/etat": return self.rep({"log": LOG, "f": {i: {k: f[k] for k in ("nom", "d", "desc")} for i, f in E["f"].items()}, "d": E["d"]})
             if p == "/faux/drive":
                 m = re.match(r"'([\w-]+)' in parents", q.get("q", "")); k = m and m[1]
-                if k == ROOT: L = [{"id": i, "name": n, "mimeType": "application/vnd.google-apps.folder"} for i, n in E["d"].items()] + [{"id": BEST, "name": "Best of", "mimeType": "application/vnd.google-apps.folder"}]
+                if A.ferme and k in E["d"] and RAWD.search(E["d"][k]): return self.rep({"files": []})
+                if k == ROOT: L = [{"id": i, "name": n, "mimeType": "application/vnd.google-apps.folder"} for i, n in E["d"].items() if not (A.ferme and RAWD.search(n))] + [{"id": BEST, "name": "Best of", "mimeType": "application/vnd.google-apps.folder"}]
                 elif k == BEST: L = [{"id": "rac_" + b, "name": "x", "mimeType": "application/vnd.google-apps.shortcut", "shortcutDetails": {"targetId": b, "targetMimeType": "image/jpeg"}} for b in E["best"]]
                 else: L = [fiche(i) for i, f in E["f"].items() if f["d"] == k]
                 return self.rep({"files": L})
             i = q.get("id") or p.split("/")[-1].split("=")[0]
             if i == ROOT: return self.rep({"id": ROOT, "name": "Essai de l'éditeur | 26 septembre 2026", "mimeType": "application/vnd.google-apps.folder"})
             f = E["f"].get(i); c = f and f["c"]
+            if f and A.ferme and RAWD.search(E["d"].get(f["d"], "")): LOG.append(["direct refusé", "", i, ""]); f = None   # dossier fermé au public
         if not f: return self.rep({"error": {"message": "absent"}}, code=404)
         if p.startswith("/faux/drive/") and q.get("alt") != "media": return self.rep(fiche(i))
         m = re.search(r"=[ws](\d+)", p) or re.match(r"w(\d+)", q.get("sz", "")); b = None

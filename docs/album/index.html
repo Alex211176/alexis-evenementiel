@@ -314,7 +314,9 @@ const vq = (id, sep) => VER[id] ? `${sep}v=${VER[id]}` : "";
 const OVR = new Map(), OVRB = new Map(), REMAP = new Map();   /* retouches affichées avant la fin de l'envoi */
 const rid = id => { while(REMAP.has(id)) id = REMAP.get(id); return id; };
 /* Négatifs : aperçus stockés dans _apercus (RAWTH) ou extraits à la volée du fichier RAW (RAWBLOB) */
-const RAWTH = new Map(), RAWBLOB = new Map(); let COVER = "", VALID = null;
+const RAWTH = new Map(), RAWBLOB = new Map();
+/* 🔒 dossier Négatifs fermé au public : liste, aperçus (RAWPT : négatif → aperçu) et fichiers viennent du script, une fois connecté */
+const RAWPT = new Map(), RAWCL = new Set(); let COVER = "", VALID = null;
 /* 🗓 jour de l'événement (nom du dossier) : à partir du lendemain midi, ce qui ne sert que pendant la fête disparaît
    (📺 masquer de l'écran, boutons écran géant / diaporama, DNP, templates photobooth). ?apres=1 pour voir la galerie comme après la fête. */
 let EVJ = null; const apresEvt = () => params.get("apres") === "1" || (!!EVJ && Date.now() >= EVJ.getTime() + 36 * 3600e3);
@@ -383,6 +385,9 @@ async function api(path, q){
   return r.json();
 }
 
+function netFiche(f){ if(f.version) VER[f.id] = f.version; if(f.name) f.name = f.name.normalize("NFC");
+  /* négatif envoyé depuis Google Drive pour Mac : type « octet-stream » au lieu de « image/… », il serait ignoré */
+  if(isRawName(f.name) && !/^image\//.test(f.mimeType || "") && !/^application\/vnd\.google-apps\./.test(f.mimeType || "")) f.mimeType = "image/x-raw"; return f; }
 async function list(folderId){
   let out = [], token = "";
   do{
@@ -393,9 +398,7 @@ async function list(folderId){
     const j = await api("", q);
     /* noms en forme Unicode unique : le Mac écrit « é » en deux caractères (e + accent), Windows et le web en un seul ;
        sans cela, « Cérémonie.mp4 » et « Cérémonie (web).mp4 » ne se reconnaissent pas */
-    (j.files || []).forEach(f => { if(f.version) VER[f.id] = f.version; if(f.name) f.name = f.name.normalize("NFC");
-      /* négatif envoyé depuis Google Drive pour Mac : type « octet-stream » au lieu de « image/… », il serait ignoré */
-      if(isRawName(f.name) && !/^image\//.test(f.mimeType || "") && !/^application\/vnd\.google-apps\./.test(f.mimeType || "")) f.mimeType = "image/x-raw"; });
+    (j.files || []).forEach(netFiche);
     out = out.concat((j.files || []).filter(f => !/^\./.test(f.name))); token = j.nextPageToken || "";   /* fichiers cachés « .xxx » (temporaires) ignorés */
   } while(token);
   const bare = n => n.replace(/\.[^.]+$/, "");   /* « photo (2).jpg » se range juste après « photo.jpg » */
@@ -410,7 +413,7 @@ function showMsg(title, html){
 
 const PS_URL = "https://cdn.jsdelivr.net/npm/photoswipe@5.4.4/dist/photoswipe.esm.min.js";
 const big = id => OVR.get(id) || (RAWTH.has(id) || RAWBLOB.has(id) ? rawThumb(id, 2560) : "") || `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=s2560${vq(id,"?")}`;
-const dims = p => { const rt = RAWTH.get(p.id) || RAWBLOB.get(p.id); if(rt) return [rt.w, rt.h]; if(isRawName(p.name)) return [2, 3];
+const dims = p => { const rt = RAWTH.get(p.id) || RAWBLOB.get(p.id) || RAWPT.get(p.id); if(rt) return [rt.w, rt.h]; if(isRawName(p.name)) return [2, 3];
   const m = p.imageMediaMetadata || {}; let w = m.width || 0, h = m.height || 0; if(m.rotation % 2 === 1) [w,h] = [h,w]; return w && h ? [w,h] : [3,2]; };
 const store = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
 const maxCols = () => innerWidth < 600 ? 4 : innerWidth < 1000 ? 5 : 8;
@@ -654,6 +657,7 @@ function dessine(){
   $("count").textContent = s.photos.length + (s.audio ? " message" : s.video ? " vidéo" : s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");
   document.querySelector(".dens").style.display = s.video || s.audio ? "none" : "";
   $("zip").href = s.best || s.audio ? "#" : folderUrl(s.id);
+  $("zip").style.display = s.raw && s.photos.some(p => RAWCL.has(p.id)) && BO.real !== "admin" ? "none" : "";   /* dossier fermé : le lien Drive ne marche que pour Alexis */
   $("zip").textContent = s.best ? "⤓ Télécharger la sélection" : "⤓ Tout télécharger";
   $("dVal").textContent = cols;
   $("dMinus").disabled = cols <= 1; $("dPlus").disabled = cols >= maxCols();
@@ -969,7 +973,7 @@ function linkRaws(){
   const rs = sets.find(x => x.raw); if(!rs) return;
   const idx = new Map();
   rs.photos.forEach(r => { const m = r.name.match(/(\d{4})-(\d{2})-(\d{2})[ _T](\d{2})[.:h-]?(\d{2})[.:m-]?(\d{2})/); if(!m) return; const k = toSec(m.slice(1).join("")); if(!idx.has(k)) idx.set(k, []); idx.get(k).push(r); });
-  sets.filter(x => !x.raw).forEach(x => x.photos.forEach(p => {
+  sets.concat(HIDDEN_SETS).filter(x => !x.raw).forEach(x => x.photos.concat(x.hid || []).forEach(p => {
     const t = p.imageMediaMetadata && p.imageMediaMetadata.time; const k = t ? toSec(t) : null; if(k === null) return;
     for(const d of [0, 1, -1, 2, -2]){ const c = idx.get(k + d); if(c){ p.raws = c.slice().sort((a,b) => coll.compare(a.name, b.name)); break; } }
   }));
@@ -1180,6 +1184,7 @@ async function openLb(i, list){
       name: "dl", order: 8, isButton: true, tagName: "a", title: "Télécharger cette photo",
       html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span class="lbl">Photo</span>',
       onInit: (el, ps) => { el.target = "_blank"; el.rel = "noopener"; el.setAttribute("aria-label","Télécharger cette photo");
+        el.addEventListener("click", e => { const f = ps.currSlide && ps.currSlide.data.fid; if(f && RAWCL.has(f)){ e.preventDefault(); rawDl(PH.get(f)); } });
         const upd = () => { if(ps.currSlide) el.href = ps.currSlide.data.dl; }; ps.on("change", upd); upd(); }
     });
     pswp.ui.registerElement({
@@ -1191,10 +1196,10 @@ async function openLb(i, list){
         const upd = () => { close(); const r = ps.currSlide ? ps.currSlide.data.raws : []; el.style.display = r.length ? "" : "none"; el.querySelector("span").textContent = r.length > 1 ? "Négatif (" + r.length + ")" : "Négatif"; };
         el.addEventListener("click", e => {
           e.stopPropagation(); const r = ps.currSlide.data.raws; if(!r.length) return;
-          if(r.length === 1){ window.open(dl(r[0].id), "_blank", "noopener"); return; }
+          if(r.length === 1){ rawDl(r[0]); return; }
           if(!pop.hidden){ close(); return; }
           pop.innerHTML = ""; const h = document.createElement("p"); h.textContent = "Plusieurs prises de vue dans la même seconde : choisissez le négatif à télécharger."; pop.appendChild(h);
-          r.forEach(f => { const a = document.createElement("a"); a.href = dl(f.id); a.target = "_blank"; a.rel = "noopener"; const n = document.createElement("span"); n.textContent = f.name; const z = document.createElement("small"); z.textContent = mo(+f.size); a.append(n, z); pop.appendChild(a); });
+          r.forEach(f => { const a = document.createElement("a"); a.href = dl(f.id); a.target = "_blank"; a.rel = "noopener"; const n = document.createElement("span"); n.textContent = f.name; const z = document.createElement("small"); z.textContent = mo(+f.size); a.append(n, z); if(RAWCL.has(f.id)) a.addEventListener("click", ev => { ev.preventDefault(); rawDl(f); }); pop.appendChild(a); });
           pop.hidden = false;
         });
         pop.addEventListener("click", e => e.stopPropagation());
@@ -1536,8 +1541,28 @@ async function boLogin(pw, quiet){
   if(j.role === "admin" && window.__iso && Date.parse(window.__iso) > Date.now() - 864e5) boCall({ action: "evtget", pw: BO.pw }).then(r => {
     if(r.ok && !r.evt){ const t = new Date(window.__iso + "T08:00"); t.setDate(t.getDate() + 1);
       boCall({ action: "evtset", pw: BO.pw, from: new Date(window.__iso + "T12:00").toISOString(), to: t.toISOString() }).catch(() => {}); } }).catch(() => {});
-  if(j.role === "admin" && sets.some(x => x.raw)) boCall({ action: "triget", pw }).then(t => { if(t.ok && t.data){ TRI = t.data; if(sets[cur] && sets[cur].raw) render(); } }).catch(() => {});
+  rawsLoad();
   return true;
+}
+/* négatifs réservés : ajoutés à l'album après la connexion (dossier absent des listes publiques) */
+let RAWSL = false;
+async function rawsLoad(){
+  const pw = BO.pw, tous = () => sets.concat(HIDDEN_SETS);
+  if(RAWSL) return triLoad(pw); RAWSL = true;
+  try{ const j = await boCall({ action: "raws", pw }); if(!j.ok) throw new Error(j.error);
+    (j.th || []).forEach(([rid, tid, w, h]) => { if(!RAWTH.has(rid) && (!w || Math.max(w, h) >= 1000)) RAWPT.set(rid, { tid, w: w || 1080, h: h || 1620 }); });
+    if(j.dir && !tous().some(x => x.id === j.dir.id)){
+      const nu = n => n.replace(/\.[^.]+$/, ""), ph = (j.files || []).map(netFiche).filter(f => /^image\//.test(f.mimeType || "") && !/^\./.test(f.name)).sort((a, b) => coll.compare(nu(a.name), nu(b.name)));
+      ph.forEach(p => RAWCL.add(p.id));
+      if(ph.length){ sets.push(Object.assign({ id: j.dir.id, name: window.__label ? window.__label(j.dir.name.normalize("NFC")) : "Négatifs", photos: ph, raw: true, dir: j.dir.name, desc: j.dir.desc }, tabOpt(j.dir.name, j.dir.desc)));
+        linkRaws(); privApply(); buildPairs(); rebuildBest(); boLabel(); rerenderKeep(); } }
+  }catch(e){ RAWSL = false; console.warn("négatifs", e); }
+  if(APF && !PROP.id && BO.real === "admin") list(APF).then(l => { const f = l.find(x => x.name === "_proposition.json"); if(f){ PROP.id = f.id; try{ propShow(); }catch(e){} } }).catch(() => {});
+  return triLoad(pw);
+}
+let APF = "";
+function triLoad(pw){
+  if(BO.real === "admin" && sets.concat(HIDDEN_SETS).some(x => x.raw)) boCall({ action: "triget", pw }).then(t => { if(t.ok && t.data){ TRI = t.data; if(sets[cur] && sets[cur].raw) render(); } }).catch(() => {});
 }
 /* même nombre que l'onglet : une étoile dont la photo a quitté l'album ne compte pas */
 const nbBest = () => { const b = sets.find(x => x.best); return b ? b.photos.length + (b.audioFavs ? b.audioFavs.length : 0) : 0; };
@@ -1556,7 +1581,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "36";
+const EDV = "37";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -1571,7 +1596,25 @@ window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, 
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
    (Drive limite parfois temporairement les téléchargements anonymes.) */
+/* négatif réservé : quatre morceaux à la fois, par le script */
+async function fetchParts(id, st){
+  const N = 6 * 1024 * 1024, lit = async off => { for(let k = 0; ; k++){ try{ const j = await boCall({ action: "part", pw: BO.pw, fileId: id, off, n: N }); if(!j.ok) throw new Error(j.error); const b = atob(j.b64), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return { u, t: j.total }; }catch(e){ if(k >= 2) throw e; await new Promise(r => setTimeout(r, 800 * (k + 1))); } } };
+  const p = PH.get(id); let total = p && +p.size || 0, un = null; if(!total){ un = await lit(0); total = un.t; }
+  const out = new Uint8Array(total), S = []; for(let o = 0; o < total; o += N) S.push(o); let fait = 0;
+  const w = async () => { while(S.length){ const o = S.shift(), r = o === 0 && un ? un : await lit(o); if(r.t !== total) throw new Error("fichier modifié"); out.set(r.u, o); fait += r.u.length; st && st(fait / total); } };
+  await Promise.all([w(), w(), w(), w()]); if(fait !== total) throw new Error("fichier incomplet"); return out.buffer;
+}
+/* bouton Négatif / Télécharger : lien Drive, ou téléchargement par le script si le dossier est fermé */
+const DLR = new Set();
+async function rawDl(p){
+  if(!RAWCL.has(p.id)){ window.open(dl(p.id), "_blank", "noopener"); return; }
+  if(DLR.has(p.id)) return; DLR.add(p.id); const t = document.createElement("div"); t.setAttribute("role", "status"); t.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:200000;background:#111;color:#fff;border-radius:99px;padding:10px 18px;font:600 14px system-ui;box-shadow:0 4px 20px #0008"; t.textContent = "Négatif : téléchargement…"; document.body.appendChild(t);
+  try{ const b = await fetchParts(p.id, k => { t.textContent = "Négatif : " + Math.round(k * 100) + " %"; }), a = document.createElement("a"), u = URL.createObjectURL(new Blob([b], { type: "application/octet-stream" })); a.href = u; a.download = p.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60e3); }
+  catch(e){ alert("Le négatif n'a pas pu être téléchargé (" + (e.message || e) + ")."); }
+  finally{ t.remove(); DLR.delete(p.id); }
+}
 async function fetchFile(id, isImg){
+  if(RAWCL.has(id)) return fetchParts(id);
   const tries = [async () => { const r = await fetch(media(id)); if(!r.ok || /json|html|text/.test(r.headers.get("content-type") || "")) throw new Error("HTTP " + r.status); return r.arrayBuffer(); }];
   if(isImg) tries.push(async () => { const r = await fetch(`https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=d`); if(!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); });
   if(BO.pw) tries.push(async () => { const j = await boCall({ action: "file", pw: BO.pw, fileId: id }); if(!j.ok) throw new Error(j.error);
@@ -1607,7 +1650,7 @@ function flushHead(){ headT = 0;
         const bin = atob(it.b64), u = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); x.res(u); }); })
       .catch(e => grp.forEach(x => x.rej(e))); } }
 async function rawRange(id, n){
-  if(!BO.pw || Date.now() - DRIVE_BAD > 10 * 60e3){
+  if(!RAWCL.has(id) && (!BO.pw || Date.now() - DRIVE_BAD > 10 * 60e3)){
     try{ const ac = new AbortController(), to = setTimeout(() => ac.abort(), 9000);
       const r = await fetch(media(id), { headers: { Range: "bytes=0-" + (n - 1) }, signal: ac.signal }); clearTimeout(to);
       if(!(r.ok || r.status === 206) || /json|html|text/.test(r.headers.get("content-type") || "")) throw new Error("HTTP " + r.status);
@@ -1626,11 +1669,14 @@ async function orientedJpeg(jpeg, ori, maxSide, q){
 }
 const RAWQ = { n: 0, q: [] };
 /* aperçu enregistré dans _apercus mais tiré de la vignette 160 px (ancien défaut) */
+const THQ = []; let thT = 0;
+function thCall(tid){ return new Promise((res, rej) => { THQ.push({ tid, res, rej }); if(!thT) thT = setTimeout(() => { thT = 0; while(THQ.length){ const g = THQ.splice(0, 8);
+  boCall({ action: "rawth", pw: BO.pw, ids: g.map(x => x.tid) }).then(j => { if(!j.ok) throw new Error(j.error); g.forEach(x => { const it = (j.items || []).find(y => y.id === x.tid); if(!it || it.error) return x.rej(new Error(it ? it.error : "absent")); const b = atob(it.b64), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); x.res(u); }); }).catch(e => g.forEach(x => x.rej(e))); } }, 60); }); }
 const SMALLTH = new Set(), thSmall = id => SMALLTH.has(id);
 /* aperçu flou : vignette 160 px enregistrée dans Drive, ou gardée en cache local par l'ancienne version */
 let OLDC = null;
 async function badPreview(id){
-  if(SMALLTH.has(id)) return true; if(RAWTH.has(id)) return false;
+  if(SMALLTH.has(id)) return true; if(RAWTH.has(id) || RAWPT.has(id)) return false;
   try{ if(OLDC === null) OLDC = (await caches.has("negatifs-v1")) ? await caches.open("negatifs-v1") : false;
     if(!OLDC) return false; const h = await OLDC.match("/negatif/" + id + "/l"); if(!h) return false;
     const d = (h.headers.get("x-dims") || "").split("x").map(Number); return Math.max(d[0] || 0, d[1] || 0) < 1000; }catch(e){ return false; }
@@ -1639,7 +1685,8 @@ async function rawPreview(id, big){
   let cache = null; try{ cache = await caches.open("negatifs-v2"); }catch(e){}
   const key = "/negatif/" + id + (big ? "/l" : "/s");
   if(cache){ const hit = await cache.match(key); if(hit){ const bl = await hit.blob(); const d = (hit.headers.get("x-dims") || "").split("x").map(Number); return { blob: bl, w: d[0], h: d[1] }; } }
-  let b = await rawRange(id, 640 * 1024), pr = parseRawPreview(b);
+  let b = null, pr = null; if(RAWPT.has(id) && BO.pw){ try{ pr = { jpeg: await thCall(RAWPT.get(id).tid), ori: 1, complete: true }; }catch(e){ console.warn("aperçu réservé", e.message); pr = null; } }
+  if(!pr){ b = await rawRange(id, 640 * 1024); pr = parseRawPreview(b); }
   if(!pr.complete){ b = await rawRange(id, 3 * 1024 * 1024); pr = parseRawPreview(b); if(!pr.complete) pr = parseRawPreview(b, true); }
   if(!pr.complete) throw new Error("pas d'aperçu dans ce fichier");
   const L = await orientedJpeg(pr.jpeg, pr.ori, 1600, .85), S = await orientedJpeg(pr.jpeg, pr.ori, 480, .8);
@@ -1667,7 +1714,7 @@ async function rawBigForSlide(ps){
 async function batchThumbs(){
   const st = $("boNbSt"), b = $("boTh"), rs = sets.find(x => x.raw);
   if(!rs){ st.textContent = "Pas d'onglet Négatifs dans cet album."; return; }
-  const todo = rs.photos.filter(p => !RAWTH.has(p.id));
+  const todo = rs.photos.filter(p => !RAWTH.has(p.id) && !RAWPT.has(p.id));
   if(!todo.length){ st.textContent = "Tous les négatifs ont déjà leur aperçu."; return; }
   if(!confirm(todo.length + " aperçu(s) à créer. Compter environ 1 à 2 secondes par négatif ; laissez la page ouverte. Continuer ?")) return;
   b.disabled = true; let ok = 0, ko = 0, pack = [], next = 0, doneN = 0;
@@ -2505,6 +2552,7 @@ async function start(){
     privApply(); rebuildMine(); rebuildBest(); setTimeout(likesLoad, 0);
     window.__label = label;
     const apf = items.find(f => f.name === "_apercus" && f.mimeType === "application/vnd.google-apps.folder");
+    if(apf) APF = apf.id;
     if(apf && avecRaw){ try{ (await list(apf.id)).forEach(f => { if(f.name === "_proposition.json"){ PROP.id = f.id; return; } const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; if(im.width && Math.max(im.width, im.height || 0) < 1000) SMALLTH.add(m[1]); else RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
     if(DEST === "chat") sets.push({ id: "chat", name: "Chat", chat: true, photos: [] });   /* onglet ouvert tout de suite, messages dès qu'ils arrivent (même si l'album est encore vide) */
     sets.sort((a,b) => rank(a) - rank(b));

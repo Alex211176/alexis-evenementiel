@@ -322,6 +322,9 @@ function handle_(req) {
     dur: f.videoMediaMetadata ? +f.videoMediaMetadata.durationMillis || 0 : 0, w: (f.imageMediaMetadata || f.videoMediaMetadata || {}).width || 0, h: (f.imageMediaMetadata || f.videoMediaMetadata || {}).height || 0, desc: f.description || '' })) };
   if (req.action === 'facebo') return faceBo_(album, req);   // 🙂 visages pour le Best of : Alexis et clients connectés seulement (jamais le lien invités)
   if (req.action === 'file') return file_(album, String(req.fileId || ''));
+  if (req.action === 'raws') return raws_(album);          // négatifs fermés au public : liste, aperçus et fichiers servis aux seules personnes connectées
+  if (req.action === 'rawth') return rawTh_(album, req.ids || []);
+  if (req.action === 'part') return part_(album, req);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -463,6 +466,9 @@ function handle_(req) {
       case 'rawmove':   // ranger les négatifs rejetés par le tri dans « Négatifs/Rejetés » (ou les remettre)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return rawMove_(album, req);
+      case 'rawprive':  // aperçus et négatifs supprimés : rangés dans le dossier Négatifs, pour suivre son partage
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return rawPrive_(album);
       case 'lo_put':    // livre d'or audio : transcriptions, noms, masquage (Alexis et clients)
         return loPut_(album, role, req);
       case 'defiwin':   // 🏆 gagnant(e) d'un défi photo, choisi par Alexis ou les clients
@@ -841,7 +847,7 @@ function create_(album, role, req) {
   return { ok: true, files: [{ from: raw.getId(), id: nf.getId(), name: name, folder: folder.getId(), folderName: folder.getName() }], ...state_(album) };
 }
 function putThumbs_(album, items) {
-  const f = subFolder_(album, '_apercus'); let n = 0;
+  const f = rawSub_(album, '_apercus') || subFolder_(album, '_apercus'); let n = 0;
   items.slice(0, 20).forEach(it => {
     const id = String(it.rawId || ''); if (!/^[\w-]{10,}$/.test(id) || !it.data) return;
     const name = id + '.jpg', ex = f.getFilesByName(name);
@@ -2225,7 +2231,7 @@ function delete_(album, role, req) {
   ids.forEach(id => {
     const f = DriveApp.getFileById(id), folder = f.getParents().next(), name = f.getName(), at = stamp_(), avant = f.getDescription() || '';
     repoint_(album, id, null, name);
-    f.moveTo(histFolder_(album)); f.setName(at + ' — ' + name);
+    f.moveTo((RAW_FILE.test(name) && rawSub_(album, HIST_NAME)) || histFolder_(album)); f.setName(at + ' — ' + name);
     f.setDescription(JSON.stringify({ name: name, folder: folder.getId(), supprimee: true, le: at, avant: avant }));
     log_(album, { le: at, par: who, role: role, action: 'suppression', name: name, folder: folder.getName(), histId: id });
     out.push(id);
@@ -2242,8 +2248,7 @@ function head_(album, req) {
     try {
       if (!/^[\w-]{10,}$/.test(id)) throw new Error('fichier');
       const f = inAlbum_(id, album); if (!f) throw new Error('hors album');
-      const bytes = f.getBlob().getBytes();
-      items.push({ id: id, b64: Utilities.base64Encode(bytes.length > n ? bytes.slice(0, n) : bytes) });
+      items.push({ id: id, b64: Utilities.base64Encode(bytes_(id, 0, Math.min(n, f.getSize()))) });
     } catch (e) { items.push({ id: id, error: String(e && e.message || e) }); }
   }
   return { ok: true, items: items };
@@ -2257,11 +2262,71 @@ function file_(album, id) {
   return { ok: true, name: f.getName(), mime: b.getContentType(), b64: Utilities.base64Encode(b.getBytes()) };
 }
 
+/* ---- 🔒 Négatifs fermés au public ----
+   Le dossier « Négatifs » n'est plus partagé par le lien de l'album. Ses sous-dossiers « _apercus » (aperçus JPEG) et « _historique »
+   (négatifs supprimés) suivent le même partage. L'album les affiche en passant par ces fonctions, après vérification du mot de passe. */
+const RAW_FILE = /\.(cr3|cr2|crw|nef|nrw|arw|dng|raf|orf|rw2|pef|srw)$/i;
+function rawFolder_(album) {
+  const fs = DriveApp.getFolderById(album).getFolders();
+  while (fs.hasNext()) { const f = fs.next(), n = f.getName(); if (!/^_/.test(n) && /n[ée]gatif|raw|cr[23w]?\b/i.test(n.normalize('NFC'))) return f; }
+  return null;
+}
+/** Sous-dossier réservé du dossier Négatifs (null si l'album n'en a pas : tout reste comme avant). */
+function rawSub_(album, name) { const r = rawFolder_(album); if (!r) return null; const it = r.getFoldersByName(name); return it.hasNext() ? it.next() : null; }
+function driveAll_(id, champs) {
+  const out = [], tok = ScriptApp.getOAuthToken(); let pt = '';
+  do { const u = 'https://www.googleapis.com/drive/v3/files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&q=' + encodeURIComponent("'" + id + "' in parents and trashed = false")
+      + '&fields=' + encodeURIComponent('nextPageToken,files(' + champs + ')') + (pt ? '&pageToken=' + pt : '');
+    const r = UrlFetchApp.fetch(u, { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true }), j = JSON.parse(r.getContentText()); if (j.error) throw new Error(j.error.message);
+    pt = j.nextPageToken || ''; (j.files || []).forEach(f => out.push(f)); } while (pt);
+  return out;
+}
+function raws_(album) {
+  const r = rawFolder_(album); if (!r) return { ok: true, dir: null };
+  const files = driveAll_(r.getId(), 'id,name,mimeType,version,createdTime,description,imageMediaMetadata(width,height,rotation,time),hasThumbnail,size').filter(f => f.mimeType !== 'application/vnd.google-apps.folder');
+  const ap = rawSub_(album, '_apercus'), th = ap ? driveAll_(ap.getId(), 'id,name,imageMediaMetadata(width,height)').map(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/), i = f.imageMediaMetadata || {}; return m ? [m[1], f.id, i.width || 0, i.height || 0] : null; }).filter(Boolean) : [];
+  return { ok: true, dir: { id: r.getId(), name: r.getName(), desc: r.getDescription() || '' }, files: files, th: th };
+}
+/** Aperçus JPEG (8 à la fois), seulement ceux du dossier réservé de cet album. */
+function rawTh_(album, ids) {
+  const ap = rawSub_(album, '_apercus'); if (!ap) return { ok: false, error: 'dossier' };
+  const tok = ScriptApp.getOAuthToken(), h = { Authorization: 'Bearer ' + tok }, L = ids.map(String).filter(id => /^[\w-]{10,}$/.test(id)).slice(0, 8), u = 'https://www.googleapis.com/drive/v3/files/';
+  const P = UrlFetchApp.fetchAll(L.map(id => ({ url: u + id + '?fields=parents&supportsAllDrives=true', headers: h, muteHttpExceptions: true }))).map(x => { try { return (JSON.parse(x.getContentText()).parents || [])[0]; } catch (e) { return ''; } });
+  const ok = L.filter((id, i) => P[i] === ap.getId());
+  const B = UrlFetchApp.fetchAll(ok.map(id => ({ url: u + id + '?alt=media&supportsAllDrives=true', headers: h, muteHttpExceptions: true })));
+  return { ok: true, items: ok.map((id, i) => B[i].getResponseCode() === 200 ? { id: id, b64: Utilities.base64Encode(B[i].getContent()) } : { id: id, error: 'HTTP ' + B[i].getResponseCode() }) };
+}
+function bytes_(id, off, len) {
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media&supportsAllDrives=true', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + off + '-' + (off + len - 1) }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 206 && r.getResponseCode() !== 200) throw new Error('HTTP ' + r.getResponseCode());
+  const b = r.getContent(); return b.length > len ? b.slice(0, len) : b;
+}
+/** Un morceau d'un fichier de l'album (8 Mo au plus) : les gros négatifs se téléchargent en plusieurs morceaux. */
+function part_(album, req) {
+  const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
+  const f = inAlbum_(id, album); if (!f) return { ok: false, error: 'hors album' };
+  const t = f.getSize(), off = Math.max(0, Math.floor(+req.off || 0)), n = Math.min(Math.max(1, Math.floor(+req.n || 0)), 8 * 1024 * 1024, t - off);
+  if (n <= 0) return { ok: false, error: 'position' };
+  return { ok: true, total: t, b64: Utilities.base64Encode(bytes_(id, off, n)) };
+}
+/** Range les aperçus de négatifs et les négatifs supprimés dans le dossier Négatifs. Rien n'est effacé ; à rappeler tant que reste > 0. */
+function rawPrive_(album) {
+  const r = rawFolder_(album); if (!r) return { ok: false, error: 'pas de dossier Négatifs' };
+  const t0 = Date.now(), tok = ScriptApp.getOAuthToken(), sous = n => rawSub_(album, n) || r.createFolder(n), root = DriveApp.getFolderById(album); let n = 0, ko = 0, reste = 0;
+  [['_apercus', x => /^[\w-]{25,}\.jpg$/.test(x)], [HIST_NAME, x => RAW_FILE.test(x)]].forEach(c => {
+    const it = root.getFoldersByName(c[0]); if (!it.hasNext()) return; const src = it.next().getId(), dst = sous(c[0]).getId(), L = driveAll_(src, 'id,name').filter(f => c[1](f.name)); let i = 0;
+    for (; i < L.length && Date.now() - t0 < 14000; i += 40)
+      UrlFetchApp.fetchAll(L.slice(i, i + 40).map(f => ({ url: 'https://www.googleapis.com/drive/v3/files/' + f.id + '?supportsAllDrives=true&fields=id&addParents=' + dst + '&removeParents=' + src, method: 'patch', contentType: 'application/json', payload: '{}', headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true })))
+        .forEach(x => { if (x.getResponseCode() === 200) n++; else ko++; });
+    reste += Math.max(0, L.length - i); });
+  return { ok: true, n: n, ko: ko, reste: reste + ko };
+}
+
 /** Restaure une version de l'historique (la version actuelle est elle-même sauvegardée). */
 function restore_(album, histId, who, attendu) {
   if (!/^[\w-]{10,}$/.test(histId)) return { ok: false, error: 'fichier' };
   const hf = DriveApp.getFileById(histId);
-  const pf = hf.getParents().next(); if (pf.getName() !== HIST_NAME || pf.getParents().next().getId() !== album) return { ok: false, error: 'hors historique' };
+  const pf = hf.getParents().next(), rh = rawSub_(album, HIST_NAME); if (pf.getName() !== HIST_NAME || (pf.getParents().next().getId() !== album && !(rh && rh.getId() === pf.getId()))) return { ok: false, error: 'hors historique' };
   let meta = {}; try { meta = JSON.parse(hf.getDescription() || '{}'); } catch (e) {}
   if (!meta.name || !meta.folder) return { ok: false, error: 'version inconnue' };
   const folder = DriveApp.getFolderById(meta.folder);
