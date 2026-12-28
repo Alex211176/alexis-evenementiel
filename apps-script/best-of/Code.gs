@@ -698,7 +698,7 @@ function repoint_(album, oldId, newId, name) {
   const it = best.getFilesByType(MimeType.SHORTCUT);
   while (it.hasNext()) {
     const s = it.next(); if (s.getTargetId() !== oldId) continue;
-    if (newId) { const sc = DriveApp.createShortcut(newId); sc.moveTo(best); sc.setName(name); sc.setDescription(s.getDescription()); }
+    if (newId) { const sc = DriveApp.createShortcut(newId); sc.moveTo(best); sc.setName(name); sc.setDescription(s.getDescription() || ''); }
     s.setTrashed(true);
   }
 }

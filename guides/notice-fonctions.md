@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 38 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 39 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -17,7 +17,7 @@ Album déjà ouvert : recharger la page pour avoir la dernière version.
 
 Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauche de l'album.
 
-**Limite importante** : la v32 retire les négatifs de la page, mais le dossier Drive de l'album reste partagé par lien. Une personne qui ouvre ce dossier directement dans Google Drive y trouve encore « Négatifs ».
+**Album de Céline et Virgile** : depuis le 28/12, le dossier Drive « Négatifs » est fermé. Un visiteur n'en voit que le nom, même avec le lien Drive. Alexis et les clients connectés y accèdent par la page ; ouvrir un négatif demande alors 10 à 25 secondes. **Les autres albums restent partagés par lien** : leurs négatifs sont masqués dans la page, mais encore lisibles dans Drive.
 
 ## 2. La galerie
 
@@ -119,14 +119,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 38 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 39 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
-| 37-38 | Négatifs fermés au public : réservés à Alexis et aux clients connectés, servis après vérification du mot de passe |
+| 37-39 | Négatifs fermés au public : réservés à Alexis et aux clients connectés, servis après vérification du mot de passe |
 | 36 | Plus rapide : gomme environ deux fois plus rapide, photo affichée dès l'ouverture, curseurs plus fluides |
 | 35 | Retouche d'un invité protégée : si la connexion coupe, elle est gardée et un nouvel essai est proposé, sans doublon |
 | 34 | ✨ Droit s'abstient en cas de doute et se trompe environ deux fois moins |

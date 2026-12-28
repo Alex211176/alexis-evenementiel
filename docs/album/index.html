@@ -1551,10 +1551,11 @@ async function rawsLoad(){
   if(RAWSL) return triLoad(pw); RAWSL = true;
   try{ const j = await boCall({ action: "raws", pw }); if(!j.ok) throw new Error(j.error);
     (j.th || []).forEach(([rid, tid, w, h]) => { if(!RAWTH.has(rid) && (!w || Math.max(w, h) >= 1000)) RAWPT.set(rid, { tid, w: w || 1080, h: h || 1620 }); });
-    if(j.dir && !tous().some(x => x.id === j.dir.id)){
+    if(j.dir && !tous().some(x => x.id === j.dir.id && x.photos.length)){   /* dossier fermé : Drive en donne encore le nom, sans aucun fichier */
       const nu = n => n.replace(/\.[^.]+$/, ""), ph = (j.files || []).map(netFiche).filter(f => /^image\//.test(f.mimeType || "") && !/^\./.test(f.name)).sort((a, b) => coll.compare(nu(a.name), nu(b.name)));
       ph.forEach(p => RAWCL.add(p.id));
-      if(ph.length){ sets.push(Object.assign({ id: j.dir.id, name: window.__label ? window.__label(j.dir.name.normalize("NFC")) : "Négatifs", photos: ph, raw: true, dir: j.dir.name, desc: j.dir.desc }, tabOpt(j.dir.name, j.dir.desc)));
+      if(ph.length){ const k = sets.findIndex(x => x.id === j.dir.id); HIDDEN_SETS = HIDDEN_SETS.filter(x => x.id !== j.dir.id);
+        sets.splice(k < 0 ? sets.length : k, k < 0 ? 0 : 1, Object.assign({ id: j.dir.id, name: window.__label ? window.__label(j.dir.name.normalize("NFC")) : "Négatifs", photos: ph, raw: true, dir: j.dir.name, desc: j.dir.desc }, tabOpt(j.dir.name, j.dir.desc)));
         linkRaws(); privApply(); buildPairs(); rebuildBest(); boLabel(); rerenderKeep(); } }
   }catch(e){ RAWSL = false; console.warn("négatifs", e); }
   if(APF && !PROP.id && BO.real === "admin") list(APF).then(l => { const f = l.find(x => x.name === "_proposition.json"); if(f){ PROP.id = f.id; try{ propShow(); }catch(e){} } }).catch(() => {});
@@ -1581,7 +1582,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "38";
+const EDV = "39";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,

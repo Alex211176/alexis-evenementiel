@@ -176,7 +176,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/faux/drive":
                 m = re.match(r"'([\w-]+)' in parents", q.get("q", "")); k = m and m[1]
                 if A.ferme and k in E["d"] and RAWD.search(E["d"][k]): return self.rep({"files": []})
-                if k == ROOT: L = [{"id": i, "name": n, "mimeType": "application/vnd.google-apps.folder"} for i, n in E["d"].items() if not (A.ferme and RAWD.search(n))] + [{"id": BEST, "name": "Best of", "mimeType": "application/vnd.google-apps.folder"}]
+                if k == ROOT: L = [{"id": i, "name": n, "mimeType": "application/vnd.google-apps.folder"} for i, n in E["d"].items()] + [{"id": BEST, "name": "Best of", "mimeType": "application/vnd.google-apps.folder"}]
                 elif k == BEST: L = [{"id": "rac_" + b, "name": "x", "mimeType": "application/vnd.google-apps.shortcut", "shortcutDetails": {"targetId": b, "targetMimeType": "image/jpeg"}} for b in E["best"]]
                 else: L = [fiche(i) for i, f in E["f"].items() if f["d"] == k]
                 return self.rep({"files": L})
