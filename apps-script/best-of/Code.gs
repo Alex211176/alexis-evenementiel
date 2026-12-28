@@ -691,7 +691,7 @@ function essaiHistoriqueFerme() {
     const temoin = al.createFile('temoin.txt', 'photo publique', 'text/plain'), id = al.getId();
     log_(id, { le: stamp_(), action: 'essai' });
     const h = histFolder_(id), v = al.createFile('version.txt', 'ancienne version', 'text/plain'); v.moveTo(h);
-    const sans = f => { const r = UrlFetchApp.fetch('https://drive.google.com/uc?export=download&id=' + f.getId(), { muteHttpExceptions: true, followRedirects: false }); return r.getResponseCode() + ' ' + String(r.getHeaders().Location || '').split('?')[0].slice(0, 60); };
+    const sans = f => { const r = UrlFetchApp.fetch('https://drive.google.com/uc?export=download&id=' + f.getId(), { muteHttpExceptions: true }), t = r.getContentText(); return t === f.getBlob().getDataAsString() ? 'LISIBLE' : 'refusé (' + r.getResponseCode() + ')'; };
     Utilities.sleep(3000);
     const m = JSON.parse(UrlFetchApp.fetch(RV_API + '/' + h.getId() + '?fields=inheritedPermissionsDisabled', { headers: rvH_() }).getContentText());
     console.log(JSON.stringify({ ferme: m.inheritedPermissionsDisabled, sansCompte: { photoPublique: sans(temoin), ancienneVersion: sans(v), journal: sans(h.getFilesByName(JOURNAL).next()) },
