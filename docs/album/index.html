@@ -575,7 +575,7 @@ function renderAct(g){
   if(!g) return; acLoad();
   const isImg = p => p && /^image\//.test(p.mimeType || "") ;
   const pub = p => { if(!p) return false; try{ return !JSON.parse(p.description || "{}").prive; }catch(e){ return true; } };
-  const all = AC.list ? AC.list.concat(acUploads()).filter(e => BO.role || pub(PH.get(e.id))).sort((a, b) => b.t - a.t) : null;
+  const all = AC.list ? AC.list.concat(acUploads()).filter(e => (BO.role || pub(PH.get(e.id))) && (BO.role === "admin" || !(e.r === "admin" || /^alexis$/i.test(String(e.par || "").trim())))).sort((a, b) => b.t - a.t) : null;
   const qui = all ? [...new Set(all.map(e => e.par).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")) : [];
   const L = (all || []).filter(e => (!AC.f || acCat(e) === AC.f) && (!AC.qui || e.par === AC.qui));
   const vis = L.slice(0, AC.n), photos = [], idx = new Map();
@@ -2020,7 +2020,7 @@ async function toggleLike(id){
   const on = !LK.mine.has(id); on ? LK.mine.add(id) : LK.mine.delete(id); LK.counts[id] = Math.max(0, (LK.counts[id] || 0) + (on ? 1 : -1));
   document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd());
   /* envoi en arrière-plan : la navigation n'attend pas le serveur */
-  boCall({ action: "like", name: LK.name, id, on }).then(j => { if(j.ok){ LK.counts[id] = j.count; document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd()); } }).catch(() => {});
+  boCall({ action: "like", name: LK.name, id, on, pw: BO.real === "admin" ? BO.pw : "" }).then(j => { if(j.ok){ LK.counts[id] = j.count; document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd()); } }).catch(() => {});
   const had = sets.some(x => x.mine), wasMine = sets[cur] && sets[cur].mine; rebuildMine();
   if(wasMine || had !== sets.some(x => x.mine)) renderTabsOnly();
   else { const m = sets.find(x => x.mine), t = [...document.querySelectorAll(".tab")].find(x => /^Mes favoris/.test(x.textContent)); if(m && t) t.textContent = "Mes favoris (" + m.photos.length + ")"; }
@@ -2044,7 +2044,7 @@ async function comOpen(id, upd){
   d.querySelector("form").onsubmit = async e => { e.preventDefault(); const t = ta.value.trim(); if(!t) return ta.focus();
     if(!LK.name){ LK.name = await askName(); if(!LK.name) return; }
     const b = d.querySelector("[type=submit]"); b.disabled = true;
-    try{ const j = await boCall({ action: "com", id, name: LK.name, txt: t }); if(!j.ok) throw new Error(j.error); ta.value = ""; draw(j.list); }catch(err){ alert("Envoi impossible (" + err.message + ")"); } finally{ b.disabled = false; } };
+    try{ const j = await boCall({ action: "com", id, name: LK.name, txt: t, pw: BO.real === "admin" ? BO.pw : "" }); if(!j.ok) throw new Error(j.error); ta.value = ""; draw(j.list); }catch(err){ alert("Envoi impossible (" + err.message + ")"); } finally{ b.disabled = false; } };
   document.body.appendChild(d);
   try{ const j = await boCall({ action: "comget", id }); if(j.ok) draw(j.list); }catch(e){ L.innerHTML = '<p style="opacity:.6">Commentaires indisponibles.</p>'; }
 }

@@ -57,7 +57,7 @@ function handle_(req) {
     try { const pa = DriveApp.getFolderById(al).getParents(); if (!pa.hasNext() || pa.next().getName() !== 'Photos') return { ok: false, error: 'album' }; } catch (e) { return { ok: false, error: 'album' }; }
     if (req.action === 'likes') return Object.assign(likes_(al, String(req.name || '')), { ged: gedOn_(al) });   // + retouche ouverte aux invités ?
     if (req.action === 'gedit') return gedSave_(al, req);   // ✎ retouche d'un invité : toujours enregistrée en copie dans « Retouches des invités »
-    if (req.action === 'activite') return actGet_(al, !!role_(al, String(req.pw || '')));   // 🕘 onglet « Activité » : tout le monde ; les invités ne voient pas les suppressions, le masquage ni les retouches des autres invités
+    if (req.action === 'activite') return actGet_(al, role_(al, String(req.pw || '')));   // 🕘 onglet « Activité » : tout le monde ; les invités ne voient pas les suppressions, le masquage ni les retouches des autres invités
     if (req.action === 'impgal') { const c = impConf_(al); return { ok: true, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }; }   // 🖨 bouton Imprimer de la galerie
     if (req.action === 'impdemg') return impDemG_(al, req);
     if (req.action === 'chatvue') return chatGet_(al, req, false);   // 💬 le chat vit dans la galerie (onglet « Chat ») : lecture…
@@ -66,7 +66,7 @@ function handle_(req) {
     if (req.action === 'comget') return { ok: true, list: (comData_(al).c[String(req.id || '')] || []).map((x, i) => Object.assign({ i: i }, x)) };
     if (req.action === 'com' || req.action === 'comdel') { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return req.action === 'com' ? com_(al, req) : comDel_(al, req); } finally { lk.releaseLock(); } }
     if (req.action === 'parties') return Object.assign({ ok: true, livre: livreOn_(al), fetes: ogmQui_(al), portraits: (portConf_(al) || {}).hotes || [] }, partiesHeures_(al));   // 🎉 heures des grandes parties (onglet « Vos photos » rangé par partie)
-    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on); } finally { lk.releaseLock(); }
+    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return like_(al, String(req.name || ''), String(req.id || ''), !!req.on, role_(al, String(req.pw || '')) === 'admin'); } finally { lk.releaseLock(); }
   }
   if ((req.action === 'urgget' || req.action === 'urgset') && !req.evt) {   // ⭐ urgences, réglage général (sans album)
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
@@ -2160,13 +2160,16 @@ function act_(album, e) {
     [].concat(e).forEach(x => L.push(Object.assign({ t: Date.now() }, x))); f.setContent(JSON.stringify(L.slice(-3000))); } catch (err) { console.warn('activite', err); }
 }
 const ACT_PUB = { like: 1, unlike: 1, best: 1, unbest: 1, swap: 1, com: 1, win: 1, unwin: 1 }, ACT_PUBJ = { 'retouche': 1, 'retouche invité gardée': 1, 'couverture choisie': 1 };
-function actGet_(album, full) {
+/* [decided 28/12] ce qu'Alexis fait (mot de passe admin, ou au nom « Alexis ») n'apparaît que pour lui */
+const actAlexis_ = e => e.r === 'admin' || /^alexis$/i.test(String(e.par || '').trim());
+function actGet_(album, role) {
+  const full = !!role;
   const out = [], pd = s => { try { return Utilities.parseDate(String(s), 'Europe/Paris', "yyyy-MM-dd HH'h'mm'm'ss").getTime(); } catch (e) { return 0; } };
   const f = actFile_(album, false); if (f) try { (JSON.parse(f.getBlob().getDataAsString()) || []).forEach(e => out.push(e)); } catch (e) {}
   journal_(album).forEach(j => { const t = pd(j.le); if (t) out.push({ t: t, a: 'j', j: j.action, id: j.newId || j.histId || '', nm: j.newName || j.name || '', par: j.par || '', r: j.role || '', x: j.ops || '', n: j.n || 0 }); });
-  const c = comData_(album).c; Object.keys(c).forEach(id => (c[id] || []).forEach(m => { const t = pd(m.le); if (t) out.push({ t: t, a: 'com', id: id, par: m.n, x: m.t }); }));
+  const c = comData_(album).c; Object.keys(c).forEach(id => (c[id] || []).forEach(m => { const t = pd(m.le); if (t) out.push(Object.assign({ t: t, a: 'com', id: id, par: m.n, x: m.t }, m.adm ? { r: 'admin' } : {})); }));
   out.sort((a, b) => b.t - a.t);
-  const L = full ? out : out.filter(e => e.a === 'j' ? ACT_PUBJ[e.j] : ACT_PUB[e.a]).map(e => e.a === 'j' ? Object.assign({}, e, { x: '' }) : e);
+  const L = (role === 'admin' ? out : out.filter(e => !actAlexis_(e))).filter(e => full || (e.a === 'j' ? ACT_PUBJ[e.j] : ACT_PUB[e.a])).map(e => full || e.a !== 'j' ? e : Object.assign({}, e, { x: '' }));
   return { ok: true, list: L.slice(0, 1500) };
 }
 const likeKey_ = n => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -2179,7 +2182,7 @@ function com_(album, req) {
   const n = String(req.name || '').replace(/\s+/g, ' ').trim().slice(0, 60), t = String(req.txt || '').trim().slice(0, 500), id = String(req.id || '');
   if (n.length < 2) return { ok: false, error: 'nom' }; if (t.length < 1) return { ok: false, error: 'message' }; if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
   CacheService.getScriptCache().remove('cm_' + album); const f = comFile_(album, true), d = comData_(album);
-  (d.c[id] = d.c[id] || []).push({ n: n, t: t, le: stamp_() }); d.c[id] = d.c[id].slice(-100);
+  (d.c[id] = d.c[id] || []).push(Object.assign({ n: n, t: t, le: stamp_() }, role_(album, String(req.pw || '')) === 'admin' ? { adm: 1 } : {})); d.c[id] = d.c[id].slice(-100);
   f.setContent(JSON.stringify(d)); CacheService.getScriptCache().remove('cm_' + album);
   return { ok: true, list: d.c[id].map((x, i) => Object.assign({ i: i }, x)), count: d.c[id].length };
 }
@@ -2198,7 +2201,7 @@ function likes_(album, name) {
   const d = likesData_(album), counts = {}; Object.keys(d.u).forEach(k => d.u[k].ids.forEach(id => counts[id] = (counts[id] || 0) + 1));
   const me = d.u[likeKey_(name)]; return { ok: true, counts: counts, mine: me ? me.ids : [] };
 }
-function like_(album, name, id, on) {
+function like_(album, name, id, on, adm) {
   const k = likeKey_(name); if (k.length < 2) return { ok: false, error: 'nom' };
   if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };
   const f = likesFile_(album, true), d = likesData_(album);
@@ -2206,7 +2209,7 @@ function like_(album, name, id, on) {
   u.ids = u.ids.filter(x => x !== id); if (on) u.ids.push(id);
   if (!u.ids.length) delete d.u[k];
   f.setContent(JSON.stringify(d));
-  act_(album, { a: on ? 'like' : 'unlike', id: id, par: u.n });
+  act_(album, Object.assign({ a: on ? 'like' : 'unlike', id: id, par: u.n }, adm ? { r: 'admin' } : {}));
   let n = 0; Object.keys(d.u).forEach(x => { if (d.u[x].ids.indexOf(id) >= 0) n++; });
   return { ok: true, id: id, count: n, on: on };
 }
