@@ -606,7 +606,28 @@ function renderAct(g){
   };
   const sq = w.querySelector("[data-q]"); if(sq) sq.onchange = () => { AC.qui = sq.value; AC.n = 150; renderAct(g); };
 }
+/* Toute la galerie se redessine par ici : tant qu'on reste dans le même onglet, la page ne bouge pas (étoile retirée, suppression,
+   masquage, retouche, connexion, réponse du serveur…). Changement d'onglet : comportement normal. */
+const RV = { onglet: null, ordre: "", attente: null };
+const tuiles = () => [...document.querySelectorAll("#grid img[data-pid]")];
+const tuile = id => { const m = tuiles().find(x => x.dataset.pid === id); return m && m.parentNode; };
 function render(){
+  const y = scrollY, avant = RV.onglet, ordre0 = RV.ordre, main = document.querySelector("main"), vues = [];
+  if(avant !== null) tuiles().forEach(m => { const q = m.parentNode.getBoundingClientRect(); if(q.bottom > 0 && q.top < innerHeight) vues.push({ id: m.dataset.pid, top: q.top, d: Math.abs((q.top + q.bottom) / 2 - innerHeight / 2) }); });
+  main.style.minHeight = avant !== null ? main.offsetHeight + "px" : "";   /* la page garde sa hauteur pendant qu'on la redessine : le navigateur ne remonte pas */
+  RV.attente = null;
+  try{ dessine(); }catch(e){ main.style.minHeight = ""; throw e; }
+  const s = sets[cur]; RV.onglet = s ? (s.best ? "best" : s.id + "|" + s.name) : null; RV.ordre = [gSort, gWho, gPart, likeSort, rawFilter].join("|");
+  const jeton = RV.jeton = {}, meme = avant !== null && RV.onglet === avant, lache = () => { if(RV.jeton === jeton) main.style.minHeight = ""; };
+  if(!meme || !RV.attente) lache(); else RV.attente.then(lache, lache);   /* livre d'or : dessiné un peu plus tard */
+  if(!meme || s.chat) return;
+  if(scrollY !== y) scrollTo(0, y);
+  if(RV.ordre !== ordre0) return;   /* autre tri ou filtre : on ne poursuit pas une photo partie ailleurs */
+  /* une photo visible n'a pas bougé : rien à corriger ; sinon la plus centrale revient à sa hauteur */
+  const T = new Map(tuiles().map(m => [m.dataset.pid, m.parentNode])), reste = vues.filter(v => T.has(v.id)).map(v => ({ d: v.d, e: T.get(v.id).getBoundingClientRect().top - v.top }));
+  if(reste.length && !reste.some(v => Math.abs(v.e) < 2)) scrollBy(0, reste.sort((a, b) => a.d - b.d)[0].e);
+}
+function dessine(){
   /* Best of : toujours en premier, et invisible tant qu'il est vide */
   const emptyBest = x => x.best && !x.photos.length && !(x.audioFavs && x.audioFavs.length);
   if(sets[cur] && emptyBest(sets[cur]) && sets.some(x => !emptyBest(x))) cur = sets.findIndex(x => !emptyBest(x));
@@ -638,7 +659,7 @@ function render(){
     bar.innerHTML = `<input type="checkbox" ${DEFMOD ? "checked" : ""} style="width:18px;height:18px"> Afficher le modèle dans un coin`; g.before(bar);
     bar.querySelector("input").onchange = e => { DEFMOD = e.target.checked; try{ localStorage.setItem("defmod", DEFMOD ? "1" : "0"); }catch(x){} document.querySelectorAll(".defmod").forEach(i => i.hidden = !DEFMOD); }; }
   if(s.best && s.audioFavs && s.audioFavs.length){ const host = document.createElement("div"); host.className = "boaudio"; host.style.cssText = "margin-top:30px"; const h = document.createElement("h3"); h.textContent = "Livre d'or audio"; h.style.cssText = "text-align:center;font-weight:400;margin:0 0 12px";
-    host.appendChild(h); setTimeout(() => g.after(host), 0); import("./livredor.js?v=" + LOV).then(m => m.renderAudio({ ...s.audioSet, photos: s.audioFavs }, host, { embedded: true })); }
+    host.appendChild(h); setTimeout(() => g.after(host), 0); RV.attente = import("./livredor.js?v=" + LOV).then(m => m.renderAudio({ ...s.audioSet, photos: s.audioFavs }, host, { embedded: true })); }
   if(!s.photos.length && !(s.best && s.audioFavs && s.audioFavs.length)){ s.best ? showMsg("Votre Best of", "Touchez le cœur ♡ sur vos photos préférées, dans n'importe quel onglet : elles apparaîtront ici.") : showMsg("Bientôt disponible", "Les photos de cette série arrivent très prochainement."); return; }
   /* « Vos photos » / « Vos vidéos » : tri chronologique ou par contributeur, filtre par contributeur */
   let gl = null;
@@ -678,7 +699,7 @@ function render(){
     if(likeSort){ gl = (gl || s.photos).slice().sort((a, b) => (LK.counts[b.id] || 0) - (LK.counts[a.id] || 0)); }
   }
   if(s.video){ renderVideos(gl ? { ...s, photos: gl } : s); return; }
-  if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or audio indisponible", "Réessayez dans un instant."); }); return; }
+  if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; RV.attente = import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; return m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or audio indisponible", "Réessayez dans un instant."); }); return; }
   if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = !BO.role ? "Les photos préférées des personnes fêtées. « Télécharger la sélection » les donne toutes en pleine résolution." : "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
   if(s.gedit){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = BO.role ? "Les retouches faites par les invités : chacune est une copie, l'original n'a pas changé. « ✓ Garder » remplace la photo d'origine par la retouche (l'original reste récupérable dans l'historique)." : "Vos retouches. Les photos d'origine restent inchangées dans l'album."; $("status").appendChild(n); }
   if(s.raw){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = "Négatifs numériques (fichiers RAW), tels que sortis de l'appareil, non retouchés. Le téléchargement fournit le fichier original, à ouvrir avec un logiciel photo (Lightroom, Photos, Darktable…)."; $("status").appendChild(n); }
@@ -769,7 +790,7 @@ function renderDefis(s, list){
     const grid = document.createElement("div"); grid.style.cssText = `display:grid;grid-template-columns:repeat(${Math.max(2, cols)},minmax(0,1fr));gap:8px`;
     gr.ph.sort((a, b) => (dd(b).win ? 1 : 0) - (dd(a).win ? 1 : 0) || (LK.counts[b.id] || 0) - (LK.counts[a.id] || 0)).forEach(p => { const d = dd(p);
       const b = document.createElement("button"); b.className = "ph"; b.style.cssText = "position:relative;aspect-ratio:3/4;padding:0;border:0;background:var(--line);border-radius:8px;overflow:hidden;cursor:zoom-in";
-      const img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; img.style.cssText = "width:100%;height:100%;object-fit:cover;display:block"; p.gsrc = thumb(p.id, tw); setImg(img, p.id, tw); b.appendChild(img);
+      const img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; img.style.cssText = "width:100%;height:100%;object-fit:cover;display:block"; img.dataset.pid = p.id; p.gsrc = thumb(p.id, tw); setImg(img, p.id, tw); b.appendChild(img);
       if(refOf(d)){ const m = document.createElement("img"); m.className = "defmod"; m.alt = ""; m.loading = "lazy"; m.src = thumb(refOf(d), 300); m.hidden = !DEFMOD;
         m.style.cssText = "position:absolute;left:6px;bottom:6px;width:32%;border:3px solid #fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none"; b.appendChild(m); }
       if(d.win) b.insertAdjacentHTML("beforeend", '<span style="position:absolute;top:6px;left:6px;background:#ffd60a;color:#1b1d1c;border-radius:99px;padding:2px 9px;font-size:12px">🏆 Gagnant</span>');
@@ -831,7 +852,7 @@ function renderVideos(s){
   s.photos.forEach(v => {
     const c = document.createElement("article"); c.className = "vid";
     const t = document.createElement("button"); t.className = "vt"; t.setAttribute("aria-label", (is360(v) ? "Regarder en 360° : " : "Regarder : ") + vname(v.name));
-    const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; if(v.hasThumbnail !== false) setImg(im, v.id, 900);
+    const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.dataset.pid = v.id; if(v.hasThumbnail !== false) setImg(im, v.id, 900);
     const tag = document.createElement("span"); tag.textContent = is360(v) ? "▶ 360°" : "▶ Vidéo"; t.append(im, tag);
     t.addEventListener("click", () => play(v, s.photos));
     const b = document.createElement("div"); b.className = "vb";
@@ -967,7 +988,10 @@ async function openLb(i, list){
   });
   pswp.on("destroy", () => { if(LBX === pswp) LBX = null; });
   pswp.on("change", () => rawBigForSlide(pswp)); pswp.on("afterInit", () => rawBigForSlide(pswp));
-  pswp.on("close", () => { if(BO.dirty){ BO.dirty = false; rerenderKeep(pswp.currSlide && pswp.currSlide.data.fid); } });   /* on revient sur la photo quittée, pas en haut de la page */
+  /* on revient sur la photo quittée ; si elle vient d'être retirée de l'onglet, sur sa voisine */
+  pswp.on("close", () => { const ds = pswp.options.dataSource || [], k = pswp.currIndex, L = [];
+    for(let d = 0; d < ds.length; d++){ if(ds[k + d]) L.push(ds[k + d].fid); if(d && ds[k - d]) L.push(ds[k - d].fid); }
+    if(BO.dirty){ BO.dirty = false; rerenderKeep(L); } else if(k !== i) voirTuile(L[0]); });
   pswp.on("contentAppend", ({ content }) => { if(content.data.bw && content.element) content.element.style.filter = "grayscale(1) contrast(1.08)"; });
   pswp.on("uiRegister", () => {
     pswp.ui.registerElement({
@@ -1949,7 +1973,7 @@ function rebuildMine(){
   const mb = document.getElementById("moiB"); if(mb) mb.textContent = sets.some(x => x.moi) ? "🙂 Affiner ma recherche" : "🙂 Où j'apparais";
   sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(curSet));
 }
-function renderTabsOnly(){ const y = scrollY; render(); scrollTo(0, y); }
+function renderTabsOnly(){ render(); }
 let likeSort = false;
 /* ---- 📋 Coller les réglages (copiés dans l'éditeur) sur une sélection de photos ---- */
 let SEL = null;   /* mode sélection : { set, ids } */
@@ -1990,15 +2014,11 @@ function clipBar(){
 addEventListener("keydown", e => { if(e.key === "Escape" && SEL && !document.getElementById("edp")){ SEL = null; rerenderKeep(); } });
 /* redessine sans bouger : la vignette la plus proche du milieu de l'écran (encore présente) reste à la même hauteur ;
    vu = photo quittée en plein écran : si elle est hors de l'écran, on va dessus */
-function rerenderKeep(vu){
-  const y = scrollY, tiles = () => [...document.querySelectorAll("#grid img[data-pid]")], here = new Set(((sets[cur] || {}).photos || []).map(p => p.id));
-  let a = null, best = Infinity;
-  tiles().forEach(m => { if(!here.has(m.dataset.pid)) return; const q = m.parentNode.getBoundingClientRect(); if(q.bottom <= 0 || q.top >= innerHeight) return;
-    const d = Math.abs((q.top + q.bottom) / 2 - innerHeight / 2); if(d < best){ best = d; a = { id: m.dataset.pid, top: q.top }; } });
-  render(); scrollTo(0, y);
-  const box = id => { const m = tiles().find(x => x.dataset.pid === id); return m && m.parentNode; };
-  const e = a && box(a.id); if(e) scrollBy(0, e.getBoundingClientRect().top - a.top);
-  const v = typeof vu === "string" && box(vu); if(v){ const q = v.getBoundingClientRect(); if(q.top < 0 || q.bottom > innerHeight) v.scrollIntoView({ block: "center" }); }
+function rerenderKeep(vu){ render(); if(vu) voirTuile(vu); }
+/* photo (ou, si elle n'est plus là, sa voisine la plus proche) ramenée à l'écran si elle en est sortie */
+function voirTuile(vu){
+  const v = [].concat(vu).reduce((e, id) => e || (id && tuile(id)), null); if(!v) return;
+  const q = v.getBoundingClientRect(); if(q.top < 0 || q.bottom > innerHeight) v.scrollIntoView({ block: "center" });
 }
 async function startSave(o){
   const p = o.photo, orig = p.id, twinOrig = o.twinId || "", url = URL.createObjectURL(o.preview.blob), dims = (w, h) => ({ ...(p.imageMediaMetadata || {}), width: w, height: h, rotation: 0 });
