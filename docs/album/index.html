@@ -271,6 +271,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <p style="font-size:13px;margin:0 0 8px;opacity:.8">Clé API REST OneSignal (valable pour tous les albums). Collée ici une seule fois : elle est gardée par le script, jamais réaffichée.</p>
       <div class="row" style="justify-content:stretch"><input id="boOsK" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Coller la clé" style="flex:1" aria-label="Clé API REST OneSignal"><button type="button" class="btn" id="boOsB">Enregistrer</button></div>
       <p id="boOsSt" style="font-size:12px;margin:6px 0 0;opacity:.75"></p></div></details>
+    <div id="boProp" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boPropB">★ Ajouter la proposition au Best of</button><p id="boPropSt" role="status" style="font-size:13px;margin:6px 0 0"></p></div>
     <p id="boNbSt" style="font-size:13px;margin:6px 0 0"></p>
   </div>
   <p class="err" id="boE"></p>
@@ -1316,6 +1317,47 @@ async function toggleFav(id){
   catch(e){ on ? BO.favs.delete(fid) : BO.favs.add(fid); rebuildBest(); alert("Le favori n'a pas pu être enregistré (" + boErr(e) + ")."); console.error(e); }
   boLabel();
 }
+/* ★ Proposition de Best of préparée par Alexis (_apercus/_proposition.json : { noms: [« photo.jpg », …] }) : ajout en une fois, réservé à Alexis.
+   Reprise possible après une coupure ; une photo déjà ajoutée puis retirée n'est jamais remise (mémoire de l'appareil). */
+const PROP = { id: "", noms: null, run: false };
+const propKey = () => "prop_" + rootId;
+function propFaits(){ try{ return new Set(JSON.parse(store.get(propKey()) || "[]")); }catch(e){ return new Set(); } }
+function propReste(){
+  const col = colourSet(), faits = propFaits(); if(!col || !PROP.noms) return [];
+  const N = new Set(PROP.noms.map(n => String(n).normalize("NFC")));
+  return col.photos.filter(p => N.has(p.name) && !favOf(p.id) && !faits.has(p.id)).map(p => p.id);
+}
+async function propShow(){
+  const box = $("boProp"), b = $("boPropB"); if(PROP.run) return;
+  box.hidden = true; if(BO.role !== "admin" || !PROP.id) return;
+  try{ if(!PROP.noms){ const x = await fetch(media(PROP.id)); if(!x.ok) throw new Error(x.status); PROP.noms = (await x.json()).noms || []; } }catch(e){ console.warn("proposition", e); return; }
+  if(BO.role !== "admin" || PROP.run) return;
+  const n = propReste().length; box.hidden = !n; b.disabled = false; b.textContent = "★ Ajouter la proposition au Best of (" + n + " photo" + (n > 1 ? "s" : "") + ")"; $("boPropSt").textContent = "";
+}
+async function propAdd(){
+  if(PROP.run || BO.role !== "admin") return;
+  const ids = propReste(), st = $("boPropSt"), b = $("boPropB"); if(!ids.length) return;
+  if(!confirm("Ajouter " + ids.length + " photo" + (ids.length > 1 ? "s" : "") + " au Best of ?\n\nLes étoiles déjà mises ne changent pas. Gardez cette page ouverte jusqu'à la fin ; en cas de coupure, touchez à nouveau le bouton pour reprendre.")) return;
+  PROP.run = true; b.disabled = true; const faits = propFaits(), t0 = Date.now(); let ok = 0, err = null, wl = null;
+  try{ wl = await navigator.wakeLock.request("screen"); }catch(e){}
+  for(const id of ids){
+    if(BO.role !== "admin"){ err = new Error("déconnecté"); break; }
+    if(!favOf(id)){
+      const reste = ok ? " · encore " + Math.max(1, Math.round((Date.now() - t0) / ok * (ids.length - ok) / 60000)) + " min environ" : "";
+      st.textContent = "Ajout " + (ok + 1) + "/" + ids.length + reste + "…"; err = null;
+      for(let k = 0; k < 3; k++){
+        try{ const j = await boSend({ action: "toggle", fileId: id, on: true }); BO.favs.add(id); if(!BO.pending) boApply(j); err = null; break; }
+        catch(e){ err = e; if(String(e && e.message) === "pw") break; await new Promise(z => setTimeout(z, 1500 * (k + 1))); }
+      }
+      if(err) break;
+    }
+    ok++; faits.add(id); store.set(propKey(), JSON.stringify([...faits]));
+  }
+  try{ if(wl) wl.release(); }catch(e){}
+  PROP.run = false; rebuildBest(); boLabel(); render(); refreshHearts();
+  if(err){ b.disabled = false; b.textContent = "★ Reprendre l'ajout (" + propReste().length + ")"; st.textContent = ok + " photo(s) ajoutée(s), puis arrêt (" + boErr(err) + "). Touchez le bouton pour reprendre."; }
+  else { b.textContent = "★ Proposition ajoutée"; st.textContent = ok + " photo(s) ajoutée(s) au Best of. Touchez l'étoile d'une photo pour la retirer."; }
+}
 /* Bandeau « Annuler » après le retrait d'un favori */
 const UNDO = { el: null, t: null, fid: "" }, UNDO_S = 8;
 function undoHide(){ clearTimeout(UNDO.t); UNDO.fid = ""; if(UNDO.el) UNDO.el.classList.remove("show"); }
@@ -1442,7 +1484,7 @@ function boOpen(){
   /* 🎙 livre d'or : seulement si la prestation est prévue sur la fiche de l'événement */
   if(logged) boCall({ action: "parties" }).then(j => { $("boLivre").hidden = !(j.ok && j.livre !== false); }).catch(() => { $("boLivre").hidden = false; }); $("boDup").hidden = !logged; $("boVis").hidden = !logged;
   if(BO.role === "admin") tplCharger();
-  $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boGed").checked = !!BO.ged; $("boNbSt").textContent = "";
+  $("boAdm").hidden = BO.role !== "admin"; $("boExp").value = VALID ? ymd(VALID) : ""; $("boExpSt").textContent = ""; $("boNew").value = ""; $("boEdit").checked = !!BO.coupleEdit; $("boGed").checked = !!BO.ged; $("boNbSt").textContent = ""; propShow();
   if(BO.role === "admin" && !BO.hasCouplePw) $("boSt").textContent += " Aucun mot de passe client n'est encore défini pour cet album.";
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
@@ -2033,6 +2075,7 @@ function boInit(){
     try{ const j = await boCall({ action: "geditcfg", pw: BO.pw, on }); if(!j.ok) throw new Error(j.error); BO.ged = on; $("boNbSt").textContent = on ? "Les invités peuvent retoucher les photos : chaque retouche est une copie, rangée dans « Retouches des invités »." : "Retouche fermée aux invités."; }
     catch(e){ $("boGed").checked = !on; $("boNbSt").textContent = "Réglage impossible (" + boErr(e) + ")."; } });
   $("boNb").addEventListener("click", batchBW);
+  $("boPropB").addEventListener("click", propAdd);
   $("boJr").addEventListener("click", showJournal);
   $("boTh").addEventListener("click", batchThumbs);
   /* retouches faites ailleurs (Google Photos…) : chaque JPEG est rattaché à son négatif d'après le nom et ajouté à l'onglet Couleur */
@@ -2304,7 +2347,7 @@ async function start(){
     privApply(); rebuildMine(); rebuildBest(); setTimeout(likesLoad, 0);
     window.__label = label;
     const apf = items.find(f => f.name === "_apercus" && f.mimeType === "application/vnd.google-apps.folder");
-    if(apf && sets.some(x => x.raw)){ try{ (await list(apf.id)).forEach(f => { const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; if(im.width && Math.max(im.width, im.height || 0) < 1000) SMALLTH.add(m[1]); else RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
+    if(apf && sets.some(x => x.raw)){ try{ (await list(apf.id)).forEach(f => { if(f.name === "_proposition.json"){ PROP.id = f.id; return; } const m = f.name.match(/^([\w-]{10,})\.jpg$/); if(m){ const im = f.imageMediaMetadata || {}; if(im.width && Math.max(im.width, im.height || 0) < 1000) SMALLTH.add(m[1]); else RAWTH.set(m[1], { tid: f.id, w: im.width || 1080, h: im.height || 1620 }); } }); }catch(e){ console.warn(e); } }
     linkRaws();
     if(DEST === "chat") sets.push({ id: "chat", name: "Chat", chat: true, photos: [] });   /* onglet ouvert tout de suite, messages dès qu'ils arrivent (même si l'album est encore vide) */
     sets.sort((a,b) => rank(a) - rank(b));
