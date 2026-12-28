@@ -1588,7 +1588,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "44";
+const EDV = "45";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -1677,7 +1677,7 @@ async function orientedJpeg(jpeg, ori, maxSide, q){
 const RAWQ = { n: 0, q: [] };
 /* aperçu enregistré dans _apercus mais tiré de la vignette 160 px (ancien défaut) */
 const THQ = []; let thT = 0;
-function thCall(tid){ return new Promise((res, rej) => { THQ.push({ tid, res, rej }); if(!thT) thT = setTimeout(() => { thT = 0; while(THQ.length){ const g = THQ.splice(0, 8);
+function thCall(tid){ return new Promise((res, rej) => { THQ.push({ tid, res, rej }); if(!thT) thT = setTimeout(() => { thT = 0; while(THQ.length){ const g = THQ.splice(0, 3);
   boCall({ action: "rawth", pw: BO.pw, ids: g.map(x => x.tid) }).then(j => { if(!j.ok) throw new Error(j.error); g.forEach(x => { const it = (j.items || []).find(y => y.id === x.tid); if(!it || it.error) return x.rej(new Error(it ? it.error : "absent")); const b = atob(it.b64), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); x.res(u); }); }).catch(e => g.forEach(x => x.rej(e))); } }, 60); }); }
 const SMALLTH = new Set(), thSmall = id => SMALLTH.has(id);
 /* aperçu flou : vignette 160 px enregistrée dans Drive, ou gardée en cache local par l'ancienne version */
@@ -1702,7 +1702,7 @@ async function rawPreview(id, big){
 }
 function rawLazy(img, p, box){
   const go = async () => {
-    if(RAWQ.n >= 3){ RAWQ.q.push(go); return; } RAWQ.n++;
+    if(RAWQ.n >= (BO.pw && RAWPT.has(p.id) ? 12 : 3)){ RAWQ.q.push(go); return; }   /* aperçus réservés : quatre petits paquets à la fois */ RAWQ.n++;
     try{ const r = await rawPreview(p.id, false); const u = URL.createObjectURL(r.blob);
       RAWBLOB.set(p.id, Object.assign(RAWBLOB.get(p.id) || {}, { s: u, w: r.w, h: r.h })); img.onload = () => img.classList.add("on"); img.src = u; box.style.aspectRatio = r.w + " / " + r.h; box.classList.add("ok"); p.gsrc = u; }
     catch(e){ console.warn("aperçu", p.name, e.message); }
