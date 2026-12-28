@@ -166,15 +166,18 @@ window.GENTPL = (() => {
     const T = R.filter(r => !r.s), S = R.find(r => r.s), il = (T[1] ? T[1].y - T[0].y : T[0].px / (pol.k || 1) * 1.12) * zt, ec = S ? (S.y - T[T.length - 1].y - S.px * .95 - il / zt / 2) * zt : 0, max = F.W * .94;
     R.forEach(r => { const z = r.s ? zs : zt, k = Math.min(1, max / (r.w * z)); r.px *= z * k; });
     const H = il * T.length + (S ? ec + S.px * 1.5 : 0); T.forEach((r, i) => r.y = -H / 2 + il * (i + .5)); if(S) S.y = -H / 2 + il * T.length + ec + S.px * .95;
-    const bas = o.promo && !F.tourne && bordDe(F, o.bord) === "b" ? F.bords.b[0] - F.bords.b[1] * (o.zp || 1) - 4 : F.H - 14, y0 = Math.min(A.y, bas - H / 2);   // ne déborde ni en bas, ni sur le message promotionnel
+    const bas = o.promo && !F.tourne && bordDe(F, o.bord) === "b" ? axePromo(F, "b", F.bords.b[1] * (o.zp || 1)) - F.bords.b[1] * (o.zp || 1) - 4 : F.H - 14, y0 = Math.min(A.y, bas - H / 2);   // ne déborde ni en bas, ni sur le message promotionnel
     R.forEach(r => { g.font = r.p.w + " " + r.px + "px '" + r.p.f + "'"; g.fillStyle = o.coul || `rgb(${P.coul[r.s ? 1 : 0].join(",")})`; g.fillText(r.t, A.x, y0 + r.y + r.px * .34); }); }
   /* message promotionnel le long d'un bord, sur une pastille claire ou sombre selon le décor : toujours lisible */
   const bordDe = (F, b) => F.bords[b] ? b : "g";
+  /* axe de la pastille : ramené dans la partie qui sort sur le papier. La DNP rogne les bords : sur une bande 2x6, environ 43 px en haut et en bas
+     (mesuré le 28/12 : message coupé en deux) et 12 px sur les côtés ; sur un 10x15, une vingtaine de px partout. Le carré sort entier. */
+  function axePromo(F, b, px){ const cote = b === "g" || b === "d", D = cote !== !!F.tourne ? F.W : F.H, e = px * .85, m = F.W === F.H ? 6 : F.W === 600 ? (cote ? 14 : 58) : 36;
+    return Math.max(e + m, Math.min(D - e - m, F.bords[b][0])); }
   function promo(g, P, o){
-    const { F } = P, t = String(o.promo).trim(), b = bordDe(F, o.bord), vert = (b === "g" || b === "d") !== !!F.tourne, [pos, base] = F.bords[b], L = vert ? F.H : F.W; if(!t) return;
+    const { F } = P, t = String(o.promo).trim(), b = bordDe(F, o.bord), vert = (b === "g" || b === "d") !== !!F.tourne, base = F.bords[b][1], L = vert ? F.H : F.W; if(!t) return;
     let px = base * (o.zp || 1); g.save(); g.font = "600 " + px + "px '" + POLICE2 + "'"; let w = g.measureText(t).width; const max = L - 90 - px; if(w > max){ px *= max / w; w = max; g.font = "600 " + px + "px '" + POLICE2 + "'"; }
-    const e = px * .85, clair = lum(vert ? moy(P.net.getContext("2d"), Math.max(0, pos - 12), L / 2 - w / 2, 24, w) : moy(P.net.getContext("2d"), L / 2 - w / 2, Math.max(0, pos - 12), w, 24)) > .35;
-    const c = Math.max(e + 6, Math.min((vert ? F.W : F.H) - e - 6, pos));   // en grand, la pastille reste dans l'image
+    const c = axePromo(F, b, px), e = px * .85, clair = lum(vert ? moy(P.net.getContext("2d"), Math.max(0, c - 12), L / 2 - w / 2, 24, w) : moy(P.net.getContext("2d"), L / 2 - w / 2, Math.max(0, c - 12), w, 24)) > .35;
     g.translate(vert ? c : L / 2, vert ? L / 2 : c); if(vert) g.rotate(b === "g" && !F.tourne ? -Math.PI / 2 : Math.PI / 2);
     const l = w + px * 1.4; g.fillStyle = clair ? "rgba(255,255,255,.78)" : "rgba(0,0,0,.6)"; g.beginPath(); g.moveTo(-l / 2 + e, -e); g.arcTo(l / 2, -e, l / 2, e, e); g.arcTo(l / 2, e, -l / 2, e, e); g.arcTo(-l / 2, e, -l / 2, -e, e); g.arcTo(-l / 2, -e, l / 2, -e, e); g.closePath(); g.fill();
     g.fillStyle = clair ? "#1e1a18" : "#fff"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(t, 0, px * .35); g.restore(); }
