@@ -1,6 +1,6 @@
 # Éditeur photo de la galerie : mode d'emploi
 
-En ligne depuis le 28 décembre 2026. Si l'album était déjà ouvert, recharger la page pour avoir la nouvelle version.
+Si l'album était déjà ouvert, recharger la page pour avoir la nouvelle version.
 
 Une photo privée 🔒 le reste quand on la retouche, la copie, la supprime puis la restaure. Pour vérifier ce que voient les invités : **Vue : Invités**, en bas de l'album.
 
@@ -24,7 +24,17 @@ Une étiquette rouge « ESSAI » s'affiche sur le bord droit. L'essai utilise 40
 Toucher une photo, puis l'icône crayon (**Modifier la photo**). Les onglets : ⚡ Rapide, Ajuster, Filtres, Recadrer, Profondeur. ↶ annule, ↷ rétablit. Rien n'est enregistré avant **Enregistrer**.
 
 **Gommer un objet** : ⚡ Rapide > **Gommer un objet**. Passer le doigt sur l'objet, ombre comprise ; deux doigts pour zoomer. **Tout remettre** efface tous les traits, **Terminé** revient aux outils.
-Très bon sur l'herbe, le ciel, un mur. Moins bon devant une personne, une voiture ou un motif précis. Ne marche pas sur un négatif : enregistrer, puis rouvrir la photo.
+Très bon sur l'herbe, le ciel, un carrelage, des briques, un grillage. Bon sur les lignes d'une carrosserie. Reste moyen sur un mur de pierres irrégulières et quand l'objet touche une personne : gommer par petits traits, en zoomant. Un visage n'est jamais recopié ailleurs. Ne marche pas sur un négatif : enregistrer, puis rouvrir la photo.
+
+**Portrait** : ⚡ Rapide > **Portrait**. Agit sur tous les visages reconnus. **Peau** atténue rougeurs et petites marques en gardant le grain ; **Yeux** et **Dents** éclaircissent un peu. Les traits ne sont jamais déformés. Les visages de profil, très petits ou très flous peuvent être ignorés. **Retirer** enlève tout.
+
+**Masques** : ⚡ Rapide > **Masques**, pour régler une partie seulement de la photo.
+
+- **Sujet**, **Arrière-plan**, **Ciel** : la zone est trouvée toute seule.
+- **Cercle** : glisser dedans pour le déplacer, dehors pour l'agrandir. **Dégradé** : tracer du côté à régler vers le côté à laisser. **Pinceau** : peindre la zone, **Effacer** pour en retirer.
+- Choisir ensuite Exposition, Ombres, Chaleur… et bouger le curseur. **Voir la zone** la montre en rouge, **Inverser** règle tout le reste. On peut ajouter plusieurs masques.
+
+**Redresser** : onglet Recadrer. **✨ Droit** remet d'aplomb l'horizon et les murs. À la main : **Redresser**, **Verticales** (bâtiment qui part en arrière), **Horizontales** (façade vue de côté). Une forte correction rogne les bords.
 
 **Filtres** : choisir un thème, une vignette, puis l'**Intensité**. « Les vôtres » contient les styles enregistrés.
 
@@ -40,7 +50,8 @@ Très bon sur l'herbe, le ciel, un mur. Moins bon devant une personne, une voitu
 Les réglages restent copiés : on peut recommencer sur un autre lot.
 
 - **Photos déjà retouchées** : laissées de côté, sauf si on décoche la case.
-- **Jamais copiés** : la gomme et les éclairages, propres à chaque photo.
+- **Recalculés sur chaque photo** : Portrait, Ciel, Sujet, Flou, et les masques Sujet, Arrière-plan et Ciel.
+- **Jamais copiés** : la gomme, les éclairages et les masques dessinés (cercle, dégradé, pinceau), propres à chaque photo.
 - **Connexion coupée** : le collage s'arrête après 3 échecs de suite. **Reprendre** ne refait que les photos manquantes.
 - **Page fermée en plein collage** : rouvrir l'album dans les 24 h, sur le même appareil, puis **Reprendre le collage**.
 

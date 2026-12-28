@@ -32,8 +32,9 @@ const ASPECTS = [["libre", "Libre"], ["original", "Original"], ["carre", "Carré
 
 const fresh = () => ({ adj: Object.fromEntries(ADJ.map(a => [a[0], 0])), filtre: "", rot: 0, flip: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, aspect: "libre", portrait: false });
 const clone = o => JSON.parse(JSON.stringify(o));
-const geoChanged = P => P.rot || P.flip || Math.abs(P.angle) > .01 || P.crop.x > .001 || P.crop.y > .001 || P.crop.w < .999 || P.crop.h < .999;
-const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001) || !!(P.lights && P.lights.length) || !!(P.courbe && P.courbe.force > .001) || cielOn(P) || sujetOn(P);
+const perspOn = P => Math.abs(P.pv || 0) > .002 || Math.abs(P.ph || 0) > .002;
+const geoChanged = P => perspOn(P) || P.rot || P.flip || Math.abs(P.angle) > .01 || P.crop.x > .001 || P.crop.y > .001 || P.crop.w < .999 || P.crop.h < .999;
+const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001) || !!(P.lights && P.lights.length) || !!(P.courbe && P.courbe.force > .001) || cielOn(P) || sujetOn(P) || masquesOn(P);
 
 /* ⌫ gomme (gomme.js) : P.gomme = [clés] ; les morceaux réparés sont gardés ici, posés sur la photo avant tout autre réglage (JPEG seulement) */
 const gommeOn = P => !!(P.gomme && P.gomme.length), MORCEAUX = new Map(), morceaux = P => (P.gomme || []).map(k => MORCEAUX.get(k)).filter(Boolean);
@@ -42,6 +43,16 @@ let GOM = null; const gom = () => GOM ? Promise.resolve(GOM) : import("./gomme.j
 const flouOn = P => !!(P.flou && P.flou.k > .001);
 let PDC = null; const pdc = () => PDC ? Promise.resolve(PDC) : import("./profondeur.js?v=" + ((A() && A().EDV) || "")).then(m => PDC = m);
 const flouTxt = k => k <= .001 ? "aucun" : "f/" + (8 * Math.pow(2, -3 * k)).toFixed(1).replace(".", ",").replace(",0", "");
+
+/* ☺ portrait (visage.js) : P.visage = { peau, yeux, dents } de 0 à 1, sur tous les visages reconnus ; calculé sur la photo, avant le flou et les réglages */
+const visageOn = P => !!(P.visage && (P.visage.peau > .001 || P.visage.yeux > .001 || P.visage.dents > .001));
+let VSG = null; const vsg = () => VSG ? Promise.resolve(VSG) : import("./visage.js?v=" + ((A() && A().EDV) || "")).then(m => VSG = m);
+
+/* ◐ masques : P.masques = [{ t: sujet | fond | ciel | cercle | degrade | pinceau, inv, adj, … }] ; un réglage qui n'agit que dans une zone.
+   Les positions sont en 0-1 dans la photo d'origine (a = largeur / hauteur) et suivent donc le recadrage, la rotation et la perspective. */
+const MASQ = { sujet: ["Sujet", "◎"], fond: ["Arrière-plan", "▒"], ciel: ["Ciel", "☁︎"], cercle: ["Cercle", "◯"], degrade: ["Dégradé", "▤"], pinceau: ["Pinceau", "✎"] }, MAUTO = { sujet: 1, fond: 1, ciel: 1 };
+const MADJ = ["expo", "hl", "sh", "con", "sat", "chaleur"], masqueOn = m => MADJ.some(k => Math.abs((m.adj || {})[k] || 0) > .001), masquesOn = P => (P.masques || []).some(masqueOn);
+const masquesCarte = (P, blanc) => (P.masques || []).some(m => m.t === "sujet" || m.t === "fond" || (m.t === "ciel" && blanc));
 
 /* ☁ ciel : P.ciel = { ref: [clarté, bleu, rouge] ou null, nom, force, clair, bleu }.
    Le ciel bleu est reconnu par sa couleur et parce qu'il touche le haut de l'image (de proche en proche, y compris à travers les feuillages) ;
@@ -108,7 +119,7 @@ async function carteDe(src, cle, st){
 }
 let VUE = null;   /* la carte, tournée et recadrée comme la photo */
 function carteVue(P){
-  const M = P.carte && CARTEM.get(P.carte); if(!M) return null; const Q = { rot: P.rot || 0, flip: !!P.flip, angle: P.angle || 0, crop: P.crop || { x: 0, y: 0, w: 1, h: 1 } }, k = P.carte + JSON.stringify(Q);
+  const M = P.carte && CARTEM.get(P.carte); if(!M) return null; const Q = { rot: P.rot || 0, flip: !!P.flip, angle: P.angle || 0, pv: P.pv || 0, ph: P.ph || 0, crop: P.crop || { x: 0, y: 0, w: 1, h: 1 } }, k = P.carte + JSON.stringify(Q);
   if(VUE && VUE.k === k) return VUE;
   const c = cropCanvas(drawGeo(M.c, Q, 1), Q), a = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, d = new Uint8Array(c.width * c.height); for(let i = 0; i < d.length; i++) d[i] = a[i*4];
   return VUE = { k, w: c.width, h: c.height, d, min: M.min };
@@ -157,10 +168,11 @@ function sujetAdjust(img, k, V){
   return img;
 }
 /* ciel bleu d'abord ; sinon ciel blanc (il faut la carte des distances) */
-function finition(img, P){
+function finition(img, P, mc){
   const V = sujetOn(P) || cielOn(P) ? carteVue(P) : null;
   if(sujetOn(P)) sujetAdjust(img, P.sujet.k, V);   /* avant le ciel, pour ne pas en changer le bleu */
   if(cielOn(P)){ if(cielZone(img)) cielAdjust(img, P.ciel); else cielBlancAdjust(img, P.ciel, V); }
+  if(masquesOn(P)) masquesAdjust(img, P, mc);
   return img;
 }
 const CIELS = [["Naturel", [172, 54, -42]], ["Éclatant", [146, 80, -72]], ["Profond", [98, 72, -58]], ["Heure bleue", [112, 62, -18]], ["Doré", [196, -52, 40]], ["Orageux", [122, 16, -10]]];
@@ -185,9 +197,48 @@ function toneLUT(e){
   return L;
 }
 /* Ajuste une ImageData sur place. */
+/* zone de ciel lue sur les couleurs d'origine, avant tout réglage */
+function alphaCiel(img, V){
+  const W = img.width, H = img.height, a = img.data, z = cielZone(img), p = z ? null : cielPale(img, V), o = new Uint8Array(W * H); if(!z && !p) return null; const Z = z || p, L = p && lisCarte(V, W, H);
+  for(let y = 0, i = 0, j = 0; y < H; y++){ const l = Math.min(Z.h - 1, ((y + .5) / H * Z.h) | 0) * Z.w, lm = p && limCiel(p.lim, y / H); for(let x = 0; x < W; x++, i += 4, j++) if(Z.m[l + Math.min(Z.w - 1, ((x + .5) / W * Z.w) | 0)]) o[j] = 255 * (z ? bleuite(a[i], a[i+1], a[i+2]) : paleur(a[i], a[i+1], a[i+2]) * (1 - smooth(lm - .02, lm + .04, L(x, y)))); }
+  return o;
+}
+/* zone dessinée (cercle, dégradé, pinceau), calculée en petit dans la photo d'origine puis tournée et recadrée comme elle */
+const MCARTES = new Map();
+function masqueVue(P, m){
+  const Q = { rot: P.rot || 0, flip: !!P.flip, angle: P.angle || 0, pv: P.pv || 0, ph: P.ph || 0, crop: P.crop || { x: 0, y: 0, w: 1, h: 1 } }, k0 = JSON.stringify({ ...m, adj: 0, inv: 0 }), k = k0 + JSON.stringify(Q); if(MCARTES.has(k)) return MCARTES.get(k);
+  const a = m.a || 1.5, w = a >= 1 ? 640 : Math.round(640 * a), h = a >= 1 ? Math.round(640 / a) : 640, F = new Float32Array(w * h);
+  if(m.t === "cercle"){ const cx = m.x * w, cy = m.y * h, r = Math.max(2, m.r * w), e = m.e || 1, f = 1 - clamp(m.doux == null ? .6 : m.doux, .02, 1); for(let y = 0, i = 0; y < h; y++) for(let x = 0; x < w; x++, i++) F[i] = 1 - smooth(f, 1, Math.hypot(x - cx, (y - cy) / e) / r); }
+  else if(m.t === "degrade"){ const x0 = m.x * w, y0 = m.y * h, dx = m.x2 * w - x0, dy = m.y2 * h - y0, l = dx * dx + dy * dy || 1; for(let y = 0, i = 0; y < h; y++) for(let x = 0; x < w; x++, i++) F[i] = 1 - smooth(0, 1, ((x - x0) * dx + (y - y0) * dy) / l); }
+  else (m.traits || []).forEach(T => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"), r = Math.max(1, T.r * w), N = 6; const p = T.p;
+    /* bord adouci : passages de plus en plus fins, le plus opaque gagne */
+    for(let n = 0; n < N; n++){ const o = document.createElement("canvas"); o.width = w; o.height = h; const z = o.getContext("2d"), q = r * (1 - .6 * n / (N - 1)); z.strokeStyle = z.fillStyle = "#fff"; z.lineWidth = q * 2; z.lineCap = z.lineJoin = "round"; z.beginPath(); p.forEach((u, i) => i ? z.lineTo(u[0] * w, u[1] * h) : z.moveTo(u[0] * w, u[1] * h)); if(p.length > 1) z.stroke(); else { z.arc(p[0][0] * w, p[0][1] * h, q, 0, 7); z.fill(); }
+      g.globalAlpha = 1 / (N - n); g.drawImage(o, 0, 0); }
+    const d = g.getImageData(0, 0, w, h).data; for(let i = 0; i < F.length; i++){ const v = d[i*4+3] / 255; if(v) F[i] = T.ef ? Math.min(F[i], 1 - v) : Math.max(F[i], v); } });
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"), im = g.createImageData(w, h); for(let i = 0; i < F.length; i++){ im.data[i*4] = im.data[i*4+1] = im.data[i*4+2] = F[i] * 255; im.data[i*4+3] = 255; } g.putImageData(im, 0, 0);
+  const o = cropCanvas(drawGeo(c, Q, 1), Q), D = o.getContext("2d").getImageData(0, 0, o.width, o.height).data, d = new Uint8Array(o.width * o.height); for(let i = 0; i < d.length; i++) d[i] = D[i*4];
+  const V = { w: o.width, h: o.height, d }; MCARTES.set(k, V); while(MCARTES.size > 16) MCARTES.delete(MCARTES.keys().next().value); return V;
+}
+/* force 0-1 du masque en chaque point ; null si la zone n'existe pas sur cette photo */
+function masqueForce(P, m, W, H, ciel){
+  let f = null;
+  if(m.t === "ciel") f = ciel && ((x, y) => ciel[y * W + x] / 255);
+  else if(m.t === "sujet" || m.t === "fond"){ const V = carteVue(P); if(V){ const L = lisCarte(V, W, H), m0 = V.min - Math.min(.2, V.min * .45), m1 = V.min - Math.min(.06, V.min * .15), s = m.t === "sujet"; f = (x, y) => { const v = smooth(m0, m1, L(x, y)); return s ? v : 1 - v; }; } }
+  else if(m.t !== "pinceau" || (m.traits || []).length) f = lisCarte(masqueVue(P, m), W, H);
+  return f && m.inv ? (x, y) => 1 - f(x, y) : f;
+}
+function masquesAdjust(img, P, ciel){
+  const W = img.width, H = img.height, a = img.data;
+  P.masques.forEach(m => { if(!masqueOn(m)) return; const f = masqueForce(P, m, W, H, ciel); if(!f) return;
+    const L = toneLUT(m.adj), c = m.adj.chaleur || 0, kr = 1 + c * .12, kb = 1 - c * .12, st = 1 + (m.adj.sat || 0);
+    for(let y = 0, i = 0; y < H; y++) for(let x = 0; x < W; x++, i += 4){ const k = f(x, y); if(k < .004) continue; const r0 = a[i], g0 = a[i+1], b0 = a[i+2]; let r = L[r0] * kr, g = L[g0], b = L[b0] * kb; if(st !== 1){ const l = .2126 * r + .7152 * g + .0722 * b; r = l + (r - l) * st; g = l + (g - l) * st; b = l + (b - l) * st; }
+      a[i] = r0 + (clamp(r, 0, 255) - r0) * k; a[i+1] = g0 + (clamp(g, 0, 255) - g0) * k; a[i+2] = b0 + (clamp(b, 0, 255) - b0) * k; } });
+  return img;
+}
 function adjust(img, P){
+  const mc = (P.masques || []).some(m => m.t === "ciel" && masqueOn(m)) ? alphaCiel(img, P.carte ? carteVue(P) : null) : null;
   const e = effAdj(P), LT = P.lights || [], S = P.courbe && P.courbe.force > .001 ? P.courbe : null;
-  if(!LT.length && !S && !Object.values(e).some(v => Math.abs(v) > .001)) return finition(img, P);
+  if(!LT.length && !S && !Object.values(e).some(v => Math.abs(v) > .001)) return finition(img, P, mc);
   const L = toneLUT(e), a = img.data, w = img.width, h = img.height;
   /* 🎨 style appris (avant / après) : courbes par canal appliquées en premier, puis saturation, le tout dosé par l'intensité */
   const CL = S ? styleLUT(S) : null, CR = CL && CL[0], CG = CL && CL[1], CB = CL && CL[2], ksat = S ? 1 + S.force * ((S.sat || 1) - 1) : 1;
@@ -213,7 +264,7 @@ function adjust(img, P){
       a[i] = r; a[i+1] = g; a[i+2] = b;
     }
   }
-  finition(img, P);
+  finition(img, P, mc);
   if(e.net > .01) sharpen(img, e.net);
   return img;
 }
@@ -238,7 +289,49 @@ function drawGeo(src, P, scale){
   g.translate(c.width / 2, c.height / 2); g.rotate(t); g.scale(z, z);
   g.rotate(-P.rot * Math.PI / 2); if(P.flip) g.scale(-1, 1);
   g.drawImage(src, -W / 2, -H / 2, W, H);
-  return c;
+  return perspOn(P) ? perspective(c, P) : c;
+}
+/* ⏢ perspective : P.pv (verticale), P.ph (horizontale) de -1 à 1. Renvoie, pour un point du résultat (-1 à 1 depuis le centre), sa place dans l'image de départ.
+   L'échelle est choisie pour ne jamais laisser de coin vide et garder le centre de la partie utile. */
+function perspMap(P){
+  const a = -.45 * (P.pv || 0), b = -.45 * (P.ph || 0), C = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, y]) => { const w = 1 + a * y + b * x; return [x / w, y / w]; });
+  const X = C.map(c => c[0]), Y = C.map(c => c[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), s = Math.min(2 / (x1 - x0), 2 / (y1 - y0)), tx = -s * (x0 + x1) / 2, ty = -s * (y0 + y1) / 2;
+  const f = (x, y) => { const w = 1 + a * y + b * x; return [x / w * s + tx, y / w * s + ty]; }; f.inv = (u, v) => { const X = (u - tx) / s, Y = (v - ty) / s, w = 1 / (1 - b * X - a * Y); return [X * w, Y * w]; }; Object.assign(f, { a, b, s, tx, ty }); return f;
+}
+function perspective(c, P){
+  const { a, b, s, tx, ty } = perspMap(P), W = c.width, H = c.height, g = c.getContext("2d"), S = g.getImageData(0, 0, W, H).data, bande = Math.max(1, Math.min(H, Math.ceil(2e6 / W))), fin = W * H > 5e6;
+  const o = document.createElement("canvas"); o.width = W; o.height = H; const og = o.getContext("2d");
+  const cub = t => [((-.5 * t + 1) * t - .5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + .5) * t, (.5 * t - .5) * t * t];   /* lecture fine pour le fichier final */
+  for(let Y0 = 0; Y0 < H; Y0 += bande){ const h = Math.min(bande, H - Y0), im = og.createImageData(W, h), d = im.data;
+    for(let j = 0, i = 0; j < h; j++){ const y = (Y0 + j + .5) / H * 2 - 1;
+      for(let k = 0; k < W; k++, i += 4){ const x = (k + .5) / W * 2 - 1, w = 1 + a * y + b * x, u = clamp((x / w * s + tx + 1) * W / 2 - .5, 0, W - 1.001), v = clamp((y / w * s + ty + 1) * H / 2 - .5, 0, H - 1.001), x0 = u | 0, y0 = v | 0, p = u - x0, q = v - y0, n = (y0 * W + x0) * 4;
+        if(fin && x0 > 0 && y0 > 0 && x0 < W - 2 && y0 < H - 2){ const A0 = cub(p), B0 = cub(q); for(let z = 0; z < 3; z++){ let t = 0; for(let m = 0; m < 4; m++){ const e = n + ((m - 1) * W - 1) * 4 + z; t += B0[m] * (A0[0] * S[e] + A0[1] * S[e+4] + A0[2] * S[e+8] + A0[3] * S[e+12]); } d[i+z] = t; } }
+        else { const e = W > 1 ? 4 : 0, f = H > 1 ? W * 4 : 0; for(let z = 0; z < 3; z++) d[i+z] = (S[n+z] * (1 - p) + S[n+e+z] * p) * (1 - q) + (S[n+f+z] * (1 - p) + S[n+f+e+z] * p) * q; }
+        d[i+3] = 255; } }
+    og.putImageData(im, 0, Y0); }
+  return o;
+}
+/* Redressement automatique : cherche l'inclinaison et la fuite verticale qui remettent d'aplomb le plus de lignes droites (murs, portes, horizon).
+   c = photo tournée / en miroir, sans redressement. null s'il n'y a pas assez de lignes, ou si elles sont déjà droites. */
+export function redresse(c){
+  const q = Math.min(1, 640 / Math.max(c.width, c.height)), w = Math.round(c.width * q), h = Math.round(c.height * q), t = document.createElement("canvas"); t.width = w; t.height = h; const g = t.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, n = w * h, Y = new Float32Array(n); for(let i = 0; i < n; i++) Y[i] = .3 * d[i*4] + .59 * d[i*4+1] + .11 * d[i*4+2];
+  /* adouci : sans cela, les bords en escalier font croire que tout est déjà droit */
+  for(let k = 0; k < 3; k++){ const Z = Float32Array.from(Y); for(let y = 1; y < h - 1; y++) for(let x = 1; x < w - 1; x++){ const i = y * w + x; Y[i] = (4 * Z[i] + 2 * (Z[i-1] + Z[i+1] + Z[i-w] + Z[i+w]) + Z[i-w-1] + Z[i-w+1] + Z[i+w-1] + Z[i+w+1]) / 16; } }
+  const gx = new Float32Array(n), gy = new Float32Array(n); for(let y = 1; y < h - 1; y++) for(let x = 1; x < w - 1; x++){ const i = y * w + x; gx[i] = (Y[i+1-w] + 2 * Y[i+1] + Y[i+1+w] - Y[i-1-w] - 2 * Y[i-1] - Y[i-1+w]) / 8; gy[i] = (Y[i+w-1] + 2 * Y[i+w] + Y[i+w+1] - Y[i-w-1] - 2 * Y[i-w] - Y[i-w+1]) / 8; }
+  /* direction locale moyennée le long de la ligne : seules les vraies lignes droites (cohérentes sur 19 points) comptent */
+  let E = []; const R = 9; for(let y = R + 1; y < h - R - 1; y += 2) for(let x = R + 1; x < w - R - 1; x += 2){ const i = y * w + x, m0 = gx[i] * gx[i] + gy[i] * gy[i]; if(m0 < 5) continue; const V = Math.abs(gx[i]) > Math.abs(gy[i]); let a = 0, b = 0, e = 0;
+    for(let k = -R; k <= R; k++) for(let z = -1; z <= 1; z++){ const j = V ? i + k * w + z : i + k + z * w; a += gx[j] * gx[j]; b += gx[j] * gy[j]; e += gy[j] * gy[j]; }
+    const co = Math.hypot(a - e, 2 * b) / (a + e + 1e-6); if(co < .93) continue; const th = .5 * Math.atan2(2 * b, a - e), ux = -Math.sin(th), uy = Math.cos(th), dv = Math.abs(Math.atan2(ux, uy)), v = Math.min(dv, Math.PI - dv) * 57.3; if(v < 22 || v > 78) E.push([x - w / 2, y - h / 2, ux, uy, Math.min(12, Math.sqrt(m0)), v < 22]); }
+  if(E.length > 5000){ const p = E.length / 5000; E = Array.from({ length: 5000 }, (_, i) => E[(i * p) | 0]); }
+  const poids = E.reduce((s, e) => s + e[4], 0); if(E.length < 80) return null;
+  const note = (an, pv, sg) => { const r = an * Math.PI / 180, ct = Math.cos(r), st = Math.sin(r), z = Math.max((w * Math.abs(ct) + h * Math.abs(st)) / w, (w * Math.abs(st) + h * Math.abs(ct)) / h), M = perspMap({ pv }), H2 = (x, y) => M.inv(z * (ct * x - st * y) / w * 2, z * (st * x + ct * y) / h * 2); let s = 0;
+    for(const [x, y, ux, uy, m, V] of E){ const a = H2(x - ux, y - uy), b = H2(x + ux, y + uy), dx = (b[0] - a[0]) * w, dy = (b[1] - a[1]) * h, e = (V ? Math.atan2(dx, Math.abs(dy)) * Math.sign(dy || 1) : Math.atan2(dy, Math.abs(dx)) * Math.sign(dx || 1)) * 57.3 / sg; if(Math.abs(e) < 3) s += m * (V ? 1 : .6) * Math.exp(-e * e); }
+    return s * (1 - .004 * Math.abs(an) - .06 * Math.abs(pv)); };
+  let B = [-1, 0, 0]; for(let an = -12; an <= 12; an += .5) for(let pv = -.9; pv <= .91; pv += .15){ const s = note(an, pv, 1.1); if(s > B[0]) B = [s, an, pv]; }
+  [[.25, .05, 3, .7], [.1, .02, 3, .5]].forEach(([pa, pp, k, sg]) => { const [, a0, v0] = B; B = [-1, a0, v0]; for(let i = -k; i <= k; i++) for(let j = -k; j <= k; j++){ const an = a0 + i * pa, pv = clamp(v0 + j * pp, -1, 1), s = note(an, pv, sg); if(s > B[0]) B = [s, an, pv]; } });
+  const s0 = note(0, 0, .5); if(B[0] < poids * .05 || B[0] < s0 * 1.12 || (B[0] < poids * .12 && (Math.abs(B[1]) > 4 || Math.abs(B[2]) > .35))) return null;   /* une forte correction doit être confirmée par beaucoup de lignes */
+  return { angle: +B[1].toFixed(1), pv: Math.abs(B[2]) < .03 ? 0 : +B[2].toFixed(2), gain: B[0] / Math.max(1, s0) };
 }
 function cropCanvas(geo, P){
   const cr = P.crop, x = Math.round(cr.x * geo.width), y = Math.round(cr.y * geo.height);
@@ -279,11 +372,14 @@ function opsText(P){
   if(P.courbe && P.courbe.force > .001) t.push("style " + (P.courbe.nom ? "« " + P.courbe.nom + " » " : "") + Math.round(P.courbe.force * 100) + " %");
   if(cielOn(P)) t.push("ciel" + (P.ciel.ref && P.ciel.nom ? " (" + P.ciel.nom + ")" : ""));
   if(gommeOn(P)) t.push("gomme (" + P.gomme.length + ")");
+  if(visageOn(P)) t.push("portrait (" + [["peau", "peau"], ["yeux", "yeux"], ["dents", "dents"]].filter(([k]) => P.visage[k] > .001).map(([k, n]) => n + " " + Math.round(P.visage[k] * 100)).join(", ") + ")");
+  if(masquesOn(P)) t.push("masque" + (P.masques.filter(masqueOn).length > 1 ? "s " : " ") + P.masques.filter(masqueOn).map(m => MASQ[m.t][0].toLowerCase() + (m.inv ? " inversé" : "")).join(", "));
   if(sujetOn(P)) t.push("sujet en valeur " + Math.round(P.sujet.k * 100) + " %");
   if(flouOn(P)) t.push("profondeur de champ " + flouTxt(P.flou.k));
   if(P.filtre) t.push("filtre " + (FILTRES.find(f => f[0] === P.filtre) || [0, P.filtre])[1] + (P.filtreF != null && P.filtreF < 1 ? " " + Math.round(P.filtreF * 100) + " %" : ""));
   if(P.rot) t.push("rotation " + P.rot * 90 + "°"); if(P.flip) t.push("miroir");
   if(Math.abs(P.angle) > .01) t.push("redressement " + P.angle.toFixed(1) + "°");
+  if(perspOn(P)) t.push("perspective " + [P.pv && "V " + Math.round(P.pv * 100), P.ph && "H " + Math.round(P.ph * 100)].filter(Boolean).join(" / "));
   if(P.crop.w < .999 || P.crop.h < .999) t.push("recadrage " + (ASPECTS.find(a => a[0] === P.aspect) || [0, "libre"])[1]);
   return t.join(", ") || "aucune modification";
 }
@@ -525,7 +621,7 @@ async function findFaces(c){
     tile.getContext("2d").drawImage(c, sx, sy, sw, sh, 0, 0, tile.width, tile.height);
     try{ (fl.detect(tile).faceLandmarks || []).forEach(lm => { let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
       lm.forEach(q => { if(q.x < x0) x0 = q.x; if(q.x > x1) x1 = q.x; if(q.y < y0) y0 = q.y; if(q.y > y1) y1 = q.y; });
-      const f = { x0: (sx + x0 * sw) / W, y0: (sy + y0 * sh) / H, x1: (sx + x1 * sw) / W, y1: (sy + y1 * sh) / H }; f.w = f.x1 - f.x0; f.h = f.y1 - f.y0;
+      const f = { x0: (sx + x0 * sw) / W, y0: (sy + y0 * sh) / H, x1: (sx + x1 * sw) / W, y1: (sy + y1 * sh) / H }; f.w = f.x1 - f.x0; f.h = f.y1 - f.y0; f.lm = lm.map(q => [(sx + q.x * sw) / W, (sy + q.y * sh) / H]);
       if(f.w > .012) out.push(f); }); }catch(e){ console.warn("visages", e); } };
   run(0, 0, W, H);
   const tw = W / 2.4, th = H / 1.7;
@@ -768,7 +864,7 @@ export async function openEditor(photo){
   const close = () => { MORCEAUX.clear(); root.remove(); document.body.style.overflow = ""; removeEventListener("keydown", onKey); ED = null; };
   const onKey = e => { if(e.key === "Escape" && !q(".dlg")) tryClose(); if((e.metaKey || e.ctrlKey) && e.key === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); } };
   addEventListener("keydown", onKey);
-  const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw() || flouOn(ED.P) || gommeOn(ED.P);
+  const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw() || flouOn(ED.P) || gommeOn(ED.P) || visageOn(ED.P);
   const tryClose = () => { const mod = ED.openP ? JSON.stringify({ ...ED.P, carte: undefined }) !== ED.openP : true; if(mod && dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
 
   /* Négatif ouvert directement (onglet Négatifs) : l'aperçu intégré sert d'« Avant », la photo couleur du même nom (si elle existe) est la cible */
@@ -793,18 +889,29 @@ export async function openEditor(photo){
 
   /* rendu de l'aperçu */
   let geo = null, geoKey = "", raf = 0;
-  const gkey = P => [P.rot, P.flip, P.angle, flouOn(P) && CARTES[srcK()] ? JSON.stringify(P.flou) : "", isRaw() ? "" : (P.gomme || []).join()].join("|");
+  const gkey = P => [P.rot, P.flip, P.angle, flouOn(P) && CARTES[srcK()] ? JSON.stringify(P.flou) : "", isRaw() ? "" : (P.gomme || []).join(), perspOn(P) ? P.pv + "/" + P.ph : "", visageOn(P) && VISG[srcK()] ? JSON.stringify(P.visage) : ""].join("|");
+  const VISG = {}; let vis1 = null, visK = "", visS = null;   /* visages reconnus, et aperçu retouché */
+  const portrait = P => { const b = base(P); if(!visageOn(P) || !VISG[srcK()] || !VSG) return b; const k = srcK() + JSON.stringify(P.visage); if(k !== visK || visS !== b){ vis1 = VSG.applique(b, VISG[srcK()], P.visage); visK = k; visS = b; } return vis1; };
   /* ◍ profondeur de champ : carte des distances gardée pour la photo et pour le négatif (cadrages différents) */
   const CARTES = {}, srcK = () => isRaw() ? "raw" : "jpg" + (ED.P.gomme || []).join(); let occupe = "";
   let propre = null, propreK = "";   /* aperçu, objets effacés */
   const base = P => { if(isRaw() || !gommeOn(P)) return pvSrc; const k = P.gomme.join(); if(k !== propreK){ propre = GOM.applique(pvSrc, morceaux(P)); propreK = k; } return propre; };
-  const vue = P => flouOn(P) && CARTES[srcK()] ? PDC.applique(base(P), CARTES[srcK()].C, P.flou, IOS ? 800 : 1000) : base(P);
-  const avecFlou = P => { const c = flouOn(P) && CARTES[srcK()], M = isRaw() ? [] : morceaux(P); return x => { const vide = z => { if(z.getContext) z.width = z.height = 0; };
-    if(M.length){ const o = GOM.applique(x, M, MAX_PX); vide(x); x = o; } if(c){ const o = PDC.applique(x, c.C, P.flou, 1600, MAX_PX); vide(x); x = o; } return x; }; };
+  const vue = P => flouOn(P) && CARTES[srcK()] ? PDC.applique(portrait(P), CARTES[srcK()].C, P.flou, IOS ? 800 : 1000) : portrait(P);
+  const avecFlou = P => { const c = flouOn(P) && CARTES[srcK()], M = isRaw() ? [] : morceaux(P), F = visageOn(P) && VSG && VISG[srcK()]; return x => { const vide = z => { if(z.getContext) z.width = z.height = 0; };
+    if(M.length){ const o = GOM.applique(x, M, MAX_PX); vide(x); x = o; } if(F){ const o = VSG.applique(x, F, P.visage, MAX_PX); vide(x); x = o; } if(c){ const o = PDC.applique(x, c.C, P.flou, 1600, MAX_PX); vide(x); x = o; } return x; }; };
+  async function visages(){ const k = srcK(); if(VISG[k]) return VISG[k]; const F = await findFaces(base(ED.P)); return VISG[k] = F; }
+  async function preparerVisage(){
+    const k = srcK(); if((VISG[k] && VSG) || occupe) return; occupe = "visage"; const moi = ED; updUI(); tag.hidden = false; tag.textContent = "Recherche des visages…";
+    try{ await vsg(); await visages(); if(ED !== moi) return; tag.hidden = true; if(!VISG[k].length){ ED.sansVisage = true; delete ED.P.visage; if(!(await faceModel())){ delete VISG[k]; FLP = null; flash("Recherche des visages impossible : vérifiez la connexion"); } else flash("Aucun visage reconnu sur cette photo"); } }
+    catch(e){ console.error(e); if(ED === moi){ delete ED.P.visage; ED.sansVisage = true; flash("Recherche des visages impossible (" + (e.message || e) + ")"); } }
+    finally{ occupe = ""; if(ED === moi){ geoKey = ""; buildTools(); redraw(); } }
+  }
+  /* pour la gomme, une seule recherche par photo, lancée dès l'ouverture de l'outil */
+  const visagesGomme = () => ED.visG || (ED.visG = findFaces(jpgPv).catch(() => []));
   /* un trait de gomme : réparation calculée sur la photo pleine définition */
   async function gommer(trait){
     if(occupe) return; occupe = "gomme"; const moi = ED, st = t => { if(ED === moi){ tag.hidden = false; tag.textContent = t; } }; updUI(); redraw();
-    try{ const m = await gom(), r = await m.efface(full.bmp, trait, morceaux(ED.P), st); if(ED !== moi) return;
+    try{ st("Effacement…"); const m = await gom(), F = await Promise.race([visagesGomme(), new Promise(z => setTimeout(() => z([]), 8000))]), r = await m.efface(full.bmp, trait, morceaux(ED.P), st, F.map(f => ({ x: f.x0 - f.w * .08, y: f.y0 - f.h * .15, w: f.w * 1.16, h: f.h * 1.2 }))); if(ED !== moi) return;
       const k = "g" + Date.now(); MORCEAUX.set(k, r); snap(); ED.P.gomme = [...(ED.P.gomme || []), k]; tag.hidden = true; }
     catch(e){ console.error(e); if(ED === moi){ tag.hidden = true; alert("L'objet n'a pas pu être effacé (" + (e.message || e) + "). Réessayez."); } }
     finally{ occupe = ""; if(ED === moi){ ED.trait = null; geoKey = ""; buildTools(); redraw(); } }
@@ -820,20 +927,22 @@ export async function openEditor(photo){
       st("Préparation…"); const R = await carteDe(base(ED.P), photo.id + "|" + k + "|" + Date.now(), st); if(ED !== moi) return;
       CARTES[k] = R; ED.P.carte = R.cle;
       const F = ED.P.flou; if(F && (F.min == null || F.src !== k)) miseAuPoint(F, String(F.src).slice(0, 3) === k.slice(0, 3) ? F.pt : null); tag.hidden = true;
-    }catch(e){ console.error(e); if(ED === moi){ ED.sansCarte = true; delete ED.P.flou; delete ED.P.sujet; if(ED.tab === "flou") ED.tab = "adj"; tag.hidden = true; alert("Les distances de la photo n'ont pas pu être calculées (" + (e.message || e) + "). Vérifiez la connexion, puis réessayez."); } }
+    }catch(e){ console.error(e); if(ED === moi){ ED.sansCarte = true; delete ED.P.flou; delete ED.P.sujet; if(ED.P.masques) ED.P.masques = ED.P.masques.filter(m => m.t !== "sujet" && m.t !== "fond"); if(ED.tab === "flou") ED.tab = "adj"; tag.hidden = true; alert("Les distances de la photo n'ont pas pu être calculées (" + (e.message || e) + "). Vérifiez la connexion, puis réessayez."); } }
     finally{ occupe = ""; if(ED === moi){ geoKey = ""; buildTools(); redraw(); } }
   }
   /* point touché à l'écran -> position dans la photo d'origine (avant rotation, miroir, redressement et recadrage) */
   function versPhoto(e){
     const b = cv.getBoundingClientRect(), u = (e.clientX - b.left) / b.width, v = (e.clientY - b.top) / b.height; if(u < 0 || v < 0 || u > 1 || v > 1) return null;
     const P = ED.P, c = P.crop, W = pvSrc.width, H = pvSrc.height, [FW, FH] = frameSize(W, H, P), t = P.angle * Math.PI / 180, ct = Math.abs(Math.cos(t)), sn = Math.abs(Math.sin(t)), z = Math.max((FW * ct + FH * sn) / FW, (FW * sn + FH * ct) / FH);
-    const M = new DOMMatrix().translate(FW / 2, FH / 2).rotate(P.angle).scale(z, z).rotate(-P.rot * 90).scale(P.flip ? -1 : 1, 1).inverse(), p = M.transformPoint(new DOMPoint((c.x + u * c.w) * FW, (c.y + v * c.h) * FH));
+    let gx = c.x + u * c.w, gy = c.y + v * c.h; if(perspOn(P)){ const s = perspMap(P)(gx * 2 - 1, gy * 2 - 1); gx = (s[0] + 1) / 2; gy = (s[1] + 1) / 2; }
+    const M = new DOMMatrix().translate(FW / 2, FH / 2).rotate(P.angle).scale(z, z).rotate(-P.rot * 90).scale(P.flip ? -1 : 1, 1).inverse(), p = M.transformPoint(new DOMPoint(gx * FW, gy * FH));
     return [clamp(p.x / W + .5, 0, 1), clamp(p.y / H + .5, 0, 1)];
   }
   const draw = () => { raf = 0;
     rawRebuild();
     if(CARTES[srcK()]) ED.P.carte = CARTES[srcK()].cle;
-    if((flouOn(ED.P) || sujetOn(ED.P) || (cielOn(ED.P) && ED.cielBlanc)) && !CARTES[srcK()] && !occupe && !ED.sansCarte) setTimeout(preparer, 0);   /* négatif ouvert, réglages repris… */
+    if(visageOn(ED.P) && !(VISG[srcK()] && VSG) && !occupe) setTimeout(preparerVisage, 0);
+    if((flouOn(ED.P) || sujetOn(ED.P) || masquesCarte(ED.P, ED.cielBlanc) || (cielOn(ED.P) && ED.cielBlanc)) && !CARTES[srcK()] && !occupe && !ED.sansCarte) setTimeout(preparer, 0);   /* négatif ouvert, réglages repris… */
     if(flouOn(ED.P) && CARTES[srcK()] && ED.P.flou.src !== srcK()) miseAuPoint(ED.P.flou, String(ED.P.flou.src).slice(0, 3) === srcK().slice(0, 3) ? ED.P.flou.pt : null);
     const P = ED.P; if(gkey(P) !== geoKey){ geo = drawGeo(vue(P), P, 1); geoKey = gkey(P); }
     const g = cv.getContext("2d");
@@ -853,7 +962,9 @@ export async function openEditor(photo){
     cv.width = out.width; cv.height = out.height;
     if(ED.cmp){ cv.width = jpgPv.width; cv.height = jpgPv.height; g.drawImage(jpgPv, 0, 0); }
     else { const tmp = out === geo ? (() => { const c = document.createElement("canvas"); c.width = geo.width; c.height = geo.height; c.getContext("2d").drawImage(geo, 0, 0); return c; })() : out;
-      const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height); adjust(d, adjPart(P, isRaw())); g.putImageData(d, 0, 0); }
+      const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height), sm = ED.tab === "masque" && (P.masques || [])[ED.mq], mv = sm && (ED.mvoir || ED.mtire || !masqueOn(sm)), mc = mv && sm.t === "ciel" ? alphaCiel(d, P.carte ? carteVue(P) : null) : null; adjust(d, adjPart(P, isRaw()));
+      if(mv){ const f = masqueForce(P, sm, d.width, d.height, mc), a = d.data; if(f) for(let y = 0, i = 0; y < d.height; y++) for(let x = 0; x < d.width; x++, i += 4){ const k = f(x, y) * .55; a[i] += (255 - a[i]) * k; a[i+1] += (60 - a[i+1]) * k; a[i+2] += (80 - a[i+2]) * k; } }   /* zone montrée en rouge */
+      g.putImageData(d, 0, 0); }
     if(ED.trait && !ED.cmp){ g.strokeStyle = g.fillStyle = "rgba(255,70,90,.5)"; g.lineCap = g.lineJoin = "round"; const T = ED.trait, X = p => [p.u * cv.width, p.v * cv.height], a = X(T[0]), q = T[0].ru * cv.width;
       if(T.length < 2){ g.beginPath(); g.arc(a[0], a[1], q, 0, 7); g.fill(); } else { g.lineWidth = q * 2; g.beginPath(); T.forEach((p, i) => { const z = X(p); i ? g.lineTo(z[0], z[1]) : g.moveTo(z[0], z[1]); }); g.stroke(); } }
   };
@@ -960,7 +1071,9 @@ export async function openEditor(photo){
       carte("sujet", "◎", "Sujet en valeur", sujetOn(P), () => { if(occupe) return; snap(); if(sujetOn(P)) delete ED.P.sujet; else { ED.P.sujet = { k: .5 }; ED.sansCarte = false; } buildTools(); redraw(); });
       carte("flou", "◍", "Flou d'arrière-plan", flouOn(P), () => { if(occupe) return; snap(); if(flouOn(P)) delete ED.P.flou; else { ED.P.flou = { k: .45, zone: .2, avant: false }; ED.sansCarte = false; if(CARTES[srcK()]) miseAuPoint(ED.P.flou); } buildTools(); redraw(); });
       carte("ciel", "☁︎", "Améliorer le ciel", cielOn(P), () => { ED.tab = "adj"; ED.tool = "ciel"; ED.sansCarte = false; buildTools(); });
-      carte("gomme", "⌫", "Gommer un objet", gommeOn(P), () => { ED.tab = "gomme"; buildTools(); redraw(); });
+      carte("gomme", "⌫", "Gommer un objet", gommeOn(P), () => { if(!isRaw()) setTimeout(() => ED && visagesGomme(), 60); ED.tab = "gomme"; buildTools(); redraw(); });
+      carte("portrait", "☺︎", "Portrait", visageOn(P), () => { ED.tab = "visage"; if(!visageOn(P)){ snap(); ED.P.visage = { peau: .35, yeux: .25, dents: .25 }; ED.sansVisage = false; } buildTools(); redraw(); });
+      carte("masque", "◑", "Masques", masquesOn(P), () => { ED.tab = "masque"; buildTools(); redraw(); });
       carte("style", "🎨", "Reproduire un style", !!P.courbe, () => styleDlg());
       tools.appendChild(row);
       const lig = (nom, s) => { s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: nom })); return s; }, pct = v => v + " %";
@@ -973,6 +1086,31 @@ export async function openEditor(photo){
       const s = slider(6, 50, 1, ED.gTaille || 18, v => String(v), v => { ED.gTaille = v; }, null, () => { ED.gTaille = 18; return 18; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); if(isRaw()) s.querySelector("input").disabled = true;
       tools.append(s, el("p", { style: "margin:4px 22px 8px;color:#aaa;font-size:13px;line-height:1.4;text-align:center", text: isRaw() ? "La gomme travaille sur la photo développée : touchez RAW pour en sortir, ou enregistrez puis rouvrez la photo." : "Passez le doigt sur ce qui doit disparaître, ombre comprise. Deux doigts pour zoomer." }),
         el("div", { class: "row", style: "justify-content:center" }, [...(n ? [el("button", { class: "chip", text: "Tout remettre (" + n + ")", on: { click: () => { if(occupe) return; snap(); delete ED.P.gomme; buildTools(); redraw(); } } })] : []), el("button", { class: "chip on", text: "Terminé", on: { click: () => { ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); } } })]));
+    }
+    else if(ED.tab === "visage"){
+      root.querySelector('.tab[data-t="rap"]').classList.add("on"); const F = VISG[srcK()], V = ED.P.visage || { peau: 0, yeux: 0, dents: 0 }, def = { peau: 35, yeux: 25, dents: 25 };
+      [["peau", "Peau"], ["yeux", "Yeux"], ["dents", "Dents"]].forEach(([k, n]) => { const s = slider(0, 100, 1, Math.round(V[k] * 100), v => v ? String(v) : "non", v => { ED.P.visage = { ...V, ...(ED.P.visage || {}), [k]: v / 100 }; }, null, () => { ED.P.visage = { ...V, ...(ED.P.visage || {}), [k]: def[k] / 100 }; return def[k]; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: n })); if(F && !F.length) s.querySelector("input").disabled = true; tools.appendChild(s); });
+      tools.append(el("p", { style: "margin:2px 18px 6px;color:#888;font-size:12px;text-align:center", text: !F ? "Recherche des visages…" : F.length ? F.length + (F.length > 1 ? " visages reconnus" : " visage reconnu") + ". Les traits et le grain de la peau ne changent pas." : "Aucun visage reconnu sur cette photo." }),
+        el("div", { class: "row", style: "justify-content:center" }, [...(visageOn(ED.P) ? [el("button", { class: "chip", text: "Retirer", on: { click: () => { if(occupe) return; snap(); delete ED.P.visage; ED.tab = "rap"; buildTools(); redraw(); } } })] : []), el("button", { class: "chip on", text: "Terminé", on: { click: () => { ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); } } })]));
+    }
+    else if(ED.tab === "masque"){
+      root.querySelector('.tab[data-t="rap"]').classList.add("on"); const L = ED.P.masques || []; if(ED.mq == null || !L[ED.mq]) ED.mq = L.length ? L.length - 1 : null; const m = L[ED.mq], puce = (t, on, f, ti) => el("button", { class: "chip" + (on ? " on" : ""), text: t, title: ti || t, on: { click: f } });
+      const maj = f => { ED.P.masques = ED.P.masques.map((x, i) => i === ED.mq ? f({ ...x, adj: { ...x.adj } }) : x); }, a = pvSrc.width / pvSrc.height;
+      const plus = t => { snap(); const o = { t, adj: {}, a }; if(t === "cercle") Object.assign(o, { x: .5, y: .45, r: .22, e: 1, doux: .6 }); if(t === "degrade") Object.assign(o, { x: .5, y: 0, x2: .5, y2: .5 }); if(t === "pinceau") o.traits = [];
+        if(t === "ciel"){ const d = cropCanvas(geo, ED.P), x = d.getContext("2d").getImageData(0, 0, d.width, d.height); ED.cielBlanc = !cielZone(x); } ED.sansCarte = false; ED.P.masques = [...(ED.P.masques || []), o]; ED.mq = ED.P.masques.length - 1; ED.mvoir = false; ED.mef = false; buildTools(); redraw(); };
+      const r1 = el("div", { class: "row" }, [...L.map((x, i) => puce(MASQ[x.t][1] + " " + MASQ[x.t][0] + (L.filter(z => z.t === x.t).length > 1 ? " " + (L.slice(0, i + 1).filter(z => z.t === x.t).length) : ""), i === ED.mq, () => { ED.mq = i; buildTools(); redraw(); })), ...Object.entries(MASQ).filter(([t]) => !MAUTO[t] || !L.some(x => x.t === t)).map(([t, [n]]) => puce("＋ " + n, false, () => plus(t), "Ajouter un masque : " + n))]); tools.appendChild(r1);
+      if(!m) tools.appendChild(el("p", { style: "margin:10px 22px;color:#aaa;font-size:13px;line-height:1.4;text-align:center", text: "Choisissez la zone à régler : le reste de la photo ne changera pas." }));
+      else { const k = ED.mk || "expo", nk = ADJ.find(z => z[0] === k)[1];
+        tools.appendChild(el("div", { class: "row" }, MADJ.map(z => puce(ADJ.find(q => q[0] === z)[1] + (Math.abs(m.adj[z] || 0) > .001 ? " •" : ""), z === k, () => { ED.mk = z; const x = tools.querySelectorAll(".row")[1].scrollLeft; buildTools(); tools.querySelectorAll(".row")[1].scrollLeft = x; }))));
+        const sl = slider(-100, 100, 1, Math.round((m.adj[k] || 0) * 100), v => (v > 0 ? "+" : "") + v, v => maj(x => { x.adj[k] = v / 100; return x; }), () => {}, () => { maj(x => { x.adj[k] = 0; return x; }); return 0; }); sl.querySelector("input").setAttribute("aria-label", nk); tools.appendChild(sl);
+        if(m.t === "pinceau"){ const s = slider(6, 60, 1, ED.mTaille || 26, v => String(v), v => { ED.mTaille = v; }, null, () => { ED.mTaille = 26; return 26; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); tools.appendChild(s); }
+        if(m.t === "cercle"){ const s = slider(0, 100, 1, Math.round(m.doux * 100), v => v + " %", v => maj(x => { x.doux = v / 100; return x; }), null, () => { maj(x => { x.doux = .6; return x; }); return 60; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Douceur" })); tools.appendChild(s); }
+        const sansCiel = () => { const c = cropCanvas(geo, ED.P), q = Math.min(1, 500 / Math.max(c.width, c.height)), t = document.createElement("canvas"); t.width = Math.round(c.width * q); t.height = Math.round(c.height * q); const x = t.getContext("2d"); x.drawImage(c, 0, 0, t.width, t.height); return !alphaCiel(x.getImageData(0, 0, t.width, t.height), ED.P.carte ? carteVue(ED.P) : null); };
+        const aide = { cercle: "Glissez dans le cercle pour le déplacer, à l'extérieur pour l'agrandir.", degrade: "Tracez du côté à régler vers le côté à laisser.", pinceau: ED.mef ? "Passez le doigt sur ce qui doit sortir de la zone." : "Passez le doigt sur la zone à régler." }[m.t] || (m.t === "ciel" && (!ED.cielBlanc || CARTES[srcK()]) ? (sansCiel() ? "Pas de ciel trouvé sur cette photo." : "Zone recalculée sur chaque photo.") : !CARTES[srcK()] ? (ED.sansCarte ? "Calcul impossible : vérifiez la connexion." : "Calcul des distances sur votre appareil…") : "Zone recalculée sur chaque photo.");
+        tools.appendChild(el("p", { style: "margin:2px 18px 4px;color:#888;font-size:12px;text-align:center", text: aide }));
+        tools.appendChild(el("div", { class: "row", style: "justify-content:center" }, [...(m.t === "pinceau" ? [puce(ED.mef ? "Effacer ✓" : "Effacer", ED.mef, () => { ED.mef = !ED.mef; buildTools(); }, "Retirer des morceaux de la zone")] : []), puce("Voir la zone", !!ED.mvoir, () => { ED.mvoir = !ED.mvoir; buildTools(); redraw(); }), puce("Inverser", !!m.inv, () => { snap(); maj(x => { x.inv = !x.inv; return x; }); buildTools(); redraw(); }), puce("Supprimer", false, () => { snap(); ED.P.masques = ED.P.masques.filter((_, i) => i !== ED.mq); ED.mq = null; buildTools(); redraw(); }), puce("Terminé", false, () => { ED.tab = "rap"; ED.mvoir = false; ED.resetZoom(); buildTools(); redraw(); })])); }
+      if(!m) tools.appendChild(el("div", { class: "row", style: "justify-content:center" }, [puce("Terminé", true, () => { ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); })]));
+      requestAnimationFrame(() => { const on = r1.querySelector(".on"); on && on.scrollIntoView({ inline: "center", block: "nearest" }); });
     }
     else if(ED.tab === "flou"){
       const F = ED.P.flou, pret = !!CARTES[srcK()];
@@ -991,13 +1129,16 @@ export async function openEditor(photo){
     else {
       const asp = el("div", { class: "row" });
       ASPECTS.forEach(([id, n]) => asp.appendChild(el("button", { class: "chip" + (ED.P.aspect === id ? " on" : ""), on: { click: () => { snap(); ED.P.aspect = id; fitAspect(); buildTools(); redraw(); } } }, [document.createTextNode(n.toUpperCase())])));
-      const acts = el("div", { class: "row", style: "justify-content:center;gap:14px" }, [
+      const acts = el("div", { class: "row", style: "justify-content:center;gap:9px" }, [
         el("button", { class: "ic", title: "Pivoter de 90°", "aria-label": "Pivoter de 90°", text: "⟲", on: { click: () => { snap(); ED.P.rot = (ED.P.rot + 3) % 4; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; fitAspect(); redraw(); } } }),
-        el("button", { class: "ic", title: "Miroir", "aria-label": "Miroir", text: "⇋", on: { click: () => { snap(); ED.P.flip = !ED.P.flip; const c = ED.P.crop; c.x = 1 - c.x - c.w; redraw(); } } }),
+        el("button", { class: "ic", title: "Miroir", "aria-label": "Miroir", text: "⇋", on: { click: () => { snap(); ED.P.flip = !ED.P.flip; ED.P.rot = (4 - ED.P.rot) % 4; ED.P.angle = -ED.P.angle; ED.P.ph = -(ED.P.ph || 0); const c = ED.P.crop; c.x = 1 - c.x - c.w; redraw(); } } }),
+        el("button", { class: "pill", style: "white-space:nowrap;padding:0 12px;height:38px;font-size:14px", text: "✨ Droit", title: "Redresser automatiquement : horizon et murs", on: { click: () => { const R = redresse(drawGeo(base(ED.P), { ...ED.P, angle: 0, pv: 0, ph: 0 }, 1)); if(!R || (Math.abs(R.angle - ED.P.angle) < .15 && Math.abs(R.pv - (ED.P.pv || 0)) < .03)){ flash(R || geoChanged({ ...ED.P, crop: { x: 0, y: 0, w: 1, h: 1 }, rot: 0, flip: false }) ? "Rien à redresser de plus" : "Déjà droite, ou pas assez de lignes nettes"); return; } snap(); Object.assign(ED.P, { angle: R.angle, pv: R.pv, ph: 0 }); buildTools(); redraw(); flash("Redressée : " + R.angle.toFixed(1).replace(".", ",") + "°" + (R.pv ? ", verticales corrigées" : "")); } } }),
         el("button", { class: "ic", title: "Orientation du cadre (portrait / paysage)", "aria-label": "Orientation du cadre", text: "▯▭", style: "font-size:13px", on: { click: () => { snap(); ED.P.portrait = !ED.P.portrait; fitAspect(); redraw(); } } }),
-        el("button", { class: "pill", text: "Réinitialiser", on: { click: () => { snap(); Object.assign(ED.P, { rot: 0, flip: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, aspect: "libre" }); buildTools(); redraw(); } } })
+        el("button", { class: "pill", text: "Réinitialiser", on: { click: () => { snap(); Object.assign(ED.P, { rot: 0, flip: false, angle: 0, pv: 0, ph: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, aspect: "libre" }); buildTools(); redraw(); } } })
       ]);
-      tools.append(asp, acts, slider(-45, 45, .1, ED.P.angle, v => (+v).toFixed(1) + "°", v => { ED.P.angle = v; tag.hidden = false; tag.textContent = "Redresser"; }, () => { tag.hidden = true; }, () => { ED.P.angle = 0; }));
+      const lig = (nom, s) => { s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: nom })); return s; }, sg = v => (v > 0 ? "+" : "") + v;
+      tools.append(asp, acts, lig("Redresser", slider(-45, 45, .1, ED.P.angle, v => (+v).toFixed(1) + "°", v => { ED.P.angle = v; }, null, () => { ED.P.angle = 0; })),
+        lig("Verticales", slider(-100, 100, 1, Math.round((ED.P.pv || 0) * 100), sg, v => { ED.P.pv = v / 100; }, null, () => { ED.P.pv = 0; })), lig("Horizontales", slider(-100, 100, 1, Math.round((ED.P.ph || 0) * 100), sg, v => { ED.P.ph = v / 100; }, null, () => { ED.P.ph = 0; })));
     }
     updUI();
   }
@@ -1024,7 +1165,12 @@ export async function openEditor(photo){
   const applyZoom = () => { const z = ED.zv; cv.style.transform = z.z > 1.001 ? `translate(${z.x}px,${z.y}px) scale(${z.z})` : ""; };
   ED.resetZoom = () => { ED.zv = { z: 1, x: 0, y: 0 }; applyZoom(); };
   /* doigt -> position dans la photo et rayon de la gomme (le même à l'écran quel que soit le zoom : zoomer = gommer plus fin) */
-  function pointGomme(e){ const a = versPhoto(e); if(!a) return null; const b = cv.getBoundingClientRect(), R = ED.gTaille || 18, d = e.clientX + 4 < b.right ? 4 : -4, z = versPhoto({ clientX: e.clientX + d, clientY: e.clientY }); if(!z) return null;
+  function masqueTire(e){ const t = ED.mtire, p = versPhoto(e); if(!t || !p) return; const m = clone(t.m0), a = pvSrc.width / pvSrc.height; t.fait = true;
+    if(m.t === "cercle"){ if(t.dedans){ m.x = clamp(m.x + p[0] - t.p[0], 0, 1); m.y = clamp(m.y + p[1] - t.p[1], 0, 1); } else m.r = clamp(Math.hypot(p[0] - m.x, (p[1] - m.y) / a), .03, 1.2); }
+    else if(m.t === "degrade"){ if(Math.hypot(p[0] - t.p[0], (p[1] - t.p[1]) / a) < .02) return; Object.assign(m, { x: t.p[0], y: t.p[1], x2: p[0], y2: p[1] }); }
+    else { t.trace = t.trace || []; t.trace.push([+p[0].toFixed(4), +p[1].toFixed(4)]); m.traits = [...m.traits, { r: t.r, ef: !!ED.mef, p: t.trace }]; }
+    ED.P.masques = ED.P.masques.map((x, i) => i === ED.mq ? m : x); redraw(); }
+  function pointGomme(e, taille){ const a = versPhoto(e); if(!a) return null; const b = cv.getBoundingClientRect(), R = taille || ED.gTaille || 18, d = e.clientX + 4 < b.right ? 4 : -4, z = versPhoto({ clientX: e.clientX + d, clientY: e.clientY }); if(!z) return null;
     const W = pvSrc.width, H = pvSrc.height; return { x: a[0], y: a[1], r: Math.hypot((z[0] - a[0]) * W, (z[1] - a[1]) * H) / 4 * R / W, u: (e.clientX - b.left) / b.width, v: (e.clientY - b.top) / b.height, ru: R / b.width }; }
   const PTS = new Map(); let drag = null, pinch = null, lastTap = 0, moved = false;
   const dist = () => { const a = [...PTS.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
@@ -1035,12 +1181,14 @@ export async function openEditor(photo){
     stage.setPointerCapture(e.pointerId); PTS.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
     if(PTS.size === 2){   /* deux doigts : pincer */
       clearTimeout(ED.lp); if(ED.cmp){ ED.cmp = false; tag.hidden = true; }
-      drag = null; ED.Vfix = null; if(ED.trait && !occupe){ ED.trait = null; redraw(); }
+      drag = null; ED.Vfix = null; if(ED.trait && !occupe){ ED.trait = null; redraw(); } if(ED.mtire){ ED.P = ED.mtire.avant; ED.mtire = null; redraw(); }
       pinch = { d0: dist(), m0: mid(), c0: { ...ED.P.crop }, z0: { ...ED.zv }, snapped: false };
       return;
     }
     if(PTS.size > 2) return;
     if(ED.tab === "gomme"){ if(occupe || isRaw()) return; const p = pointGomme(e); if(p){ ED.trait = [p]; redraw(); } return; }
+    if(ED.tab === "masque" && (ED.P.masques || [])[ED.mq] && !MAUTO[ED.P.masques[ED.mq].t]){ const m = ED.P.masques[ED.mq], p = versPhoto(e); if(!p) return; const a = pvSrc.width / pvSrc.height; ED.mtire = { p, m0: clone(m), avant: clone(ED.P), dedans: m.t === "cercle" && Math.hypot(p[0] - m.x, (p[1] - m.y) / a) < m.r * .75 };
+      if(m.t === "pinceau"){ const g = pointGomme(e, ED.mTaille || 26); if(!g){ ED.mtire = null; return; } ED.mtire.r = g.r; masqueTire(e); } return; }
     if(ED.tab !== "crop"){
       const now = Date.now(); if(now - lastTap < 300){ ED.resetZoom(); lastTap = 0; return; } lastTap = now;
       drag = ED.zv.z > 1.001 ? { pan: true, sx: e.clientX, sy: e.clientY, z0: { ...ED.zv } } : null;
@@ -1072,6 +1220,7 @@ export async function openEditor(photo){
       return;
     }
     if(ED.tab === "gomme"){ if(ED.trait && !occupe && PTS.size === 1){ const p = pointGomme(e); if(p){ ED.trait.push(p); redraw(); } } return; }
+    if(ED.mtire){ if(PTS.size === 1) masqueTire(e); return; }
     if(!drag) return;
     if(drag.pan){ ED.zv = { ...drag.z0, x: drag.z0.x + e.clientX - drag.sx, y: drag.z0.y + e.clientY - drag.sy }; applyZoom(); return; }
     if(drag.mode === "move"){
@@ -1100,6 +1249,7 @@ export async function openEditor(photo){
     clearTimeout(ED.lp);
     if(ED.tab === "gomme"){ if(ED.trait && !occupe){ if(e.type === "pointerup") gommer(ED.trait.map(({ x, y, r }) => ({ x, y, r }))); else { ED.trait = null; redraw(); } } return; }
     if(ED.tab === "flou" && !ED.cmp && !moved && !drag && e.type === "pointerup" && lastTap && CARTES[srcK()]){ const pt = versPhoto(e); if(pt){ snap(); ED.P.flou = { ...ED.P.flou }; if(ED.P.flou.k <= .001) ED.P.flou.k = .45; const s0 = { ...ED.P.flou }; miseAuPoint(s0); miseAuPoint(ED.P.flou, pt); ED.P.flou.avant = ED.P.flou.avant || ED.P.flou.max < s0.min - .08;   /* mise au point derrière les sujets : ils deviennent flous */ buildTools(); redraw(); flash("Mise au point ici", 1200); } }
+    if(ED.mtire){ const t = ED.mtire; ED.mtire = null; if(e.type !== "pointerup") ED.P = t.avant; else if(JSON.stringify(t.avant.masques) !== JSON.stringify(ED.P.masques)){ ED.undo.push(t.avant); if(ED.undo.length > 80) ED.undo.shift(); ED.redo = []; } redraw(); return; }
     if(ED.cmp){ ED.cmp = false; tag.textContent = "Après"; redraw(); setTimeout(() => { if(!ED || !ED.cmp) tag.hidden = true; }, 700); }
     drag = null; if(ED.Vfix){ ED.Vfix = null; redraw(); } else if(ED.tab === "crop") redraw();
   };
@@ -1129,13 +1279,14 @@ export async function openEditor(photo){
   /* bascule JPEG <-> négatif */
   async function toggleRaw(){
     const b = q('[data-a="raw"]');
-    if(RAW){ snap(); RAW = null; rawKey = ""; pvSrc = jpgPv; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; geoKey = ""; b.classList.remove("on"); b.textContent = "RAW"; buildTools(); redraw(); return; }
+    const sansTraits = () => { const n = (ED.P.masques || []).length; if(n) ED.P.masques = ED.P.masques.filter(m => MAUTO[m.t]); if(n && ED.P.masques.length < n) flash("Masques dessinés retirés : le négatif n'a pas le même cadrage"); };
+    if(RAW){ snap(); sansTraits(); RAW = null; rawKey = ""; pvSrc = jpgPv; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; geoKey = ""; b.classList.remove("on"); b.textContent = "RAW"; buildTools(); redraw(); return; }
     b.disabled = true; msg.textContent = "Téléchargement du négatif " + rawFile.name + "…";
     try{
       const buf = await fetchBuf(rawFile.id);
       msg.textContent = "Décodage du négatif…";
       const d = await decodeRaw(buf, true);
-      snap();
+      snap(); sansTraits();
       RAW = { file: rawFile, pv: shrinkLin(d.data, d.w, d.h, IOS ? 1400 : 1800) };
       ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; ED.P.ratio0 = RAW.pv.w / RAW.pv.h; rawKey = ""; geoKey = "";
       b.classList.add("on"); b.textContent = "RAW ✓"; msg.textContent = "";
@@ -1177,9 +1328,9 @@ export async function openEditor(photo){
             if(adjChanged(P)){ const d0 = cg.getImageData(0, 0, pc.width, pc.height); adjust(d0, adjPart(P, isRaw())); cg.putImageData(d0, 0, 0); }
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
             const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file, net = avecFlou(P0);
-            const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: clone(P.crop), aspect: P.aspect };
+            const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, pv: P.pv || 0, ph: P.ph || 0, crop: clone(P.crop), aspect: P.aspect };
             ALB.startSave({ photo, mode, who, ops: opsText(P0) + (rawSrc ? " — depuis le négatif " + rawSrc.name : ""), preview, twinId: withTwin ? twin : "",
-              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null } } : null,
+              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null, pv: P0.pv || 0, ph: P0.ph || 0, masques: P0.masques || null, visage: P0.visage || null } } : null,
               makeFull: async () => {
                 let c;
                 if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
@@ -1247,7 +1398,7 @@ export async function openEditor(photo){
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
             const P0 = clone(P);
             ALB.startSave({ photo, mode: "create", name, who, ops: opsText(P0) + " — depuis le négatif " + photo.name, preview,
-              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null } },
+              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null, pv: P0.pv || 0, ph: P0.ph || 0, masques: P0.masques || null, visage: P0.visage || null } },
               makeFull: async () => {
                 const rb = await fetchBuf(photo.id);
                 let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
@@ -1408,10 +1559,10 @@ const LOTS = (() => { const lot = (id, nom, ks) => [id, nom, P => ks.some(k => M
   lot("lum", "Lumière", ["expo", "bril", "hl", "sh", "con", "lum", "noir"]), lot("coul", "Couleur", ["sat", "vib", "chaleur", "teinte"]), lot("det", "Netteté et vignette", ["net", "vign"]),
   ["flt", "Filtre prédéfini", P => !!P.filtre, (Q, P) => { Q.filtre = P.filtre; Q.filtreF = P.filtreF; }],
   ["sty", "Style d'une photo", P => !!(P.courbe && P.courbe.force > .001), (Q, P) => { Q.courbe = P.courbe; }],
-  ["ciel", "Ciel", P => cielOn(P), (Q, P) => { Q.ciel = P.ciel; }], ["suj", "Sujet en valeur", P => sujetOn(P), (Q, P) => { Q.sujet = P.sujet; }], ["flou", "Flou d'arrière-plan", P => flouOn(P), (Q, P) => { Q.flou = P.flou; }],
+  ["ciel", "Ciel", P => cielOn(P), (Q, P) => { Q.ciel = P.ciel; }], ["suj", "Sujet en valeur", P => sujetOn(P), (Q, P) => { Q.sujet = P.sujet; }], ["vis", "Portrait", P => visageOn(P), (Q, P) => { Q.visage = P.visage; }], ["masq", "Masques automatiques", P => (P.masques || []).some(m => MAUTO[m.t] && masqueOn(m)), (Q, P) => { Q.masques = P.masques.filter(m => MAUTO[m.t] && masqueOn(m)); }], ["flou", "Flou d'arrière-plan", P => flouOn(P), (Q, P) => { Q.flou = P.flou; }],
   ["cad", "Recadrage et rotation", P => !!P.rot || !!P.flip || P.crop.w < .999 || P.crop.h < .999, (Q, P) => Object.assign(Q, { rot: P.rot, flip: P.flip, crop: P.crop, aspect: P.aspect, portrait: P.portrait })],
-  ["red", "Redressement", P => Math.abs(P.angle || 0) > .01, (Q, P) => { Q.angle = P.angle; }] ]; })();
-const copiables = P => LOTS.filter(l => l[2](P)), ISOLES = { ciel: 1, suj: 1, flou: 1 };
+  ["red", "Redressement et perspective", P => Math.abs(P.angle || 0) > .01 || perspOn(P), (Q, P) => { Q.angle = P.angle; Q.pv = P.pv || 0; Q.ph = P.ph || 0; }] ]; })();
+const copiables = P => LOTS.filter(l => l[2](P)), ISOLES = { ciel: 1, suj: 1, flou: 1, vis: 1, masq: 1 };
 const lotCopie = (P, ids) => { const Q = { ...fresh(), ratio0: P.ratio0 }; LOTS.forEach(l => { if(ids.includes(l[0]) && l[2](P)) l[3](Q, P); }); return Q; };
 /* « Copier les réglages » : une case par famille réellement réglée ; les cases décochées sont retenues d'une fois sur l'autre */
 function copieDlg(P, name, fini){
@@ -1426,24 +1577,24 @@ function copieDlg(P, name, fini){
   tout.addEventListener("click", () => { const v = on.size !== L.length; cases.forEach(([k, c]) => { c.checked = v; v ? on.add(k) : on.delete(k); }); maj(); });
   ok.addEventListener("click", () => { const n2 = new Set(non); L.forEach(l => on.has(l[0]) ? n2.delete(l[0]) : n2.add(l[0])); try{ localStorage.setItem("ed_noncopie", JSON.stringify([...n2])); }catch(e){} setClip(lotCopie(P, [...on]), name); fermer(); fini(); });
   box.append(el("div", { class: "tete" }, [el("h3", { text: "Copier les réglages" }), tout]), ...cases.map(c => c[2]));
-  const reste = [gommeOn(P) && "la gomme", P.lights && P.lights.length && "les éclairages"].filter(Boolean); if(reste.length) box.appendChild(el("p", { class: "ops", text: "Propre à cette photo, donc non copié : " + reste.join(" et ") + "." }));
+  const reste = [gommeOn(P) && "la gomme", P.lights && P.lights.length && "les éclairages", (P.masques || []).some(m => !MAUTO[m.t] && masqueOn(m)) && "les masques dessinés"].filter(Boolean); if(reste.length) box.appendChild(el("p", { class: "ops", text: "Propre à cette photo, donc non copié : " + reste.join(" et ") + "." }));
   box.appendChild(el("div", { class: "acts" }, [el("button", { text: "Annuler", on: { click: fermer } }), ok])); root.addEventListener("click", e => { if(e.target === root) fermer(); });
   maj(); document.body.appendChild(root);
 }
 export function getClip(){ try{ const c = JSON.parse(localStorage.getItem(CLIPK) || "null"); return c && c.P && c.P.adj ? c : null; }catch(e){ return null; } }
 function setClip(P, name){
-  const c = { P: { adj: { ...P.adj }, filtre: P.filtre || "", filtreF: P.filtreF, rot: P.rot, flip: !!P.flip, angle: P.angle, crop: { ...P.crop }, aspect: P.aspect, portrait: !!P.portrait, ratio0: P.ratio0 || 1, courbe: P.courbe ? clone(P.courbe) : null, ciel: cielOn(P) ? clone(P.ciel) : null, sujet: sujetOn(P) ? { ...P.sujet } : null, flou: flouOn(P) ? { k: P.flou.k, zone: P.flou.zone, avant: !!P.flou.avant } : null }, ops: opsText({ ...P, gomme: null }), name, le: Date.now() };
+  const c = { P: { adj: { ...P.adj }, filtre: P.filtre || "", filtreF: P.filtreF, rot: P.rot, flip: !!P.flip, angle: P.angle, crop: { ...P.crop }, aspect: P.aspect, portrait: !!P.portrait, ratio0: P.ratio0 || 1, courbe: P.courbe ? clone(P.courbe) : null, ciel: cielOn(P) ? clone(P.ciel) : null, sujet: sujetOn(P) ? { ...P.sujet } : null, flou: flouOn(P) ? { k: P.flou.k, zone: P.flou.zone, avant: !!P.flou.avant } : null, pv: P.pv || 0, ph: P.ph || 0, visage: visageOn(P) ? { ...P.visage } : null, masques: clone((P.masques || []).filter(m => MAUTO[m.t] && masqueOn(m))) }, ops: opsText({ ...P, gomme: null, masques: (P.masques || []).filter(m => MAUTO[m.t]) }), name, le: Date.now() };
   try{ localStorage.setItem(CLIPK, JSON.stringify(c)); }catch(e){}
 }
-const clipAdj = c => adjChanged({ ...fresh(), adj: { ...fresh().adj, ...c.P.adj }, filtre: c.P.filtre, courbe: c.P.courbe, ciel: c.P.ciel, sujet: c.P.sujet }) || flouOn(c.P);
+const clipAdj = c => adjChanged({ ...fresh(), adj: { ...fresh().adj, ...c.P.adj }, filtre: c.P.filtre, courbe: c.P.courbe, ciel: c.P.ciel, sujet: c.P.sujet, masques: c.P.masques }) || flouOn(c.P) || visageOn(c.P);
 const clipGeo = c => geoChanged({ ...fresh(), ...c.P, crop: { ...c.P.crop } });
 /* Réglages à appliquer à une photo de W×H pixels. Le cadre garde son centre et sa taille relative ; à proportions fixes,
    il est réajusté à la photo et suit son orientation (cadre paysage sur une photo en largeur, portrait sur une photo en hauteur). */
 function pasteP(c, useAdj, useGeo, W, H){
   const P = fresh();
-  if(useAdj){ P.adj = { ...P.adj, ...c.P.adj }; P.filtre = c.P.filtre || ""; if(c.P.filtreF != null) P.filtreF = c.P.filtreF; if(c.P.courbe) P.courbe = clone(c.P.courbe); if(c.P.ciel) P.ciel = clone(c.P.ciel); if(c.P.sujet) P.sujet = { ...c.P.sujet }; if(c.P.flou) P.flou = { ...c.P.flou }; }
+  if(useAdj){ P.adj = { ...P.adj, ...c.P.adj }; P.filtre = c.P.filtre || ""; if(c.P.filtreF != null) P.filtreF = c.P.filtreF; if(c.P.courbe) P.courbe = clone(c.P.courbe); if(c.P.ciel) P.ciel = clone(c.P.ciel); if(c.P.sujet) P.sujet = { ...c.P.sujet }; if(c.P.flou) P.flou = { ...c.P.flou }; if(c.P.visage) P.visage = { ...c.P.visage }; if(c.P.masques && c.P.masques.length) P.masques = clone(c.P.masques); }
   if(useGeo){
-    Object.assign(P, { rot: c.P.rot || 0, flip: !!c.P.flip, angle: c.P.angle || 0, aspect: c.P.aspect || "libre", portrait: !!c.P.portrait, crop: { ...c.P.crop } });
+    Object.assign(P, { rot: c.P.rot || 0, flip: !!c.P.flip, angle: c.P.angle || 0, pv: c.P.pv || 0, ph: c.P.ph || 0, aspect: c.P.aspect || "libre", portrait: !!c.P.portrait, crop: { ...c.P.crop } });
     const [FW, FH] = frameSize(W, H, P), r0 = c.P.ratio0 || 1, srcLand = (P.rot % 2 ? 1 / r0 : r0) >= 1;
     if(srcLand !== FW >= FH) P.portrait = !P.portrait;
     const a = ASPECTS.find(x => x[0] === P.aspect); let r = a && a[2]; if(P.aspect === "original") r = Math.max(W / H, H / W);
@@ -1484,11 +1635,14 @@ const pl = (n, m) => n + " " + m + (n > 1 ? "s" : "");
 async function colleUne(c, p, f, dire, cielSeul){
   const W = f.bmp.width, H = f.bmp.height, P = pasteP(c, clipAdj(c), clipGeo(c), W, H); let flouter = x => x;
   let pv = cropCanvas(drawGeo(f.bmp, P, Math.min(1, 1600 / Math.max(W, H))), P);
-  if(sujetOn(P) || flouOn(P) || (cielOn(P) && !cielDe(pv))){   /* flou, ciel blanc ou sujet : il faut la carte des distances */
-    const q0 = Math.min(1, 1400 / Math.max(W, H)), t = document.createElement("canvas"); t.width = Math.round(W * q0); t.height = Math.round(H * q0); t.getContext("2d").drawImage(f.bmp, 0, 0, t.width, t.height);
+  if(visageOn(P)){ const q0 = Math.min(1, 1800 / Math.max(W, H)), t = document.createElement("canvas"); t.width = Math.round(W * q0); t.height = Math.round(H * q0); t.getContext("2d").drawImage(f.bmp, 0, 0, t.width, t.height); dire && dire("recherche des visages…");
+    const m = await vsg(); if(!(await faceModel())){ FLP = null; throw new Error("visages indisponibles"); } const F = await findFaces(t);
+    if(F.length){ flouter = x => m.applique(x, F, P.visage, MAX_PX); pv = cropCanvas(drawGeo(m.applique(t, F, P.visage), P, Math.min(1, 1600 / Math.max(t.width, t.height))), P); } }
+  if(sujetOn(P) || flouOn(P) || ((cielOn(P) || (P.masques || []).some(m => m.t === "ciel")) && !cielDe(pv)) || masquesCarte(P, false)){   /* flou, ciel blanc ou sujet : il faut la carte des distances */
+    const q0 = Math.min(1, 1400 / Math.max(W, H)), t = document.createElement("canvas"); t.width = Math.round(W * q0); t.height = Math.round(H * q0); t.getContext("2d").drawImage(f.bmp, 0, 0, t.width, t.height); const net0 = flouter;
     const R = await carteDe(t, "colle|" + p.id + "|" + Date.now(), dire); P.carte = R.cle;
     if(flouOn(P)){ const D = PDC.distance(R.C, R.vis.length ? R.vis : [{ x0: .4, x1: .6, y0: .4, y1: .7 }]); P.flou.min = Math.min(...D); P.flou.max = Math.max(...D);
-      flouter = x => PDC.applique(x, R.C, P.flou, 1600, MAX_PX); const z = PDC.applique(t, R.C, P.flou, IOS ? 800 : 1000); pv = cropCanvas(drawGeo(z, P, Math.min(1, 1600 / Math.max(z.width, z.height))), P); }
+      flouter = x => PDC.applique(net0(x), R.C, P.flou, 1600, MAX_PX); const z = PDC.applique(net0(t), R.C, P.flou, IOS ? 800 : 1000); pv = cropCanvas(drawGeo(z, P, Math.min(1, 1600 / Math.max(z.width, z.height))), P); }
     if(cielSeul && !cielPale(pv.getContext("2d").getImageData(0, 0, pv.width, pv.height), carteVue(P))) return null;
   }
   if(adjChanged(P)){ const g = pv.getContext("2d"), d = g.getImageData(0, 0, pv.width, pv.height); adjust(d, P); g.putImageData(d, 0, 0); }
@@ -1498,7 +1652,7 @@ export function pasteDialog(photos, suite){   /* suite = lot interrompu à repre
   return new Promise(resolve => {
     const c = suite ? suite.c : getClip(), ALB = A(); if(!c || !photos.length){ resolve(); return; }
     if(!$e("edpcss")){ const st = el("style", { id: "edpcss" }); st.textContent = PCSS; document.head.appendChild(st); }
-    const role = ALB.BO.role, guest = !role, admin = role === "admin", hasG = clipGeo(c), cielSeul = !hasG && cielOn(c.P) && !flouOn(c.P) && !adjChanged({ ...pasteP(c, true, false, 3, 2), ciel: null });
+    const role = ALB.BO.role, guest = !role, admin = role === "admin", hasG = clipGeo(c), cielSeul = !hasG && cielOn(c.P) && !flouOn(c.P) && !visageOn(c.P) && !adjChanged({ ...pasteP(c, true, false, 3, 2), ciel: null });
     const deja = photos.filter(p => { const d = ALB.gedInfo(p); return d.retouche; }), nd = deja.length;
     const savedName = guest ? (ALB.guestName ? ALB.guestName() : "") : (() => { try{ return localStorage.getItem("ed_who") || ""; }catch(e){ return ""; } })();
     const root = el("div", { id: "edp", role: "dialog", "aria-label": "Coller les réglages" });
