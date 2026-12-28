@@ -1581,7 +1581,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "37";
+const EDV = "38";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -1596,8 +1596,9 @@ window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, 
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
    (Drive limite parfois temporairement les téléchargements anonymes.) */
-/* négatif réservé : quatre morceaux à la fois, par le script */
+/* négatif réservé : en un envoi par le script (en morceaux au-delà de 36 Mo, limite d'une réponse) */
 async function fetchParts(id, st){
+  if(!(PH.get(id) && +PH.get(id).size > 36 * 1024 * 1024)) for(let k = 0; ; k++){ try{ const j = await boCall({ action: "file", pw: BO.pw, fileId: id }); if(!j.ok) throw new Error(j.error); const b = atob(j.b64), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; }catch(e){ if(k >= 2) throw e; await new Promise(r => setTimeout(r, 800 * (k + 1))); } }
   const N = 6 * 1024 * 1024, lit = async off => { for(let k = 0; ; k++){ try{ const j = await boCall({ action: "part", pw: BO.pw, fileId: id, off, n: N }); if(!j.ok) throw new Error(j.error); const b = atob(j.b64), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return { u, t: j.total }; }catch(e){ if(k >= 2) throw e; await new Promise(r => setTimeout(r, 800 * (k + 1))); } } };
   const p = PH.get(id); let total = p && +p.size || 0, un = null; if(!total){ un = await lit(0); total = un.t; }
   const out = new Uint8Array(total), S = []; for(let o = 0; o < total; o += N) S.push(o); let fait = 0;
@@ -1608,7 +1609,7 @@ async function fetchParts(id, st){
 const DLR = new Set();
 async function rawDl(p){
   if(!RAWCL.has(p.id)){ window.open(dl(p.id), "_blank", "noopener"); return; }
-  if(DLR.has(p.id)) return; DLR.add(p.id); const t = document.createElement("div"); t.setAttribute("role", "status"); t.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:200000;background:#111;color:#fff;border-radius:99px;padding:10px 18px;font:600 14px system-ui;box-shadow:0 4px 20px #0008"; t.textContent = "Négatif : téléchargement…"; document.body.appendChild(t);
+  if(DLR.has(p.id)) return; DLR.add(p.id); const t = document.createElement("div"); t.setAttribute("role", "status"); t.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:200000;background:#111;color:#fff;border-radius:99px;padding:10px 18px;font:600 14px system-ui;box-shadow:0 4px 20px #0008"; t.textContent = "Négatif : préparation, 10 à 20 secondes…"; document.body.appendChild(t);
   try{ const b = await fetchParts(p.id, k => { t.textContent = "Négatif : " + Math.round(k * 100) + " %"; }), a = document.createElement("a"), u = URL.createObjectURL(new Blob([b], { type: "application/octet-stream" })); a.href = u; a.download = p.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60e3); }
   catch(e){ alert("Le négatif n'a pas pu être téléchargé (" + (e.message || e) + ")."); }
   finally{ t.remove(); DLR.delete(p.id); }

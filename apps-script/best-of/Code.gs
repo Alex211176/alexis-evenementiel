@@ -2290,17 +2290,14 @@ function raws_(album) {
 /** Aperçus JPEG (8 à la fois), seulement ceux du dossier réservé de cet album. */
 function rawTh_(album, ids) {
   const ap = rawSub_(album, '_apercus'); if (!ap) return { ok: false, error: 'dossier' };
-  const tok = ScriptApp.getOAuthToken(), h = { Authorization: 'Bearer ' + tok }, L = ids.map(String).filter(id => /^[\w-]{10,}$/.test(id)).slice(0, 8), u = 'https://www.googleapis.com/drive/v3/files/';
-  const P = UrlFetchApp.fetchAll(L.map(id => ({ url: u + id + '?fields=parents&supportsAllDrives=true', headers: h, muteHttpExceptions: true }))).map(x => { try { return (JSON.parse(x.getContentText()).parents || [])[0]; } catch (e) { return ''; } });
-  const ok = L.filter((id, i) => P[i] === ap.getId());
-  const B = UrlFetchApp.fetchAll(ok.map(id => ({ url: u + id + '?alt=media&supportsAllDrives=true', headers: h, muteHttpExceptions: true })));
-  return { ok: true, items: ok.map((id, i) => B[i].getResponseCode() === 200 ? { id: id, b64: Utilities.base64Encode(B[i].getContent()) } : { id: id, error: 'HTTP ' + B[i].getResponseCode() }) };
+  const cle = ap.getId(), items = [];
+  ids.map(String).filter(id => /^[\w-]{10,}$/.test(id)).slice(0, 8).forEach(id => {
+    try { const f = DriveApp.getFileById(id), ps = f.getParents(); if (!ps.hasNext() || ps.next().getId() !== cle) throw new Error('hors album'); items.push({ id: id, b64: Utilities.base64Encode(f.getBlob().getBytes()) }); }
+    catch (e) { items.push({ id: id, error: String(e && e.message || e).slice(0, 80) }); } });
+  return { ok: true, items: items };
 }
-function bytes_(id, off, len) {
-  const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media&supportsAllDrives=true', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + off + '-' + (off + len - 1) }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 206 && r.getResponseCode() !== 200) throw new Error('HTTP ' + r.getResponseCode());
-  const b = r.getContent(); return b.length > len ? b.slice(0, len) : b;
-}
+/* UrlFetch refuse les négatifs (« Erreur inattendue », avec ou sans Range) : lecture par DriveApp */
+function bytes_(id, off, len) { const b = DriveApp.getFileById(id).getBlob().getBytes(); return off || b.length > len ? b.slice(off, off + len) : b; }
 /** Un morceau d'un fichier de l'album (8 Mo au plus) : les gros négatifs se téléchargent en plusieurs morceaux. */
 function part_(album, req) {
   const id = String(req.fileId || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'fichier' };

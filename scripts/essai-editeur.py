@@ -79,7 +79,7 @@ GED = "Retouches des invités"
 def api(q):
     a, le = q.get("action"), time.strftime("%Y-%m-%d %Hh%Mm%S"); F = E["f"]; i = str(q.get("fileId", "")); etat = {"favs": E["best"], "bw": [], "bestId": BEST}
     role = "couple" if str(q.get("pw", "")).lower().startswith("client") else "admin"; who = q.get("who") or "Alexis"
-    if a not in ("login", "history", "setprive", "save", "restore", "delete", "toggle", "gedit", "raws", "rawth", "part", "head"): return {"ok": False, "error": "absent de l'essai"}
+    if a not in ("login", "history", "setprive", "save", "restore", "delete", "toggle", "gedit", "raws", "rawth", "part", "head", "file"): return {"ok": False, "error": "absent de l'essai"}
     if a == "login": return {"ok": True, "role": role, "hasCouplePw": True, "coupleEdit": True, "guestEdit": False, "settings": {}, **etat}
     if a in ("raws", "rawth", "part") and not A.ferme: return {"ok": True, "dir": None}
     if a == "raws":
@@ -87,6 +87,7 @@ def api(q):
         return {"ok": True, "dir": k and {"id": k, "name": E["d"][k], "desc": ""}, "files": L, "th": [[x["id"], "ap_" + x["id"], 1080, 1620] for x in L[:1]]}
     if a == "rawth":   # l'essai n'a pas d'aperçus rangés : la page doit alors les extraire du négatif
         return {"ok": True, "items": [{"id": x, "error": "absent"} for x in q["ids"]]}
+    if a == "file": return {"ok": True, "name": F[i]["nom"], "b64": base64.b64encode(open(F[i]["c"], "rb").read()).decode()}
     if a == "part":
         b = open(F[i]["c"], "rb").read(); o = int(q["off"]); return {"ok": True, "total": len(b), "b64": base64.b64encode(b[o:o + int(q["n"])]).decode()}
     if a == "head": return {"ok": True, "items": [{"id": x, "b64": base64.b64encode(open(F[x]["c"], "rb").read(int(q["n"]))).decode()} for x in q["fileIds"]]}
