@@ -697,15 +697,19 @@ function repoint_(album, oldId, newId, name) {
   }
 }
 
+/** Crée un fichier déjà décrit : préparé dans _historique (jamais affiché), puis déplacé. Une photo privée n'est donc jamais visible, même un instant. */
+function neuf_(album, folder, blob, desc) {
+  const f = histFolder_(album).createFile(blob); f.setDescription(desc); f.moveTo(folder); return f;
+}
+
 /** Remplace le fichier par un nouveau contenu ; l'ancien part dans _historique. Retourne le nouveau fichier. */
 function replaceFile_(album, file, blob, info) {
   const folder = file.getParents().next(), name = file.getName(), oldId = file.getId();
   const h = histFolder_(album), at = stamp_();
-  const nf = folder.createFile(blob.setName(name));
   /* ce qui appartient à la photo (privée, envoyée par un invité, défi…) suit la nouvelle version */
   const avant = file.getDescription() || ''; let garde = {};
   try { const d = JSON.parse(avant || '{}') || {}; ['retouche', 'par', 'role', 'le', 'ops', 'precedent', 'recette'].forEach(k => delete d[k]); garde = d; } catch (e) {}
-  nf.setDescription(JSON.stringify(recipe_({ ...garde, retouche: true, par: info.who, role: info.role, le: at, ops: info.ops, precedent: oldId }, info.recette)));
+  const nf = neuf_(album, folder, blob.setName(name), info.desc !== undefined ? info.desc : JSON.stringify(recipe_({ ...garde, retouche: true, par: info.who, role: info.role, le: at, ops: info.ops, precedent: oldId }, info.recette)));
   file.moveTo(h);
   file.setName(at + ' — ' + name);
   file.setDescription(JSON.stringify({ name: name, folder: folder.getId(), remplaceePar: nf.getId(), le: at, avant: avant }));
@@ -732,10 +736,9 @@ function save_(album, role, req) {
       out.push({ from: id, id: r.nf.getId(), name: r.nf.getName() });
     } else {
       const n = copyName_(folder, file.getName());
-      const nf = folder.createFile(blob.setName(n));
       const at = stamp_();
       let prive = false; try { prive = !!JSON.parse(file.getDescription() || '{}').prive; } catch (e) {}
-      nf.setDescription(JSON.stringify({ retouche: true, copieDe: id, par: who, role: role, le: at, ops: ops, ...(prive ? { prive: true } : {}) }));
+      const nf = neuf_(album, folder, blob.setName(n), JSON.stringify({ retouche: true, copieDe: id, par: who, role: role, le: at, ops: ops, ...(prive ? { prive: true } : {}) }));
       log_(album, { le: at, par: who, role: role, action: 'copie', name: file.getName(), newName: n, folder: folder.getName(), newId: nf.getId(), ops: ops });
       out.push({ from: id, id: nf.getId(), name: n });
     }
@@ -2268,13 +2271,12 @@ function restore_(album, histId, who, attendu) {
   const blob = hf.getBlob();
   let res;
   if (cur.hasNext()) {
-    const r = replaceFile_(album, cur.next(), blob, { who: who || 'Alexis', role: 'admin', ops: 'restauration de la version du ' + meta.le });
+    const r = replaceFile_(album, cur.next(), blob, { who: who || 'Alexis', role: 'admin', ops: 'restauration de la version du ' + meta.le, desc: meta.avant });
     res = r.nf; log_(album, { le: r.at, par: who || 'Alexis', role: 'admin', action: 'restauration', name: meta.name, folder: folder.getName(), histId: r.histId, newId: r.nf.getId(), depuis: histId, ops: 'version du ' + meta.le });
   } else {
-    res = folder.createFile(blob.setName(meta.name));
+    res = neuf_(album, folder, blob.setName(meta.name), meta.avant !== undefined ? meta.avant : '');
     log_(album, { le: stamp_(), par: who || 'Alexis', role: 'admin', action: 'restauration', name: meta.name, folder: folder.getName(), newId: res.getId(), depuis: histId });
   }
-  if (meta.avant !== undefined) res.setDescription(meta.avant);   // la version restaurée retrouve ses informations d'avant
   return { ok: true, id: res.getId(), ...state_(album) };
 }
 
