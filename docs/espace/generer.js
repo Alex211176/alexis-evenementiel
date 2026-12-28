@@ -11,7 +11,7 @@ window.GENTPL = (() => {
     "4x6-portrait-1photo": { l: "Portrait · 1 photo", W: 1200, H: 1800, slots: [[120, 115, 960, 960]], rond: { x: 600, y: 1375, r: 345, a: 35 },
       zones: [[320, 1315, 560, 135], [350, 1452, 500, 85]], temoin: [[430, 1230, 340, 80], [430, 1550, 340, 40]],
       place: { x: 600, y: 1420, w: 430, h: 300, px: 104, R: 222 }, flou: [600, 1425, 290, 150] },
-    "4x6-portrait-1photo-bottom": { l: "Portrait · 1 photo (bas)", W: 1200, H: 1800, slots: [[193, 183, 814, 1264]], rond: { x: 600, y: 1500, r: 270, a: 0, dedans: 192 },
+    "4x6-portrait-1photo-bottom": { l: "Portrait · 1 photo (bas)", W: 1200, H: 1800, slots: [[193, 183, 814, 1264]], rond: { x: 600, y: 1500, r: 270, a: 0, dedans: 212 },
       zones: [[370, 1445, 460, 105], [400, 1562, 400, 66]], temoin: [[480, 1375, 240, 65], [480, 1640, 240, 30]],
       place: { x: 600, y: 1532, w: 340, h: 240, px: 82, R: 176 }, flou: [600, 1530, 230, 120] },
     "4x6-landscape-1photo": { l: "Paysage · 1 photo", W: 1800, H: 1200, slots: [[231, 95, 1334, 860]],
