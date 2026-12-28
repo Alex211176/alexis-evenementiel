@@ -4,25 +4,44 @@
    mesurée sur la bibliothèque et notée ci-dessous en pixels du modèle (1200×1800 ou 1800×1200).
      slots : cases photo · rond : médaillon qui mord sur la photo · zones : ancien titre et ancienne 2e ligne · temoin : décor voisin sans texte
      dedans : rayon intérieur du médaillon, repeint s'il laisse voir la photo d'exemple
-     place : où écrire (centre, largeur, hauteur, taille maxi, R = rayon utile d'un médaillon) · flou : voile « fond uni » */
+     place : où écrire (centre, largeur, hauteur, taille maxi, R = rayon utile d'un médaillon) · flou : voile « fond uni »
+     bords : message promotionnel, [position de son axe, taille des lettres] pour g(auche), d(roite), h(aut), b(as), quand il y a la place */
 window.GENTPL = (() => {
   const CDN = "https://lumasoft-op.b-cdn.net/booth_apps/assets/overlays";
   const FORMATS = {
     "4x6-portrait-1photo": { l: "Portrait · 1 photo", W: 1200, H: 1800, slots: [[120, 115, 960, 960]], rond: { x: 600, y: 1375, r: 345, a: 35 },
       zones: [[320, 1315, 560, 135], [350, 1452, 500, 85]], temoin: [[430, 1230, 340, 80], [430, 1550, 340, 40]],
-      place: { x: 600, y: 1420, w: 430, h: 300, px: 104, R: 222 }, flou: [600, 1425, 290, 150] },
+      place: { x: 600, y: 1420, w: 430, h: 300, px: 104, R: 222 }, flou: [600, 1425, 290, 150],
+      bords: { g: [40, 26], d: [1160, 26], h: [38, 26], b: [1764, 26] } },
     "4x6-portrait-1photo-bottom": { l: "Portrait · 1 photo (bas)", W: 1200, H: 1800, slots: [[193, 183, 814, 1264]], rond: { x: 600, y: 1500, r: 270, a: 0, dedans: 212 },
       zones: [[370, 1445, 460, 105], [400, 1562, 400, 66]], temoin: [[480, 1375, 240, 65], [480, 1640, 240, 30]],
-      place: { x: 600, y: 1532, w: 340, h: 240, px: 82, R: 176 }, flou: [600, 1530, 230, 120] },
+      place: { x: 600, y: 1532, w: 340, h: 240, px: 82, R: 176 }, flou: [600, 1530, 230, 120],
+      bords: { g: [78, 32], d: [1122, 32], h: [74, 32] } },
     "4x6-landscape-1photo": { l: "Paysage · 1 photo", W: 1800, H: 1200, slots: [[231, 95, 1334, 860]],
       zones: [[640, 1018, 520, 94], [640, 1112, 520, 56]], temoin: [[660, 1002, 480, 14], [660, 1172, 480, 22]],
-      place: { x: 900, y: 1092, w: 470, h: 118, px: 84 }, flou: [900, 1090, 360, 92] },
+      place: { x: 900, y: 1092, w: 470, h: 118, px: 84 }, flou: [900, 1090, 360, 92],
+      bords: { g: [94, 34], d: [1706, 34], h: [29, 22], b: [1176, 20] } },
     "4x6-landscape-3photo": { l: "Paysage · 3 photos", W: 1800, H: 1200, slots: [[153, 98, 704, 454], [943, 98, 704, 454], [153, 648, 704, 454]],
       zones: [[1020, 755, 550, 125], [1040, 912, 510, 80]], temoin: [[1060, 728, 470, 26], [1060, 1000, 470, 24]],
-      place: { x: 1295, y: 872, w: 455, h: 262, px: 100 }, flou: [1295, 872, 300, 160] },
+      place: { x: 1295, y: 872, w: 455, h: 262, px: 100 }, flou: [1295, 872, 300, 160],
+      bords: { g: [68, 32], d: [1734, 32], h: [40, 28], b: [1160, 28] } },
     "4x6-landscape-3photo-vertical": { l: "Paysage · 3 verticales", W: 1800, H: 1200, slots: [[85, 85, 490, 760], [655, 85, 490, 760], [1225, 85, 490, 760]],
       zones: [[370, 910, 1060, 150], [540, 1070, 720, 80]], temoin: [[450, 885, 900, 22], [450, 1155, 900, 30]],
-      place: { x: 900, y: 1032, w: 1000, h: 240, px: 130 }, flou: [900, 1030, 620, 165] } };
+      place: { x: 900, y: 1032, w: 1000, h: 240, px: 130 }, flou: [900, 1030, 620, 165],
+      bords: { g: [36, 24], d: [1764, 24], h: [34, 24], b: [1165, 26] } },
+    "2x6-strip-2photo-square": { l: "Bandeau · 2 photos", W: 600, H: 1800, slots: [[59, 95, 482, 481], [59, 660, 482, 481]],
+      zones: [[60, 1400, 480, 120], [110, 1535, 380, 75]], temoin: [[200, 1325, 200, 60], [200, 1642, 200, 28]],
+      place: { x: 300, y: 1495, w: 340, h: 240, px: 82, R: 166 }, flou: [300, 1500, 220, 125],
+      bords: { g: [27, 20], d: [573, 20], b: [1757, 22] } },
+    "2x6-strip-3photo": { l: "Bandeau · 3 photos", W: 600, H: 1800, slots: [[51, 51, 498, 322], [51, 439, 498, 322], [51, 827, 498, 322]],
+      zones: [[60, 1400, 480, 120], [110, 1535, 380, 75]], temoin: [[200, 1325, 200, 60], [200, 1642, 200, 28]],
+      place: { x: 300, y: 1495, w: 340, h: 240, px: 82, R: 166 }, flou: [300, 1500, 220, 125],
+      bords: { g: [27, 20], d: [573, 20], b: [1757, 22] } },
+    "2x6-strip-4photo": { l: "Bandeau · 4 photos", W: 600, H: 1800, slots: [[51, 43, 498, 322], [51, 423, 498, 322], [51, 803, 498, 322], [51, 1183, 498, 322]],
+      zones: [[100, 1592, 400, 88], [130, 1682, 340, 46]], temoin: [[140, 1584, 320, 7], [140, 1730, 320, 8]],
+      place: { x: 300, y: 1661, w: 320, h: 136, px: 62 }, flou: [300, 1661, 210, 85],
+      bords: { g: [27, 20], d: [573, 20] } } };
+  const PROMO = "Offert par Alexis Événementiel - 06-18-85-58-92", BORDS = { g: "Gauche", d: "Droite", h: "Haut", b: "Bas" };
   const POLICES = { chic: { l: "Élégante", f: "Playfair Display", w: 600 }, manus: { l: "Manuscrite", f: "Great Vibes", w: 400, k: 1.25, bas: .3 }, moderne: { l: "Moderne", f: "Montserrat", w: 600, k: .85 },
     retro: { l: "Rétro", f: "Lobster", w: 400, k: 1.05 }, ludique: { l: "Ludique", f: "Fredoka", w: 600 } };
   const POLICE2 = "Montserrat";
@@ -105,7 +124,8 @@ window.GENTPL = (() => {
     const { F } = P, c = document.createElement("canvas"); c.width = F.W; c.height = F.H; const g = c.getContext("2d"); g.drawImage(P.net, 0, 0);
     if(o.fort){   /* voile doux de la couleur du fond, pour les décors chargés */
       const [x, y, rx, ry] = F.flou, k = moy(P.net.getContext("2d"), x - rx * .7, y - ry * .7, rx * 1.4, ry * 1.4).map(Math.round).join(","); g.save(); g.translate(x, y); g.scale(1, ry / rx); const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, `rgba(${k},.97)`); gr.addColorStop(.75, `rgba(${k},.94)`); gr.addColorStop(1, `rgba(${k},0)`); g.fillStyle = gr; g.fillRect(-rx, -rx, 2 * rx, 2 * rx); g.restore(); }
-    ecrire(g, P, o);
+    ecrire(g, P, o); if(o.promo) promo(g, P, o);
+    if(!o.vert) F.slots.forEach(z => { g.save(); g.beginPath(); g.rect(...z); g.clip(); if(P.rond){ g.beginPath(); g.rect(0, 0, F.W, F.H); g.arc(P.rond.x, P.rond.y, P.rond.r, 0, 7); g.clip("evenodd"); } g.drawImage(P.net, 0, 0); g.restore(); });   // aperçu fidèle : la photo passe par-dessus un texte trop grand
     if(o.vert) F.slots.forEach(([x, y, w, h]) => { const im = g.getImageData(x, y, w, h), d = im.data, Q = P.rond;
       for(let b = 0; b < h; b++) for(let a = 0; a < w; a++){ const i = (b * w + a) * 4;
         if(Q && (x + a - Q.x) ** 2 + (y + b - Q.y) ** 2 < Q.r * Q.r) d[i + 1] = Math.min(d[i + 1], Math.max(d[i], d[i + 2]) + 45);   // médaillon : reste par-dessus la photo (ses verts ne doivent pas être pris pour la case)
@@ -128,7 +148,23 @@ window.GENTPL = (() => {
     return best ? best.R : []; }
   function ecrire(g, P, o){
     const { F } = P, pol = POLICES[o.police] || POLICES.chic, [t, s] = couper(o.texte); g.textAlign = "center"; g.textBaseline = "alphabetic"; if(!t) return;
-    miseEnLigne(g, F, t, s, pol).forEach(r => { g.font = r.p.w + " " + r.px + "px '" + r.p.f + "'"; g.fillStyle = o.coul || `rgb(${P.coul[r.s ? 1 : 0].join(",")})`; g.fillText(r.t, F.place.x, F.place.y + r.y + r.px * .34); }); }
+    const A = F.place, zt = o.zt || 1, zs = o.zs || 1, R = miseEnLigne(g, F, t, s, pol); if(!R.length) return;
+    /* tailles réglées à la main (zt : titre, zs : petite ligne) : les lignes s'écartent d'autant, autour du même centre */
+    const T = R.filter(r => !r.s), S = R.find(r => r.s), il = (T[1] ? T[1].y - T[0].y : T[0].px / (pol.k || 1) * 1.12) * zt, ec = S ? (S.y - T[T.length - 1].y - S.px * .95 - il / zt / 2) * zt : 0, max = F.W * .94;
+    R.forEach(r => { const z = r.s ? zs : zt, k = Math.min(1, max / (r.w * z)); r.px *= z * k; });
+    const H = il * T.length + (S ? ec + S.px * 1.5 : 0); T.forEach((r, i) => r.y = -H / 2 + il * (i + .5)); if(S) S.y = -H / 2 + il * T.length + ec + S.px * .95;
+    const y0 = Math.min(A.y, F.H - 14 - H / 2);
+    R.forEach(r => { g.font = r.p.w + " " + r.px + "px '" + r.p.f + "'"; g.fillStyle = o.coul || `rgb(${P.coul[r.s ? 1 : 0].join(",")})`; g.fillText(r.t, A.x, y0 + r.y + r.px * .34); }); }
+  /* message promotionnel le long d'un bord, sur une pastille claire ou sombre selon le décor : toujours lisible */
+  const bordDe = (F, b) => F.bords[b] ? b : "g";
+  function promo(g, P, o){
+    const { F } = P, t = String(o.promo).trim(), b = bordDe(F, o.bord), vert = b === "g" || b === "d", [pos, base] = F.bords[b], L = vert ? F.H : F.W; if(!t) return;
+    let px = base * (o.zp || 1); g.save(); g.font = "600 " + px + "px '" + POLICE2 + "'"; let w = g.measureText(t).width; const max = L - 90 - px; if(w > max){ px *= max / w; w = max; g.font = "600 " + px + "px '" + POLICE2 + "'"; }
+    const e = px * .85, clair = lum(vert ? moy(P.net.getContext("2d"), Math.max(0, pos - 12), L / 2 - w / 2, 24, w) : moy(P.net.getContext("2d"), L / 2 - w / 2, Math.max(0, pos - 12), w, 24)) > .35;
+    const c = Math.max(e + 6, Math.min((vert ? F.W : F.H) - e - 6, pos));   // en grand, la pastille reste dans l'image
+    g.translate(vert ? c : L / 2, vert ? L / 2 : c); if(vert) g.rotate(b === "g" ? -Math.PI / 2 : Math.PI / 2);
+    const l = w + px * 1.4; g.fillStyle = clair ? "rgba(255,255,255,.78)" : "rgba(0,0,0,.6)"; g.beginPath(); g.moveTo(-l / 2 + e, -e); g.arcTo(l / 2, -e, l / 2, e, e); g.arcTo(l / 2, e, -l / 2, e, e); g.arcTo(-l / 2, e, -l / 2, -e, e); g.arcTo(-l / 2, -e, l / 2, -e, e); g.closePath(); g.fill();
+    g.fillStyle = clair ? "#1e1a18" : "#fff"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(t, 0, px * .35); g.restore(); }
   /* « titre · suite » → grand titre et petite ligne ; une date en fin de texte devient aussi la petite ligne */
   function couper(x){ x = String(x || "").trim(); const L = x.split(/[^\S\n]*(?:·|\||•)[^\S\n]*/).filter(y => y.trim()); if(L.length > 1) return [L[0], L.slice(1).join(" · ").replace(/\s+/g, " ")];
     const m = x.match(/^([\s\S]*?)[\s,–—-]+((?:le\s+)?\d{1,2}(?:[./]\d{1,2}[./]| \S+ )\d{2,4})$/i); return m && m[1].trim() ? [m[1].trim(), m[2]] : [x, ""]; }
@@ -137,34 +173,47 @@ window.GENTPL = (() => {
     return t || [f.titre || f.prenoms || "", dt.length === 3 ? dt.reverse().join(".") : ""].filter(Boolean).join(" · "); }
   const policeDepart = j => { const f = j.fiche || {}, t = (f.type || "") + " " + (f.titre || ""), a = window.OPTIONS ? OPTIONS.ages(j) : []; return /mariage/i.test(t) ? "manus" : /bapt/i.test(t) || a.length && Math.min(...a) < 13 ? "ludique" : /entreprise/i.test(t) ? "moderne" : /comit|sbk|salsa/i.test(t) ? "retro" : "chic"; };
 
+  /* réglage du message promotionnel : gardé sur l'appareil, repris d'une soirée à l'autre */
+  const promoLu = () => { try{ return JSON.parse(localStorage.getItem("gt_promo")) || {}; }catch(e){ return {}; } };
+  const promoGarde = m => { try{ localStorage.setItem("gt_promo", JSON.stringify(m)); }catch(e){} };
+
   /* écran plein : aperçu, texte, police, couleur, puis « Enregistrer » → fini(tpl) reçoit la liste des fonds à jour */
   function ouvrir(E, j, t, fini){
-    polices(); const o = { texte: texteDepart(j), police: policeDepart(j), coul: "", fort: false }; let code = FORMATS[t.f] ? t.f : "4x6-portrait-1photo", P = null, tour = 0;
+    polices(); const o = { texte: texteDepart(j), police: policeDepart(j), coul: "", fort: false, zt: 1, zs: 1 }; let code = FORMATS[t.f] ? t.f : "4x6-portrait-1photo", P = null, tour = 0;
+    const m = Object.assign({ on: false, t: PROMO, bord: "g", z: 1 }, promoLu()), avecPromo = () => Object.assign({}, o, m.on ? { promo: m.t, bord: m.bord, zp: m.z } : {});
+    const taille = (id, l, v) => `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><label for="${id}" style="flex:0 0 104px;font-size:14px">${l}</label><input type="range" id="${id}" min="50" max="250" step="5" value="${v * 100}" style="flex:1;min-width:0;height:44px;padding:0"><output for="${id}" style="flex:0 0 52px;text-align:right;font-size:14px">${Math.round(v * 100)} %</output></div>`;
     const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);overflow:auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Générer le fond");
     const chips = (n, L, v) => `<div class="chips">${L.map(([k, l]) => `<label class="chip${k === v ? " on" : ""}"><input type="radio" name="${n}" value="${k}"${k === v ? " checked" : ""}> ${l}</label>`).join("")}</div>`;
     ov.innerHTML = `<div class="row" style="position:sticky;top:0;z-index:2;justify-content:space-between;flex-wrap:nowrap;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--card)"><small>✨ ${E.esc(t.name)}</small><button class="btn sm" data-x="1">Fermer</button></div>
-      <div style="max-width:620px;margin:0 auto;padding:14px"><div class="card priv"><div data-ap="1" style="min-height:160px;text-align:center"></div>
+      <div style="max-width:620px;margin:0 auto;padding:14px"><div class="card priv"><div data-ap="1" style="position:sticky;z-index:1;min-height:120px;text-align:center;background:var(--card);margin:0 -8px;padding:8px;border-radius:0 0 12px 12px"></div>
         <div style="margin-top:12px">${chips("gtf", Object.entries(FORMATS).map(([k, F]) => [k, F.l]), code)}</div>
         <label class="f" for="gt1">Le texte</label><textarea id="gt1" rows="2" maxlength="120">${E.esc(o.texte)}</textarea>
         <small style="display:block;color:var(--soft)">Réparti tout seul sur une ou plusieurs lignes selon la place. « · » met la suite en petit dessous ; un retour à la ligne force la coupure.</small>
+        <label class="f">Taille</label>${taille("gtz", "Titre", 1)}${taille("gts", "Petite ligne", 1)}<button class="btn sm" data-ta="1" style="margin-top:6px">Tailles automatiques</button>
         <label class="f">Écriture</label>${chips("gtp", Object.entries(POLICES).map(([k, p]) => [k, `<span style="font-family:'${p.f}';font-size:17px">${p.l}</span>`]), o.police)}
         <label class="f" for="gtc">Couleur du texte</label><div class="row"><input type="color" id="gtc" style="width:64px;height:44px;padding:4px"><button class="btn sm" data-co="1">Couleur du modèle</button></div>
         <label class="chip" style="margin-top:12px"><input type="checkbox" id="gtv"> Fond uni derrière le texte (si l'ancien se voit encore)</label>
+        <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:12px"><label class="chip${m.on ? " on" : ""}"><input type="checkbox" id="gtm"${m.on ? " checked" : ""}> 📣 Message promotionnel sur un bord</label>
+          <div data-pr="1"${m.on ? "" : " hidden"}><label class="f" for="gtmt">Le message</label><input id="gtmt" maxlength="90" value="${E.esc(m.t)}"><label class="f">Emplacement</label>${chips("gtb", Object.entries(BORDS), m.bord)}${taille("gtmz", "Taille", m.z)}
+            <small style="display:block;color:var(--soft)">Gardé pour les prochaines soirées, sur cet appareil.</small></div></div>
         <button class="btn pri" data-ok="1" style="width:100%;margin-top:14px" disabled>✓ Enregistrer dans les fonds de la soirée</button><small data-st="1" style="display:block;margin-top:8px;color:var(--soft)" aria-live="polite"></small></div></div>`;
     const q = s => ov.querySelector(s), ok = q("[data-ok]"), st = q("[data-st]"), ap = q("[data-ap]"), hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
-    const prete = () => Promise.all([document.fonts.load(POLICES[o.police].w + " 40px '" + POLICES[o.police].f + "'", o.texte || "A"), document.fonts.load("500 40px '" + POLICE2 + "'", o.texte || "A")]).catch(() => {});
-    const montrer = async () => { const n = ++tour; await prete(); if(n !== tour || !P) return; const c = dessiner(P, o); c.style.cssText = "max-width:100%;max-height:62vh;border-radius:8px"; ap.replaceChildren(c); if(!o.coul) q("#gtc").value = hex(P.coul[0]); };
+    const prete = () => Promise.all([document.fonts.load(POLICES[o.police].w + " 40px '" + POLICES[o.police].f + "'", o.texte || "A"), document.fonts.load("500 40px '" + POLICE2 + "'", o.texte || "A"), document.fonts.load("600 40px '" + POLICE2 + "'", m.t || "A")]).catch(() => {});
+    const montrer = async () => { const n = ++tour; await prete(); if(n !== tour || !P) return; const c = dessiner(P, avecPromo()); c.style.cssText = "max-width:100%;max-height:42vh;border-radius:8px;vertical-align:top"; ap.replaceChildren(c); if(!o.coul) q("#gtc").value = hex(P.coul[0]); };
+    /* bords sans place dans ce format : cachés ; si c'était le choix, le message passe à gauche */
+    const bordsVus = () => ov.querySelectorAll('[name="gtb"]').forEach(r => { r.closest(".chip").style.display = P.F.bords[r.value] ? "" : "none"; r.checked = r.value === bordDe(P.F, m.bord); r.closest(".chip").classList.toggle("on", r.checked); });
     const charger = async () => { const voulu = code; P = null; ok.disabled = true; st.textContent = ""; ap.innerHTML = "<p class='sub'>⏳ Préparation du modèle…</p>";
-      try{ const p = await preparer(t.slug, voulu); if(voulu !== code) return; P = p; ok.disabled = false; montrer(); }catch(err){ if(voulu === code) ap.innerHTML = "<p class='sub'>Ce modèle n'existe pas dans ce format, ou n'a pas pu être chargé.</p>"; } };
+      try{ const p = await preparer(t.slug, voulu); if(voulu !== code) return; P = p; ok.disabled = false; bordsVus(); montrer(); }catch(err){ if(voulu === code) ap.innerHTML = "<p class='sub'>Ce modèle n'existe pas dans ce format, ou n'a pas pu être chargé.</p>"; } };
     const fermer = () => { ov.remove(); document.body.style.overflow = ""; };
-    ov.oninput = e => { const x = e.target; if(x.id === "gt1") o.texte = x.value; else if(x.id === "gtc") o.coul = x.value; else if(x.id === "gtv") o.fort = x.checked; else if(x.name === "gtp") o.police = x.value; else if(x.name === "gtf"){ code = x.value; charger(); } 
-      if(x.type === "radio") ov.querySelectorAll(`[name="${x.name}"]`).forEach(r => r.closest(".chip").classList.toggle("on", r.checked)); if(x.id === "gtv") x.closest(".chip").classList.toggle("on", x.checked); st.textContent = ""; montrer(); };
+    ov.oninput = e => { const x = e.target; if(x.id === "gt1") o.texte = x.value; else if(x.id === "gtc") o.coul = x.value; else if(x.id === "gtv") o.fort = x.checked; else if(x.id === "gtz") o.zt = x.value / 100; else if(x.id === "gts") o.zs = x.value / 100; else if(x.id === "gtm"){ m.on = x.checked; q("[data-pr]").hidden = !m.on; } else if(x.id === "gtmt") m.t = x.value; else if(x.id === "gtmz") m.z = x.value / 100; else if(x.name === "gtb") m.bord = x.value; else if(x.name === "gtp") o.police = x.value; else if(x.name === "gtf"){ code = x.value; charger(); } 
+      if(x.type === "radio") ov.querySelectorAll(`[name="${x.name}"]`).forEach(r => r.closest(".chip").classList.toggle("on", r.checked)); if(x.type === "range") x.nextElementSibling.value = x.value + " %"; if(/^gt(m|mt|mz|b)$/.test(x.id || x.name)) promoGarde(m); if(x.type === "checkbox") x.closest(".chip").classList.toggle("on", x.checked); st.textContent = ""; montrer(); };
     ov.onclick = async e => { if(e.target.closest("[data-x]")) return fermer(); if(e.target.closest("[data-co]")){ o.coul = ""; return montrer(); }
+      if(e.target.closest("[data-ta]")){ o.zt = o.zs = 1; ["#gtz", "#gts"].forEach(k => { q(k).value = 100; q(k).nextElementSibling.value = "100 %"; }); return montrer(); }
       if(!e.target.closest("[data-ok]") || !P) return; ok.disabled = true; st.textContent = "⏳ Enregistrement…"; const Q = P;
-      try{ await prete(); const F = Q.F, c = dessiner(Q, { ...o, vert: true }), data = c.toDataURL("image/jpeg", .94).split(",")[1], slots = F.slots.map(z => [z[0] / F.W, z[1] / F.H, z[2] / F.W, z[3] / F.H].map(v => +v.toFixed(4)));
+      try{ await prete(); const F = Q.F, c = dessiner(Q, { ...avecPromo(), vert: true }), data = c.toDataURL("image/jpeg", .94).split(",")[1], slots = F.slots.map(z => [z[0] / F.W, z[1] / F.H, z[2] / F.W, z[3] / F.H].map(v => +v.toFixed(4)));
         const x = await E.call(Object.assign({ action: "tplput", album: E.G, pw: E.pw, nom: (t.name + " - " + F.l).slice(0, 60), mime: "image/jpeg", w: F.W, h: F.H, slots, data }, Q.rond ? { pp: 1 } : {}));
         if(!x.ok) throw new Error(x.error); fini(x.tpl || []); st.textContent = "✓ Fond « " + F.l + " » ajouté. Tu peux faire un autre format, ou fermer."; E.toast("✓ Fond ajouté"); }
       catch(err){ st.textContent = "Non enregistré (" + (err.message || err) + "). Réessaie."; } if(P) ok.disabled = false; };
-    document.body.appendChild(ov); document.body.style.overflow = "hidden"; charger(); }
+    document.body.appendChild(ov); document.body.style.overflow = "hidden"; ap.style.top = ov.firstElementChild.offsetHeight + "px"; charger(); }
   return { ouvrir, possible, preparer, dessiner, polices, texteDepart, couper, FORMATS, POLICES };
 })();
