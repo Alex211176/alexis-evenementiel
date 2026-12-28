@@ -23,6 +23,8 @@ Une étiquette rouge « ESSAI » s'affiche sur le bord droit. L'essai utilise 40
 
 Toucher une photo, puis l'icône crayon (**Modifier la photo**). Les onglets : ⚡ Rapide, Ajuster, Filtres, Recadrer, Profondeur. ↶ annule, ↷ rétablit. Rien n'est enregistré avant **Enregistrer**.
 
+**Zoomer** : toucher deux fois la photo, ou écarter deux doigts. Un doigt déplace la photo zoomée ; avec la gomme et les masques dessinés, ce sont deux doigts. Toucher deux fois à nouveau, ou resserrer les doigts, pour revoir la photo entière. Dans **Recadrer**, écarter deux doigts change le cadrage.
+
 **Gommer un objet** : ⚡ Rapide > **Gommer un objet**. Passer le doigt sur l'objet, ombre comprise ; deux doigts pour zoomer. **Tout remettre** efface tous les traits, **Terminé** revient aux outils.
 Très bon sur l'herbe, le ciel, un carrelage, des briques, un grillage. Bon sur les lignes d'une carrosserie. Reste moyen sur un mur de pierres irrégulières et quand l'objet touche une personne : gommer par petits traits, en zoomant. Un visage n'est jamais recopié ailleurs. Ne marche pas sur un négatif : enregistrer, puis rouvrir la photo.
 

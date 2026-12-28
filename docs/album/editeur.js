@@ -1162,8 +1162,17 @@ export async function openEditor(photo){
     const c = ED.P.crop, m = .12, x0 = Math.max(0, c.x - c.w * m), y0 = Math.max(0, c.y - c.h * m), x1 = Math.min(1, c.x + c.w * (1 + m)), y1 = Math.min(1, c.y + c.h * (1 + m));
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
-  const applyZoom = () => { const z = ED.zv; cv.style.transform = z.z > 1.001 ? `translate(${z.x}px,${z.y}px) scale(${z.z})` : ""; };
-  ED.resetZoom = () => { ED.zv = { z: 1, x: 0, y: 0 }; applyZoom(); };
+  const ZMAX = 6, ZTAP = 2.5;
+  const applyZoom = doux => { const z = ED.zv; cv.style.transition = doux ? "transform .24s ease-out" : "none"; cv.style.transform = z.z !== 1 || z.x || z.y ? `translate(${z.x}px,${z.y}px) scale(${z.z})` : ""; };
+  /* garde la photo dans l'écran : pas de vide d'un côté quand elle dépasse de l'autre */
+  const zoomBorne = v => { const z = clamp(v.z, 1, ZMAX); if(z < 1.02) return { z: 1, x: 0, y: 0 };
+    const mx = Math.max(0, (cv.offsetWidth * z - stage.clientWidth) / 2), my = Math.max(0, (cv.offsetHeight * z - stage.clientHeight) / 2); return { z, x: clamp(v.x, -mx, mx), y: clamp(v.y, -my, my) }; };
+  /* zoom z tel que le point de la photo qui était sous « de » (avec le zoom v) arrive sous « vers » */
+  const zoomSous = (v, z, de, vers) => { const b = stage.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2; return { z, x: vers.x - cx - (de.x - cx - v.x) / v.z * z, y: vers.y - cy - (de.y - cy - v.y) / v.z * z }; };
+  const zoomFin = () => { const v = zoomBorne(ED.zv); if(v.z !== ED.zv.z || Math.abs(v.x - ED.zv.x) > .5 || Math.abs(v.y - ED.zv.y) > .5){ ED.zv = v; applyZoom(true); } };
+  ED.resetZoom = doux => { ED.zv = { z: 1, x: 0, y: 0 }; applyZoom(doux === true); };
+  const doubleAppui = pt => { if(ED.zv.z > 1.02) return ED.resetZoom(true); ED.zv = zoomBorne(zoomSous(ED.zv, ZTAP, pt, pt)); applyZoom(true); };
+  new ResizeObserver(() => { if(ED === moiZ && !PTS.size) zoomFin(); }).observe(stage);
   /* doigt -> position dans la photo et rayon de la gomme (le même à l'écran quel que soit le zoom : zoomer = gommer plus fin) */
   function masqueTire(e){ const t = ED.mtire, p = versPhoto(e); if(!t || !p) return; const m = clone(t.m0), a = pvSrc.width / pvSrc.height; t.fait = true;
     if(m.t === "cercle"){ if(t.dedans){ m.x = clamp(m.x + p[0] - t.p[0], 0, 1); m.y = clamp(m.y + p[1] - t.p[1], 0, 1); } else m.r = clamp(Math.hypot(p[0] - m.x, (p[1] - m.y) / a), .03, 1.2); }
@@ -1172,13 +1181,19 @@ export async function openEditor(photo){
     ED.P.masques = ED.P.masques.map((x, i) => i === ED.mq ? m : x); redraw(); }
   function pointGomme(e, taille){ const a = versPhoto(e); if(!a) return null; const b = cv.getBoundingClientRect(), R = taille || ED.gTaille || 18, d = e.clientX + 4 < b.right ? 4 : -4, z = versPhoto({ clientX: e.clientX + d, clientY: e.clientY }); if(!z) return null;
     const W = pvSrc.width, H = pvSrc.height; return { x: a[0], y: a[1], r: Math.hypot((z[0] - a[0]) * W, (z[1] - a[1]) * H) / 4 * R / W, u: (e.clientX - b.left) / b.width, v: (e.clientY - b.top) / b.height, ru: R / b.width }; }
-  const PTS = new Map(); let drag = null, pinch = null, lastTap = 0, moved = false;
+  const PTS = new Map(); let drag = null, pinch = null, moved = false, dep = null, appui = null, attente = null;   /* dep : premier contact ; appui : dernier appui bref ; attente : action d'un appui simple, retenue le temps de voir si un second suit */
+  const presAppui = t => appui && t.le - appui.le < 320 && Math.hypot(t.x - appui.x, t.y - appui.y) < 34;
+  const retenir = f => { const a = { go: () => { clearTimeout(a.t); if(attente === a) attente = null; if(ED === moiZ) f(); } }; a.t = setTimeout(a.go, 330); attente = a; };
+  const moiZ = ED;
   const dist = () => { const a = [...PTS.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
   const mid = () => { const a = [...PTS.values()]; return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 }; };
   const toGeo = (e, V) => { const b = cv.getBoundingClientRect(); return [V.x + (e.clientX - b.left) / b.width * V.w, V.y + (e.clientY - b.top) / b.height * V.h, b]; };
   const fitCrop = (c) => { c.w = clamp(c.w, .05, 1); c.h = clamp(c.h, .05, 1); c.x = clamp(c.x, 0, 1 - c.w); c.y = clamp(c.y, 0, 1 - c.h); return c; };
   stage.addEventListener("pointerdown", e => {
-    stage.setPointerCapture(e.pointerId); PTS.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
+    stage.setPointerCapture(e.pointerId); PTS.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if(PTS.size === 1){ moved = false; dep = { x: e.clientX, y: e.clientY, le: e.timeStamp, haut: ED.undo[ED.undo.length - 1], seul: true };
+      if(attente && !presAppui(dep)) attente.go(); }
+    else if(dep) dep.seul = false;
     if(PTS.size === 2){   /* deux doigts : pincer */
       clearTimeout(ED.lp); if(ED.cmp){ ED.cmp = false; tag.hidden = true; }
       drag = null; ED.Vfix = null; if(ED.trait && !occupe){ ED.trait = null; redraw(); } if(ED.mtire){ ED.P = ED.mtire.avant; ED.mtire = null; redraw(); }
@@ -1190,9 +1205,8 @@ export async function openEditor(photo){
     if(ED.tab === "masque" && (ED.P.masques || [])[ED.mq] && !MAUTO[ED.P.masques[ED.mq].t]){ const m = ED.P.masques[ED.mq], p = versPhoto(e); if(!p) return; const a = pvSrc.width / pvSrc.height; ED.mtire = { p, m0: clone(m), avant: clone(ED.P), dedans: m.t === "cercle" && Math.hypot(p[0] - m.x, (p[1] - m.y) / a) < m.r * .75 };
       if(m.t === "pinceau"){ const g = pointGomme(e, ED.mTaille || 26); if(!g){ ED.mtire = null; return; } ED.mtire.r = g.r; masqueTire(e); } return; }
     if(ED.tab !== "crop"){
-      const now = Date.now(); if(now - lastTap < 300){ ED.resetZoom(); lastTap = 0; return; } lastTap = now;
       drag = ED.zv.z > 1.001 ? { pan: true, sx: e.clientX, sy: e.clientY, z0: { ...ED.zv } } : null;
-      clearTimeout(ED.lp); ED.lp = setTimeout(() => { if(moved) return; ED.cmp = true; tag.hidden = false; tag.textContent = "Avant"; redraw(); }, 260);
+      clearTimeout(ED.lp); ED.lp = setTimeout(() => { if(moved || presAppui(dep)) return; ED.cmp = true; tag.hidden = false; tag.textContent = "Avant"; redraw(); }, 260);
       return;
     }
     const V = viewRect(), [u, v, b] = toGeo(e, V), c = ED.P.crop, tol = 28 / b.width * V.w, tolY = 28 / b.height * V.h;
@@ -1205,7 +1219,7 @@ export async function openEditor(photo){
   });
   stage.addEventListener("pointermove", e => {
     if(!PTS.has(e.pointerId)) return;
-    const p0 = PTS.get(e.pointerId); if(Math.hypot(e.clientX - p0.x, e.clientY - p0.y) > 8) moved = true;
+    if(PTS.size > 1 || (dep && Math.hypot(e.clientX - dep.x, e.clientY - dep.y) > 8)) moved = true;
     PTS.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if(pinch && PTS.size === 2){
       const s = dist() / Math.max(1, pinch.d0), m = mid();
@@ -1215,14 +1229,14 @@ export async function openEditor(photo){
         const big = Math.max(w, h); if(big > 1){ w /= big; h /= big; } if(Math.min(w, h) < .05){ const k = .05 / Math.min(w, h); w *= k; h *= k; }
         ED.P.crop = fitCrop({ x: cx - w / 2, y: cy - h / 2, w, h }); redraw();
       } else {
-        const z = clamp(pinch.z0.z * s, 1, 6); ED.zv = { z, x: pinch.z0.x + (m.x - pinch.m0.x), y: pinch.z0.y + (m.y - pinch.m0.y) }; if(z <= 1.001) ED.zv = { z: 1, x: 0, y: 0 }; applyZoom();
+        ED.zv = zoomSous(pinch.z0, clamp(pinch.z0.z * s, .8, ZMAX), pinch.m0, m); applyZoom();   /* la photo suit les doigts ; remise en place au lâcher */
       }
       return;
     }
+    if(drag && drag.pan){ if(moved){ const v = zoomBorne({ z: drag.z0.z, x: drag.z0.x + e.clientX - drag.sx, y: drag.z0.y + e.clientY - drag.sy }); ED.zv = v; applyZoom(); } return; }
     if(ED.tab === "gomme"){ if(ED.trait && !occupe && PTS.size === 1){ const p = pointGomme(e); if(p){ ED.trait.push(p); redraw(); } } return; }
-    if(ED.mtire){ if(PTS.size === 1) masqueTire(e); return; }
+    if(ED.mtire){ if(PTS.size === 1 && moved) masqueTire(e); return; }
     if(!drag) return;
-    if(drag.pan){ ED.zv = { ...drag.z0, x: drag.z0.x + e.clientX - drag.sx, y: drag.z0.y + e.clientY - drag.sy }; applyZoom(); return; }
     if(drag.mode === "move"){
       const du = (e.clientX - drag.sx) / drag.bw * drag.V.w, dv = (e.clientY - drag.sy) / drag.bh * drag.V.h;
       ED.P.crop = fitCrop({ ...drag.c, x: drag.c.x - du, y: drag.c.y - dv }); redraw(); return;
@@ -1243,17 +1257,28 @@ export async function openEditor(photo){
     ED.P.crop = { x, y, w, h }; redraw();
   });
   const up = e => {
-    PTS.delete(e.pointerId);
-    if(PTS.size < 2) pinch = null;
+    if(!PTS.delete(e.pointerId)) return;
+    if(pinch && PTS.size < 2){ pinch = null; if(ED.tab !== "crop"){ const r = [...PTS.values()][0]; if(r) drag = { pan: true, sx: r.x, sy: r.y, z0: { ...ED.zv } }; } }   /* le doigt qui reste continue à déplacer la photo */
     if(PTS.size) return;
-    clearTimeout(ED.lp);
-    if(ED.tab === "gomme"){ if(ED.trait && !occupe){ if(e.type === "pointerup") gommer(ED.trait.map(({ x, y, r }) => ({ x, y, r }))); else { ED.trait = null; redraw(); } } return; }
-    if(ED.tab === "flou" && !ED.cmp && !moved && !drag && e.type === "pointerup" && lastTap && CARTES[srcK()]){ const pt = versPhoto(e); if(pt){ snap(); ED.P.flou = { ...ED.P.flou }; if(ED.P.flou.k <= .001) ED.P.flou.k = .45; const s0 = { ...ED.P.flou }; miseAuPoint(s0); miseAuPoint(ED.P.flou, pt); ED.P.flou.avant = ED.P.flou.avant || ED.P.flou.max < s0.min - .08;   /* mise au point derrière les sujets : ils deviennent flous */ buildTools(); redraw(); flash("Mise au point ici", 1200); } }
+    clearTimeout(ED.lp); if(ED.tab !== "crop") zoomFin();
+    if(drag && drag.pan) drag = null;
+    const bref = e.type === "pointerup" && dep && dep.seul && !moved && e.timeStamp - dep.le < 260 && ED.tab !== "crop", d = dep; dep = null;
+    if(bref && presAppui(d)){   /* second appui au même endroit : zoom ; ce que le premier avait fait est repris */
+      const a = appui; appui = null; if(attente){ clearTimeout(attente.t); attente = null; } ED.trait = null; if(ED.mtire){ ED.P = ED.mtire.avant; ED.mtire = null; } ED.cmp = false; tag.hidden = !occupe;
+      if(ED.tab === "masque" && ED.undo.length && ED.undo[ED.undo.length - 1] !== a.haut) ED.P = ED.undo.pop();
+      doubleAppui({ x: e.clientX, y: e.clientY }); redraw(); return;
+    }
+    appui = bref ? d : null;
+    if(ED.tab === "gomme"){ if(ED.trait && !occupe){ const go = () => { if(ED.trait && ED.tab === "gomme" && !occupe) gommer(ED.trait.map(({ x, y, r }) => ({ x, y, r }))); else if(!occupe){ ED.trait = null; redraw(); } }; if(e.type !== "pointerup"){ ED.trait = null; redraw(); } else if(bref) retenir(go); else go(); } return; }
+    if(ED.tab === "flou" && !ED.cmp && bref && CARTES[srcK()]){ const pt = versPhoto(e); if(pt) retenir(() => { if(ED.tab !== "flou" || !ED.P.flou) return; snap(); ED.P.flou = { ...ED.P.flou }; if(ED.P.flou.k <= .001) ED.P.flou.k = .45; const s0 = { ...ED.P.flou }; miseAuPoint(s0); miseAuPoint(ED.P.flou, pt); ED.P.flou.avant = ED.P.flou.avant || ED.P.flou.max < s0.min - .08;   /* mise au point derrière les sujets : ils deviennent flous */ buildTools(); redraw(); flash("Mise au point ici", 1200); }); }
     if(ED.mtire){ const t = ED.mtire; ED.mtire = null; if(e.type !== "pointerup") ED.P = t.avant; else if(JSON.stringify(t.avant.masques) !== JSON.stringify(ED.P.masques)){ ED.undo.push(t.avant); if(ED.undo.length > 80) ED.undo.shift(); ED.redo = []; } redraw(); return; }
     if(ED.cmp){ ED.cmp = false; tag.textContent = "Après"; redraw(); setTimeout(() => { if(!ED || !ED.cmp) tag.hidden = true; }, 700); }
     drag = null; if(ED.Vfix){ ED.Vfix = null; redraw(); } else if(ED.tab === "crop") redraw();
   };
   stage.addEventListener("contextmenu", e => e.preventDefault());
+  /* iPhone : deux doigts zooment la photo, jamais la page (même si un doigt touche les outils) */
+  root.addEventListener("gesturestart", e => e.preventDefault(), { passive: false });
+  root.addEventListener("touchmove", e => { if(e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
   stage.addEventListener("pointerup", up); stage.addEventListener("pointercancel", up);
 
   /* amélioration automatique (un second appui annule) */
