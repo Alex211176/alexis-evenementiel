@@ -108,7 +108,7 @@ window.GENTPL = (() => {
   async function preparer(slug, code){
     const F = FORMATS[code], im = await lireImage(CDN + "/" + encodeURIComponent(slug) + "/photo-layout-" + code + "_preview.jpg");
     const c = document.createElement("canvas"); c.width = F.W; c.height = F.H; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, F.W, F.H);
-    const T = F.zones.map(z => couleurTexte(g, z, F.temoin)), rond = F.rond ? medaillon(g, F) : null;
+    const T = F.zones.map((z, i) => couleurTexte(g, i ? [Math.round(z[0] + z[2] * .2), z[1], Math.round(z[2] * .6), z[3]] : z, F.temoin)), rond = F.rond ? medaillon(g, F) : null;
     if(T[1].sur < .008) T[1] = T[0];
     F.zones.forEach((z, i) => effacer(g, z, T[i].c));
     /* médaillon transparent posé sur la photo : on verrait la photo d'exemple au travers → intérieur repeint de sa couleur */
@@ -134,7 +134,7 @@ window.GENTPL = (() => {
     return c; }
   /* mise en ligne automatique : toutes les coupures possibles entre les mots (1 à 3 lignes) sont essayées, on garde celle qui permet
      les plus grandes lettres dans la place du format. Un retour à la ligne tapé à la main est respecté. */
-  function coupures(t){ const L = t.split("\n").map(x => x.trim()).filter(Boolean); if(L.length > 1) return [L]; const m = (L[0] || "").split(/\s+/), out = [[m.join(" ")]];
+  function coupures(t){ const L = t.split("\n").map(x => x.trim()).filter(Boolean); if(L.length > 1) return [L]; const m = (L[0] || "").replace(/\s+([!?:;»]+)/g, "\u00a0$1").replace(/«\s+/g, "«\u00a0").split(/[ \t]+/), out = [[m.join(" ")]];
     for(let a = 1; a < m.length; a++){ out.push([m.slice(0, a).join(" "), m.slice(a).join(" ")]); for(let b = a + 1; b < m.length; b++) out.push([m.slice(0, a).join(" "), m.slice(a, b).join(" "), m.slice(b).join(" ")]); }
     return out; }
   function miseEnLigne(g, F, t, s, pol){
@@ -153,7 +153,7 @@ window.GENTPL = (() => {
     const T = R.filter(r => !r.s), S = R.find(r => r.s), il = (T[1] ? T[1].y - T[0].y : T[0].px / (pol.k || 1) * 1.12) * zt, ec = S ? (S.y - T[T.length - 1].y - S.px * .95 - il / zt / 2) * zt : 0, max = F.W * .94;
     R.forEach(r => { const z = r.s ? zs : zt, k = Math.min(1, max / (r.w * z)); r.px *= z * k; });
     const H = il * T.length + (S ? ec + S.px * 1.5 : 0); T.forEach((r, i) => r.y = -H / 2 + il * (i + .5)); if(S) S.y = -H / 2 + il * T.length + ec + S.px * .95;
-    const y0 = Math.min(A.y, F.H - 14 - H / 2);
+    const bas = o.promo && bordDe(F, o.bord) === "b" ? F.bords.b[0] - F.bords.b[1] * (o.zp || 1) - 4 : F.H - 14, y0 = Math.min(A.y, bas - H / 2);   // ne déborde ni en bas, ni sur le message promotionnel
     R.forEach(r => { g.font = r.p.w + " " + r.px + "px '" + r.p.f + "'"; g.fillStyle = o.coul || `rgb(${P.coul[r.s ? 1 : 0].join(",")})`; g.fillText(r.t, A.x, y0 + r.y + r.px * .34); }); }
   /* message promotionnel le long d'un bord, sur une pastille claire ou sombre selon le décor : toujours lisible */
   const bordDe = (F, b) => F.bords[b] ? b : "g";
