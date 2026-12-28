@@ -1556,7 +1556,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "34";
+const EDV = "35";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -2069,7 +2069,11 @@ function voirTuile(vu){
 }
 /* La photo a-t-elle déjà été enregistrée alors que la réponse n'est jamais arrivée (coupure, onglet fermé) ?
    Le dossier fait foi : la nouvelle version y porte « precedent », la copie « copieDe ». */
-async function dejaFait(p, orig, mode, depuis){
+async function dejaFait(p, orig, mode, depuis, par, ops){
+  if(mode === "gcopy"){ const vues = new Set(sets.concat(HIDDEN_SETS).flatMap(x => x.photos.concat(x.hid || [])).map(x => x.id));   /* copie d'un invité : même photo, même nom, arrivée depuis le début de l'envoi */
+    try{ const id = rid(orig), src = gedInfo(p).copieDe || id, g = (await list(rootId)).find(f => f.mimeType === "application/vnd.google-apps.folder" && f.name.trim() === GED_NAME); if(!g) return null;
+      const f = (await list(g.id)).find(f => { const d = gedInfo(f); return d.copieDe === src && d.par === par && String(d.ops || "") === String(ops || "").slice(0, 500) && !vues.has(f.id) && Date.parse(f.createdTime || 0) > (depuis || Date.now()) - 12e4; }), d = f && gedInfo(f);
+      return f ? { ok: true, files: [{ from: id, id: f.id, name: f.name, folder: g.id, folderName: GED_NAME, copieDe: d.copieDe, nom: d.nom, le: d.le }] } : null; }catch(e){ return null; } }
   if(mode !== "replace" && mode !== "copy") return null; const s = setOfPhoto(orig); if(!s) return null;
   try{ const id = rid(orig), f = (await list(s.id)).find(f => { const d = gedInfo(f); return mode === "replace" ? d.precedent === id : d.copieDe === id && !PH.has(f.id) && Date.parse(f.createdTime || 0) > (depuis || Date.now()) - 12e4; });
     return f ? { ok: true, files: [{ from: id, id: f.id, name: f.name }] } : null; }catch(e){ return null; }
@@ -2084,7 +2088,8 @@ async function startSave(o){
   if(o.mode === "create"){ tmp = "tmp-" + Date.now(); OVR.set(tmp, url); const cs = colourSet();
     if(cs){ const np = { id: tmp, name: o.name, mimeType: "image/jpeg", imageMediaMetadata: dims(o.preview.w, o.preview.h), raws: [p] }; let k = cs.photos.findIndex(q => coll.compare(q.name.replace(/\.[^.]+$/, ""), o.name.replace(/\.[^.]+$/, "")) > 0); if(k < 0) k = cs.photos.length; cs.photos.splice(k, 0, np); PH.set(tmp, np); } }
   else if(o.mode === "gcopy"){ tmp = "tmp-" + Date.now(); OVR.set(tmp, url);   /* ✎ invité : la copie va dans « Retouches des invités » */
-    let gs = sets.find(x => x.gedit); if(!gs){ gs = { id: "ged", name: GED_NAME, photos: [], gedit: true }; sets.push(gs); sets.sort((a, b) => rank(a) - rank(b)); }
+    let gs = sets.find(x => x.gedit); if(!gs){ gs = HIDDEN_SETS.find(x => x.gedit); if(gs){ HIDDEN_SETS = HIDDEN_SETS.filter(x => x !== gs); gs.photos = []; sets.push(gs); sets.sort((a, b) => rank(a) - rank(b)); } }
+    if(!gs){ gs = { id: "ged", name: GED_NAME, photos: [], gedit: true }; sets.push(gs); sets.sort((a, b) => rank(a) - rank(b)); }
     const np = { id: tmp, name: p.name, mimeType: "image/jpeg", imageMediaMetadata: dims(o.preview.w, o.preview.h), raws: [], description: JSON.stringify({ copieDe: gedInfo(p).copieDe || orig, par: o.who }) };
     gs.photos.unshift(np); PH.set(tmp, np); rerenderKeep(); }
   else if(o.mode === "replace"){ OVR.set(orig, url); p.imageMediaMetadata = dims(o.preview.w, o.preview.h); showOn(orig, url, o.preview.w, o.preview.h); }
@@ -2092,7 +2097,8 @@ async function startSave(o){
   savingUI(+1);
   try{
     await new Promise(r => setTimeout(r, 60));          /* laisser l'interface se mettre à jour avant le calcul pleine définition */
-    const full = await o.makeFull();
+    if(!o.lance) o.lance = Date.now();
+    const full = o.full || await o.makeFull(); if(o.mode === "gcopy") o.full = full;   /* gardée pour un nouvel essai */
     OVRB.set(tmp || orig, full.blob);
     if(full.pair && o.mode === "replace"){ const tu = URL.createObjectURL(full.pair.blob); OVR.set(twinOrig, tu); OVRB.set(twinOrig, full.pair.blob); const tp = PH.get(twinOrig); if(tp) tp.imageMediaMetadata = dims(full.pair.w, full.pair.h); showOn(twinOrig, tu, full.pair.w, full.pair.h); }
     const body = o.mode === "gcopy" ? { action: "gedit", who: o.who, ops: o.ops, data: full.data, get fileId(){ return rid(orig); } }
@@ -2100,9 +2106,9 @@ async function startSave(o){
       : { action: "save", mode: o.mode, who: o.who, ops: o.ops, data: full.data, get fileId(){ return rid(orig); } };
     if(o.recette) body.recette = o.recette;     /* réglages non destructifs (développement depuis le négatif) */
     if(full.pair) body.pair = { ops: full.pair.ops, data: full.pair.data, get fileId(){ return rid(twinOrig); } };
-    const prive = (o.mode === "replace" || o.mode === "copy") && isPriv(p); let j = o.retente ? await dejaFait(p, orig, o.mode, o.lance) : null;
+    const prive = (o.mode === "replace" || o.mode === "copy") && isPriv(p); let j = o.retente ? await dejaFait(p, orig, o.mode, o.lance, o.who, o.ops) : null;
     if(!j) try{ j = await boSend(body); }
-      catch(e){ j = full.pair ? null : await dejaFait(p, orig, o.mode, o.lance); if(!j) throw e; }   /* réponse perdue en route : la photo est peut-être bien arrivée */
+      catch(e){ j = full.pair ? null : await dejaFait(p, orig, o.mode, o.lance, o.who, o.ops); if(!j) throw e; }   /* réponse perdue en route : la photo est peut-être bien arrivée */
     o.fait = j.files || [];
     /* la nouvelle version, ou la copie, d'une photo privée reste privée (le script crée un nouveau fichier) */
     if(prive) for(const f of o.fait){ try{ await boSend({ action: "setprive", fileId: f.id, prive: true }); }catch(e){ alert("« " + p.name + " » était privée : la nouvelle version n'a pas pu être masquée (" + boErr(e) + "). Masquez-la à la main."); } }
@@ -2122,9 +2128,12 @@ async function startSave(o){
     if(o.mode !== "replace" || sets[cur] && sets[cur].best) rerenderKeep(); else refreshHearts();
   }catch(e){
     console.error(e);
-    if(o.mode === "create" || o.mode === "gcopy"){ sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); if(o.mode === "gcopy") sets = sets.filter(x => !x.gedit || x.photos.length || (x.hid && x.hid.length)); if(cur >= sets.length) cur = 0; }
+    if(o.mode === "create" || o.mode === "gcopy"){ sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); if(o.mode === "gcopy") sets = sets.filter(x => !x.gedit || x.photos.length || (x.hid && x.hid.length)); if(cur >= sets.length) cur = 0;
+      if(o.mode === "gcopy" && !BO.role){ const cs = sets[cur]; privApply(); cur = Math.max(0, sets.indexOf(cs)); } }
     else if(o.mode === "replace"){ [orig, twinOrig].forEach(k => { OVR.delete(k); OVRB.delete(k); }); p.imageMediaMetadata = oldMeta; } else { sets.forEach(x => { x.photos = x.photos.filter(q => q.id !== tmp); }); }
     rerenderKeep();
+    if(o.mode === "gcopy" && !o.quiet && o.full && !/^(retouche non autorisée|nom|fichier|hors album|dossier|image)$/.test(String(e && e.message || e))){   /* coupure de réseau : la retouche de l'invité n'est pas perdue */
+      savingUI(-1); if(confirm("Votre retouche n'a pas pu être envoyée (connexion coupée ?). Elle est toujours là.\n\nRéessayer maintenant ?")) return startSave({ ...o, retente: true }); return false; }
     if(!o.quiet) alert("La retouche n'a pas pu être enregistrée (" + boErr(e) + "). La photo d'origine est inchangée.");
     savingUI(-1); return false;
   }

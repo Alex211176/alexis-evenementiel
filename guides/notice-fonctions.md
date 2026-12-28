@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 34 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 35 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -30,6 +30,8 @@ Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauc
 
 **Photo en grand.** iPhone : boutons en grille sous la photo. Mac : barre en haut.
 Selon la personne : N&B/Couleur, Retoucher, Best of, Favori, Avis (commentaires), Imprimer, Couverture, Publique/Privée, Supprimer (récupérable), Infos, Original (le négatif), Télécharger. « Modèle » n'apparaît que sur un défi photo, « Avant » et « Garder » que sur une retouche d'invité.
+
+**Retouche par un invité** (si elle est ouverte dans ⚙ Gérer l'album) : bouton **Modifier**, puis Enregistrer et son nom. La retouche part toujours **en copie** dans « Retouches des invités » ; la photo d'origine ne change jamais. Chaque invité ne voit que ses propres retouches ; Alexis et les clients les voient toutes et peuvent les garder. Sur iPhone, la copie est limitée à 16 millions de points. Si la connexion coupe, l'album propose de réessayer sans refaire la retouche, tant que la page reste ouverte.
 
 **⚙ Gérer l'album** : livre d'or audio, doublons, photos oubliées par visage, fonds de photobooth, mot de passe client, droits de retouche, date de fin, noir et blanc manquants, historique et import de retouches, aperçus et tri des négatifs, visages, onglets, QR codes, réglages de l'éditeur, notifications, proposition de Best of.
 
@@ -111,13 +113,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 34 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 35 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 35 | Retouche d'un invité protégée : si la connexion coupe, elle est gardée et un nouvel essai est proposé, sans doublon |
 | 34 | ✨ Droit s'abstient en cas de doute et se trompe environ deux fois moins |
 | 33 | Profondeur : contour du sujet net et régulier à la taille réelle, sans marches d'escalier |
 | 32 | Négatifs et boutons de gestion masqués aux visiteurs ; aucun flou à l'ouverture de Profondeur ; Enregistrer gris quand il est inactif ; petits visages et groupes ; version affichée ; bords estompés ; Filtres ouverts sur Essentiels ; même nombre de Best of partout ; couverture affichée plus tôt |

@@ -1375,7 +1375,7 @@ export async function openEditor(photo){
   }
 
   /* bascule JPEG <-> négatif */
-  async function toggleRaw(){
+  async function toggleRaw(){ if(!RAW && !rawFile) return;
     const b = q('[data-a="raw"]');
     const sansTraits = () => { const n = (ED.P.masques || []).length; if(n) ED.P.masques = ED.P.masques.filter(m => MAUTO[m.t]); if(n && ED.P.masques.length < n) flash("Masques dessinés retirés : le négatif n'a pas le même cadrage"); };
     if(RAW){ snap(); sansTraits(); RAW = null; rawKey = ""; pvSrc = jpgPv; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; geoKey = ""; b.classList.remove("on"); b.textContent = "RAW"; buildTools(); redraw(); return; }
