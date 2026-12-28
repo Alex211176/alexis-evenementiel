@@ -397,16 +397,25 @@ window.JEUX = (() => {
     const nb = (k, l, L, u, aide) => { const v = J[k], libre = !L.some(x => String(x[0]) === String(v)); return `<label class="f" style="margin-top:14px">${l}</label><div class="chips">${L.map(([x, t]) => `<button type="button" class="chip${String(v) === String(x) ? " on" : ""}" data-rk="${k}" data-rv="${x}" style="font:inherit;cursor:pointer;min-height:44px">${t}</button>`).join("")}
       ${u ? `<span style="display:inline-flex;align-items:center;gap:6px"><input type="number" inputmode="numeric" min="0" data-rn="${k}" value="${libre ? E.esc(v) : ""}" placeholder="Autre" aria-label="${l} : autre valeur" style="width:84px;min-height:44px">${u}</span>` : ""}</div>${aide ? `<small style="display:block;color:var(--soft);margin-top:4px">${aide}</small>` : ""}`; };
     const on = [["true", "Oui"], ["false", "Non"]];
+    /* 🕐 sous chaque date : ce qui est compris, et une alerte si ce n'est pas le jour de la fête (l'iPhone propose la date d'aujourd'hui).
+       La date n'est jamais changée d'office : un essai se fait souvent un autre jour. */
+    const jourFete = k => { const v = J[k], h = v.slice(11, 16); if(!v || !minuit()) return ""; const nuit = +h.slice(0, 2) < 8 && k === "heure"; return (nuit ? minuit().slice(0, 10) : date) + "T" + h; };
+    const info = k => { const v = J[k], al = t => `<small style="display:block;color:var(--warn);margin-top:4px">⚠️ ${t}</small>`; if(!v) return k === "heure" && J.decl !== "bouton" ? al("Heure à régler : sans elle, la révélation ne part qu'au bouton.") : "";
+      const jf = jourFete(k), loin = jf && v.slice(0, 10) !== jf.slice(0, 10);
+      return `<small style="display:block;color:var(--soft);margin-top:4px">🕐 ${E.esc(rvQuand(v))}</small>` + (k === "debut" && J.heure && v >= J.heure ? al("L'ouverture est après la révélation.") : "")
+        + (loin ? al(v.slice(0, 10) === date ? "C'est la nuit qui précède la fête." : "Ce n'est pas le jour de la fête (parfait pour un essai).") + `<button type="button" class="btn sm" data-rj="${k}" style="margin-top:6px;min-height:44px">📅 Mettre ${E.esc(rvQuand(jf))}</button>` : ""); };
+    /* iPhone : le sélecteur envoie des « change » pendant qu'on tourne les roues ; on enregistre sans jamais redessiner la page, sinon le champ ouvert est détruit et l'heure perdue (même correction que les moments du déroulé) */
+    const infos = () => app.querySelectorAll("[data-ri]").forEach(x => { x.innerHTML = info(x.dataset.ri); });
     const draw = () => { app.innerHTML = `<button class="btn sm" id="jxback">← Animations</button><h1 style="margin-top:14px">✨ Révélation photos</h1>
       <p class="sub">Les invités prennent des photos depuis leur téléphone. Elles restent floutées, puis se dévoilent d'un coup sur l'écran. <span class="saved" id="jxsv"></span></p>${choixBar(E, j, "revel", false).replace("Ce jeu vous tente ?", "Prévue pour cet événement ?").replace('id="jxchx"', 'id="jxchx" data-rvc="1"')}
       <div class="card priv"><h2 style="font-size:23px">1. Prise de photos</h2>
         ${nb("max", "Photos par invité", [[6, "6"], [12, "12"], [24, "24"], [0, "Illimité"]], "photos")}
-        <label class="f" style="margin-top:14px" for="rvdeb">Ouverture des envois</label><input type="datetime-local" id="rvdeb" data-rd="debut" value="${E.esc(J.debut)}"><small style="display:block;color:var(--soft);margin-top:4px">Vide : au début de l'événement.</small>
+        <label class="f" style="margin-top:14px" for="rvdeb">Ouverture des envois</label><input type="datetime-local" id="rvdeb" data-rd="debut" value="${E.esc(J.debut)}" style="width:100%;max-width:100%;min-width:0;box-sizing:border-box"><div data-ri="debut">${info("debut")}</div><small style="display:block;color:var(--soft);margin-top:4px">Vide : au début de l'événement.</small>
         ${nb("fin", "Fin des envois avant la révélation", [[0, "Pile à l'heure"], [5, "5 min"], [15, "15 min"], [30, "30 min"]], "min")}
         ${nb("pellicule", "Autoriser les photos de la pellicule", on, "", "Non : le bouton ouvre directement l'appareil photo.")}</div>
       <div class="card priv"><h2 style="font-size:23px">2. Révélation</h2>
-        <label class="f" for="rvh">Date et heure</label><div class="row" style="gap:8px;flex-wrap:wrap"><input type="datetime-local" id="rvh" data-rd="heure" value="${E.esc(J.heure)}" style="flex:1;min-width:210px">${minuit() ? '<button type="button" class="btn sm" id="rvmin">🌙 Minuit</button>' : ""}</div>
-        ${!J.heure && J.decl !== "bouton" ? '<small style="display:block;color:var(--warn);margin-top:4px">⚠️ Heure à régler : sans elle, la révélation ne part qu\'au bouton.</small>' : ""}
+        <label class="f" for="rvh">Date et heure</label><div class="row" style="gap:8px;flex-wrap:wrap"><input type="datetime-local" id="rvh" data-rd="heure" value="${E.esc(J.heure)}" style="flex:1;min-width:210px;max-width:100%;box-sizing:border-box">${minuit() ? '<button type="button" class="btn sm" id="rvmin">🌙 Minuit</button>' : ""}</div>
+        <div data-ri="heure">${info("heure")}</div>
         ${nb("decl", "Déclenchement", [["heure", "⏰ Heure fixe"], ["bouton", "👆 Bouton"], ["deux", "Les deux"]], "")}
         ${nb("reb", "Compte à rebours plein écran", [[10, "10 s"], [30, "30 s"], [60, "60 s"]], "s")}
         <label class="f" style="margin-top:14px" for="rvmsg">Message</label><input id="rvmsg" data-rt="msg" maxlength="80" value="${E.esc(J.msg)}">
@@ -423,8 +432,8 @@ window.JEUX = (() => {
       <div class="card priv"><b style="font-weight:400">Pendant la soirée</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Révéler, Pause, +5 min, Masquer et Re-flouter sont sur la télécommande. Tu es le seul à voir les photos avant l'heure.</small><a class="btn sm" target="_blank" href="/album/telecommande.html?g=${encodeURIComponent(E.G)}&t=${encodeURIComponent((j.fiche || {}).titre || "")}">📱 Télécommande</a></div>`;
       wireChoix(E, j, "revel"); back(); const m = document.getElementById("rvmin"); m && (m.onclick = () => maj("heure", minuit())); };
     const maj = (k, v) => { J[k] = v; sv.later(); const y = scrollY; draw(); scrollTo(0, y); };
-    app.onclick = e => { const b = e.target.closest("[data-rk]"); if(!b) return; const k = b.dataset.rk, v = b.dataset.rv; maj(k, typeof RVD[k] === "boolean" ? v === "true" : typeof RVD[k] === "number" ? +v : v); };
-    app.onchange = e => { const d = e.target.dataset; if(d.rn){ const n = Math.max(0, Math.floor(+e.target.value || 0)); if(e.target.value !== "") maj(d.rn, typeof RVD[d.rn] === "number" ? n : String(n)); } else if(d.rd) maj(d.rd, e.target.value); };
+    app.onclick = e => { const q = e.target.closest("[data-rj]"); if(q){ maj(q.dataset.rj, jourFete(q.dataset.rj)); return; } const b = e.target.closest("[data-rk]"); if(!b) return; const k = b.dataset.rk, v = b.dataset.rv; maj(k, typeof RVD[k] === "boolean" ? v === "true" : typeof RVD[k] === "number" ? +v : v); };
+    app.onchange = e => { const d = e.target.dataset; if(d.rn){ const n = Math.max(0, Math.floor(+e.target.value || 0)); if(e.target.value !== "") maj(d.rn, typeof RVD[d.rn] === "number" ? n : String(n)); } else if(d.rd){ J[d.rd] = e.target.value; sv.later(); infos(); } };
     app.oninput = e => { if(e.target.dataset.rt){ J.msg = e.target.value; sv.later(); } };
     draw();
   }
