@@ -1340,7 +1340,26 @@ async function propAdd(){
   if(!confirm("Ajouter " + ids.length + " photo" + (ids.length > 1 ? "s" : "") + " au Best of ?\n\nLes étoiles déjà mises ne changent pas. Gardez cette page ouverte jusqu'à la fin ; en cas de coupure, touchez à nouveau le bouton pour reprendre.")) return;
   PROP.run = true; b.disabled = true; const faits = propFaits(), t0 = Date.now(); let ok = 0, err = null, wl = null;
   try{ wl = await navigator.wakeLock.request("screen"); }catch(e){}
-  for(const id of ids){
+  const note = L => { L.forEach(id => faits.add(id)); store.set(propKey(), JSON.stringify([...faits])); };
+  /* d'abord par lots (une demande pour 25 photos) ; script Google pas encore mis à jour : une par une, comme avant */
+  let un = false, i = 0, ratés = 0;
+  while(i < ids.length && !un && !err){
+    if(BO.role !== "admin"){ err = new Error("déconnecté"); break; }
+    const lot = ids.slice(i, i + 25);
+    st.textContent = "Ajout " + (i + 1) + " à " + (i + lot.length) + " sur " + ids.length + "…";
+    try{
+      const j = await boSend({ action: "bestlot", ids: lot }); if(!BO.pending) boApply(j);
+      const F = new Set([...(j.faits || []), ...(j.refus || [])]), manque = lot.filter(id => !F.has(id));
+      if(manque.length) throw new Error(manque.length + " photo(s) en attente");
+      note(lot); ok += (j.faits || []).length; i += lot.length; ratés = 0;
+    }catch(e){
+      const m = String(e && e.message);
+      if(m === "action") un = true;
+      else if(m === "pw" || ++ratés > 2) err = e;
+      else await new Promise(z => setTimeout(z, 2000 * ratés));
+    }
+  }
+  if(un) for(const id of ids){
     if(BO.role !== "admin"){ err = new Error("déconnecté"); break; }
     if(!favOf(id)){
       const reste = ok ? " · encore " + Math.max(1, Math.round((Date.now() - t0) / ok * (ids.length - ok) / 60000)) + " min environ" : "";
@@ -1351,7 +1370,7 @@ async function propAdd(){
       }
       if(err) break;
     }
-    ok++; faits.add(id); store.set(propKey(), JSON.stringify([...faits]));
+    ok++; note([id]);
   }
   try{ if(wl) wl.release(); }catch(e){}
   PROP.run = false; rebuildBest(); boLabel(); render(); refreshHearts();

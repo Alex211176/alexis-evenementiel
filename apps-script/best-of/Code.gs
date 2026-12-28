@@ -504,6 +504,9 @@ function handle_(req) {
       case 'toggle':
         { const r = toggle_(album, String(req.fileId || ''), !!req.on, !!req.bw);
           if (r.ok) act_(album, { a: req.on ? 'best' : 'unbest', id: String(req.fileId), par: actQui_(role, req), r: role }); return r; }
+      case 'bestlot':   // ★ ajoute toute une liste au Best of en une demande (Alexis)
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return bestLot_(album, req.ids || []);
       case 'swap':   // remplace un favori par une autre version (couleur <-> N&B)
         toggle_(album, String(req.from || ''), false, false);
         { const r = toggle_(album, String(req.to || ''), true, !!req.bw);
@@ -567,13 +570,55 @@ function bestFolder_(album, create) {
 function state_(album) {
   const f = bestFolder_(album, false);
   if (!f) return { bestId: '', favs: [], bw: [] };
-  const favs = [], bw = [];
-  const it = f.getFilesByType(MimeType.SHORTCUT);
-  while (it.hasNext()) {
-    const s = it.next(); const t = s.getTargetId(); if (!t) continue;
-    favs.push(t); if (s.getDescription() === 'bw') bw.push(t);
+  return bestEtat_(f.getId(), bestListe_(f));
+}
+function bestEtat_(id, L) { return { bestId: id, favs: L.map(s => s.cible), bw: L.filter(s => s.desc === 'bw').map(s => s.cible) }; }
+
+/** Raccourcis du Best of lus en une seule demande à Drive (un par un, chaque étoile prenait plus de 10 s) ; secours : l'ancienne lecture. */
+function bestListe_(best) {
+  try {
+    const out = []; let pt = '';
+    do {
+      const r = UrlFetchApp.fetch(RV_API + '?pageSize=1000&q=' + encodeURIComponent("'" + best.getId() + "' in parents and trashed = false and mimeType = 'application/vnd.google-apps.shortcut'") +
+        '&fields=' + encodeURIComponent('nextPageToken,files(id,description,shortcutDetails(targetId))') + (pt ? '&pageToken=' + encodeURIComponent(pt) : ''), { headers: rvH_(), muteHttpExceptions: true });
+      if (r.getResponseCode() !== 200) throw new Error('drive ' + r.getResponseCode());
+      const j = JSON.parse(r.getContentText()); pt = j.nextPageToken || '';
+      (j.files || []).forEach(f => { const t = f.shortcutDetails && f.shortcutDetails.targetId; if (t) out.push({ id: f.id, cible: t, desc: f.description || '' }); });
+    } while (pt);
+    return out;
+  } catch (e) { console.warn('best of', e); }
+  const out = [], it = best.getFilesByType(MimeType.SHORTCUT);
+  while (it.hasNext()) { const s = it.next(), t = s.getTargetId(); if (t) out.push({ id: s.getId(), cible: t, desc: s.getDescription() || '' }); }
+  return out;
+}
+
+/** Ajoute jusqu'à 50 photos au Best of (raccourcis, aucune copie). Relecture avant chaque passage : jamais deux raccourcis vers la même photo. */
+function bestLot_(album, ids) {
+  ids = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
+  if (!ids.length || ids.length > 50 || ids.some(x => !/^[\w-]{10,}$/.test(x))) return { ok: false, error: 'liste' };
+  const dossiers = { [album]: 1 }, it = DriveApp.getFolderById(album).getFolders(); while (it.hasNext()) dossiers[it.next().getId()] = 1;
+  const infos = UrlFetchApp.fetchAll(ids.map(id => ({ url: RV_API + '/' + id + '?fields=' + encodeURIComponent('id,name,mimeType,trashed,parents'), headers: rvH_(), muteHttpExceptions: true })));
+  const bons = [], refus = [];
+  infos.forEach((r, i) => {
+    const c = r.getResponseCode(); if (c !== 200) { if (c === 404) refus.push(ids[i]); return; }   // autre erreur : passagère, la page redemandera
+    const f = JSON.parse(r.getContentText());
+    (!f.trashed && /^image\//.test(f.mimeType || '') && (f.parents || []).some(p => dossiers[p]) ? bons : refus).push(f.id === ids[i] ? f : ids[i]);
+  });
+  const best = bestFolder_(album, true), bid = best.getId(); let L = bestListe_(best);
+  const avant = {}; L.forEach(s => { avant[s.cible] = 1; });
+  for (let k = 0; k < 3; k++) {
+    const la = {}; L.forEach(s => { la[s.cible] = 1; });
+    const reste = bons.filter(f => !la[f.id]); if (!reste.length) break;
+    if (k) Utilities.sleep(1500 * k);
+    for (let i = 0; i < reste.length; i += 10) UrlFetchApp.fetchAll(reste.slice(i, i + 10).map(f => ({ url: RV_API + '?fields=id', method: 'post', contentType: 'application/json', headers: rvH_(), muteHttpExceptions: true,
+      payload: JSON.stringify({ name: f.name, mimeType: 'application/vnd.google-apps.shortcut', parents: [bid], shortcutDetails: { targetId: f.id } }) })))
+      .forEach(r => { if (r.getResponseCode() >= 300) console.warn('raccourci', r.getResponseCode(), r.getContentText().slice(0, 200)); });
+    L = bestListe_(best);
   }
-  return { bestId: f.getId(), favs: favs, bw: bw };
+  const mis = {}; L.forEach(s => { mis[s.cible] = 1; });
+  const neufs = bons.filter(f => mis[f.id] && !avant[f.id]).map(f => f.id);
+  if (neufs.length) act_(album, neufs.map(id => ({ a: 'best', id: id, par: 'Alexis', r: 'admin' })));
+  return { ok: true, faits: ids.filter(id => mis[id]), refus: refus.map(x => x.id || x), ...bestEtat_(bid, L) };
 }
 
 /** La photo doit appartenir à l'album (directement ou dans un de ses sous-dossiers). */
@@ -596,9 +641,7 @@ function toggle_(album, fileId, on, bw) {
   if (!file) return { ok: false, error: 'hors album' };
   const best = bestFolder_(album, on);
   if (best) {
-    const it = best.getFilesByType(MimeType.SHORTCUT);
-    const existing = [];
-    while (it.hasNext()) { const s = it.next(); if (s.getTargetId() === fileId) existing.push(s); }
+    const existing = bestListe_(best).filter(s => s.cible === fileId).map(s => DriveApp.getFileById(s.id));
     if (on && !existing.length) {
       const sc = DriveApp.createShortcut(fileId);
       sc.moveTo(best);
@@ -2051,7 +2094,7 @@ function actFile_(album, create) { const a = DriveApp.getFolderById(album).getFo
 function actQui_(role, req) { return role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Les clients'); }
 function act_(album, e) {
   try { const f = actFile_(album, true); let L = []; try { L = JSON.parse(f.getBlob().getDataAsString()) || []; } catch (x) {}
-    L.push(Object.assign({ t: Date.now() }, e)); f.setContent(JSON.stringify(L.slice(-3000))); } catch (err) { console.warn('activite', err); }
+    [].concat(e).forEach(x => L.push(Object.assign({ t: Date.now() }, x))); f.setContent(JSON.stringify(L.slice(-3000))); } catch (err) { console.warn('activite', err); }
 }
 const ACT_PUB = { like: 1, unlike: 1, best: 1, unbest: 1, swap: 1, com: 1, win: 1, unwin: 1 }, ACT_PUBJ = { 'retouche': 1, 'retouche invité gardée': 1, 'couverture choisie': 1 };
 function actGet_(album, full) {
