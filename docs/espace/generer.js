@@ -4,7 +4,7 @@
    mesurée sur la bibliothèque et notée ci-dessous en pixels du modèle (1200×1800 ou 1800×1200).
      slots : cases photo · rond : médaillon qui mord sur la photo · zones : ancien titre et ancienne 2e ligne · temoin : décor voisin sans texte
      dedans : rayon intérieur du médaillon, repeint s'il laisse voir la photo d'exemple
-     place : où écrire (centre, largeur, hauteur, taille maxi, R = rayon utile d'un médaillon) · flou : voile « fond uni »
+     place : où écrire (centre, largeur, hauteur, taille maxi, R = rayon utile d'un médaillon, ligne = réticence à passer à la ligne) · flou : voile « fond uni »
      bords : message promotionnel, [position de son axe, taille des lettres] pour g(auche), d(roite), h(aut), b(as), quand il y a la place */
 window.GENTPL = (() => {
   const CDN = "https://lumasoft-op.b-cdn.net/booth_apps/assets/overlays";
@@ -19,7 +19,7 @@ window.GENTPL = (() => {
       bords: { g: [78, 32], d: [1122, 32], h: [74, 32] } },
     "4x6-landscape-1photo": { l: "Paysage · 1 photo", W: 1800, H: 1200, slots: [[231, 95, 1334, 860]],
       zones: [[640, 1018, 520, 94], [640, 1112, 520, 56]], temoin: [[660, 1002, 480, 14], [660, 1172, 480, 22]],
-      place: { x: 900, y: 1092, w: 470, h: 118, px: 84 }, flou: [900, 1090, 360, 92],
+      place: { x: 900, y: 1092, w: 490, h: 118, px: 84, ligne: .25 }, flou: [900, 1090, 360, 92],
       bords: { g: [94, 34], d: [1706, 34], h: [29, 22], b: [1176, 20] } },
     "4x6-landscape-3photo": { l: "Paysage · 3 photos", W: 1800, H: 1200, slots: [[153, 98, 704, 454], [943, 98, 704, 454], [153, 648, 704, 454]],
       zones: [[1020, 755, 550, 125], [1040, 912, 510, 80]], temoin: [[1060, 728, 470, 26], [1060, 1000, 470, 24]],
@@ -143,7 +143,7 @@ window.GENTPL = (() => {
       for(let px = A.px; px >= 14; px -= 2){ const pt = px * k, ps = s ? Math.max(Math.min(px * .46, A.px * .42), 30) : 0, ht = px * IL * L.length, sup = s ? px * (pol.bas || 0) : 0, H = ht + sup + (s ? ps * 1.5 : 0); if(H > A.h) continue;
         const R = L.map((x, i) => ({ t: x, p: pol, px: pt, w: w[i] * pt, y: -H / 2 + px * IL * (i + .5) })); if(s) R.push({ t: s, p: P2, px: ps, w: l2 * ps, y: -H / 2 + ht + sup + ps * .95, s: 1 });
         const tient = r => { const max = A.R ? 2 * Math.sqrt(Math.max(0, A.R ** 2 - (Math.abs(r.y) + r.px * .3) ** 2)) : A.w; if(r.w <= max) return true; if(!r.s || max < 80) return false; r.px *= max / r.w; return r.px >= 18; };
-        if(!R.every(tient)) continue; const note = px * (1 - .07 * (L.length - 1) - .12 * L.slice(0, -1).filter(x => /(^|\s)(\d+|l[ea]s?|d[eu]s?|et|à|au|aux|en|un|une|&)$/i.test(x)).length);   // on évite de couper « 40 / ans » ou « de / Julie »
+        if(!R.every(tient)) continue; const note = px * (1 - (A.ligne || .07) * (L.length - 1) - .12 * L.slice(0, -1).filter(x => /(^|\s)(\d+|l[ea]s?|d[eu]s?|et|à|au|aux|en|un|une|&)$/i.test(x)).length);   // on évite de couper « 40 / ans » ou « de / Julie »
         if(!best || note > best.note) best = { note, R }; break; } });
     return best ? best.R : []; }
   function ecrire(g, P, o){
