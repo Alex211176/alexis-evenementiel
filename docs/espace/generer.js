@@ -1,19 +1,21 @@
 /* ✨ Générer un fond photobooth depuis un modèle LumaBooth (Alexis seulement) : l'ancien texte est effacé, celui de l'événement
    est écrit à la place, la case photo devient verte → même fond qu'un import à la main (action tplput).
    Pour un format donné, tous les modèles ont la même géométrie (cases photo, place du texte : médaillon rond, bandeau ou cadre),
-   mesurée sur la bibliothèque et notée ci-dessous en pixels du modèle (1200×1800 ou 1800×1200).
+   mesurée sur la bibliothèque et notée ci-dessous en pixels du modèle.
+     tourne : texte à la verticale dans le modèle ; tout se fait (et se note ici) sur l'image couchée d'un quart de tour, redressée à la fin
      slots : cases photo · rond : médaillon qui mord sur la photo · zones : ancien titre et ancienne 2e ligne · temoin : décor voisin sans texte
-     dedans : rayon intérieur du médaillon, repeint s'il laisse voir la photo d'exemple
+     a : angles où son bord se voit hors de la photo
+     dedans : son intérieur, repeint s'il laisse voir la photo d'exemple [rayon, demi-largeur testée, puis où prendre la couleur : décalage et hauteur sous la photo]
      place : où écrire (centre, largeur, hauteur, taille maxi, R = rayon utile d'un médaillon, ligne = réticence à passer à la ligne) · flou : voile « fond uni »
      bords : message promotionnel, [position de son axe, taille des lettres] pour g(auche), d(roite), h(aut), b(as), quand il y a la place */
 window.GENTPL = (() => {
   const CDN = "https://lumasoft-op.b-cdn.net/booth_apps/assets/overlays";
   const FORMATS = {
-    "4x6-portrait-1photo": { l: "Portrait · 1 photo", W: 1200, H: 1800, slots: [[120, 115, 960, 960]], rond: { x: 600, y: 1375, r: 345, a: 35 },
+    "4x6-portrait-1photo": { l: "Portrait · 1 photo", W: 1200, H: 1800, slots: [[120, 115, 960, 960]], rond: { x: 600, y: 1375, r: 345, a: [-35, 215] },
       zones: [[320, 1315, 560, 135], [350, 1452, 500, 85]], temoin: [[430, 1230, 340, 80], [430, 1550, 340, 40]],
       place: { x: 600, y: 1420, w: 430, h: 300, px: 104, R: 222 }, flou: [600, 1425, 290, 150],
       bords: { g: [40, 26], d: [1160, 26], h: [38, 26], b: [1764, 26] } },
-    "4x6-portrait-1photo-bottom": { l: "Portrait · 1 photo (bas)", W: 1200, H: 1800, slots: [[193, 183, 814, 1264]], rond: { x: 600, y: 1500, r: 270, a: 0, dedans: 212 },
+    "4x6-portrait-1photo-bottom": { l: "Portrait · 1 photo (bas)", W: 1200, H: 1800, slots: [[193, 183, 814, 1264]], rond: { x: 600, y: 1500, r: 270, a: [0, 180], dedans: [212, 120, 92, 70] },
       zones: [[370, 1445, 460, 105], [400, 1562, 400, 66]], temoin: [[480, 1375, 240, 65], [480, 1640, 240, 30]],
       place: { x: 600, y: 1532, w: 340, h: 240, px: 82, R: 176 }, flou: [600, 1530, 230, 120],
       bords: { g: [78, 32], d: [1122, 32], h: [74, 32] } },
@@ -40,7 +42,15 @@ window.GENTPL = (() => {
     "2x6-strip-4photo": { l: "Bandeau · 4 photos", W: 600, H: 1800, slots: [[51, 43, 498, 322], [51, 423, 498, 322], [51, 803, 498, 322], [51, 1183, 498, 322]],
       zones: [[100, 1592, 400, 88], [130, 1682, 340, 46]], temoin: [[140, 1584, 320, 7], [140, 1730, 320, 8]],
       place: { x: 300, y: 1661, w: 320, h: 136, px: 62 }, flou: [300, 1661, 210, 85],
-      bords: { g: [27, 20], d: [573, 20] } } };
+      bords: { g: [27, 20], d: [573, 20] } },
+    "4x6-portrait-3photo": { l: "Portrait · 3 photos", tourne: 1, W: 1800, H: 1200, slots: [[1235, 257, 443, 686], [698, 257, 443, 686], [161, 257, 443, 686]],
+      zones: [[620, 985, 610, 115], [740, 1105, 360, 75]], temoin: [[1240, 1000, 70, 150], [530, 1000, 70, 150]],
+      place: { x: 922, y: 1083, w: 900, h: 190, px: 112 }, flou: [922, 1083, 480, 108],
+      bords: { g: [118, 34], h: [1750, 30], b: [68, 32] } },
+    "square-1photo": { l: "Carré · 1 photo", W: 1200, H: 1200, slots: [[88, 83, 1016, 1016]], rond: { x: 990, y: 988, r: 192, a: [-50, 140], dedans: [146, 55, 8, 14] },
+      zones: [[825, 940, 330, 88], [870, 1058, 240, 48]], temoin: [[910, 900, 160, 38], [930, 1110, 120, 12]],
+      place: { x: 990, y: 1008, w: 230, h: 168, px: 60, R: 118 }, flou: [990, 1010, 155, 90],
+      bords: { g: [46, 24], d: [1154, 24], h: [42, 24] } } };
   const PROMO = "Offert par Alexis Événementiel - 06-18-85-58-92", BORDS = { g: "Gauche", d: "Droite", h: "Haut", b: "Bas" };
   const POLICES = { chic: { l: "Élégante", f: "Playfair Display", w: 600 }, manus: { l: "Manuscrite", f: "Great Vibes", w: 400, k: 1.25, bas: .3 }, moderne: { l: "Moderne", f: "Montserrat", w: 600, k: .85 },
     retro: { l: "Rétro", f: "Lobster", w: 400, k: 1.05 }, ludique: { l: "Ludique", f: "Fredoka", w: 600 } };
@@ -96,9 +106,9 @@ window.GENTPL = (() => {
 
   /* bord exact du médaillon (portrait) : le cercle où l'image change le plus, mesuré sous la case photo */
   function medaillon(g, F){
-    const { x, y, r, a: A } = F.rond, X = x - 400, Y = y - (A ? 245 : 60), W = 800, H = F.H - Y, d = g.getImageData(X, Y, W, H).data, L = (a, b) => { const i = (Math.min(H - 1, Math.round(b) - Y) * W + Math.round(a) - X) * 4; return d[i] + d[i + 1] + d[i + 2]; };
+    const { x, y, r, a: A } = F.rond, d = g.getImageData(0, 0, F.W, F.H).data, L = (a, b) => { const i = (Math.min(F.H - 1, Math.round(b)) * F.W + Math.min(F.W - 1, Math.round(a))) * 4; return d[i] + d[i + 1] + d[i + 2]; };
     const N = []; let bv = 0;
-    for(let cy = y - 10; cy <= y + 10; cy += 2) for(let rr = r - 18; rr <= r + 14; rr++){ let s = 0; for(let a = -A; a <= 180 + A; a += 4){ const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180); s += Math.min(150, Math.abs(L(x + (rr + 3) * u, cy + (rr + 3) * v) - L(x + (rr - 3) * u, cy + (rr - 3) * v))); }
+    for(let cy = y - 10; cy <= y + 10; cy += 2) for(let rr = r - 18; rr <= r + 14; rr++){ let s = 0; for(let a = A[0]; a <= A[1]; a += 4){ const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180); s += Math.min(150, Math.abs(L(x + (rr + 3) * u, cy + (rr + 3) * v) - L(x + (rr - 3) * u, cy + (rr - 3) * v))); }
       N.push({ s, x, y: cy, r: rr }); bv = Math.max(bv, s); }
     return N.filter(n => n.s >= bv * .75).sort((a, b) => b.r - a.r || b.s - a.s)[0]; }   // l'anneau a souvent plusieurs filets : on veut le bord extérieur
 
@@ -107,13 +117,13 @@ window.GENTPL = (() => {
   /* prépare un modèle : image d'origine, version sans texte, couleurs du texte, médaillon */
   async function preparer(slug, code){
     const F = FORMATS[code], im = await lireImage(CDN + "/" + encodeURIComponent(slug) + "/photo-layout-" + code + "_preview.jpg");
-    const c = document.createElement("canvas"); c.width = F.W; c.height = F.H; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, F.W, F.H);
+    const c = document.createElement("canvas"); c.width = F.W; c.height = F.H; const g = c.getContext("2d", { willReadFrequently: true }); if(F.tourne){ g.translate(F.W, 0); g.rotate(Math.PI / 2); g.drawImage(im, 0, 0, F.H, F.W); g.setTransform(1, 0, 0, 1, 0, 0); } else g.drawImage(im, 0, 0, F.W, F.H);
     const T = F.zones.map((z, i) => couleurTexte(g, i ? [Math.round(z[0] + z[2] * .2), z[1], Math.round(z[2] * .6), z[3]] : z, F.temoin)), rond = F.rond ? medaillon(g, F) : null;
     if(T[1].sur < .008) T[1] = T[0];
     F.zones.forEach((z, i) => effacer(g, z, T[i].c));
     /* médaillon transparent posé sur la photo : on verrait la photo d'exemple au travers → intérieur repeint de sa couleur */
-    if(rond && F.rond.dedans){ const b = F.slots[0][1] + F.slots[0][3] - 2, L = y => moy(g, rond.x - 120, y, 240, 3), h = L(b - 9), k = L(b + 7);
-      if(h.reduce((n, v, i) => n + Math.abs(v - k[i]), 0) > 60){ const R = F.rond.dedans, f = moy(g, rond.x - 90, b + 90, 180, 70).map(Math.round).join(","), gr = g.createRadialGradient(rond.x, rond.y, R * .9, rond.x, rond.y, R); gr.addColorStop(0, `rgb(${f})`); gr.addColorStop(1, `rgba(${f},0)`); g.fillStyle = gr; g.beginPath(); g.arc(rond.x, rond.y, R, 0, 7); g.fill(); } }
+    if(rond && F.rond.dedans){ const [R, l, dy, h] = F.rond.dedans, b = F.slots[0][1] + F.slots[0][3] - 2, L = y => moy(g, rond.x - l, y, 2 * l, 3), u = L(b - 9), v = L(b + 7);
+      if(u.reduce((n, k, i) => n + Math.abs(k - v[i]), 0) > 60){ const f = moy(g, rond.x - l * .75, b + dy, l * 1.5, h).map(Math.round).join(","), gr = g.createRadialGradient(rond.x, rond.y, R * .9, rond.x, rond.y, R); gr.addColorStop(0, `rgb(${f})`); gr.addColorStop(1, `rgba(${f},0)`); g.fillStyle = gr; g.beginPath(); g.arc(rond.x, rond.y, R, 0, 7); g.fill(); } }
     /* texte trop pâle sur ce fond (certains modèles) : on prend la couleur la plus lisible */
     const A = F.place, fond = lum(moy(g, A.x - 150, A.y - A.h / 3, 300, A.h * .66)), lit = c => { const a = lum(c); return (Math.max(a, fond) + .05) / (Math.min(a, fond) + .05); };
     const coul = T.map(t => lit(t.c) >= 2.4 ? t.c : T.map(u => u.c).concat([[30, 26, 24], [255, 255, 255]]).find(u => lit(u) >= 4) || t.c);
@@ -131,7 +141,10 @@ window.GENTPL = (() => {
         if(Q && (x + a - Q.x) ** 2 + (y + b - Q.y) ** 2 < Q.r * Q.r) d[i + 1] = Math.min(d[i + 1], Math.max(d[i], d[i + 2]) + 45);   // médaillon : reste par-dessus la photo (ses verts ne doivent pas être pris pour la case)
         else { d[i] = d[i + 2] = 0; d[i + 1] = 255; } }
       g.putImageData(im, x, y); });
-    return c; }
+    if(!F.tourne) return c;
+    const t = document.createElement("canvas"), k = t.getContext("2d"); t.width = F.H; t.height = F.W; k.translate(0, F.W); k.rotate(-Math.PI / 2); k.drawImage(c, 0, 0); return t; }
+  /* cases photo du fond fini, en fractions de l'image redressée */
+  const casesDe = F => F.slots.map(([x, y, w, h]) => (F.tourne ? [y / F.H, (F.W - x - w) / F.W, h / F.H, w / F.W] : [x / F.W, y / F.H, w / F.W, h / F.H]).map(v => +v.toFixed(4)));
   /* mise en ligne automatique : toutes les coupures possibles entre les mots (1 à 3 lignes) sont essayées, on garde celle qui permet
      les plus grandes lettres dans la place du format. Un retour à la ligne tapé à la main est respecté. */
   function coupures(t){ const L = t.split("\n").map(x => x.trim()).filter(Boolean); if(L.length > 1) return [L]; const m = (L[0] || "").replace(/\s+([!?:;»]+)/g, "\u00a0$1").replace(/«\s+/g, "«\u00a0").split(/[ \t]+/), out = [[m.join(" ")]];
@@ -140,7 +153,7 @@ window.GENTPL = (() => {
   function miseEnLigne(g, F, t, s, pol){
     const A = F.place, IL = 1.12, k = pol.k || 1, larg = (x, p) => { g.font = p.w + " 100px '" + p.f + "'"; return g.measureText(x).width / 100; }, P2 = { f: POLICE2, w: 500 }, l2 = s ? larg(s, P2) : 0; let best = null;
     coupures(t).forEach(L => { const w = L.map(x => larg(x, pol));
-      for(let px = A.px; px >= 14; px -= 2){ const pt = px * k, ps = s ? Math.max(Math.min(px * .46, A.px * .42), 30) : 0, ht = px * IL * L.length, sup = s ? px * (pol.bas || 0) : 0, H = ht + sup + (s ? ps * 1.5 : 0); if(H > A.h) continue;
+      for(let px = A.px; px >= 14; px -= 2){ const pt = px * k, ps = s ? Math.max(Math.min(px * .46, A.px * .42), Math.min(30, A.px * .4)) : 0, ht = px * IL * L.length, sup = s ? px * (pol.bas || 0) : 0, H = ht + sup + (s ? ps * 1.5 : 0); if(H > A.h) continue;
         const R = L.map((x, i) => ({ t: x, p: pol, px: pt, w: w[i] * pt, y: -H / 2 + px * IL * (i + .5) })); if(s) R.push({ t: s, p: P2, px: ps, w: l2 * ps, y: -H / 2 + ht + sup + ps * .95, s: 1 });
         const tient = r => { const max = A.R ? 2 * Math.sqrt(Math.max(0, A.R ** 2 - (Math.abs(r.y) + r.px * .3) ** 2)) : A.w; if(r.w <= max) return true; if(!r.s || max < 80) return false; r.px *= max / r.w; return r.px >= 18; };
         if(!R.every(tient)) continue; const note = px * (1 - (A.ligne || .07) * (L.length - 1) - .12 * L.slice(0, -1).filter(x => /(^|\s)(\d+|l[ea]s?|d[eu]s?|et|à|au|aux|en|un|une|&)$/i.test(x)).length);   // on évite de couper « 40 / ans » ou « de / Julie »
@@ -158,11 +171,11 @@ window.GENTPL = (() => {
   /* message promotionnel le long d'un bord, sur une pastille claire ou sombre selon le décor : toujours lisible */
   const bordDe = (F, b) => F.bords[b] ? b : "g";
   function promo(g, P, o){
-    const { F } = P, t = String(o.promo).trim(), b = bordDe(F, o.bord), vert = b === "g" || b === "d", [pos, base] = F.bords[b], L = vert ? F.H : F.W; if(!t) return;
+    const { F } = P, t = String(o.promo).trim(), b = bordDe(F, o.bord), vert = (b === "g" || b === "d") !== !!F.tourne, [pos, base] = F.bords[b], L = vert ? F.H : F.W; if(!t) return;
     let px = base * (o.zp || 1); g.save(); g.font = "600 " + px + "px '" + POLICE2 + "'"; let w = g.measureText(t).width; const max = L - 90 - px; if(w > max){ px *= max / w; w = max; g.font = "600 " + px + "px '" + POLICE2 + "'"; }
     const e = px * .85, clair = lum(vert ? moy(P.net.getContext("2d"), Math.max(0, pos - 12), L / 2 - w / 2, 24, w) : moy(P.net.getContext("2d"), L / 2 - w / 2, Math.max(0, pos - 12), w, 24)) > .35;
     const c = Math.max(e + 6, Math.min((vert ? F.W : F.H) - e - 6, pos));   // en grand, la pastille reste dans l'image
-    g.translate(vert ? c : L / 2, vert ? L / 2 : c); if(vert) g.rotate(b === "g" ? -Math.PI / 2 : Math.PI / 2);
+    g.translate(vert ? c : L / 2, vert ? L / 2 : c); if(vert) g.rotate(b === "g" && !F.tourne ? -Math.PI / 2 : Math.PI / 2);
     const l = w + px * 1.4; g.fillStyle = clair ? "rgba(255,255,255,.78)" : "rgba(0,0,0,.6)"; g.beginPath(); g.moveTo(-l / 2 + e, -e); g.arcTo(l / 2, -e, l / 2, e, e); g.arcTo(l / 2, e, -l / 2, e, e); g.arcTo(-l / 2, e, -l / 2, -e, e); g.arcTo(-l / 2, -e, l / 2, -e, e); g.closePath(); g.fill();
     g.fillStyle = clair ? "#1e1a18" : "#fff"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(t, 0, px * .35); g.restore(); }
   /* « titre · suite » → grand titre et petite ligne ; une date en fin de texte devient aussi la petite ligne */
@@ -210,10 +223,10 @@ window.GENTPL = (() => {
     ov.onclick = async e => { if(e.target.closest("[data-x]")) return fermer(); if(e.target.closest("[data-co]")){ o.coul = ""; return montrer(); }
       if(e.target.closest("[data-ta]")){ o.zt = o.zs = 1; ["#gtz", "#gts"].forEach(k => { q(k).value = 100; q(k).nextElementSibling.value = "100 %"; }); return montrer(); }
       if(!e.target.closest("[data-ok]") || !P) return; ok.disabled = true; st.textContent = "⏳ Enregistrement…"; const Q = P;
-      try{ await prete(); const F = Q.F, c = dessiner(Q, { ...avecPromo(), vert: true }), data = c.toDataURL("image/jpeg", .94).split(",")[1], slots = F.slots.map(z => [z[0] / F.W, z[1] / F.H, z[2] / F.W, z[3] / F.H].map(v => +v.toFixed(4)));
-        const x = await E.call(Object.assign({ action: "tplput", album: E.G, pw: E.pw, nom: (t.name + " - " + F.l).slice(0, 60), mime: "image/jpeg", w: F.W, h: F.H, slots, data }, Q.rond ? { pp: 1 } : {}));
+      try{ await prete(); const F = Q.F, c = dessiner(Q, { ...avecPromo(), vert: true }), data = c.toDataURL("image/jpeg", .94).split(",")[1], slots = casesDe(F);
+        const x = await E.call(Object.assign({ action: "tplput", album: E.G, pw: E.pw, nom: (t.name + " - " + F.l).slice(0, 60), mime: "image/jpeg", w: c.width, h: c.height, slots, data }, Q.rond ? { pp: 1 } : {}));
         if(!x.ok) throw new Error(x.error); fini(x.tpl || []); st.textContent = "✓ Fond « " + F.l + " » ajouté. Tu peux faire un autre format, ou fermer."; E.toast("✓ Fond ajouté"); }
       catch(err){ st.textContent = "Non enregistré (" + (err.message || err) + "). Réessaie."; } if(P) ok.disabled = false; };
     document.body.appendChild(ov); document.body.style.overflow = "hidden"; ap.style.top = ov.firstElementChild.offsetHeight + "px"; charger(); }
-  return { ouvrir, possible, preparer, dessiner, polices, texteDepart, couper, FORMATS, POLICES };
+  return { ouvrir, possible, preparer, dessiner, casesDe, polices, texteDepart, couper, FORMATS, POLICES };
 })();
