@@ -90,6 +90,17 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 #chP{margin-top:10px;font-size:16px}#chW[hidden],#chP[hidden]{display:none}
 #somm .nv,#sommF .nv{position:absolute;top:-7px;left:14px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#c62f2f;color:#fff;font:500 12px/19px Jost,system-ui,sans-serif;text-align:center}
 
+/* 👋 mot d'accueil d'Alexis */
+.acc{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+.acc .bo{display:flex;flex-direction:column;width:100%;max-width:460px;max-height:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+.acc .tx{overflow-y:auto;overscroll-behavior:contain;padding:22px 20px 14px;text-align:left}
+.acc h2{font:400 34px/1.1 Cormorant,Georgia,serif;margin:0}.acc p{font-size:16px;line-height:1.45;margin:8px 0 0}
+.acc ul{list-style:none;margin:12px 0 0;padding:0}.acc li button{display:flex;gap:12px;align-items:flex-start;width:100%;min-height:48px;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:300 15px/1.35 Jost,system-ui,sans-serif;text-align:left;cursor:pointer}
+.acc li i{flex:none;width:30px;font-style:normal;font-size:24px;line-height:1.2;text-align:center}.acc li b{display:block;font-size:17px;font-weight:500}
+.acc .tx:focus{outline:none}.acc .ev{font:italic 400 21px/1.3 Cormorant,Georgia,serif;color:var(--soft);margin:2px 0 0}
+.acc .si{font:italic 400 24px/1.2 Cormorant,Georgia,serif}
+.acc .pi{border-top:1px solid var(--line);padding:6px 20px 16px}.acc .pi label{display:flex;gap:10px;align-items:center;min-height:44px;margin:0;font-size:15px;color:var(--ink);cursor:pointer}.acc .pi input{width:22px;height:22px;flex:none;margin:0}.acc .pi .btn{margin-top:4px}
+.acc button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:grid;grid-template-rows:1fr auto;padding:12px}
 .lb img{max-width:100%;max-height:100%;margin:auto;object-fit:contain;align-self:center}
 .lb .r{display:flex;gap:10px;justify-content:center;padding:10px}.lb .btn{width:auto;margin:0;background:#fff;color:#111;border-color:#fff}.lb .btn.alt{background:transparent;color:#fff;border-color:#666}
@@ -552,6 +563,41 @@ function onglets(){
     if(a.dataset.go) return va(a.dataset.go);
     if($("ps") && $("go").disabled){ e.preventDefault(); window.open(a.href, "_blank"); } });   // envoi de photos en cours : le chat s'ouvre à côté, sans couper l'envoi
 }
+/* ---------- 👋 Le mot d'accueil d'Alexis : à la première visite, il présente ce qui est prévu pour CET événement (les mêmes activités que les onglets, donc que la fiche) ----------
+   Ne s'ouvre pas tout seul sur un lien direct (#…, table des missions, photobooth) ni après la fête. « photographe et vidéaste » seulement si « Photographie » est cochée sur la fiche (chk.photo). Case cochée = il revient à la prochaine visite ; sinon il reste en bas de page. */
+const accTxt = {
+  f: () => { const d = RV.d; if(!d) return ["Envoyer vos photos", "Ajoutez vos photos et vidéos : elles rejoignent l'album de l'événement."];
+    const une = d.max === 1, ph = rvPhase(d); if(ph === "ferme" || ph === "devoile") return ["La révélation des photos", "Les envois sont terminés : tout se passe sur l'écran géant."];
+    return [une ? "Votre photo mystère" : "Vos photos mystère", (une ? "Une seule par personne, alors choisissez-la bien !" : d.max ? d.max + " par personne." : "Autant que vous voulez.") + (ph === "avant" ? " Ouverture " + rvQuand(d.debut, 1) + "." : "")
+      + (une ? " Elle reste floutée" : " Elles restent floutées") + " jusqu'à la grande révélation sur l'écran géant" + (d.t0 && !d.pause ? ", " + rvQuand(d.t0) : "") + "."]; },
+  pbs: () => ["Le photobooth", "Choisissez un cadre et souriez : votre téléphone devient un photobooth." + (window.IMP ? " Vos photos peuvent être imprimées sur place." : "")],
+  dfx: () => ["Les défis photo", "Je vous donne un modèle, à vous de le reproduire. Votez ♥ pour vos préférées."],
+  msx: c => ["Les missions photo", (c.missions.mode === "tables" ? "À relever avec votre table" : "À relever chacun pour soi") + ", en photo ou en courte vidéo, pour marquer des points."],
+  bnx: () => ["Le jeu des binômes", "Retrouvez la personne qui va avec votre étiquette, puis prenez-vous en photo ensemble."],
+  moi: () => ["Où j'apparais", "Un selfie, et la page retrouve les photos où l'on vous voit."],
+  chx: () => ["Le chat", "Discutez avec tous les invités."],
+  voc: () => ["Le livre d'or", "Laissez un mot par écrit, en vocal ou en vidéo."],
+  ptx: c => { const H = c.portrait.hotes; return ["Le portrait-robot", "Dessinez le visage " + (H.length > 1 ? "des personnes fêtées" : (/^[aeiouyhéèêàâîôû]/i.test(H[0].n) ? "d'" : "de ") + H[0].n) + " : il passera sur l'écran."]; },
+  ecx: () => ["Un petit mot", "Écrivez une dédicace : elle défilera sur l'écran géant."]
+};
+function accueil(chk, n){
+  if(FINI) return; const K = "accueil_" + album;
+  const ouvrir = () => {
+    if($("accV")) return; const L = Object.keys(ONG).filter(k => $(k)).sort((a, b) => ONG[a][0] - ONG[b][0]), avant = document.activeElement;
+    const o = document.createElement("div"); o.className = "acc"; o.id = "accV"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-labelledby", "accT");
+    o.innerHTML = `<div class="bo"><div class="tx" tabindex="-1"><h2 id="accT">Bienvenue !</h2>${n.title && n.title !== "Vos photos" ? `<p class="ev">${esc(n.title)}</p>` : ""}
+      <p>Moi, c'est Alexis, ${chk.photo ? "DJ animateur, photographe et vidéaste" : "le DJ animateur"} de l'événement. Voici ce que je vous ai préparé sur cette page :</p>
+      <ul>${L.map(k => { const [t, x] = accTxt[k](chk); return `<li><button type="button" data-go="${k}"><i aria-hidden="true">${k === "f" && RV.d ? "✨" : ONG[k][1]}</i><span><b>${esc(t)}</b>${esc(x)}</span></button></li>`; }).join("")}</ul>
+      <p>${L.length > 1 ? "Faites ce qui vous plaît, dans l'ordre que vous voulez. " : ""}Pour revenir ici plus tard, touchez « 📌 Garder ce lien ».</p><p>Amusez-vous bien !</p><p class="si">Alexis</p></div>
+      <div class="pi"><label><input type="checkbox" id="accR"${store.get(K) === "revoir" ? " checked" : ""}> Revoir ce message la prochaine fois</label><button type="button" class="btn" data-ok>C'est parti !</button></div></div>`;
+    const touche = e => { if(e.key === "Escape") return fermer(); if(e.key !== "Tab") return; const F = [...o.querySelectorAll("button,input")], a = document.activeElement;
+      if(e.shiftKey ? a === F[0] || !F.includes(a) : a === F[F.length - 1]){ e.preventDefault(); F[e.shiftKey ? F.length - 1 : 0].focus(); } };
+    const fermer = () => { store.set(K, $("accR").checked ? "revoir" : "vu"); o.remove(); document.body.style.overflow = ""; document.removeEventListener("keydown", touche); if(avant && avant.focus) avant.focus({ preventScroll: true }); };
+    o.onclick = e => { if(e.target === o || e.target.closest("[data-ok],[data-go]")) fermer(); };   // une activité touchée : l'onglet s'ouvre (écouteur de onglets())
+    document.addEventListener("keydown", touche); document.body.appendChild(o); document.body.style.overflow = "hidden"; o.querySelector(".tx").focus({ preventScroll: true }); };
+  $("accB").hidden = false; $("accB").onclick = ouvrir;
+  if(store.get(K) !== "vu" && !location.hash && !P.get("t") && P.get("pb") !== "1" && !$("pbm")) ouvrir();
+}
 async function form(){
   const chkP = key ? call({ action: "guestcheck", sec: rvSec() }).catch(() => ({ ok: false, error: "réseau" })) : null;   // en même temps que le titre, pas après
   const n = await names(); document.title = "Les photos · " + n.title; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(m) m.content = String(n.title || "Photos fête").slice(0, 24); }   // nom de l'icône sur l'écran d'accueil
@@ -597,7 +643,7 @@ async function form(){
       if(e.target.id === "gardeS") navigator.share({ title: document.title, text: "📸 Envoyer mes photos : " + ici.url + "\n📖 L'album : " + alb.url }).catch(() => {}); };
   })();
   if($("garde")) $("garde").onclick = () => { const g = $("gardeP"); g.hidden = !g.hidden; if(!g.hidden) g.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
-  document.body.insertAdjacentHTML("beforeend", `<p style="text-align:center;font-size:13px;margin:0 0 40px"><a href="/photos/?code=1" style="color:var(--soft)">Un autre événement ? Saisir un code</a></p>`);
+  document.body.insertAdjacentHTML("beforeend", `<p style="text-align:center;margin:0 0 6px"><button type="button" id="accB" hidden style="border:0;background:none;padding:10px;font:inherit;font-size:14px;color:var(--soft);text-decoration:underline;cursor:pointer">👋 Relire le message d'Alexis</button></p><p style="text-align:center;font-size:13px;margin:0 0 40px"><a href="/photos/?code=1" style="color:var(--soft)">Un autre événement ? Saisir un code</a></p>`);
   const rvOn = !FINI && chk.rev && (RV.d = chk.rev, RV.off = 0, rvPhase(chk.rev) !== "libre"); if(!rvOn) RV.d = null;
   if(rvOn) rvForm(); else {
   $("ld").textContent = FINI ? "Vous avez encore des photos ou des vidéos de la fête ? Ajoutez-les : elles rejoindront l'album de l'événement, dans l'onglet « Vos photos »."
@@ -609,6 +655,7 @@ async function form(){
   $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.chat) chat();   /* 💬 le chat reste après la fête, jusqu'à ce qu'Alexis le clôture ; clôturé, il reste lisible */
   if(FINI) store.set(PBK, "");   /* 🗓 après la fête : plus d'animations de la soirée (une icône photobooth sur l'écran d'accueil rouvre la page normale) */
   else { if((chk.tpl || []).length){ pbSection(chk.tpl); if(store.get(PBK)) pbMode(); else chk.tpl.forEach(t => tplImage(t).catch(() => {})); } if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis); }
+  accueil(chk, n);
   if(rvOn) return;
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée

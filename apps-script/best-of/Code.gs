@@ -125,7 +125,7 @@ function handle_(req) {
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, photo: photoOn_(album), defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'guestaudio') return guestAudio_(album, req);
@@ -1562,6 +1562,12 @@ function pbLu_(album) {
   const d = espData_(album); if (!d) return true;
   const P = ((d.fiche || {}).prestations || []); if (P.length) return P.indexOf('Photobooth') >= 0;
   return (d.rep || {}).pb === 'Oui';
+}
+/* 📷 Alexis est aussi photographe de l'événement (« Photographie » sur la fiche) : dit dans son mot d'accueil aux invités ; gardé 2 min */
+function photoOn_(album) {
+  const c = CacheService.getScriptCache(), hit = c.get('phon_' + album); if (hit) return hit === '1';
+  const d = espData_(album) || {}, P = (d.fiche || {}).prestations || [], on = P.length ? P.indexOf('Photographie') >= 0 : (d.rep || {}).photos === 'Oui';
+  c.put('phon_' + album, on ? '1' : '0', 120); return on;
 }
 function livreOn_(album) {
   const d = espData_(album); if (!d) return true;
