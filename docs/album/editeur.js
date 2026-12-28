@@ -887,6 +887,8 @@ const CSS = `
 #ed .stage{position:relative;overflow:hidden;touch-action:none;min-height:0}
 #ed .stage img.avant{position:absolute;inset:0;margin:auto;max-width:calc(100% - 8px);max-height:calc(100% - 8px);display:block;pointer-events:none}
 #ed .stage img.avant~.msg{place-items:end center;color:#fff;text-shadow:0 1px 4px #000,0 0 2px #000}
+#ed .rond{position:absolute;left:0;top:0;border-radius:50%;border:2px solid #fff;background:rgba(255,70,90,.28);box-shadow:0 0 0 1.5px rgba(0,0,0,.6),inset 0 0 0 1px rgba(0,0,0,.45);pointer-events:none;opacity:0;transition:opacity .3s;box-sizing:border-box;z-index:2}
+#ed .rond.on{opacity:1;transition:none}
 #ed .stage canvas{position:absolute;inset:0;margin:auto;max-width:calc(100% - 8px);max-height:calc(100% - 8px);display:block;-webkit-touch-callout:none;-webkit-user-select:none}
 #ed .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ccc;pointer-events:none}
 #ed .tag{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:4px 10px;border-radius:6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;pointer-events:none}
@@ -973,7 +975,7 @@ export async function openEditor(photo){
       <span class="sp"></span>
       <button class="pill ok" data-a="save" disabled>Enregistrer</button>
     </div>
-    <div class="stage"><canvas></canvas><div class="msg">Chargement de la photo en pleine définition…</div><div class="tag" hidden></div><span class="ver" title="Version de l'éditeur">v${A().EDV || ""}</span></div>
+    <div class="stage"><canvas></canvas><div class="msg">Chargement de la photo en pleine définition…</div><div class="tag" hidden></div><div class="rond" aria-hidden="true"></div><span class="ver" title="Version de l'éditeur">v${A().EDV || ""}</span></div>
     <div class="tools"></div>
     <div class="tabs"><button class="tab" data-t="rap" title="Actions rapides">⚡ Rapide</button><button class="tab on" data-t="adj">Ajuster</button><button class="tab" data-t="flt" title="Prédéfinis par thème">Filtres</button><button class="tab" data-t="crop">Recadrer</button><button class="tab" data-t="flou" title="Profondeur de champ : flouter l'arrière-plan">Profondeur</button></div>`;
   document.body.appendChild(root); document.body.style.overflow = "hidden";
@@ -1162,7 +1164,18 @@ export async function openEditor(photo){
       if(!tap){ der = 0; return; } if(n - der < 400 && Math.abs(t.clientX - dx) < 45){ der = 0; e.cancelable && e.preventDefault(); zero(); } else { der = n; dx = t.clientX; } });
     return li;
   };
+  /* ◯ grandeur réelle de la gomme ou du pinceau, montrée sur la photo : au milieu pendant le réglage et le zoom, sous le pointeur d'une souris ou d'un stylet */
+  const rond = root.querySelector(".rond"); let rondT = 0;
+  const pinceauOn = () => ED.tab === "gomme" ? !isRaw() && (ED.gTaille || 18) : ED.tab === "masque" && ((ED.P.masques || [])[ED.mq] || {}).t === "pinceau" && (ED.mTaille || 26);
+  const montreRond = (ms, e) => { clearTimeout(rondT); const R = pinceauOn(); if(!R){ rond.classList.remove("on"); return; } const b = stage.getBoundingClientRect(), x = e ? e.clientX - b.left : b.width / 2, y = e ? e.clientY - b.top : b.height / 2;
+    rond.style.width = rond.style.height = R * 2 + "px"; rond.style.transform = `translate(${x - R}px,${y - R}px)`; rond.classList.add("on"); if(ms) rondT = setTimeout(() => rond.classList.remove("on"), ms); };
+  const cacheRond = () => { clearTimeout(rondT); rond.classList.remove("on"); };
+  stage.addEventListener("pointermove", e => { if(e.pointerType !== "touch" && !e.buttons && pinceauOn()) montreRond(0, e); });
+  stage.addEventListener("pointerleave", e => { if(e.pointerType !== "touch") cacheRond(); });
+  /* régler la taille ne change pas la photo : pas d'étape d'annulation */
+  const tailleFin = () => { const u = ED.undo[ED.undo.length - 1]; if(u && JSON.stringify(u) === JSON.stringify(ED.P)) ED.undo.pop(); montreRond(1200); updUI(); };
   function buildTools(){
+    if(!pinceauOn()) cacheRond();
     tools.innerHTML = ""; root.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.t === ED.tab));
     tag.hidden = true;
     if(ED.tab === "adj"){
@@ -1239,7 +1252,7 @@ export async function openEditor(photo){
       carte("sujet", "◎", "Sujet en valeur", sujetOn(P), () => { if(occupe) return; snap(); if(sujetOn(P)) delete ED.P.sujet; else { ED.P.sujet = { k: .5 }; ED.sansCarte = false; } buildTools(); redraw(); });
       carte("flou", "◍", "Flou d'arrière-plan", flouOn(P), () => { if(occupe) return; snap(); if(flouOn(P)) delete ED.P.flou; else { ED.P.flou = { k: .45, zone: .2, avant: false }; ED.sansCarte = false; if(CARTES[srcK()]) miseAuPoint(ED.P.flou); } buildTools(); redraw(); });
       carte("ciel", "☁︎", "Améliorer le ciel", cielOn(P), () => { ED.tab = "adj"; ED.tool = "ciel"; ED.sansCarte = false; buildTools(); });
-      carte("gomme", "⌫", "Gommer un objet", gommeOn(P), () => { if(!isRaw()) setTimeout(() => ED && visagesGomme(), 60); ED.tab = "gomme"; buildTools(); redraw(); });
+      carte("gomme", "⌫", "Gommer un objet", gommeOn(P), () => { if(!isRaw()) setTimeout(() => ED && visagesGomme(), 60); ED.tab = "gomme"; buildTools(); redraw(); montreRond(1500); });
       carte("portrait", "☺︎", ED.sansVisage ? "Portrait (aucun visage)" : "Portrait", visageOn(P), () => { ED.tab = "visage"; if(!visageOn(P)){ snap(); ED.P.visage = { peau: .35, yeux: .25, dents: .25 }; ED.sansVisage = false; } buildTools(); redraw(); });
       carte("masque", "◑", "Masques", masquesOn(P), () => { ED.tab = "masque"; buildTools(); redraw(); });
       carte("style", "🎨", "Reproduire un style", !!P.courbe, () => styleDlg());
@@ -1251,7 +1264,7 @@ export async function openEditor(photo){
     }
     else if(ED.tab === "gomme"){
       root.querySelector('.tab[data-t="rap"]').classList.add("on"); const n = (ED.P.gomme || []).length;
-      const s = slider(6, 50, 1, ED.gTaille || 18, v => String(v), v => { ED.gTaille = v; }, null, () => { ED.gTaille = 18; return 18; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); if(isRaw()) s.querySelector("input").disabled = true;
+      const s = slider(6, 50, 1, ED.gTaille || 18, v => String(v), v => { ED.gTaille = v; montreRond(0); }, tailleFin, () => { ED.gTaille = 18; return 18; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); if(isRaw()) s.querySelector("input").disabled = true;
       tools.append(s, el("p", { style: "margin:4px 22px 8px;color:#aaa;font-size:13px;line-height:1.4;text-align:center", text: isRaw() ? "La gomme travaille sur la photo développée : touchez RAW pour en sortir, ou enregistrez puis rouvrez la photo." : "Passez le doigt sur ce qui doit disparaître, ombre comprise. Deux doigts pour zoomer." }),
         el("div", { class: "row", style: "justify-content:center" }, [...(n ? [el("button", { class: "chip", text: "Tout remettre (" + n + ")", on: { click: () => { if(occupe) return; snap(); delete ED.P.gomme; buildTools(); redraw(); } } })] : []), el("button", { class: "chip on", text: "Terminé", on: { click: () => { ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); } } })]));
     }
@@ -1271,7 +1284,7 @@ export async function openEditor(photo){
       else { const k = ED.mk || "expo", nk = ADJ.find(z => z[0] === k)[1];
         tools.appendChild(el("div", { class: "row" }, MADJ.map(z => puce(ADJ.find(q => q[0] === z)[1] + (Math.abs(m.adj[z] || 0) > .001 ? " •" : ""), z === k, () => { ED.mk = z; const x = tools.querySelectorAll(".row")[1].scrollLeft; buildTools(); tools.querySelectorAll(".row")[1].scrollLeft = x; }))));
         const sl = slider(-100, 100, 1, Math.round((m.adj[k] || 0) * 100), v => (v > 0 ? "+" : "") + v, v => maj(x => { x.adj[k] = v / 100; return x; }), () => {}, () => { maj(x => { x.adj[k] = 0; return x; }); return 0; }); sl.querySelector("input").setAttribute("aria-label", nk); tools.appendChild(sl);
-        if(m.t === "pinceau"){ const s = slider(6, 60, 1, ED.mTaille || 26, v => String(v), v => { ED.mTaille = v; }, null, () => { ED.mTaille = 26; return 26; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); tools.appendChild(s); }
+        if(m.t === "pinceau"){ const s = slider(6, 60, 1, ED.mTaille || 26, v => String(v), v => { ED.mTaille = v; montreRond(0); }, tailleFin, () => { ED.mTaille = 26; return 26; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); tools.appendChild(s); }
         if(m.t === "cercle"){ const s = slider(0, 100, 1, Math.round(m.doux * 100), v => v + " %", v => maj(x => { x.doux = v / 100; return x; }), null, () => { maj(x => { x.doux = .6; return x; }); return 60; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Douceur" })); tools.appendChild(s); }
         const sansCiel = () => { const c = cropCanvas(geo, ED.P), q = Math.min(1, 500 / Math.max(c.width, c.height)), t = document.createElement("canvas"); t.width = Math.round(c.width * q); t.height = Math.round(c.height * q); const x = t.getContext("2d"); x.drawImage(c, 0, 0, t.width, t.height); return !alphaCiel(x.getImageData(0, 0, t.width, t.height), ED.P.carte ? carteVue(ED.P) : null); };
         const aide = { cercle: "Glissez dans le cercle pour le déplacer, à l'extérieur pour l'agrandir.", degrade: "Tracez du côté à régler vers le côté à laisser.", pinceau: ED.mef ? "Passez le doigt sur ce qui doit sortir de la zone." : "Passez le doigt sur la zone à régler." }[m.t] || (m.t === "ciel" && (!ED.cielBlanc || CARTES[srcK()]) ? (sansCiel() ? "Pas de ciel trouvé sur cette photo." : "Zone recalculée sur chaque photo.") : !CARTES[srcK()] ? (ED.sansCarte ? "Calcul impossible : vérifiez la connexion." : "Calcul des distances sur votre appareil…") : "Zone recalculée sur chaque photo.");
@@ -1362,6 +1375,7 @@ export async function openEditor(photo){
     if(PTS.size === 1){ moved = false; dep = { x: e.clientX, y: e.clientY, le: e.timeStamp, haut: ED.undo[ED.undo.length - 1], seul: true };
       if(attente && !presAppui(dep)) attente.go(); }
     else if(dep) dep.seul = false;
+    if(PTS.size === 1) cacheRond();
     if(PTS.size === 2){   /* deux doigts : pincer */
       clearTimeout(ED.lp); if(ED.cmp){ ED.cmp = false; tag.hidden = true; }
       drag = null; ED.Vfix = null; if(ED.trait && !occupe){ ED.trait = null; redraw(); } if(ED.mtire){ ED.P = ED.mtire.avant; ED.mtire = null; redraw(); }
@@ -1397,7 +1411,7 @@ export async function openEditor(photo){
         const big = Math.max(w, h); if(big > 1){ w /= big; h /= big; } if(Math.min(w, h) < .05){ const k = .05 / Math.min(w, h); w *= k; h *= k; }
         ED.P.crop = fitCrop({ x: cx - w / 2, y: cy - h / 2, w, h }); redraw();
       } else {
-        ED.zv = zoomSous(pinch.z0, clamp(pinch.z0.z * s, .8, ZMAX), pinch.m0, m); applyZoom();   /* la photo suit les doigts ; remise en place au lâcher */
+        ED.zv = zoomSous(pinch.z0, clamp(pinch.z0.z * s, .8, ZMAX), pinch.m0, m); applyZoom(); montreRond(1200);   /* la photo suit les doigts ; remise en place au lâcher */
       }
       return;
     }

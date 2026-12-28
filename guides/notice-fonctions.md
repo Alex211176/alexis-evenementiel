@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 47 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 48 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -96,6 +96,8 @@ Ouvrir l'onglet ne change rien (v32) : le flou commence quand on bouge **Ouvertu
 - Les curseurs du portrait restent les plus lents.
 
 **Gommer un objet**
+
+Quand on règle la **Taille**, un cercle montre sur la photo la grandeur exacte du trait (aussi pour le pinceau des masques). Il garde la même grandeur à l'écran quand on zoome : zoomer rend donc la gomme plus fine sur la photo.
 Passer le doigt sur l'objet, ombre comprise. **Tout remettre**, **Terminé**.
 *Limites* : moyen contre une personne, meilleur mais imparfait sur un mur de pierres, impossible sur un négatif.
 
@@ -124,13 +126,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 47 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 48 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 48 | Gomme et pinceau : un cercle montre la vraie taille sur la photo pendant le réglage et le zoom |
 | 47 | Ciel blanc : le bleu remplit aussi les trous des feuillages, bouton « Feuillages » |
 | 46 | Avant / après : toujours par rapport au négatif ; bouton Avant en plein écran pour Alexis |
 | 45 | Onglet Négatifs : aperçus réservés chargés par petits paquets simultanés |
