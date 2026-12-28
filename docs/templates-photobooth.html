@@ -33,7 +33,7 @@ header.hero{padding:150px 0 50px;text-align:center;position:relative;overflow:hi
 .hero h1{font-size:clamp(2.6rem,6vw,4.5rem);line-height:1.02;margin-bottom:22px}
 .hero h1 .italic{font-style:italic;color:var(--or-clair)}
 .hero p{color:var(--gris-clair);max-width:600px;margin:0 auto;font-size:1.08rem}
-.toolbar{position:sticky;top:61px;z-index:50;background:rgba(18,17,22,0.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:16px 0}
+.toolbar{position:sticky;top:81px;z-index:50;background:rgba(18,17,22,0.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:16px 0}
 .pb-search{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .pb-search input{flex:1;min-width:220px;background:var(--noir);border:1px solid var(--line);border-radius:4px;padding:12px 16px;color:var(--creme);font-size:0.95rem;outline:none;font-family:inherit}
 .pb-search input::placeholder{color:var(--gris)}
@@ -46,6 +46,7 @@ header.hero{padding:150px 0 50px;text-align:center;position:relative;overflow:hi
 .pb-tog .pb-chev{transition:.2s;flex-shrink:0}
 .pb-fopen .pb-tog .pb-chev{transform:rotate(180deg)}
 .toolbar:not(.pb-fopen) .pb-panel{display:none}
+.pb-panel{position:absolute;top:100%;left:0;right:0;max-height:calc(100vh - 160px);overflow-y:auto;overscroll-behavior:contain;background:var(--noir-2);border-bottom:1px solid var(--or-sombre);box-shadow:0 18px 30px rgba(0,0,0,.6);padding:4px max(32px,calc(50vw - 568px)) 18px}
 body.pb-choix nav,body.pb-choix header.hero,body.pb-choix footer{display:none}
 body.pb-choix .toolbar{top:0}
 .pb-pick{font:inherit;font-size:15px;font-weight:500;padding:10px 16px;border-radius:999px;border:0;background:var(--or);color:var(--noir);cursor:pointer;margin:0 8px 0 auto;align-self:center;white-space:nowrap}
@@ -127,9 +128,13 @@ footer .maj{margin-top:18px;font-size:0.76rem;color:var(--gris)}
  .pb-fgroup>.pb-row{padding:13px}
 }
 @media(max-width:600px){ .pb-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px} }
-/* téléphone (portrait ou paysage) : barre fine, les filtres s'ouvrent par-dessus les modèles */
+/* téléphone (portrait ou paysage) : barre fine et en-tête réduit */
 @media (max-width:760px),(max-height:560px){
- nav{position:absolute}
+ nav{position:absolute;padding:8px 0}
+ header.hero{padding:72px 0 14px}
+ .hero .eyebrow{display:none}
+ .hero h1{font-size:2.1rem;margin-bottom:6px}
+ .hero p{font-size:.92rem;line-height:1.45}
  .toolbar{top:0;padding:8px 0}
  .toolbar .wrap,main .wrap{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
  .pb-search{flex-wrap:nowrap;gap:10px}
@@ -137,7 +142,7 @@ footer .maj{margin-top:18px;font-size:0.76rem;color:var(--gris)}
  .pb-reset{min-height:44px;min-width:44px;padding:0 12px;flex-shrink:0}
  .pb-reset .pb-rl{display:none}
  .pb-count{margin-left:auto}
- .pb-panel{position:absolute;top:100%;left:0;right:0;max-height:calc(100vh - 62px);max-height:calc(100dvh - 62px);overflow-y:auto;overscroll-behavior:contain;background:var(--noir-2);border-bottom:1px solid var(--or-sombre);box-shadow:0 18px 30px rgba(0,0,0,.6);padding:4px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left))}
+ .pb-panel{max-height:calc(100vh - 62px);max-height:calc(100dvh - 62px);padding:4px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left))}
  main{padding-top:14px}
  .pb-ov{padding:10px}
 }
@@ -153,6 +158,9 @@ footer .maj{margin-top:18px;font-size:0.76rem;color:var(--gris)}
 }
 /* téléphone en paysage : recherche dans la barre, un filtre par ligne qui défile, vignettes entières */
 @media (max-height:560px) and (min-width:561px){
+ header.hero{padding:66px 0 6px}
+ .hero h1{font-size:1.6rem;margin:0}
+ .hero p{display:none}
  #pb-q{min-width:120px;height:44px;font-size:16px}
  .pb-tog{max-width:42%}
  .pb-fgroup{position:relative;padding-left:84px;margin-top:8px}
@@ -187,10 +195,10 @@ footer .maj{margin-top:18px;font-size:0.76rem;color:var(--gris)}
  </div>
 </header>
 
-<div class="toolbar pb-fopen" id="pb-bar">
+<div class="toolbar" id="pb-bar">
  <div class="wrap">
   <div class="pb-search">
-   <button id="pb-tog" class="pb-tog" type="button" aria-expanded="true" aria-controls="pb-panel">🔎 <span id="pb-tog-l">Filtres</span><span class="pb-chev">▾</span></button>
+   <button id="pb-tog" class="pb-tog" type="button" aria-expanded="false" aria-controls="pb-panel">🔎 <span id="pb-tog-l">Filtres</span><span class="pb-chev">▾</span></button>
    <input id="pb-q" type="search" placeholder="Rechercher : mariage, doré, fleurs, vintage…" autocomplete="off">
    <button id="pb-reset" class="pb-reset" type="button" aria-label="Réinitialiser les filtres" style="display:none">↺<span class="pb-rl"> Réinitialiser</span></button>
    <span class="pb-count" id="pb-count"></span>
@@ -233,7 +241,6 @@ const $=id=>document.getElementById(id);
 const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mkUrl=(slug,file,w)=>CDN+'/'+slug+'/'+file+(w?('?width='+w+'&format='+(file.endsWith('.png')?'png':'jpg')):'');
 const mq=window.matchMedia('(max-width:760px) and (min-height:561px),(max-width:560px)'); // filtres en accordéon
-const mqTel=window.matchMedia('(max-width:760px),(max-height:560px)'); // téléphone : filtres repliés au départ
 if(PICK)document.body.classList.add('pb-choix');
 function setFiltres(o){$('pb-bar').classList.toggle('pb-fopen',o);$('pb-tog').setAttribute('aria-expanded',o);}
 
@@ -344,14 +351,14 @@ $('pb-fmts').addEventListener('click',e=>{const b=e.target.closest('.pb-fchip');
 let tmr;$('pb-q').addEventListener('input',e=>{clearTimeout(tmr);tmr=setTimeout(()=>{fQ=e.target.value.trim().toLowerCase();render()},120)});
 $('pb-reset').addEventListener('click',resetFilters);
 mq.addEventListener('change',applyResponsive);
-mqTel.addEventListener('change',()=>setFiltres(!mqTel.matches));
+mq.addEventListener('change',()=>setFiltres(false));
 $('pb-tog').addEventListener('click',()=>setFiltres(!$('pb-bar').classList.contains('pb-fopen')));
-$('pb-q').addEventListener('keydown',e=>{if(e.key==='Enter'&&mqTel.matches){e.target.blur();setFiltres(false);}});
+$('pb-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur();setFiltres(false);}});
 // un filtre change : on revient au premier modèle si on était plus bas
-function versHaut(){const y=document.querySelector('main').getBoundingClientRect().top+scrollY-$('pb-bar').offsetHeight;if(scrollY>y)scrollTo({top:Math.max(0,y),behavior:'instant'});}
+function versHaut(){const y=document.querySelector('main').getBoundingClientRect().top+scrollY-$('pb-bar').offsetHeight-(parseFloat(getComputedStyle($('pb-bar')).top)||0);if(scrollY>y)scrollTo({top:Math.max(0,y),behavior:'instant'});}
 ['pb-panel','pb-reset'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.closest('button'))versHaut();}));
 $('pb-q').addEventListener('input',()=>setTimeout(versHaut,140));
-buildChips();applyResponsive();setFiltres(!mqTel.matches);render();
+buildChips();applyResponsive();render();
 </script>
 </body>
 </html>
