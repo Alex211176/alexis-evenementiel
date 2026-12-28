@@ -712,11 +712,17 @@ export async function openEditor(photo){
   /* panneaux d'outils */
   const slider = (min, max, step, val, fmt, onIn, onDone, onReset) => {
     const r = el("input", { type: "range", min, max, step, value: val, "aria-label": "Réglage" }), b = el("b", { text: fmt(val) });
-    let started = false;
-    r.addEventListener("input", () => { if(!started){ snap(); started = true; } onIn(+r.value); b.textContent = fmt(+r.value); redraw(); });
+    let started = false, remis = 0, vr = 0;
+    r.addEventListener("input", () => { if(Date.now() - remis < 350){ r.value = vr; return; } if(!started){ snap(); started = true; } onIn(+r.value); b.textContent = fmt(+r.value); redraw(); });
     r.addEventListener("change", () => { started = false; onDone && onDone(); });
-    r.addEventListener("dblclick", () => { snap(); onReset(); r.value = 0; b.textContent = fmt(0); redraw(); });
-    return el("div", { class: "sl" }, [r, b]);
+    /* double appui sur la ligne (curseur ou chiffre) : retour à la valeur neutre. L'iPhone n'envoie pas « dblclick » sur un curseur : on compte les appuis */
+    const zero = () => { if(r.disabled || Date.now() - remis < 350) return; snap(); vr = onReset() || 0; remis = Date.now(); started = false; r.value = vr; b.textContent = fmt(vr); onDone && onDone(); redraw(); };
+    const li = el("div", { class: "sl" }, [r, b]); let t0 = null, der = 0, dx = 0;
+    li.addEventListener("dblclick", zero);
+    li.addEventListener("touchstart", e => { const t = e.touches[0]; t0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, le: Date.now() } : null; }, { passive: true });
+    li.addEventListener("touchend", e => { const t = e.changedTouches[0], n = Date.now(), tap = t0 && n - t0.le < 300 && Math.hypot(t.clientX - t0.x, t.clientY - t0.y) < 12; t0 = null;
+      if(!tap){ der = 0; return; } if(n - der < 400 && Math.abs(t.clientX - dx) < 45){ der = 0; e.cancelable && e.preventDefault(); zero(); } else { der = n; dx = t.clientX; } });
+    return li;
   };
   function buildTools(){
     tools.innerHTML = ""; root.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.t === ED.tab));
@@ -762,7 +768,7 @@ export async function openEditor(photo){
       const cur = f => { f(ED.P.flou); };
       tools.append(
         lig("Ouverture", slider(0, 100, 1, Math.round(G.k * 100), v => flouTxt(v / 100), v => { cur(F => F.k = v / 100); }, null, () => { cur(F => F.k = 0); })),
-        lig("Zone nette", slider(0, 100, 1, Math.round(G.zone * 100), v => v + " %", v => { cur(F => F.zone = v / 100); }, null, () => { cur(F => F.zone = 0); })),
+        lig("Zone nette", slider(0, 100, 1, Math.round(G.zone * 100), v => v + " %", v => { cur(F => F.zone = v / 100); }, null, () => { cur(F => F.zone = .2); return 20; })),
         el("div", { class: "row", style: "justify-content:center" }, [
           el("button", { class: "chip" + (!G.pt ? " on" : ""), text: "Net : visages", title: "Remettre la mise au point sur les visages", on: { click: () => { if(!CARTES[srcK()]) return; snap(); ED.P.flou = { ...ED.P.flou, avant: false }; miseAuPoint(ED.P.flou); buildTools(); redraw(); } } }),
           el("button", { class: "chip" + (G.avant ? " on" : ""), text: "Premier plan flou", title: "Flouter aussi ce qui est devant les sujets", on: { click: () => { snap(); ED.P.flou = { ...ED.P.flou, avant: !ED.P.flou.avant }; buildTools(); redraw(); } } })]),
