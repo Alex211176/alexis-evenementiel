@@ -442,7 +442,7 @@ async function rvLire(){ try{ const r = await call({ action: "rvetat", sec: rvSe
 function rvSuite(it, j){ const l = RVL(), x = l.find(y => y.p === it.b.pid); if(x){ x.s = j.ok ? 1 : 2; if(!j.ok) x.e = j.error; rvlSet(l); } if(RV.d && j.pris != null) RV.d.pris = j.pris; RV.sig = ""; rvDraw(); }
 async function rvPrendre(files){
   const who = $("who").value.trim(), d = RV.d; let reste = await rvReste();
-  for(const f of files){ if(reste <= 0){ $("rvS").textContent = "Vous avez pris toutes vos photos."; break; } reste--;
+  for(const f of files){ if(reste <= 0){ $("rvS").textContent = d.max === 1 ? "Votre photo est déjà prise." : "Vous avez pris toutes vos photos."; break; } reste--;
     try{ const le = rvNow(), bmp = await createImageBitmap(f), img = (m, q) => { const k = Math.min(1, m / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k)); c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); return new Promise(r => c.toBlob(b => b ? r(b) : r(null), "image/jpeg", q)); };
       const g = await img(3000, .9), p = await img(24, .6); bmp.close && bmp.close(); if(!g || !p) throw new Error("image");
       const mini = "data:image/jpeg;base64," + toB64(await p.arrayBuffer()), pid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -450,6 +450,12 @@ async function rvPrendre(files){
       await outAdd({ rv: 1, b: { action: "rvput", who, sec: rvSec(), pid, le: Math.round(le), mini, data: toB64(await g.arrayBuffer()) } });   // gardée sur le téléphone d'abord : rien ne se perd si le réseau coupe
       RV.sig = ""; await rvDraw(); OUT.re = true; outRun();
     }catch(e){ console.warn("révélation", e); $("rvS").textContent = "Cette photo n'a pas pu être lue. Réessayez."; } } }
+/* 👀 avant l'envoi : l'invité voit sa photo en grand et choisit ; rien ne part ni ne compte sans « Envoyer » */
+function rvValider(files){ const f = files[0], u = URL.createObjectURL(f), n = files.length, o = document.createElement("div"); o.className = "lb"; o.id = "rvV"; o.setAttribute("role", "dialog"); o.setAttribute("aria-label", "Valider la photo");
+  o.innerHTML = `<img src="${u}" alt="Votre photo"><div><p style="color:#fff;text-align:center;margin:10px 0 0;font-size:16px">${n > 1 ? n + " photos choisies. On les envoie ?" : RV.d.max === 1 ? "Une seule photo par personne : c'est la bonne ?" : "Elle vous plaît ?"}</p><div class="r"><button type="button" class="btn alt" data-r="0">↺ Reprendre</button><button type="button" class="btn" data-r="1">Envoyer ✓</button></div></div>`;
+  document.body.appendChild(o); o.querySelector('[data-r="1"]').focus();
+  o.onclick = e => { const b = e.target.closest("[data-r]"); if(!b) return; o.remove(); URL.revokeObjectURL(u); if(b.dataset.r === "1") return rvPrendre(files);
+    const ph = rvPhase(RV.d); if(ph === "ouvert"){ $("fi").value = ""; $("fi").click(); } }; }
 async function rvReste(){ const d = RV.d; if(!d.max) return 999; const att = (await outAll()).filter(x => x.rv && x.album === album).length; return Math.max(0, d.max - (d.pris || 0) - att); }
 const rvHeure = t => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const rvDans = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + " h " + String(m).padStart(2, "0") : m ? m + " min" + (m < 5 ? " " + String(s % 60).padStart(2, "0") + " s" : "") : s + " s"; };
@@ -460,24 +466,24 @@ async function rvDraw(){
       box.insertAdjacentHTML("beforeend", '<button class="btn alt" type="button" id="rvPlus">Ajouter d\'autres photos ou vidéos</button>'); $("rvPlus").onclick = () => location.reload();
       setTimeout(() => call({ action: "rvsync" }).catch(() => {}), Math.random() * 15000); } return; }
   RV.vu = false; const reste = await rvReste();
-  $("f").hidden = ph === "devoile"; $("go").disabled = ph !== "ouvert" || reste <= 0; $("go").textContent = ph === "ouvert" && reste <= 0 ? "Toutes vos photos sont prises 🎉" : d.pel ? "📸 Prendre ou choisir des photos" : "📸 Prendre une photo";
+  $("f").hidden = ph === "devoile"; $("go").disabled = ph !== "ouvert" || reste <= 0; $("go").textContent = ph === "ouvert" && reste <= 0 ? (d.max === 1 ? "Votre photo est prise 🎉" : "Toutes vos photos sont prises 🎉") : d.pel ? "📸 Prendre ou choisir des photos" : "📸 Prendre une photo";
   $("rvT").textContent = ph === "avant" ? "Les photos ouvrent à " + rvHeure(d.debut) + "." : ph === "ferme" ? "Les photos sont closes. Rendez-vous devant l'écran" + (d.t0 ? " à " + rvHeure(d.t0) + " (dans " + rvDans(d.t0 - n) + ")" : "") + " !"
     : ph === "devoile" ? "✨ Regardez l'écran ! L'album s'ouvre " + (d.gal - n > 12 * 3600e3 || new Date(d.gal).getDate() !== new Date(n).getDate() ? new Date(d.gal).toLocaleDateString("fr-FR", { weekday: "long" }) + " à " + rvHeure(d.gal) : "dans " + rvDans(d.gal - n)) + "."
     : d.pause ? "Révélation en pause : elle reprend bientôt." : d.t0 ? "Révélation à " + rvHeure(d.t0) + ", dans " + rvDans(d.t0 - n) + (d.fin && d.finAv ? ". Photos jusqu'à " + rvHeure(d.fin) + "." : ".") : "Révélation surprise pendant la soirée !";
   const l = RVL(), sig = JSON.stringify([ph, reste, l.map(x => x.s), d.max, d.pris]); if(sig === RV.sig) return; RV.sig = sig;
   const L = l.filter(x => x.s !== 2 || x.e !== "vu");
   box.innerHTML = (d.max ? `<div class="rvc" role="img" aria-label="${reste} photo${reste > 1 ? "s" : ""} restante${reste > 1 ? "s" : ""}"><b>${reste}</b><span>photo${reste > 1 ? "s" : ""} restante${reste > 1 ? "s" : ""} sur ${d.max}</span></div>` : "")
-    + (L.length ? `<div class="thumbs rvg">${L.map(x => `<div class="${x.s === 1 ? "ok" : x.s ? "ko" : "att"}"><img src="${x.m}" alt="Photo floutée"></div>`).join("")}</div><p class="note">🔒 Vos photos restent floutées jusqu'à la révélation.${L.some(x => !x.s) ? " ⏳ = envoi en cours : il reprend tout seul si le réseau coupe." : ""}</p>` : "");
+    + (L.length ? `<div class="thumbs rvg">${L.map(x => `<div class="${x.s === 1 ? "ok" : x.s ? "ko" : "att"}"><img src="${x.m}" alt="Photo floutée"></div>`).join("")}</div><p class="note">🔒 ${d.max === 1 ? "Votre photo reste floutée" : "Vos photos restent floutées"} jusqu'à la révélation.${L.some(x => !x.s) ? " ⏳ = envoi en cours : il reprend tout seul si le réseau coupe." : ""}</p>` : "");
   if(l.some(x => x.s === 2)){ const m = l.find(x => x.s === 2).e; $("rvS").textContent = m === "ferme" ? "Une photo est arrivée après la fin des envois." : m === "quota" ? "Une photo dépassait le nombre permis." : "Une photo n'a pas été acceptée."; }
 }
 function rvForm(){
-  $("ld").textContent = "Prenez vos photos ici : elles restent floutées, puis se dévoilent toutes d'un coup sur l'écran.";
+  $("ld").textContent = RV.d.max === 1 ? "Une seule photo par personne : choisissez bien ! Elle reste floutée, puis toutes se dévoilent d'un coup sur l'écran." : "Prenez vos photos ici : elles restent floutées, puis se dévoilent toutes d'un coup sur l'écran.";
   $("ld").insertAdjacentHTML("afterend", `<style>.rvc{margin:22px 0 0}.rvc b{display:block;font:400 64px/1 Cormorant,Georgia,serif}.rvc span{font-size:14px;color:var(--soft)}.thumbs.rvg img{filter:blur(5px);transform:scale(1.25);opacity:.9}#rvT{font-size:16px;margin:0 0 18px}</style>
     <p id="rvT" aria-live="polite"></p><form id="f"><label for="who">Votre prénom</label><input type="text" id="who" autocomplete="given-name" placeholder="ex. Julie" required>
     <button class="btn" type="submit" id="go" disabled>📸 Prendre une photo</button><input type="file" id="fi" accept="image/*"${RV.d.pel ? " multiple" : ' capture="environment"'} hidden><p class="note" id="rvS" aria-live="polite"></p></form><div id="rvB"></div><div id="pr"></div>`);
   $("who").value = store.get("invite_nom");
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); $("rvS").textContent = ""; $("fi").value = ""; $("fi").click(); });
-  $("fi").addEventListener("change", () => { const fs = [...$("fi").files]; if(fs.length) rvPrendre(fs); });
+  $("fi").addEventListener("change", () => { const fs = [...$("fi").files]; if(fs.length) rvValider(fs); });
   rvDraw(); setInterval(rvDraw, 1000);
   const boucle = () => setTimeout(() => { if(!document.hidden && !RV.vu) rvLire(); boucle(); }, 40000 + Math.random() * 25000); boucle(); rvLire();
   document.addEventListener("visibilitychange", () => { if(!document.hidden && !RV.vu) rvLire(); });
