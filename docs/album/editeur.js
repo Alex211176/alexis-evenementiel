@@ -30,12 +30,64 @@ const ASPECTS = [["libre", "Libre"], ["original", "Original"], ["carre", "Carré
 const fresh = () => ({ adj: Object.fromEntries(ADJ.map(a => [a[0], 0])), filtre: "", rot: 0, flip: false, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, aspect: "libre", portrait: false });
 const clone = o => JSON.parse(JSON.stringify(o));
 const geoChanged = P => P.rot || P.flip || Math.abs(P.angle) > .01 || P.crop.x > .001 || P.crop.y > .001 || P.crop.w < .999 || P.crop.h < .999;
-const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001) || !!(P.lights && P.lights.length) || !!(P.courbe && P.courbe.force > .001);
+const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) > .001) || !!(P.lights && P.lights.length) || !!(P.courbe && P.courbe.force > .001) || cielOn(P);
 
 /* ◍ profondeur de champ (profondeur.js) : P.flou = { k, zone, avant, min, max, src, pt } ; calculée sur la photo avant recadrage et réglages */
 const flouOn = P => !!(P.flou && P.flou.k > .001);
 let PDC = null; const pdc = () => PDC ? Promise.resolve(PDC) : import("./profondeur.js?v=" + ((A() && A().EDV) || "")).then(m => PDC = m);
 const flouTxt = k => k <= .001 ? "aucun" : "f/" + (8 * Math.pow(2, -3 * k)).toFixed(1).replace(".", ",").replace(",0", "");
+
+/* ☁ ciel : P.ciel = { ref: [clarté, bleu, rouge] ou null, nom, force, clair, bleu }.
+   Le ciel bleu est reconnu par sa couleur et parce qu'il touche le haut de l'image (de proche en proche, y compris à travers les feuillages) ;
+   sa couleur médiane est amenée sur celle de référence, le dégradé et les nuages sont gardés. Calcul fait sur l'image déjà réglée : le même réglage collé
+   sur plusieurs photos donne le même bleu. */
+const cielOn = P => { const C = P.ciel; return !!(C && ((C.ref && C.force > .001) || Math.abs(C.clair) > .001 || Math.abs(C.bleu) > .001)); };
+const CIELK = "ed_ciel", cielMem = () => { try{ return JSON.parse(localStorage.getItem(CIELK) || "null"); }catch(e){ return null; } };
+/* 0-1 : ce point a-t-il une couleur de ciel bleu ? */
+function bleuite(r, g, b){
+  if(b <= r || b < 38) return 0; const mx = b > g ? b : g, mn = r < g ? r : g, d = mx - mn; if(d < 8 || mx !== b && b < g * .97) return 0;
+  const h = mx === b ? 240 + 60 * (r - g) / d : 120 + 60 * (b - r) / d;   /* teinte en degrés */
+  return smooth(180, 194, h) * (1 - smooth(238, 252, h)) * smooth(.13, .27, d / mx);
+}
+function cielZone(img){
+  const W = img.width, H = img.height, a = img.data, q = Math.min(1, 320 / Math.max(W, H)), w = Math.max(1, Math.round(W * q)), h = Math.max(1, Math.round(H * q)), n = w * h;
+  const p = new Float32Array(n), Y = new Float32Array(n), U = new Float32Array(n), V = new Float32Array(n);
+  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ let r = 0, g = 0, b = 0;
+    for(let k = 0; k < 9; k++){ const i = (Math.min(H - 1, ((y + (k / 3 | 0) / 3 + .16) / h * H) | 0) * W + Math.min(W - 1, ((x + k % 3 / 3 + .16) / w * W) | 0)) * 4; r += a[i]; g += a[i+1]; b += a[i+2]; }
+    r /= 9; g /= 9; b /= 9; const j = y * w + x, l = .2126 * r + .7152 * g + .0722 * b; p[j] = bleuite(r, g, b); Y[j] = l; U[j] = b - l; V[j] = r - l; }
+  /* de proche en proche depuis le haut, en sautant les petites interruptions (branches, fils) */
+  const Z = new Uint8Array(n), s = Math.max(2, Math.round(Math.max(w, h) * .012)), haut = Math.max(1, Math.round(h * .04)), B = [];
+  for(let y = 0; y < haut; y++) for(let x = 0; x < w; x++){ const j0 = y * w + x; if(!(p[j0] > .5) || Z[j0]) continue;
+    const F = [j0], l = [j0]; Z[j0] = 1;
+    while(F.length){ const j = F.pop(), x0 = j % w, y0 = (j / w) | 0; for(let v = Math.max(0, y0 - s); v <= Math.min(h - 1, y0 + s); v++) for(let u = Math.max(0, x0 - s); u <= Math.min(w - 1, x0 + s); u++){ const m = v * w + u; if(!Z[m] && p[m] > .5){ Z[m] = 1; F.push(m); l.push(m); } } }
+    B.push(l); }
+  if(!B.length) return null;
+  const mediane = l => { const f = l.filter(j => p[j] > .8), I = f.length ? f : l; return [Y, U, V].map(T => { const v = Float32Array.from(I, j => T[j]).sort(); return v[v.length >> 1]; }); };
+  /* le plus grand morceau est le ciel ; les petits ne sont gardés que s'ils ont la même teinte (un volet bleu en haut de l'image n'est pas du ciel) */
+  B.sort((a, b) => b.length - a.length); if(B[0].length < n * .003) return null;
+  const c = mediane(B[0]), tc = Math.atan2(c[2], c[1]); let nb = B[0].length;
+  B.slice(1).forEach(l => { const q = mediane(l); if(Math.abs(Math.atan2(q[2], q[1]) - tc) < .16 && Math.abs(Math.log(q[0] / c[0])) < .4 && l.length > 2) nb += l.length; else l.forEach(j => { Z[j] = 0; }); });
+  /* zone élargie de quelques points puis adoucie : la limite fine est donnée par la couleur de chaque point */
+  let m = new Float32Array(n); const e = s + 1;
+  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++) if(Z[y * w + x]) for(let v = Math.max(0, y - e); v <= Math.min(h - 1, y + e); v++) for(let u = Math.max(0, x - e); u <= Math.min(w - 1, x + e); u++) m[v * w + u] = 1;
+  return { w, h, m, c, part: nb / n };
+}
+function cielAdjust(img, C){
+  const z = cielZone(img); if(!z) return img;
+  const [mY, mU, mV] = z.c, f = C.ref ? clamp(C.force, 0, 1) : 0, R = C.ref || z.c, sb = 1 + (C.bleu || 0) * .8;
+  const tY = clamp((mY + (R[0] - mY) * f) * Math.pow(2, (C.clair || 0) * .8), 8, 235), tU = (mU + (R[1] - mU) * f) * sb, tV = (mV + (R[2] - mV) * f) * sb;
+  /* couleur : rotation + agrandissement qui amènent la médiane sur la cible (les zones pâles restent pâles) */
+  const d = mU * mU + mV * mV || 1; let ka = (tU * mU + tV * mV) / d, kb = (tV * mU - tU * mV) / d; const kk = Math.hypot(ka, kb); if(kk > 3){ ka *= 3 / kk; kb *= 3 / kk; }
+  const gy = clamp(tY / mY, .55, 1.5), W = img.width, H = img.height, a = img.data;
+  for(let y = 0, i = 0; y < H; y++){ const L = Math.min(z.h - 1, ((y + .5) / H * z.h) | 0) * z.w;
+    for(let x = 0; x < W; x++, i += 4){ if(!z.m[L + Math.min(z.w - 1, ((x + .5) / W * z.w) | 0)]) continue;
+      const r = a[i], g = a[i+1], b = a[i+2], k = bleuite(r, g, b); if(!k) continue;
+      const l = .2126 * r + .7152 * g + .0722 * b, u = b - l, v = r - l, l2 = tY + (l - mY) * gy, u2 = ka * u - kb * v, v2 = kb * u + ka * v;
+      const r2 = l2 + v2, b2 = l2 + u2, g2 = l2 - (.2126 * v2 + .0722 * u2) / .7152;
+      a[i] = r + (r2 - r) * k; a[i+1] = g + (g2 - g) * k; a[i+2] = b + (b2 - b) * k; } }
+  return img;
+}
+const cielDe = c => { const z = cielZone(c.getContext("2d").getImageData(0, 0, c.width, c.height)); return z && z.c.map(v => +v.toFixed(1)); };
 
 /* ---------- calcul ---------- */
 function effAdj(P){ const e = { ...P.adj }, f = (FILTRES.find(x => x[0] === P.filtre) || FILTRES[0])[2]; for(const k in f) e[k] = (e[k] || 0) + f[k]; return e; }
@@ -58,7 +110,7 @@ function toneLUT(e){
 /* Ajuste une ImageData sur place. */
 function adjust(img, P){
   const e = effAdj(P), LT = P.lights || [], S = P.courbe && P.courbe.force > .001 ? P.courbe : null;
-  if(!LT.length && !S && !Object.values(e).some(v => Math.abs(v) > .001)) return img;
+  if(!LT.length && !S && !Object.values(e).some(v => Math.abs(v) > .001)) return cielOn(P) ? cielAdjust(img, P.ciel) : img;
   const L = toneLUT(e), a = img.data, w = img.width, h = img.height;
   /* 🎨 style appris (avant / après) : courbes par canal appliquées en premier, puis saturation, le tout dosé par l'intensité */
   const CL = S ? styleLUT(S) : null, CR = CL && CL[0], CG = CL && CL[1], CB = CL && CL[2], ksat = S ? 1 + S.force * ((S.sat || 1) - 1) : 1;
@@ -82,6 +134,7 @@ function adjust(img, P){
       a[i] = r; a[i+1] = g; a[i+2] = b;
     }
   }
+  if(cielOn(P)) cielAdjust(img, P.ciel);
   if(e.net > .01) sharpen(img, e.net);
   return img;
 }
@@ -145,6 +198,7 @@ function opsText(P){
   const t = []; const e = P.adj;
   ADJ.forEach(([k, n]) => { if(Math.abs(e[k]) > .001) t.push(n + " " + (e[k] > 0 ? "+" : "") + Math.round(e[k] * 100)); });
   if(P.courbe && P.courbe.force > .001) t.push("style " + (P.courbe.nom ? "« " + P.courbe.nom + " » " : "") + Math.round(P.courbe.force * 100) + " %");
+  if(cielOn(P)) t.push("ciel" + (P.ciel.ref && P.ciel.nom ? " (" + P.ciel.nom + ")" : ""));
   if(flouOn(P)) t.push("profondeur de champ " + flouTxt(P.flou.k));
   if(P.filtre) t.push("filtre " + (FILTRES.find(f => f[0] === P.filtre) || [0, P.filtre])[1]);
   if(P.rot) t.push("rotation " + P.rot * 90 + "°"); if(P.flip) t.push("miroir");
@@ -731,10 +785,33 @@ export async function openEditor(photo){
       const row = el("div", { class: "row" });
       if(ED.tool === "style" && !ED.P.courbe) ED.tool = "expo";
       if(ED.P.courbe) row.appendChild(el("button", { class: "tb" + (ED.tool === "style" ? " on" : ""), title: "Style appris (avant / après)", on: { click: () => { ED.tool = "style"; buildTools(); } } }, [el("i", { text: "🎨" }), el("span", { text: "Style" })]));
+      row.appendChild(el("button", { class: "tb" + (ED.tool === "ciel" ? " on" : "") + (cielOn(ED.P) ? " set" : ""), title: "Couleur du ciel", on: { click: () => { ED.tool = "ciel"; buildTools(); } } }, [el("i", { text: "☁︎" }), el("span", { text: "Ciel" })]));
       ADJ.forEach(([k, n, ic]) => row.appendChild(el("button", { class: "tb" + (ED.tool === k ? " on" : ""), "data-k": k, title: n, on: { click: () => { ED.tool = k; buildTools(); } } }, [el("i", { text: ic }), el("span", { text: n })])));
       tools.appendChild(row);
       const k = ED.tool;
-      if(k === "style"){
+      if(k === "ciel"){
+        const C = ED.P.ciel || { ref: null, force: 1, clair: 0, bleu: 0 }, mem = cielMem(), moi = ED;
+        const met = o => { ED.P.ciel = { ...(ED.P.ciel || { ref: null, force: 1, clair: 0, bleu: 0 }), ...o }; };
+        const prend = (ref, nom) => { snap(); ED.P.ciel = { ref, nom, force: 1, clair: 0, bleu: 0 }; buildTools(); redraw(); };
+        const lig = (nom, s) => { s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: nom })); return s; };
+        const pc = v => (v > 0 ? "+" : "") + v, puce = (t, on, f, ti) => el("button", { class: "chip" + (on ? " on" : ""), text: t, title: ti || t, on: { click: f } });
+        const row2 = el("div", { class: "row" }, [
+          puce("Comme une autre photo…", false, async () => {
+            const p = await pickAlbum("Choisir la photo dont le ciel vous plaît"); if(!p || ED !== moi) return; flash("Lecture du ciel de " + p.name + "…", 60000);
+            try{ const r = cielDe(await srcCanvas({ id: p.id }, 700)); if(ED !== moi) return; if(!r){ flash("Pas de ciel bleu trouvé sur " + p.name); return; }
+              const nom = p.name.replace(/\.[^.]+$/, ""); try{ localStorage.setItem(CIELK, JSON.stringify({ ref: r, nom })); }catch(e){} prend(r, nom); flash("☁︎ Ciel repris de " + nom); }
+            catch(e){ console.error(e); if(ED === moi) flash("La photo n'a pas pu être lue (" + (e.message || e) + ")"); } }, "Donner à cette photo le ciel d'une autre photo de l'album"),
+          ...(mem && mem.ref ? [puce("Dernier ciel", !!C.ref && C.nom === mem.nom, () => prend(mem.ref, mem.nom), "Ciel de " + mem.nom)] : []),
+          puce("Bleu doux", C.nom === "bleu doux", () => prend([158, 62, -50], "bleu doux")), puce("Bleu profond", C.nom === "bleu profond", () => prend([98, 72, -58], "bleu profond")),
+          ...(cielOn(ED.P) ? [puce("📋 Copier le ciel seul", false, () => { setClip({ ...fresh(), ratio0: ED.P.ratio0, ciel: ED.P.ciel }, photo.name); A().clipChanged && A().clipChanged(); flash("📋 Ciel copié : sélectionnez les photos dans la galerie, puis collez"); }, "Copier uniquement le ciel, pour le coller sur une série")] : []),
+          ...(ED.P.ciel ? [puce("Retirer", false, () => { snap(); delete ED.P.ciel; buildTools(); redraw(); })] : [])]);
+        tools.appendChild(row2);
+        if(C.ref) tools.appendChild(lig("Dosage", slider(0, 100, 1, Math.round(C.force * 100), v => v + " %", v => met({ force: v / 100 }), null, () => { met({ force: 1 }); return 100; })));
+        tools.append(lig("Clarté", slider(-100, 100, 1, Math.round(C.clair * 100), pc, v => met({ clair: v / 100 }), () => { if(![...tools.querySelectorAll(".chip")].some(b => /le ciel seul/.test(b.textContent)) === cielOn(ED.P)) buildTools(); }, () => met({ clair: 0 }))),
+          lig("Bleu", slider(-100, 100, 1, Math.round(C.bleu * 100), pc, v => met({ bleu: v / 100 }), () => { if(![...tools.querySelectorAll(".chip")].some(b => /le ciel seul/.test(b.textContent)) === cielOn(ED.P)) buildTools(); }, () => met({ bleu: 0 }))));
+        const c0 = cropCanvas(geo, ED.P), s0 = 500 / Math.max(c0.width, c0.height), c1 = document.createElement("canvas"); c1.width = Math.round(c0.width * s0); c1.height = Math.round(c0.height * s0); c1.getContext("2d").drawImage(c0, 0, 0, c1.width, c1.height);
+        tools.appendChild(el("p", { style: "margin:4px 18px 0;color:#888;font-size:12px;text-align:center", text: cielDe(c1) ? (C.ref ? "Ciel : " + C.nom + ". " : "") + "« Copier le ciel seul » permet de le coller sur une série." : "Pas de ciel bleu trouvé sur cette photo : ce réglage n'aura pas d'effet." }));
+      } else if(k === "style"){
         const S = ED.P.courbe;
         tools.appendChild(slider(0, 100, 1, Math.round(S.force * 100), v => v + "%", v => { ED.P.courbe.force = v / 100; tag.hidden = false; tag.textContent = "Intensité du style"; }, () => { tag.hidden = true; }, () => { ED.P.courbe.force = 0; }));
         tools.appendChild(el("div", { class: "row", style: "justify-content:center;gap:12px;font-size:12.5px;color:#aaa" }, [
@@ -958,7 +1035,7 @@ export async function openEditor(photo){
             const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file, net = avecFlou(P0);
             const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, crop: clone(P.crop), aspect: P.aspect };
             ALB.startSave({ photo, mode, who, ops: opsText(P0) + (rawSrc ? " — depuis le négatif " + rawSrc.name : ""), preview, twinId: withTwin ? twin : "",
-              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null } } : null,
+              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null } } : null,
               makeFull: async () => {
                 let c;
                 if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
@@ -1026,7 +1103,7 @@ export async function openEditor(photo){
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
             const P0 = clone(P);
             ALB.startSave({ photo, mode: "create", name, who, ops: opsText(P0) + " — depuis le négatif " + photo.name, preview,
-              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null } },
+              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null } },
               makeFull: async () => {
                 const rb = await fetchBuf(photo.id);
                 let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
@@ -1184,16 +1261,16 @@ export async function openEditor(photo){
 const CLIPK = "ed_clip";
 export function getClip(){ try{ const c = JSON.parse(localStorage.getItem(CLIPK) || "null"); return c && c.P && c.P.adj ? c : null; }catch(e){ return null; } }
 function setClip(P, name){
-  const c = { P: { adj: { ...P.adj }, filtre: P.filtre || "", rot: P.rot, flip: !!P.flip, angle: P.angle, crop: { ...P.crop }, aspect: P.aspect, portrait: !!P.portrait, ratio0: P.ratio0 || 1, courbe: P.courbe ? clone(P.courbe) : null }, ops: opsText(P), name, le: Date.now() };
+  const c = { P: { adj: { ...P.adj }, filtre: P.filtre || "", rot: P.rot, flip: !!P.flip, angle: P.angle, crop: { ...P.crop }, aspect: P.aspect, portrait: !!P.portrait, ratio0: P.ratio0 || 1, courbe: P.courbe ? clone(P.courbe) : null, ciel: cielOn(P) ? clone(P.ciel) : null }, ops: opsText(P), name, le: Date.now() };
   try{ localStorage.setItem(CLIPK, JSON.stringify(c)); }catch(e){}
 }
-const clipAdj = c => adjChanged({ ...fresh(), adj: { ...fresh().adj, ...c.P.adj }, filtre: c.P.filtre, courbe: c.P.courbe });
+const clipAdj = c => adjChanged({ ...fresh(), adj: { ...fresh().adj, ...c.P.adj }, filtre: c.P.filtre, courbe: c.P.courbe, ciel: c.P.ciel });
 const clipGeo = c => geoChanged({ ...fresh(), ...c.P, crop: { ...c.P.crop } });
 /* Réglages à appliquer à une photo de W×H pixels. Le cadre garde son centre et sa taille relative ; à proportions fixes,
    il est réajusté à la photo et suit son orientation (cadre paysage sur une photo en largeur, portrait sur une photo en hauteur). */
 function pasteP(c, useAdj, useGeo, W, H){
   const P = fresh();
-  if(useAdj){ P.adj = { ...P.adj, ...c.P.adj }; P.filtre = c.P.filtre || ""; if(c.P.courbe) P.courbe = clone(c.P.courbe); }
+  if(useAdj){ P.adj = { ...P.adj, ...c.P.adj }; P.filtre = c.P.filtre || ""; if(c.P.courbe) P.courbe = clone(c.P.courbe); if(c.P.ciel) P.ciel = clone(c.P.ciel); }
   if(useGeo){
     Object.assign(P, { rot: c.P.rot || 0, flip: !!c.P.flip, angle: c.P.angle || 0, aspect: c.P.aspect || "libre", portrait: !!c.P.portrait, crop: { ...c.P.crop } });
     const [FW, FH] = frameSize(W, H, P), r0 = c.P.ratio0 || 1, srcLand = (P.rot % 2 ? 1 / r0 : r0) >= 1;
@@ -1261,7 +1338,7 @@ export function pasteDialog(photos){
       const mode = guest ? "gcopy" : q('input[name="m"]:checked').value;
       root.querySelectorAll("input").forEach(i => i.disabled = true);
       running = true; go.disabled = true; x.textContent = "Arrêter"; q(".bar").hidden = false;
-      let ok = 0, ko = 0, k = 0;
+      let ok = 0, ko = 0, k = 0, sans = 0; const cielSeul = !ug && cielOn(c.P) && !adjChanged({ ...pasteP(c, true, false, 3, 2), ciel: null });
       for(const p of photos){
         if(stop) break;
         k++; st.textContent = "Photo " + k + "/" + n + " : " + p.name + "…";
@@ -1270,6 +1347,7 @@ export function pasteDialog(photos){
           f = await loadFull(p.id);
           const W = f.bmp.width, H = f.bmp.height, P = pasteP(c, ua, ug, W, H);
           const pv = cropCanvas(drawGeo(f.bmp, P, Math.min(1, 1600 / Math.max(W, H))), P);
+          if(cielSeul && !cielDe(pv)){ sans++; f.bmp.close && f.bmp.close(); q(".bar i").style.width = Math.round(k / n * 100) + "%"; continue; }   /* pas de ciel bleu : photo laissée telle quelle */
           if(adjChanged(P)){ const g = pv.getContext("2d"), d = g.getImageData(0, 0, pv.width, pv.height); adjust(d, P); g.putImageData(d, 0, 0); }
           const preview = { blob: await new Promise(r => pv.toBlob(r, "image/jpeg", .9)), w: pv.width, h: pv.height };
           const bmp = f.bmp, buf = f.buf;
@@ -1281,7 +1359,7 @@ export function pasteDialog(photos){
         q(".bar i").style.width = Math.round(k / n * 100) + "%";
       }
       running = false;
-      st.textContent = (ok ? ok + " photo" + (ok > 1 ? "s" : "") + " retouchée" + (ok > 1 ? "s" : "") : "Aucune photo retouchée") + (ko ? ", " + ko + " échec" + (ko > 1 ? "s" : "") + " (photo d'origine inchangée)" : "") + (stop && k < n ? ", " + (n - k) + " non traitée" + (n - k > 1 ? "s" : "") : "") + "." + (mode === "gcopy" && ok ? " Elles sont dans l'onglet « Retouches des invités »." : "");
+      st.textContent = (ok ? ok + " photo" + (ok > 1 ? "s" : "") + " retouchée" + (ok > 1 ? "s" : "") : "Aucune photo retouchée") + (ko ? ", " + ko + " échec" + (ko > 1 ? "s" : "") + " (photo d'origine inchangée)" : "") + (sans ? ", " + sans + " sans ciel bleu (laissée" + (sans > 1 ? "s" : "") + " telle" + (sans > 1 ? "s" : "") + " quelle" + (sans > 1 ? "s" : "") + ")" : "") + (stop && k < n ? ", " + (n - k) + " non traitée" + (n - k > 1 ? "s" : "") : "") + "." + (mode === "gcopy" && ok ? " Elles sont dans l'onglet « Retouches des invités »." : "");
       x.disabled = false; x.textContent = "Fermer"; x.onclick = close; go.hidden = true;
     };
   });
