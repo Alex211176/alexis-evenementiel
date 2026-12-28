@@ -60,7 +60,7 @@ function decale(C, T, w, h, V){
 }
 function remplir(I, T, w, h, st, sorte, V){   /* V = zones où ne jamais prendre de matière (visages) */
   /* deux essais rapides en petit : sans croquis (motifs réguliers) et avec (contours) ; le plus cohérent est repris en grand */
-  if(!sorte){ const q = Math.max(1, Math.ceil(Math.max(w, h) / 330)), W = Math.floor(w / q), H = Math.floor(h / q), J = new Float32Array(W * H * 3), U = new Uint8Array(W * H), X = V && new Uint8Array(W * H);
+  if(!sorte){ const q = Math.max(1, Math.ceil(Math.max(w, h) / 230)), W = Math.floor(w / q), H = Math.floor(h / q), J = new Float32Array(W * H * 3), U = new Uint8Array(W * H), X = V && new Uint8Array(W * H);
     for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ const o = y * W + x; let k = 0; for(let v = 0; v < q; v++) for(let u = 0; u < q; u++){ const z = (y * q + v) * w + x * q + u; if(X && V[z]) X[o] = 1; if(T[z]){ U[o] = 1; continue; } k++; J[o*3] += I[z*3]; J[o*3+1] += I[z*3+1]; J[o*3+2] += I[z*3+2]; } if(k){ J[o*3] /= k; J[o*3+1] /= k; J[o*3+2] /= k; } }
     const a = remplir(J.slice(), U, W, H, null, "simple", X), b = remplir(J.slice(), U, W, H, null, "guide", X), c = remplir(J, U, W, H, null, "bloc", X);
     sorte = a && b && b.n && b.e < a.e * 1.08 ? "guide" : "simple"; const m = sorte === "guide" ? b : a; if(c && c.bloc && m && c.e < m.e * KBLOC) sorte = "bloc"; }
