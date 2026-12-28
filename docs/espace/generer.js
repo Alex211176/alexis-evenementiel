@@ -3,26 +3,27 @@
    Pour un format donné, tous les modèles ont la même géométrie (cases photo, place du texte : médaillon rond, bandeau ou cadre),
    mesurée sur la bibliothèque et notée ci-dessous en pixels du modèle (1200×1800 ou 1800×1200).
      slots : cases photo · rond : médaillon qui mord sur la photo · zones : ancien titre et ancienne 2e ligne · temoin : décor voisin sans texte
+     dedans : rayon intérieur du médaillon, repeint s'il laisse voir la photo d'exemple
      place : où écrire (centre, largeur, hauteur, taille maxi, R = rayon utile d'un médaillon) · flou : voile « fond uni » */
 window.GENTPL = (() => {
   const CDN = "https://lumasoft-op.b-cdn.net/booth_apps/assets/overlays";
   const FORMATS = {
-    "4x6-portrait-1photo": { l: "Portrait · 1 photo", W: 1200, H: 1800, slots: [[120, 115, 960, 960]], rond: { x: 600, y: 1375, r: 345 },
+    "4x6-portrait-1photo": { l: "Portrait · 1 photo", W: 1200, H: 1800, slots: [[120, 115, 960, 960]], rond: { x: 600, y: 1375, r: 345, a: 35 },
       zones: [[320, 1315, 560, 135], [350, 1452, 500, 85]], temoin: [[430, 1230, 340, 80], [430, 1550, 340, 40]],
       place: { x: 600, y: 1420, w: 430, h: 300, px: 104, R: 222 }, flou: [600, 1425, 290, 150] },
-    "4x6-portrait-1photo-bottom": { l: "Portrait · 1 photo (bas)", W: 1200, H: 1800, slots: [[193, 183, 814, 1264]], rond: { x: 600, y: 1500, r: 270 },
+    "4x6-portrait-1photo-bottom": { l: "Portrait · 1 photo (bas)", W: 1200, H: 1800, slots: [[193, 183, 814, 1264]], rond: { x: 600, y: 1500, r: 270, a: 0, dedans: 192 },
       zones: [[370, 1445, 460, 105], [400, 1562, 400, 66]], temoin: [[480, 1375, 240, 65], [480, 1640, 240, 30]],
       place: { x: 600, y: 1532, w: 340, h: 240, px: 82, R: 176 }, flou: [600, 1530, 230, 120] },
     "4x6-landscape-1photo": { l: "Paysage · 1 photo", W: 1800, H: 1200, slots: [[231, 95, 1334, 860]],
       zones: [[640, 1018, 520, 94], [640, 1112, 520, 56]], temoin: [[660, 1002, 480, 14], [660, 1172, 480, 22]],
-      place: { x: 900, y: 1094, w: 620, h: 132, px: 84 }, flou: [900, 1090, 360, 92] },
+      place: { x: 900, y: 1092, w: 470, h: 118, px: 84 }, flou: [900, 1090, 360, 92] },
     "4x6-landscape-3photo": { l: "Paysage · 3 photos", W: 1800, H: 1200, slots: [[153, 98, 704, 454], [943, 98, 704, 454], [153, 648, 704, 454]],
       zones: [[1020, 755, 550, 125], [1040, 912, 510, 80]], temoin: [[1060, 728, 470, 26], [1060, 1000, 470, 24]],
       place: { x: 1295, y: 872, w: 480, h: 262, px: 100 }, flou: [1295, 872, 300, 160] },
     "4x6-landscape-3photo-vertical": { l: "Paysage · 3 verticales", W: 1800, H: 1200, slots: [[85, 85, 490, 760], [655, 85, 490, 760], [1225, 85, 490, 760]],
       zones: [[370, 910, 1060, 150], [540, 1070, 720, 80]], temoin: [[450, 885, 900, 22], [450, 1155, 900, 30]],
       place: { x: 900, y: 1032, w: 1000, h: 240, px: 130 }, flou: [900, 1030, 620, 165] } };
-  const POLICES = { chic: { l: "Élégante", f: "Playfair Display", w: 600 }, manus: { l: "Manuscrite", f: "Great Vibes", w: 400, k: 1.3 }, moderne: { l: "Moderne", f: "Montserrat", w: 600, k: .85 },
+  const POLICES = { chic: { l: "Élégante", f: "Playfair Display", w: 600 }, manus: { l: "Manuscrite", f: "Great Vibes", w: 400, k: 1.25, bas: .3 }, moderne: { l: "Moderne", f: "Montserrat", w: 600, k: .85 },
     retro: { l: "Rétro", f: "Lobster", w: 400, k: 1.05 }, ludique: { l: "Ludique", f: "Fredoka", w: 600 } };
   const POLICE2 = "Montserrat";
   const possible = code => !code || !!FORMATS[code];   // sans code : le thème entier, tous les formats sont proposés
@@ -76,12 +77,14 @@ window.GENTPL = (() => {
 
   /* bord exact du médaillon (portrait) : le cercle où l'image change le plus, mesuré sous la case photo */
   function medaillon(g, F){
-    const { x, y, r } = F.rond, X = x - 400, Y = y - 60, W = 800, H = F.H - Y, d = g.getImageData(X, Y, W, H).data, L = (a, b) => { const i = (Math.min(H - 1, Math.round(b) - Y) * W + Math.round(a) - X) * 4; return d[i] + d[i + 1] + d[i + 2]; };
-    let best = { x, y, r }, bv = 0;
-    for(let cy = y - 10; cy <= y + 10; cy += 2) for(let rr = r - 18; rr <= r + 14; rr++){ let s = 0; for(let a = 0; a <= 180; a += 4){ const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180); s += Math.min(150, Math.abs(L(x + (rr + 3) * u, cy + (rr + 3) * v) - L(x + (rr - 3) * u, cy + (rr - 3) * v))); }
-      if(s > bv){ bv = s; best = { x, y: cy, r: rr }; } }
-    return best; }
+    const { x, y, r, a: A } = F.rond, X = x - 400, Y = y - (A ? 245 : 60), W = 800, H = F.H - Y, d = g.getImageData(X, Y, W, H).data, L = (a, b) => { const i = (Math.min(H - 1, Math.round(b) - Y) * W + Math.round(a) - X) * 4; return d[i] + d[i + 1] + d[i + 2]; };
+    const N = []; let bv = 0;
+    for(let cy = y - 10; cy <= y + 10; cy += 2) for(let rr = r - 18; rr <= r + 14; rr++){ let s = 0; for(let a = -A; a <= 180 + A; a += 4){ const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180); s += Math.min(150, Math.abs(L(x + (rr + 3) * u, cy + (rr + 3) * v) - L(x + (rr - 3) * u, cy + (rr - 3) * v))); }
+      N.push({ s, x, y: cy, r: rr }); bv = Math.max(bv, s); }
+    return N.filter(n => n.s >= bv * .75).sort((a, b) => b.r - a.r || b.s - a.s)[0]; }   // l'anneau a souvent plusieurs filets : on veut le bord extérieur
 
+  const moy = (g, x, y, w, h) => { const d = g.getImageData(Math.round(x), Math.round(y), Math.round(w), Math.round(h)).data, s = [0, 0, 0]; for(let i = 0; i < d.length; i += 4) for(let k = 0; k < 3; k++) s[k] += d[i + k]; return s.map(v => v * 4 / d.length); };
+  const lum = c => c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);
   /* prépare un modèle : image d'origine, version sans texte, couleurs du texte, médaillon */
   async function preparer(slug, code){
     const F = FORMATS[code], im = await lireImage(CDN + "/" + encodeURIComponent(slug) + "/photo-layout-" + code + "_preview.jpg");
@@ -89,14 +92,19 @@ window.GENTPL = (() => {
     const T = F.zones.map(z => couleurTexte(g, z, F.temoin)), rond = F.rond ? medaillon(g, F) : null;
     if(T[1].sur < .008) T[1] = T[0];
     F.zones.forEach((z, i) => effacer(g, z, T[i].c));
-    return { F, code, slug, net: c, coul: T.map(t => t.c), rond }; }
+    /* médaillon transparent posé sur la photo : on verrait la photo d'exemple au travers → intérieur repeint de sa couleur */
+    if(rond && F.rond.dedans){ const b = F.slots[0][1] + F.slots[0][3] - 2, L = y => moy(g, rond.x - 120, y, 240, 3), h = L(b - 9), k = L(b + 7);
+      if(h.reduce((n, v, i) => n + Math.abs(v - k[i]), 0) > 60){ const R = F.rond.dedans, f = moy(g, rond.x - 90, b + 90, 180, 70).map(Math.round).join(","), gr = g.createRadialGradient(rond.x, rond.y, R * .9, rond.x, rond.y, R); gr.addColorStop(0, `rgb(${f})`); gr.addColorStop(1, `rgba(${f},0)`); g.fillStyle = gr; g.beginPath(); g.arc(rond.x, rond.y, R, 0, 7); g.fill(); } }
+    /* texte trop pâle sur ce fond (certains modèles) : on prend la couleur la plus lisible */
+    const A = F.place, fond = lum(moy(g, A.x - 150, A.y - A.h / 3, 300, A.h * .66)), lit = c => { const a = lum(c); return (Math.max(a, fond) + .05) / (Math.min(a, fond) + .05); };
+    const coul = T.map(t => lit(t.c) >= 2.4 ? t.c : T.map(u => u.c).concat([[30, 26, 24], [255, 255, 255]]).find(u => lit(u) >= 4) || t.c);
+    return { F, code, slug, net: c, coul, rond }; }
 
   /* dessine le fond. o = { texte, police, coul (facultatif), fort, vert } ; vert : case photo prête pour l'import, sinon la photo d'exemple reste (aperçu) */
   function dessiner(P, o){
     const { F } = P, c = document.createElement("canvas"); c.width = F.W; c.height = F.H; const g = c.getContext("2d"); g.drawImage(P.net, 0, 0);
     if(o.fort){   /* voile doux de la couleur du fond, pour les décors chargés */
-      const [x, y, rx, ry] = F.flou, d = P.net.getContext("2d").getImageData(x - rx * .7, y - ry * .7, rx * 1.4, ry * 1.4).data, s = [0, 0, 0]; let n = 0; for(let i = 0; i < d.length; i += 16){ s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; }
-      const k = s.map(v => Math.round(v / n)).join(","); g.save(); g.translate(x, y); g.scale(1, ry / rx); const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, `rgba(${k},.97)`); gr.addColorStop(.75, `rgba(${k},.94)`); gr.addColorStop(1, `rgba(${k},0)`); g.fillStyle = gr; g.fillRect(-rx, -rx, 2 * rx, 2 * rx); g.restore(); }
+      const [x, y, rx, ry] = F.flou, k = moy(P.net.getContext("2d"), x - rx * .7, y - ry * .7, rx * 1.4, ry * 1.4).map(Math.round).join(","); g.save(); g.translate(x, y); g.scale(1, ry / rx); const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, `rgba(${k},.97)`); gr.addColorStop(.75, `rgba(${k},.94)`); gr.addColorStop(1, `rgba(${k},0)`); g.fillStyle = gr; g.fillRect(-rx, -rx, 2 * rx, 2 * rx); g.restore(); }
     ecrire(g, P, o);
     if(o.vert) F.slots.forEach(([x, y, w, h]) => { const im = g.getImageData(x, y, w, h), d = im.data, Q = P.rond;
       for(let b = 0; b < h; b++) for(let a = 0; a < w; a++){ const i = (b * w + a) * 4;
@@ -112,10 +120,11 @@ window.GENTPL = (() => {
   function miseEnLigne(g, F, t, s, pol){
     const A = F.place, IL = 1.12, k = pol.k || 1, larg = (x, p) => { g.font = p.w + " 100px '" + p.f + "'"; return g.measureText(x).width / 100; }, P2 = { f: POLICE2, w: 500 }, l2 = s ? larg(s, P2) : 0; let best = null;
     coupures(t).forEach(L => { const w = L.map(x => larg(x, pol));
-      for(let px = A.px; px >= 14; px -= 2){ const pt = px * k, ps = s ? Math.max(Math.min(px * .46, A.px * .42), 20) : 0, ht = px * IL * L.length, H = ht + (s ? ps * 1.5 : 0); if(H > A.h) continue;
-        const R = L.map((x, i) => ({ t: x, p: pol, px: pt, w: w[i] * pt, y: -H / 2 + px * IL * (i + .5) })); if(s) R.push({ t: s, p: P2, px: ps, w: l2 * ps, y: -H / 2 + ht + ps * .95, s: 1 });
+      for(let px = A.px; px >= 14; px -= 2){ const pt = px * k, ps = s ? Math.max(Math.min(px * .46, A.px * .42), 20) : 0, ht = px * IL * L.length, sup = s ? px * (pol.bas || 0) : 0, H = ht + sup + (s ? ps * 1.5 : 0); if(H > A.h) continue;
+        const R = L.map((x, i) => ({ t: x, p: pol, px: pt, w: w[i] * pt, y: -H / 2 + px * IL * (i + .5) })); if(s) R.push({ t: s, p: P2, px: ps, w: l2 * ps, y: -H / 2 + ht + sup + ps * .95, s: 1 });
         const tient = r => { const max = A.R ? 2 * Math.sqrt(Math.max(0, A.R ** 2 - (Math.abs(r.y) + r.px * .3) ** 2)) : A.w; if(r.w <= max) return true; if(!r.s || max < 80) return false; r.px *= max / r.w; return r.px >= 18; };
-        if(!R.every(tient)) continue; const note = px * (1 - .07 * (L.length - 1)); if(!best || note > best.note) best = { note, R }; break; } });
+        if(!R.every(tient)) continue; const note = px * (1 - .07 * (L.length - 1) - .12 * L.slice(0, -1).filter(x => /(^|\s)(\d+|l[ea]s?|d[eu]s?|et|à|au|aux|en|un|une|&)$/i.test(x)).length);   // on évite de couper « 40 / ans » ou « de / Julie »
+        if(!best || note > best.note) best = { note, R }; break; } });
     return best ? best.R : []; }
   function ecrire(g, P, o){
     const { F } = P, pol = POLICES[o.police] || POLICES.chic, [t, s] = couper(o.texte); g.textAlign = "center"; g.textBaseline = "alphabetic"; if(!t) return;
