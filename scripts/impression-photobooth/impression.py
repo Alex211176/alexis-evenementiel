@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Impression photobooth : le Mac (ou le Raspberry de la borne) fait le pont entre le web et l'imprimante branchée en USB (DNP DS620).
 
-Toutes les 4 secondes, le programme demande au service « Best of » (Apps Script) les tirages à faire,
+Toutes les 2 secondes environ, le programme demande au service « Best of » (Apps Script) les tirages à faire,
 télécharge chaque photo, l'envoie à l'imprimante (commande lp de macOS, sans aucune fenêtre) et
 répond « fait ». Le réglage (automatique / à la demande, nombre de tirages) se fait sur la télécommande.
 Il garde aussi une copie locale de toutes les photos photobooth des albums où l'impression est active :
@@ -12,7 +12,7 @@ Options : --config (refaire le réglage), --essai photo.jpg (imprimer un fichier
           --retourner (tirages tête en bas : la photo est tournée de 180°, réglage gardé ; --retourner non pour annuler).
 Python 3 seul, aucune bibliothèque à installer.
 """
-import base64, getpass, json, os, re, subprocess, sys, tempfile, time
+import base64, getpass, json, os, re, subprocess, sys, tempfile, threading, time
 from datetime import datetime
 from pathlib import Path
 
@@ -20,7 +20,7 @@ API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL
 CONF = Path.home() / ".impression-photobooth.json"
 LOCAL = Path.home() / "Pictures" / "Photobooth"
 JOURNAL = LOCAL / ".tirages-faits.json"   # tirages déjà imprimés : jamais deux fois, même si la réponse « fait » s'est perdue
-PAUSE, SYNC = 4, 60
+PAUSE, SYNC = 1.5, 60
 
 
 def dit(msg):
@@ -274,14 +274,36 @@ def cle_photo(nom):
     return "p" + m.group(1) if m else ""
 
 
+def depuis(nom):
+    """« · 14 s après la photo » : le délai réel, lisible dans la fenêtre (l'heure de la photo est dans le nom du fichier)."""
+    k = cle_photo(nom); s = time.time() - int(k[1:]) / 1000 if k else -1
+    return f" · {s:.0f} s après la photo" if 0 <= s < 3600 else ""
+
+
 NOMS = {}   # id de la photo → son nom dans l'album (donné par le téléchargement)
 
 
-def telecharger(a, fid, dest):
-    """Photo de l'album → fichier local (déjà là : rien à faire)."""
+def direct(fid, taille):
+    """La photo prise directement chez Google (album public par son lien), sans passer par Apps Script : 1 s au lieu de 4.
+    Gardée seulement si c'est exactement le fichier envoyé (même taille) ; sinon None, et on passe par le service."""
+    try:
+        r = subprocess.run(["curl", "-sS", "-L", "--connect-timeout", "3", "--max-time", "8",
+                            f"https://drive.usercontent.google.com/download?id={fid}&export=download"], capture_output=True)
+        return r.stdout if not r.returncode and taille and len(r.stdout) == taille else None
+    except Exception:
+        return None
+
+
+def telecharger(a, fid, dest, nom="", taille=0):
+    """Photo de l'album → fichier local (déjà là : rien à faire). nom, taille : donnés avec le tirage, ils permettent la prise directe."""
     if dest.exists() and dest.stat().st_size:
         return dest
-    r = appel({"action": "file", "pw": CONFIG["pw"], "album": a, "fileId": fid}, delai=180)
+    b = direct(fid, taille) if nom and taille else None
+    if b:
+        dest.parent.mkdir(parents=True, exist_ok=True); NOMS[fid] = nom
+        tmp = dest.with_suffix(".part"); tmp.write_bytes(b); tmp.replace(dest)
+        return dest
+    r = appel({"action": "file", "pw": CONFIG["pw"], "album": a, "fileId": fid}, delai=60)
     if not r.get("ok"):
         raise RuntimeError("téléchargement : " + str(r.get("error")))
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -350,9 +372,23 @@ def dossier_a_imprimer(c, q, etat, vus, fait):
             fait[k] = time.time(); ecrire_json(JOURNAL, fait)
 
 
+ALBUMS = {}   # albums où l'impression est active, tenus à jour par la boucle des tirages
+
+
+def copies_locales():
+    """Copie locale dans un fil à part : elle ne retarde plus jamais un tirage."""
+    while True:
+        reste = False
+        try:
+            reste = bool(ALBUMS) and synchro(dict(ALBUMS))
+        except Exception as e:
+            dit(f"⚠️ copie locale : {e}")
+        time.sleep(5 if reste else SYNC)
+
+
 def boucle(c):
     fait = lire_json(JOURNAL, {})
-    derniere_synchro, derniere_relance, erreurs, vus = 0, 0, {}, {}
+    derniere_relance, erreurs, vus = 0, {}, {}
     dit(f"En route. Imprimante : {c['imprimante']}{' (' + ', '.join(dnp_files()) + ')' if c['imprimante'] == 'auto' else ''}. Laisse cette fenêtre ouverte (Ctrl+C pour arrêter).")
     while True:
         q = choisir(c)
@@ -364,12 +400,13 @@ def boucle(c):
         except Exception as e:
             dit(f"⚠️ dossier À imprimer : {e}")
         try:
-            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"]}, delai=60)
+            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"]}, delai=20)
         except Exception as e:
-            dit(f"⚠️ {e} (nouvel essai dans 5 s ; le dossier « À imprimer » marche sans Internet)"); time.sleep(5); continue
+            dit(f"⚠️ {e} (nouvel essai dans 3 s ; le dossier « À imprimer » marche sans Internet)"); time.sleep(3); continue
         if not r.get("ok"):
             dit(f"⚠️ serveur : {r.get('error')}"); time.sleep(10); continue
         albums = r.get("albums") or {}
+        ALBUMS.clear(); ALBUMS.update(albums)
         for j in r.get("q", []):
             if j["j"] in fait:   # déjà imprimé : la réponse s'était perdue
                 try:
@@ -382,13 +419,13 @@ def boucle(c):
             try:
                 if "❌" in etat or "⏸" in etat:
                     raise RuntimeError(etat)
-                p = telecharger(j["a"], j["id"], nom_dossier(albums, j["a"]) / "Imprimées" / f"{datetime.now():%Hh%M%S} {propre(j.get('who') or 'photo')} {j['id'][:6]}.jpg")
+                p = telecharger(j["a"], j["id"], nom_dossier(albums, j["a"]) / "Imprimées" / f"{datetime.now():%Hh%M%S} {propre(j.get('who') or 'photo')} {j['id'][:6]}.jpg", str(j.get("nom") or ""), int(j.get("t") or 0))
                 k = cle_photo(NOMS.get(j["id"])); deja = fait.get(k) if k else None
                 if deja and deja != "file" and not str(j.get("who") or "").endswith("(galerie)"):
                     dit(f"✓ {j.get('who') or ''} : déjà sortie par le dossier À imprimer, pas de 2e tirage")
                 else:
                     imprimer(c, p, j["n"], q)
-                    dit(f"🖨 {j['n']} tirage(s) · {j.get('who') or ''}")
+                    dit(f"🖨 {j['n']} tirage(s) · {j.get('who') or ''}{depuis(NOMS.get(j['id']))}")
                 if k:
                     fait[k] = "file"   # une nouvelle demande pour la même photo sortira normalement
                 fait[j["j"]] = time.time(); ecrire_json(JOURNAL, fait)
@@ -396,10 +433,6 @@ def boucle(c):
             except Exception as e:
                 dit(f"⚠️ tirage en attente ({e}) · nouvel essai dans 30 s")
                 erreurs[j["j"]] = time.time() + 30   # reste dans la file : repart tout seul quand l'imprimante revient
-        if time.time() - derniere_synchro > SYNC and albums:
-            derniere_synchro = time.time()
-            if synchro(albums):
-                derniere_synchro = 0   # il en reste : la suivante au prochain tour, après les tirages
         time.sleep(PAUSE)
 
 
@@ -411,6 +444,7 @@ if __name__ == "__main__":
     if "--essai" in sys.argv:
         f = sys.argv[sys.argv.index("--essai") + 1]
         print(imprimer(CONFIG, f, 1)); sys.exit(0)
+    threading.Thread(target=copies_locales, daemon=True).start()
     while True:
         try:
             boucle(CONFIG)

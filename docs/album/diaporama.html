@@ -211,8 +211,18 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     }catch(e){ if(debut){ $("vide").hidden = false; $("vide").textContent = "Lien de projection non valable : ouvre-le depuis ton espace (bouton 📺 Écran)."; } }
     finally{ enLecture = false; }
   }
+  /* ⚡ photos toutes fraîches annoncées par « ecrget » (toutes les 3 s) : à l'écran dès que l'image est prête, sans attendre la liste complète */
+  const NV = new Map();
+  function neuves(l){ if(debut || !Array.isArray(l)) return;
+    l.slice().reverse().forEach(async x => { if(vus.has(x.id) || (E.ko || []).includes(x.id) || (E.mod && !(E.ok || []).includes(x.id))) return;   // à valider : suit le chemin habituel
+      vus.add(x.id); x.vuLe = Date.now(); NV.set(x.id, x); TOUT.unshift(x); filtrer(); if(!montre(x) || (E.partie && x.p !== E.partie)) return;
+      const w = E.mode === "mosaique" ? 900 : W; for(let t = 0; t < 8 && !(await pre(x, w)); t++){ PRE.delete(x.id + "@" + w); await new Promise(r => setTimeout(r, 1500)); }   // Google met parfois quelques secondes à préparer l'image
+      x.nouveau = 1; if(SPL.length < 6){ SPL.push(x); if(E.mode === "mosaique") file.push(x); } else file.push(x);
+      if(E.mode === "pellicule") pellicule(false); splash(); }); }
   function traiter(r){
-      const R = r.res || []; R.forEach(x => { if(x.k === "alexis") delete x.att; });   // 📷 les photos de l'album (Alexis) n'attendent jamais de validation
+      const R = r.res || [], ko = (r.ecr || {}).ko || [];
+      NV.forEach((x, id) => { if(Date.now() - x.vuLe > 90000 || ko.includes(id)) NV.delete(id); else if(!R.some(y => y.id === id)) R.unshift(x); });   // annoncée par « ecrget » mais pas encore dans cette liste
+      R.forEach(x => { if(x.k === "alexis") delete x.att; });   // 📷 les photos de l'album (Alexis) n'attendent jamais de validation
       if(debut) $("vide").textContent = VIDE;
       R.forEach(x => { if(!x.att && !vus.has(x.id)){ vus.add(x.id); if(!debut && montre(x) && (!E.partie || x.p === E.partie)){ x.nouveau = 1;
         if(!x.txt && SPL.length < 6){ SPL.push(x); if(E.mode === "mosaique") file.push(x); } else file.push(x); } } });   // ✨ une nouveauté visible jaillit en plein écran ; sinon elle passe juste après celle en cours
@@ -231,7 +241,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   async function ecoute(){
     try{ const r = await call({ action: "ecrget" }); if(!r.ok) return; const e = r.ecr; horsLigne(false);
       if(cmdN === null) cmdN = e.cmd.n || 0; else if((e.cmd.n || 0) > cmdN){ cmdN = e.cmd.n; commande(e.cmd); }
-      if(!local) appliquer(e); }catch(e){ if(e.reseau) horsLigne(true); }
+      if(!local) appliquer(e); neuves(r.nv); }catch(e){ if(e.reseau) horsLigne(true); }
   }
   function commande(c){
     if(c.a === "next"){ fermer(); pause = false; $("pz").hidden = true; if(!finPrio()) suivant(); } else if(c.a === "prev"){ fermer(); precedent(); }

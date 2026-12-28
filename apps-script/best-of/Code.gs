@@ -120,7 +120,7 @@ function handle_(req) {
     if (req.action === 'defires') return defiRes_(album);
     if (req.action === 'misres') return misRes_(album);
     if (req.action === 'gstlist') return gstVue_(album, gstList_(album));
-    if (req.action === 'ecrget') return { ok: true, ecr: ecrEtat_(album) };
+    if (req.action === 'ecrget') return { ok: true, ecr: ecrEtat_(album), nv: nvListe_(album) };
     if (req.action === 'guestmsg') return guestMsg_(album, req);
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
@@ -937,17 +937,35 @@ function guestPut_(album, req) {
   const pbOrig = req.pb ? String(req.orig || '').replace(/[^\w-]/g, '').slice(0, 80) || 'x' : '';   // 🖼 version « template photobooth » faite par le téléphone de l'invité
   const pbSrc = !pbOrig && (req.pbsrc === 1 || req.pbsrc === true || /^booth-\d+\.jpe?g$/i.test(orig));   // aussi les pages restées en cache (sans pbsrc) : le nom « booth-<n>.jpg » suffit   // 📸 prise brute du photobooth (avant le montage) : onglet « Photobooth (originaux) »
   if (!pbOrig && !pbSrc && !mis && !por && !bin && !defi && rvBloque_(album)) return { ok: false, error: 'revelation' };   // ✨ avant la révélation, rien n'entre dans « Vos photos »
-  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, pbOrig ? 'Photobooth' : pbSrc ? PBO_NAME : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME); } finally { lk.releaseLock(); } }   // le dossier n'est créé qu'une fois
+  const c = CacheService.getScriptCache(), fo = pbOrig ? 'Photobooth' : pbSrc ? PBO_NAME : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME;
   const name = (pbOrig ? 'Photobooth - ' : mis ? 'Mission - ' : por ? 'Portrait de ' + por.n + ' par ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
-  if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
-  const f = folder.createFile(Utilities.newBlob(bytes, mime, name));
-  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: stamp_() }, pbOrig ? { pb: 1, orig: pbOrig } : {}, pbSrc ? { pbsrc: 1 } : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
-  if (pbOrig) try { const c = impConf_(album), dem = Math.floor(+req.imp || 0);   // 🖨 automatique, ou demandé par l'invité sur l'écran du résultat
-    if (c.mode === 'auto' || (c.mode === 'demande' && dem > 0)) impAdd_(album, f.getId(), c.libre && dem > 0 ? Math.min(dem, c.max) : c.nb, who); } catch (e) { console.warn('impression', e); }
+  /* ⏱ le téléphone relance un envoi sans réponse : pendant que le premier s'enregistre encore, le second attend (« encours »), jamais de double */
+  const res = 'gp_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, album + '/' + fo + '/' + name, Utilities.Charset.UTF_8));
+  if (c.get(res)) return { ok: false, error: 'encours' };
+  c.put(res, '1', 90);
+  try {
+  let folder = null; { const it = DriveApp.getFolderById(album).getFoldersByName(fo); if (it.hasNext()) folder = it.next(); }   // le verrou seulement pour créer le dossier : un envoi n'attend plus les autres opérations
+  if (!folder) { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, fo); } finally { lk.releaseLock(); } }
+  { const it = folder.getFilesByName(name); if (it.hasNext()) return { ok: true, skipped: true, id: it.next().getId(), name: name }; }
+  const f = folder.createFile(Utilities.newBlob(bytes, mime, name)), le = stamp_();
+  /* 🖨 et 📺 d'abord : le tirage et l'écran n'attendent pas la description */
+  if (pbOrig) try { const ic = impConf_(album), dem = Math.floor(+req.imp || 0);   // 🖨 automatique, ou demandé par l'invité sur l'écran du résultat
+    if (ic.mode === 'auto' || (ic.mode === 'demande' && dem > 0)) { c.put('impm_' + f.getId(), JSON.stringify({ nom: name, t: bytes.length }), 21600); const add = () => impAdd_(album, f.getId(), ic.libre && dem > 0 ? Math.min(dem, ic.max) : ic.nb, who); try { add(); } catch (e) { add(); } } } catch (e) { console.warn('impression', e); }
+  if (!pbSrc) try { if (tabOpt_(fo, folder.getDescription()).ecran) nvAdd_(album, { id: f.getId(), v: 0, txt: 0, msg: '', k: pbOrig ? 'photobooth' : mis ? 'mission' : por ? 'portrait' : bin ? 'binome' : defi ? 'defi' : '', who: who,
+    t: mis ? mis.t : defi ? String(req.defiT || '').slice(0, 120) : por ? 'Portrait de ' + por.n : binT, por: por ? por.n : '', defi: defi, table: table, orig: '', le: le }); } catch (e) { console.warn('écran', e); }
+  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: le }, pbOrig ? { pb: 1, orig: pbOrig } : {}, pbSrc ? Object.assign({ pbsrc: 1 }, req.mont ? { mont: 1 } : {}) : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
   if (defi) CacheService.getScriptCache().remove('dr_' + album);
   if (mis) CacheService.getScriptCache().remove('mr_' + album);
   CacheService.getScriptCache().remove('gl_' + album);
   return { ok: true, id: f.getId(), name: name };
+  } finally { c.remove(res); }
+}
+/* 📺 dernières photos arrivées, gardées 3 min en cache et jointes à « ecrget » (lu toutes les 3 s par l'écran) :
+   la photo s'affiche sans attendre la prochaine lecture complète des dossiers (gstlist, ~10 s) */
+function nvListe_(album) { try { return JSON.parse(CacheService.getScriptCache().get('nv_' + album) || '[]').filter(x => Date.now() - x.ms < 180000); } catch (e) { return []; } }
+function nvAdd_(album, x) {
+  if (ecrEtat_(album).partie) x.p = partieDe_(partiesHeures_(album), x.le);
+  x.ms = Date.now(); CacheService.getScriptCache().put('nv_' + album, JSON.stringify([x].concat(nvListe_(album)).slice(0, 12)), 180);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1536,7 +1554,11 @@ function binConf_(album) {
   return p === 'non' ? null : { preuve: p };
 }
 /* 🖼 photobooth prévu sur la fiche de l'événement (sans espace client : toujours permis) */
-function pbOn_(album) {
+function pbOn_(album) {   // « oui » gardé 2 min : la fiche n'est pas relue dans Drive à chaque photo
+  const c = CacheService.getScriptCache(); if (c.get('pbon_' + album)) return true;
+  const on = pbLu_(album); if (on) c.put('pbon_' + album, '1', 120); return on;
+}
+function pbLu_(album) {
   const d = espData_(album); if (!d) return true;
   const P = ((d.fiche || {}).prestations || []); if (P.length) return P.indexOf('Photobooth') >= 0;
   return (d.rep || {}).pb === 'Oui';
@@ -1691,7 +1713,8 @@ function impNext_(req) {
   c.put('imp_vu', JSON.stringify({ le: Date.now(), etat: String(req.etat || '').slice(0, 200), imp: String(req.imprimante || '').slice(0, 80) }), 21600);
   let A = {}; try { A = JSON.parse(props_().getProperty('IMP_ALB') || '{}'); } catch (e) {}
   if (c.get('impn') === '0') return { ok: true, q: [], albums: A };
-  return { ok: true, q: impQ_().slice(0, 10), albums: A };
+  const q = impQ_().slice(0, 10), m = q.length ? c.getAll(q.map(x => 'impm_' + x.id)) : {};   // nom et taille du fichier : le Mac le télécharge directement, sans passer par ce service
+  return { ok: true, q: q.map(x => { let i = {}; try { i = JSON.parse(m['impm_' + x.id] || '{}'); } catch (e) {} return Object.assign({}, x, i); }), albums: A };
 }
 function impFait_(req) {
   const j = String(req.j || ''), q = impQ_(), x = q.find(y => y.j === j); if (!x) return { ok: true, absent: true };
@@ -1747,7 +1770,7 @@ function albumPhotos_(album, root) {
   const deja = [GUEST_NAME, DEFI_NAME, MIS_NAME, BIN_NAME, PORT_NAME, 'Photobooth', MSG_NAME, BEST_NAME, HIST_NAME, REJ_NAME];
   const out = [], prend = (f, lim) => { const it = f.getFiles(); let lus = 0;
     while (it.hasNext() && lus < lim) { const x = it.next(); lus++; if (!/^image\//.test(x.getMimeType()) || /couverture|cover/i.test(x.getName())) continue;
-      let d = {}; try { d = JSON.parse(x.getDescription() || '{}'); } catch (e) {} if (d.prive) continue;   // 🔒 photo masquée au public : jamais à l'écran
+      let d = {}; try { d = JSON.parse(x.getDescription() || '{}'); } catch (e) {} if (d.prive || d.mont) continue;   // 🔒 photo masquée au public : jamais à l'écran ; mont : prise brute dont le montage est déjà affiché
       out.push({ id: x.getId(), v: 0, txt: 0, msg: '', k: 'alexis', who: '', t: '', por: '', defi: '', table: '', orig: '', le: x.getDateCreated().toISOString() }); } };
   try { prend(root, 200);
     const fs = root.getFolders();
