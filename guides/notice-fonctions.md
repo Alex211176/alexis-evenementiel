@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 48 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 49 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -107,7 +107,14 @@ Depuis la v44, les visages tournés sont reconnus aussi ; un vrai profil ne reç
 *Limites* : quelques visages très flous, cachés ou de dos restent ignorés ; « aucun visage » ne se sait qu'après la recherche.
 
 **Masques**
-Sujet, Arrière-plan, Ciel (automatiques) · Cercle, Dégradé, Pinceau (dessinés). **Voir la zone**, **Inverser**, plusieurs masques possibles.
+Sujet, Arrière-plan, Ciel (automatiques) · Cercle, Dégradé, Pinceau (dessinés) · 🪄 Baguette (couleur touchée). **Voir la zone**, **Inverser**, plusieurs masques possibles.
+
+**🪄 Baguette** : toucher une couleur délimite toute la zone de cette couleur, montrée en rouge (en bleu si la couleur touchée est rouge ou rose).
+- **Précision** : haute = couleur plus exacte, zone plus serrée ; basse = zone plus large. Départ à 50, double appui pour y revenir.
+- Toucher une autre couleur l'ajoute. **Retirer** : les appuis suivants enlèvent de la zone.
+- **Partout** : prend cette couleur dans toute la photo, et plus seulement d'un seul tenant.
+- Les plis et les ombres d'un même tissu sont en partie suivis ; le bord est repris sur la photo en pleine définition.
+- *Limites* : une couleur proche qui touche la zone peut être prise avec (peau et costume rose, par exemple) : monter la précision ou **Retirer**. Un liseré en plein soleil peut demander un appui de plus. Non copiable d'une photo à l'autre.
 
 ## 5. Mêmes réglages sur plusieurs photos
 
@@ -115,7 +122,7 @@ Sujet, Arrière-plan, Ciel (automatiques) · Cercle, Dégradé, Pinceau (dessin�
 2. Fermer l'éditeur, puis **Coller sur des photos…** en bas de la galerie. Ce bouton n'existe que si des réglages sont copiés, et pas dans le Best of.
 3. Choisir les photos, **Coller**, regarder l'aperçu, puis **Remplacer** ou **Enregistrer des copies**.
 
-- Jamais copiés : la gomme et les masques dessinés.
+- Jamais copiés : la gomme, les masques dessinés et la baguette.
 - Photos déjà retouchées : laissées de côté par défaut.
 - Coupure : **Reprendre le collage**, dans les 24 h, même appareil.
 - Retour : **Annuler le dernier collage**, dans les 24 h, même appareil.
@@ -126,13 +133,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 48 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 49 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 49 | Masques : 🪄 Baguette, une zone de même couleur délimitée d'un appui, avec réglage de la précision |
 | 48 | Gomme et pinceau : un cercle montre la vraie taille sur la photo pendant le réglage et le zoom |
 | 47 | Ciel blanc : le bleu remplit aussi les trous des feuillages, bouton « Feuillages » |
 | 46 | Avant / après : toujours par rapport au négatif ; bouton Avant en plein écran pour Alexis |
