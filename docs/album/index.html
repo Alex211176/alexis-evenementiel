@@ -966,7 +966,7 @@ async function openLb(i, list){
   });
   pswp.on("destroy", () => { if(LBX === pswp) LBX = null; });
   pswp.on("change", () => rawBigForSlide(pswp)); pswp.on("afterInit", () => rawBigForSlide(pswp));
-  pswp.on("close", () => { if(BO.dirty){ BO.dirty = false; render(); } });
+  pswp.on("close", () => { if(BO.dirty){ BO.dirty = false; rerenderKeep(pswp.currSlide && pswp.currSlide.data.fid); } });   /* on revient sur la photo quittée, pas en haut de la page */
   pswp.on("contentAppend", ({ content }) => { if(content.data.bw && content.element) content.element.style.filter = "grayscale(1) contrast(1.08)"; });
   pswp.on("uiRegister", () => {
     pswp.ui.registerElement({
@@ -1915,7 +1915,18 @@ function clipBar(){
   b.lastChild.disabled = !n;
 }
 addEventListener("keydown", e => { if(e.key === "Escape" && SEL && !document.getElementById("edp")){ SEL = null; rerenderKeep(); } });
-function rerenderKeep(){ const y = scrollY; render(); scrollTo(0, y); }
+/* redessine sans bouger : la vignette la plus proche du milieu de l'écran (encore présente) reste à la même hauteur ;
+   vu = photo quittée en plein écran : si elle est hors de l'écran, on va dessus */
+function rerenderKeep(vu){
+  const y = scrollY, tiles = () => [...document.querySelectorAll("#grid img[data-pid]")], here = new Set(((sets[cur] || {}).photos || []).map(p => p.id));
+  let a = null, best = Infinity;
+  tiles().forEach(m => { if(!here.has(m.dataset.pid)) return; const q = m.parentNode.getBoundingClientRect(); if(q.bottom <= 0 || q.top >= innerHeight) return;
+    const d = Math.abs((q.top + q.bottom) / 2 - innerHeight / 2); if(d < best){ best = d; a = { id: m.dataset.pid, top: q.top }; } });
+  render(); scrollTo(0, y);
+  const box = id => { const m = tiles().find(x => x.dataset.pid === id); return m && m.parentNode; };
+  const e = a && box(a.id); if(e) scrollBy(0, e.getBoundingClientRect().top - a.top);
+  const v = typeof vu === "string" && box(vu); if(v){ const q = v.getBoundingClientRect(); if(q.top < 0 || q.bottom > innerHeight) v.scrollIntoView({ block: "center" }); }
+}
 async function startSave(o){
   const p = o.photo, orig = p.id, twinOrig = o.twinId || "", url = URL.createObjectURL(o.preview.blob), dims = (w, h) => ({ ...(p.imageMediaMetadata || {}), width: w, height: h, rotation: 0 });
   let tmp = "";
