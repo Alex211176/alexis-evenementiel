@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 46 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 47 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -75,8 +75,8 @@ Couleur et lumière · Sujet en valeur · Flou d'arrière-plan · Améliorer le 
 **Ajuster**
 Ciel · Exposition · Éclat · Hautes lumières · Ombres · Contraste · Luminosité · Point noir · Saturation · Vibrance · Chaleur · Teinte · Netteté · Vignette.
 
-- **Ciel** : curseur de bleu et ciels tout prêts ; « Autre photo » reprend le ciel d'une autre image. Depuis la v31, un ciel pâle s'arrête aux toits et aux murs.
-  *Limites* : liserés pâles possibles au bord d'un toit avec un bleu très fort ; petits trous blancs dans le feuillage ; volets bleus touchant le haut d'une photo sans ciel parfois pris pour du ciel.
+- **Ciel** : curseur de bleu et ciels tout prêts ; « Autre photo » reprend le ciel d'une autre image. Depuis la v31, un ciel pâle s'arrête aux toits et aux murs. Depuis la v47, le bleu remplit aussi les trous des feuillages ; le bouton **Feuillages** coupe cet effet. Il est aussi repris par « Copier le ciel seul » et le collage sur une série.
+  *Limites* : liserés pâles possibles au bord d'un toit avec un bleu très fort ; dans les feuillages très flous, quelques points clairs restent blancs ; si aucun vrai morceau de ciel n'est visible, rien n'est coloré ; volets bleus touchant le haut d'une photo sans ciel parfois pris pour du ciel.
 
 **Filtres**
 Essentiels · Mariage · Subtil · HDR · Chaud et froid · Cinéma · Vintage · Saisons · Soirée · Noir et blanc · Les vôtres. L'Intensité apparaît une fois un filtre choisi.
@@ -124,13 +124,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 46 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 47 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 47 | Ciel blanc : le bleu remplit aussi les trous des feuillages, bouton « Feuillages » |
 | 46 | Avant / après : toujours par rapport au négatif ; bouton Avant en plein écran pour Alexis |
 | 45 | Onglet Négatifs : aperçus réservés chargés par petits paquets simultanés |
 | 44 | Portrait : visages tournés et de profil. Sur 40 photos d'essai, 147 visages repérés sur 163, contre 91 avant |
