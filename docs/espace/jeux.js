@@ -395,9 +395,34 @@ window.JEUX = (() => {
 
   const IAU = {};   /* univers proposés par l'IA : catégorie et public (pour « À ma trame ») */
   /* ---------------- binômes ---------------- */
+  /* présélection selon le nombre de joueurs : garde les groupes déjà choisis, prend d'abord ceux d'Alexis (def), puis complète en répartissant entre les catégories.
+     tombe pile sur le nombre voulu (sinon 1 ou 2 personnages en réserve) ; jamais deux fois le même personnage, ni deux groupes du même univers tant qu'il reste d'autres choix.
+     o : { sep, adultes, enfants, petits, garde: [ids], duos: [[persos]], eviter } → ids à ajouter */
+  const plat = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  function presel(bin, o){
+    const persos = x => x.m.map(plat), univ = x => plat(x.nom.split(/ - | et /)[0]), garde = bin.filter(x => (o.garde || []).includes(x.id)), ajout = [];
+    const pris = new Set(garde.flatMap(persos).concat((o.duos || []).flat().map(plat))), univers = new Set(garde.map(univ));
+    const evTxt = " " + plat(o.eviter) + " ", evMots = String(o.eviter || "").split(/[,;\n\/]|\bet\b/).map(t => plat(t).replace(/^((pas|de|d|du|des|le|la|les|l|eviter|sans|aucun|rien|sur) )+/, "")).filter(t => t.length > 2);
+    const evite = x => [univ(x)].concat(persos(x)).some(t => t.length > 2 && evTxt.includes(" " + t + " ")) || evMots.some(t => (" " + plat([x.nom, x.cat].concat(x.m).join(" ")) + " ").includes(" " + t + " "));
+    const remplir = (but, ok) => {
+      const zone = bin.filter(ok), nb = L => L.reduce((s, x) => s + x.n, 0);
+      let reste = but - nb(garde.filter(ok)) - (o.duos && ok({ pub: "Tous" }) ? o.duos.reduce((s, d) => s + d.length, 0) : 0);
+      const libres = () => zone.filter(x => x.n > 1 && !garde.includes(x) && !ajout.includes(x) && !(x.pub === "Adulte" && o.petits && !o.sep) && !evite(x) && !persos(x).some(p => pris.has(p)));
+      const prendre = x => { ajout.push(x); persos(x).forEach(p => pris.add(p)); univers.add(univ(x)); reste -= x.n; };
+      const part = x => (nb(garde.concat(ajout).filter(y => ok(y) && y.cat === x.cat)) + x.n) / nb(zone.filter(y => y.cat === x.cat));
+      while(reste > 0){
+        const L = libres(); if(!L.length) break;
+        let T = L.filter(x => x.n === reste || x.n <= reste - 2);
+        if(!T.length){ const min = Math.min(...L.map(x => x.n)); prendre(L.find(x => x.n === min)); break; }   // plus rien ne tombe juste : le plus petit groupe, le surplus reste en réserve
+        for(const f of [x => !univers.has(univ(x)), x => x.def]){ const U = T.filter(f); if(U.length) T = U; }
+        prendre(T.reduce((a, x) => part(x) < part(a) - 1e-9 ? x : a));
+      } };
+    if(o.sep){ remplir(o.adultes, x => x.pub !== "Enfant"); remplir(o.enfants, x => x.pub === "Enfant"); } else remplir(o.adultes, () => true);
+    return ajout.map(x => x.id);
+  }
   function binomes(E, j, C, lock){
     const app = E.app, f = j.fiche || {}, rep = j.rep || {};
-    const J = j.jeux.bin = j.jeux.bin || { on: C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: "" };
+    const neuf = !j.jeux.bin, J = j.jeux.bin = j.jeux.bin || { on: [], duos: [], titre: "", eviter: "" };
     const nn = k => parseInt(String(rep[k] || "").replace(/\D/g, "")) || 0;
     /* enfants de 4 à 10 ans : à part (personnages pour enfants) ou mêlés aux adultes s'ils sont peu nombreux ; les moins de 4 ans ne jouent pas, les 11-15 ans jouent avec les adultes */
     const ci = (() => { const L = ((j.jeux || {}).inv || {}).liste || []; if(!L.some(x => x.a)) return null; const n = k => L.filter(x => x.a === k).length; return { grands: n("A") + n("T"), petits: n("E") }; })();   // la liste des invités, si les âges y sont, passe avant le questionnaire
@@ -405,11 +430,13 @@ window.JEUX = (() => {
     if(J.sep == null) J.sep = petits >= 8;
     const calc = () => { J.adultes = J.sep ? grands : grands + petits; J.enfants = J.sep ? petits : 0; };
     calc();
+    const aAjouter = garde => presel(C.bin, { sep: J.sep, adultes: J.adultes, enfants: J.enfants, petits, garde, duos: duos(), eviter: [J.eviter, rep.bin_eviter].filter(Boolean).join("\n") });
     const byId = Object.fromEntries(C.bin.map(x => [x.id, x])), cats = [...new Set(C.bin.map(x => x.cat))];
     /* ligne d'un groupe perso : « Univers — Perso 1 / Perso 2 » (l'univers est facultatif) */
     const ligne = x => { const k = x.indexOf(" — "); return k > 0 ? { u: x.slice(0, k).trim(), m: x.slice(k + 3).split("/").map(s => s.trim()).filter(String) } : { u: "", m: x.split("/").map(s => s.trim()).filter(String) }; };
     const duos = () => (J.duos || []).map(x => ligne(x).m).filter(x => x.length > 1);
     const duosU = () => (J.duos || []).map(ligne).filter(x => x.m.length > 1);
+    if(neuf) J.on = J.adultes + J.enfants ? aAjouter([]) : C.bin.filter(x => x.def).map(x => x.id);   // nombre d'invités inconnu : la présélection d'Alexis telle quelle
     const TAILLE = n => ["", "", "Duo", "Trio", "Quatuor", "Quintette", "Sextuor"][n] || n + " personnages";
     const nrm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
     const sv = saver(E, j, "bin", (a, b) => [diff(a.on, b.on, id => (byId[id] || {}).nom || id), JSON.stringify(a.duos) !== JSON.stringify(b.duos) ? "duos perso : " + (b.duos || []).join(" ; ") : "",
@@ -429,7 +456,7 @@ window.JEUX = (() => {
       <div class="jx-cnt" id="jxcnt"></div>
       ${pdfBox(E, j, "bin")}
       ${syncBox(E, j, "bin")}
-      <div class="card">${lock ? "" : `<div class="row" style="justify-content:flex-end;gap:6px;margin-bottom:8px"><button class="btn sm" id="jxreset">↺ Présélection d'Alexis</button><button class="btn sm" id="jxvide">🗑 Tout vider et recommencer</button></div>`}${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
+      <div class="card">${lock ? "" : `<div class="row" style="justify-content:flex-end;gap:6px;margin-bottom:8px"><button class="btn sm pri" id="jxcompl" hidden></button><button class="btn sm" id="jxreset">↺ Présélection d'Alexis</button><button class="btn sm" id="jxvide">🗑 Tout vider et recommencer</button></div>`}${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
         return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span>${j.role === "admin" && x.id ? `<button type="button" class="jx-mu priv-in" data-tredit="${E.esc(x.id)}" title="Modifier ce groupe (ta trame)" style="flex:none">✎</button>` : ""}</label>`).join("")}</details>`; }).join("")}</div>
       <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Cherchez d'abord : s'il existe, cochez-le. Sinon, « ✨ Proposer des personnages » vous propose un duo, un trio et un quatuor à ajouter d'un toucher. Ou écrivez un groupe par ligne, les noms séparés par « / ».</small>
         ${lock ? "" : `<div class="jx-add" style="gap:6px;flex-wrap:wrap"><input id="jxq" placeholder="🔎 Un film, une série, un personnage (ex. : Buffy)" autocomplete="off" style="flex:1;min-width:180px"><button class="btn sm" id="jxia">✨ Proposer des personnages</button></div><div id="jxqr" style="margin:6px 0 10px"></div>`}
@@ -438,11 +465,15 @@ window.JEUX = (() => {
         <label class="f" for="jxev">Personnages ou univers à éviter</label><textarea id="jxev" style="min-height:60px"${dis}>${E.esc(J.eviter || "")}</textarea></div>
 `;
     if(!J.titre) J.titre = titreDef;
+    let ajoutes = null;   // groupes du dernier « Compléter », pour pouvoir l'annuler
     const count = () => { let a = 0, e = 0; J.on.forEach(id => { const x = byId[id]; if(!x) return; x.pub === "Enfant" && J.sep ? e += x.n : a += x.n; }); duos().forEach(d => a += d.length);
       const adultes = J.adultes, enfants = J.enfants;
       const tag = (n, p) => !p ? "" : n === p ? ' <span class="jx-ok">✓ pile</span>' : n > p ? ` <span class="jx-ok">(${n - p} en réserve)</span>` : ` <span class="jx-warn">(il en manque ${p - n})</span>`;
       document.getElementById("jxcnt").innerHTML = J.sep ? `<span>🧑 Adultes et ados : <b>${a}</b> personnages / ${adultes || "?"} joueurs${tag(a, adultes)}</span><span>👶 Enfants : <b>${e}</b> / ${enfants || "?"}${tag(e, enfants)}</span>`
         : `<span>🧑 Tous les joueurs : <b>${a}</b> personnages / ${adultes || "?"} prévus${tag(a, adultes)}</span>`;
+      const bc = document.getElementById("jxcompl"), manque = Math.max(0, adultes - a) + Math.max(0, enfants - e), rs = document.getElementById("jxreset");
+      if(bc){ bc.hidden = !ajoutes && !manque; bc.textContent = ajoutes ? "↩ Annuler l'ajout" : "✨ Compléter jusqu'à " + (adultes + enfants) + " personnages"; }
+      if(rs) rs.textContent = "↺ Présélection d'Alexis" + (adultes + enfants ? " pour " + (adultes + enfants) : "");
       cats.forEach(c => { const el = app.querySelector(`[data-cc="${CSS.escape(c)}"]`); const k = C.bin.filter(x => x.cat === c && J.on.includes(x.id)).length; el && (el.textContent = k ? k + " choisi" + (k > 1 ? "s" : "") : ""); }); };
     /* Alexis : faire entrer un groupe proposé par le client dans la trame (pour tous les prochains clients) */
     const drawTr = () => { const box = document.getElementById("jxtr"); if(!box) return; const D = duos();
@@ -483,7 +514,7 @@ window.JEUX = (() => {
           }catch(err){ E.toast("Non enregistré (" + err.message + ")"); e.target.disabled = false; } } }; };
     const clicQ = async e => {
       const te = e.target.closest("[data-tredit]"); if(te){ e.preventDefault(); editTrame(te.dataset.tredit); return; }
-      const qo = e.target.closest("[data-qon]"); if(qo){ const id = qo.dataset.qon; J.on = J.on.includes(id) ? J.on.filter(x => x !== id) : J.on.concat(id);
+      const qo = e.target.closest("[data-qon]"); if(qo){ const id = qo.dataset.qon; J.on = J.on.includes(id) ? J.on.filter(x => x !== id) : J.on.concat(id); ajoutes = null;
         app.querySelectorAll(".jx-g input").forEach(i => { if(i.value === id) i.checked = J.on.includes(id); }); count(); sv.later(); chercher(); return; }
       const ad = e.target.closest("[data-qadd]"); if(ad){ const v = ad.dataset.qadd; if(!(J.duos || []).includes(v)){ J.duos = (J.duos || []).concat(v); document.getElementById("jxduos").value = J.duos.join("\n"); count(); drawTr(); sv.later(); }
         ad.disabled = true; ad.textContent = "✓ Ajouté"; return; }
@@ -504,12 +535,18 @@ window.JEUX = (() => {
       else if(t.id === "jxduos"){ J.duos = t.value.split("\n").map(s => s.trim()).filter(String); drawTr(); }
       else if(t.id === "jxtit") J.titre = t.value.trim();
       else if(t.id === "jxev") J.eviter = t.value.trim();
-      else return; count(); sv.later(); };
+      else return; ajoutes = null; count(); sv.later(); };
     document.getElementById("jxduos").addEventListener("input", e => { J.duos = e.target.value.split("\n").map(s => s.trim()).filter(String); count(); });
     document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
     wireSync(E, j, "bin", sv); wireChoix(E, j, "bin"); wirePdf(E, j, "bin", sv, () => { const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y); });
-    const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Repartir de la présélection d'Alexis ? Vos groupes cochés et vos groupes à vous seront effacés.")) return;
-      j.jeux.bin = { on: C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: "", sid: J.sid, sync: J.sync }; sv.later(); binomes(E, j, C, lock); });
+    const cp = document.getElementById("jxcompl"); cp && (cp.onclick = () => {
+      if(ajoutes){ J.on = J.on.filter(id => !ajoutes.includes(id)); ajoutes = null; E.toast("Ajout annulé"); }
+      else{ const L = aAjouter(J.on); if(!L.length) return E.toast("Plus assez de groupes dans la liste : ajoutez les vôtres plus bas"); J.on = J.on.concat(L); ajoutes = L; }
+      app.querySelectorAll(".jx-g input").forEach(i => i.checked = J.on.includes(i.value)); count(); chercher(); sv.later();
+      if(ajoutes) E.toast("✨ " + ajoutes.length + " groupe" + (ajoutes.length > 1 ? "s ajoutés" : " ajouté") + (document.querySelector("#jxcnt .jx-warn") ? " : la liste est épuisée, ajoutez les vôtres plus bas" : "")); });
+    const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Repartir de la présélection d'Alexis" + (J.adultes + J.enfants ? ", calculée pour " + (J.adultes + J.enfants) + " personnes" : "") + " ? Vos groupes cochés et vos groupes à vous seront effacés.")) return;
+      const ev = [J.eviter, rep.bin_eviter].filter(Boolean).join("\n");
+      j.jeux.bin = { on: J.adultes + J.enfants ? presel(C.bin, { sep: J.sep, adultes: J.adultes, enfants: J.enfants, petits, eviter: ev }) : C.bin.filter(x => x.def).map(x => x.id), duos: [], titre: "", eviter: J.eviter || "", sep: J.sep, preuve: J.preuve, pdfs: J.pdfs, sid: J.sid, sync: J.sync }; sv.later(); binomes(E, j, C, lock); });
     const vd = document.getElementById("jxvide"); vd && (vd.onclick = () => { if(!confirm("Tout vider ? Tous les groupes cochés et vos groupes à vous seront décochés / effacés. (Le texte des étiquettes et les personnages à éviter restent.)")) return;
       j.jeux.bin = Object.assign({}, J, { on: [], duos: [] }); sv.later(); binomes(E, j, C, lock); });
   }
