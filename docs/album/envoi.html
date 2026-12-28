@@ -54,8 +54,22 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 .dfr .meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin-top:6px}.dfr .meta small{color:var(--soft)}
 .dfr .lk{border:1px solid var(--line);background:none;border-radius:99px;padding:5px 12px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}.dfr .lk.on{background:#ffe3ea;border-color:#e8a3b5}
 .dfr .win{position:absolute;top:8px;left:8px;background:#ffd60a;color:#1b1d1c;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:500}
-#somm{position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:10px 2px;margin:8px -2px 0;background:var(--bg,#fff)}#somm::-webkit-scrollbar{display:none}
-#somm a{flex:none;white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:9px 14px;font-size:14px;color:var(--ink);text-decoration:none;background:var(--bg,#fff)}
+/* 🧭 onglets : une activité à la fois ; tout ce qui suit #somm est caché sauf l'onglet ouvert */
+#m.ong{padding-top:max(3vh,22px)}#m.ong .brand{margin-bottom:10px}#m.ong h1{font-size:clamp(34px,9.5vw,56px)}
+#m.ong>#somm~*:not(.vu){display:none!important}
+#m.ong>#somm~.moi{margin-top:22px}#m.ong>#somm~.lead{margin-top:24px}
+#somm{margin:14px 0 0;padding:4px 0 0;text-align:left;scroll-margin-top:0}
+#somm p{margin:10px 2px 6px;font-size:13px;line-height:1.3;color:var(--soft)}
+#somm .g{display:grid;gap:7px}
+#somm .g>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:68px;padding:8px 3px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font:400 14px/1.15 Jost,system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+#somm i,#sommF i{font-style:normal;font-size:23px;line-height:1}
+#somm .on,#sommF .on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#somm button:focus-visible,#somm a:focus-visible,#sommF button:focus-visible,#sommF a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+/* rappel sur une ligne quand les onglets sont sortis de l'écran */
+#sommF{position:fixed;top:0;left:0;right:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(6px + env(safe-area-inset-top)) 10px 6px}
+#sommF div{display:flex;gap:4px;max-width:500px;margin:0 auto}#sommF[hidden]{display:none}
+#sommF div>*{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 4px;border:0;border-radius:12px;background:transparent;color:var(--ink);font:400 14px/1 Jost,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+#sommF .on{flex:0 0 auto;padding:0 12px;white-space:nowrap}#sommF span{display:none}#sommF .on span{display:inline}
 .alink{display:inline-block;margin-top:10px;font-size:14px;color:var(--acc)}
 .moi{margin:38px 0 0;padding:20px 18px;border:1px solid var(--line);border-radius:16px;text-align:left}
 .moi h2{font:400 27px/1.15 Cormorant,Georgia,serif;margin:0}.moi>p{font-size:14px;color:var(--soft);margin:6px 0 0}
@@ -501,6 +515,37 @@ function rvForm(){
   const boucle = () => setTimeout(() => { if(!document.hidden && !RV.vu) rvLire(); boucle(); }, 40000 + Math.random() * 25000); boucle(); rvLire();
   document.addEventListener("visibilitychange", () => { if(!document.hidden && !RV.vu) rvLire(); });
 }
+/* ---------- 🧭 Onglets : toutes les activités prévues pour l'événement visibles d'un coup, celles où l'on prend une photo ensemble ; un toucher ouvre l'activité, sans défiler ----------
+   Lien direct vers une activité : envoi.html?g=…&k=…#photobooth (noms ci-dessous, 4e colonne). */
+const ONG = {   // section : [ordre, icône, libellé, ancre, 1 = on y prend une photo]
+  f: [0, "📤", "Envoyer", "envoyer", 1], pbs: [1, "📸", "Photobooth", "photobooth", 1], dfx: [2, "🎯", "Défis", "defis", 1], msx: [3, "🏅", "Missions", "missions", 1], bnx: [4, "🎭", "Binômes", "binomes", 1],
+  moi: [5, "🙂", "Où j'apparais", "ou-j-apparais", 0], chx: [6, "💬", "Chat", "chat", 0], voc: [7, "💌", "Livre d'or", "livre-d-or", 0], ptx: [8, "🎨", "Portrait-robot", "portrait-robot", 0], ecx: [9, "⚡", "Petit mot", "petit-mot", 0] };
+function onglets(){
+  const m = $("m"), nav = $("somm"), bar = document.createElement("nav"); bar.id = "sommF"; bar.hidden = true; bar.setAttribute("aria-label", "Activités"); nav.setAttribute("aria-label", "Activités"); document.body.appendChild(bar);
+  const h = decodeURIComponent(location.hash.slice(1));
+  let cible = Object.keys(ONG).find(k => ONG[k][3] === h) || (P.get("t") ? "msx" : P.get("pb") === "1" ? "pbs" : "f"), vu = "", sig = "";
+  const de = el => ONG[el.id] ? el.id : "f";   // tout ce qui n'a pas son onglet (consignes, progression, « Déjà envoyées »…) va avec l'envoi
+  const suite = () => { const L = []; for(let e = nav.nextElementSibling; e; e = e.nextElementSibling) L.push(e); return L; };
+  const nomA = () => { const q = $("qui"), f = $("f"); if(!q || !f) return;   // le prénom sert aussi au livre d'or : la case suit l'onglet
+    const v = vu === "voc" && $("voc"); if(v){ if(q.parentNode !== v) v.querySelector("h2").after(q); } else if(q.parentNode !== f) f.prepend(q); };
+  const maj = () => { const E = suite(), L = Object.keys(ONG).filter(k => $(k)).sort((a, b) => ONG[a][0] - ONG[b][0]), plus = L.length > 1;
+    m.classList.toggle("ong", plus); nav.hidden = !plus; if(!plus) return;
+    if($("f") && !$("qui")){ const w = $("who"), q = document.createElement("div"); q.id = "qui"; w.setAttribute("form", "f"); $("f").prepend(q); q.append($("f").querySelector('label[for="who"]'), w); }
+    vu = L.includes(cible) ? cible : "f"; E.forEach(e => e.classList.toggle("vu", de(e) === vu)); nomA();
+    const nom = k => k === "f" && RV.d ? ["✨", RV.d.max === 1 ? "Ma photo" : "Mes photos"] : [ONG[k][1], ONG[k][2]];
+    const b = k => { const [i, t] = nom(k), c = k === vu ? ' class="on" aria-current="true"' : "", d = `<i aria-hidden="true">${i}</i><span>${esc(t)}</span>`;
+      return k === "chx" ? `<a href="./?g=${encodeURIComponent(album)}#chat" data-chat aria-label="${esc(t)}">${d}</a>` : `<button type="button" data-go="${k}"${c} aria-label="${esc(t)}">${d}</button>`; };
+    const gr = (t, l) => l.length ? `${t ? `<p>${t}</p>` : ""}<div class="g" style="grid-template-columns:repeat(${l.length < 5 ? l.length : l.length < 7 ? 3 : 4},1fr)">${l.map(b).join("")}</div>` : "";
+    const ph = L.filter(k => ONG[k][4]), au = L.filter(k => !ONG[k][4]), html = L.length < 5 ? gr("", L) : gr(FINI ? "" : "Prendre une photo", ph) + gr("Et aussi", au);
+    if(sig !== html){ sig = html; nav.innerHTML = html; bar.innerHTML = "<div>" + L.map(b).join("") + "</div>"; } };
+  const va = k => { cible = k; maj(); try{ history.replaceState(history.state, "", "#" + ONG[k][3]); }catch(e){}
+    const y = nav.getBoundingClientRect().top + scrollY - 6; scrollTo({ top: y, behavior: scrollY > y ? "auto" : "smooth" }); };
+  new MutationObserver(maj).observe(m, { childList: true }); maj();
+  new IntersectionObserver(([e]) => { bar.hidden = nav.hidden || e.isIntersecting || e.boundingClientRect.top > 0; }).observe(nav);
+  document.addEventListener("click", e => { const a = e.target.closest("[data-go],[data-chat]"); if(!a) return;
+    if(a.dataset.go) return va(a.dataset.go);
+    if($("ps") && $("go").disabled){ e.preventDefault(); window.open(a.href, "_blank"); } });   // envoi de photos en cours : le chat s'ouvre à côté, sans couper l'envoi
+}
 async function form(){
   const chkP = key ? call({ action: "guestcheck", sec: rvSec() }).catch(() => ({ ok: false, error: "réseau" })) : null;   // en même temps que le titre, pas après
   const n = await names(); document.title = "Les photos · " + n.title; { const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if(m) m.content = String(n.title || "Photos fête").slice(0, 24); }   // nom de l'icône sur l'écran d'accueil
@@ -531,17 +576,7 @@ async function form(){
   $("da").insertAdjacentHTML("afterend", `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px">
     <a class="btn alt" href="./?g=${encodeURIComponent(album)}" style="width:auto;margin:0;padding:10px 18px">📖 Voir l'album</a>
     ${FINI ? "" : `<button type="button" class="btn alt" id="garde" style="width:auto;margin:0;padding:10px 18px">📌 Garder ce lien</button>`}</div><div id="gardeP" hidden></div><nav id="somm" hidden></nav>`);
-  /* 🧭 sommaire en haut : un toucher mène à chaque animation de la page (beaucoup ne font pas défiler) ; reste visible en haut de l'écran */
-  { let t; const maj = () => { clearTimeout(t); t = setTimeout(() => { const nav = $("somm"); if(!nav) return;
-      const S = [...document.querySelectorAll("section")].filter(x => x.querySelector("h2") && !x.closest("#gardeP") && x.id !== "sent" && x.offsetParent !== null);
-      /* ordre et libellés courts fixes : ce qui attire pendant la fête d'abord ; les autres sections (s'il y en a) à la suite */
-      const NOM = { pbs: [0, "📸 Photobooth"], f: [1, "📤 Envoyer"], moi: [2, "🙂 Où j'apparais"], dfx: [3, "🎯 Défis"], msx: [3, "🎯 Missions"], ptx: [4, "🎨 Portrait-robot"], bnx: [4, "🎭 Binômes"], chx: [2.5, "💬 Chat"], voc: [5, "💌 Livre d'or"], ecx: [6, "⚡ Petit mot"] };
-      const L = [["f", ""]].filter(([id]) => $(id)).concat(S.filter(x => x.id !== "pbx").map((x, i) => { if(!x.id) x.id = "an" + i; return [x.id, x.querySelector("h2").textContent.trim().replace(/\s+/g, " ")]; }))
-        .map(([id, l], i) => [id, NOM[id] ? NOM[id][1] : l, NOM[id] ? NOM[id][0] : 10 + i]).sort((a, b) => a[2] - b[2]);
-      const html = L.length > 1 ? L.map(([id, l]) => `<a href="#${id}" data-go="${id}">${esc(l.length > 24 ? l.slice(0, 23) + "…" : l)}</a>`).join("") : "";
-      if(nav.innerHTML !== html){ nav.innerHTML = html; nav.hidden = !html; } }, 250); };
-    new MutationObserver(maj).observe(document.body, { childList: true, subtree: true }); maj();
-    document.addEventListener("click", e => { const a = e.target.closest("[data-go]"); if(!a) return; e.preventDefault(); const el = $(a.dataset.go); if(el){ const y = el.getBoundingClientRect().top + scrollY - $("somm").offsetHeight - 10; scrollTo({ top: y, behavior: "smooth" }); } }); }
+  onglets();
   (async () => { if(!window.COURT) await new Promise(ok => { const sc = document.createElement("script"); sc.src = "/court.js?v=1"; sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
     const C = window.COURT || (async u => ({ texte: u.replace(/^https:\/\//, ""), url: u }));
     const [ici, alb] = await Promise.all([C(location.href.split("#")[0]), C(location.origin + "/album/?g=" + encodeURIComponent(album))]);
@@ -578,11 +613,12 @@ function defis(L){
   const box = document.createElement("section"); box.className = "moi"; box.id = "dfx"; $("m").appendChild(box);
   box.innerHTML = `<h2>📸 Défis photo</h2><p>Choisissez un défi, montrez le modèle à vos complices, reproduisez la photo et envoyez-la. Votez ♥ pour vos préférées !</p>
     <button class="btn" type="button" id="dfRnd" style="margin-top:14px">🎲 Défi surprise</button>
-    <div class="dfg">${L.map(d => `<button type="button" data-d="${esc(d.id)}"><img loading="lazy" src="${th(d.id, 400)}" alt=""><small>${esc(d.t)}</small></button>`).join("")}</div>
+    <div class="dfg">${L.map((d, i) => `<button type="button" data-d="${esc(d.id)}"${i > 8 && L.length > 12 ? " hidden" : ""}><img loading="lazy" src="${th(d.id, 400)}" alt=""><small>${esc(d.t)}</small></button>`).join("")}</div>${L.length > 12 ? `<button class="btn alt" type="button" id="dfPlus">Voir les ${L.length} défis</button>` : ""}
     <h2 style="margin-top:28px;font-size:24px">🏆 Les défis relevés</h2>
     <label class="ck"><input type="checkbox" id="dfM" checked> Afficher le modèle dans un coin</label><div id="dfRes"><p class="note">Chargement…</p></div>`;
   const byId = Object.fromEntries(L.map(d => [d.id, d]));
   box.querySelector(".dfg").onclick = e => { const b = e.target.closest("[data-d]"); if(b) ouvrir(byId[b.dataset.d]); };
+  if($("dfPlus")) $("dfPlus").onclick = () => { box.querySelectorAll(".dfg [hidden]").forEach(b => b.hidden = false); $("dfPlus").remove(); };
   $("dfRnd").onclick = () => ouvrir(L[Math.floor(Math.random() * L.length)]);
   $("dfM").onchange = () => box.querySelectorAll(".dfr .mod").forEach(i => i.hidden = !$("dfM").checked);
   const nom = () => { let w = ($("who") && $("who").value.trim()) || store.get("invite_nom"); if(w.length < 2){ w = (prompt("Votre prénom et votre nom :") || "").trim(); if(w.length < 2) return ""; store.set("invite_nom", w); if($("who")) $("who").value = w; } return w; };
