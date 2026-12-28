@@ -666,7 +666,37 @@ function toggle_(album, fileId, on, bw) {
 function histFolder_(album) {
   const root = DriveApp.getFolderById(album);
   const it = root.getFoldersByName(HIST_NAME);
-  return it.hasNext() ? it.next() : root.createFolder(HIST_NAME);
+  return it.hasNext() ? it.next() : ferme_(root.createFolder(HIST_NAME));
+}
+
+/* 🔒 « Limiter l'accès » de Drive : un dossier créé dans un album hérite sinon du partage par lien. Un refus de Drive n'empêche jamais d'enregistrer une photo. */
+function ferme_(f) {
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = UrlFetchApp.fetch(RV_API + '/' + f.getId() + '?fields=id,inheritedPermissionsDisabled', { method: 'patch', contentType: 'application/json', headers: rvH_(), muteHttpExceptions: true,
+        payload: JSON.stringify({ inheritedPermissionsDisabled: true }) });
+      if (r.getResponseCode() === 200 && JSON.parse(r.getContentText()).inheritedPermissionsDisabled === true) return f;
+      console.warn('_historique non fermé (' + f.getId() + ') : ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
+    } catch (e) { console.warn('_historique non fermé (' + f.getId() + ') : ' + e); }
+    Utilities.sleep(700);
+  }
+  return f;
+}
+
+/* Essai à lancer depuis l'éditeur : faux album partagé par lien, hors du dossier Photos, mis à la corbeille à la fin. */
+function essaiHistoriqueFerme() {
+  const al = DriveApp.createFolder('_essai historique (à supprimer)');
+  try {
+    al.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    const temoin = al.createFile('temoin.txt', 'photo publique', 'text/plain'), id = al.getId();
+    log_(id, { le: stamp_(), action: 'essai' });
+    const h = histFolder_(id), v = al.createFile('version.txt', 'ancienne version', 'text/plain'); v.moveTo(h);
+    const sans = f => { const r = UrlFetchApp.fetch('https://drive.google.com/uc?export=download&id=' + f.getId(), { muteHttpExceptions: true, followRedirects: false }); return r.getResponseCode() + ' ' + String(r.getHeaders().Location || '').split('?')[0].slice(0, 60); };
+    Utilities.sleep(3000);
+    const m = JSON.parse(UrlFetchApp.fetch(RV_API + '/' + h.getId() + '?fields=inheritedPermissionsDisabled', { headers: rvH_() }).getContentText());
+    console.log(JSON.stringify({ ferme: m.inheritedPermissionsDisabled, sansCompte: { photoPublique: sans(temoin), ancienneVersion: sans(v), journal: sans(h.getFilesByName(JOURNAL).next()) },
+      alexis: { journal: journal_(id).length, version: v.getBlob().getDataAsString() }, dossiers: (() => { let n = 0; const i = al.getFoldersByName(HIST_NAME); while (i.hasNext()) { i.next(); n++; } return n; })() }));
+  } finally { al.setTrashed(true); }
 }
 
 function journal_(album) {
@@ -2101,7 +2131,7 @@ function ogmPut_(album, req, role) {
   const b = audioBlob_(req); if (b.error) return { ok: false, error: b.error };
   const lk = LockService.getScriptLock(); lk.waitLock(25000);
   try {
-    const fo = audioFolder_(album, true), hist = subFolder_(album, HIST_NAME), it = fo.getFiles();
+    const fo = audioFolder_(album, true), hist = histFolder_(album), it = fo.getFiles();
     while (it.hasNext()) { const f = it.next(); if (OGM_RX.test(f.getName())) f.moveTo(hist); }   // l'ancien message d'accueil reste récupérable
     // « OGM.MP3 » (MPEG-2 Layer II, 16 kHz, mono, 80 kb/s, préparé dans le navigateur) : nom et format exacts attendus par le téléphone livre d'or
     const f = fo.createFile(Utilities.newBlob(b.bytes, b.mime, req.ogm && b.ext === 'mp3' ? 'OGM.MP3' : '000 - Message d\'accueil.' + b.ext));
