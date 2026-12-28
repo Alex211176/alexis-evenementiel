@@ -1,12 +1,17 @@
 /* 📸 Photobooth et 🎙 Livre d'or audio : écrans de l'espace client, affichés seulement si la prestation est choisie.
    Les réponses sont celles du questionnaire (mêmes clés dans j.rep) : modifiées ici ou là-bas, c'est la même réponse.
-     photobooth : pb_tpls (["slug|nom", …]), pb_tpl (noms, texte du questionnaire), pb_texte, pb_impr, pb_envie
+     photobooth : pb_tpls (["slug|nom|déclinaison", …], sans déclinaison = le thème entier), pb_tpl (noms, texte du questionnaire), pb_texte, pb_impr, pb_envie
      livre d'or : opt_livre (Oui / Non / J'aimerais en savoir plus), livre_lieu, livre_consignes, livre_texte
    Le message d'accueil s'enregistre comme sur la vitrine (OGM.MP3 au format du téléphone, action ogmput). */
 window.OPTIONS = (() => {
   const CDN = "https://lumasoft-op.b-cdn.net/booth_apps/assets/overlays";
   const PRIX_LIVRE = 50;
   const vignette = slug => CDN + "/" + encodeURIComponent(slug) + "/marketing-photo-layout.png?width=400&format=png";
+  /* déclinaisons d'un thème (fichier photo-layout-<code>_preview.jpg) : mêmes libellés que la galerie des templates */
+  const DECL = { "2x6-strip-3photo": "2×6 Bandeau · 3 photos", "2x6-strip-4photo": "2×6 Bandeau · 4 photos", "2x6-strip-2photo-square": "2×6 Bandeau · 2 photos",
+    "4x6-portrait-3photo": "4×6 Portrait · 3 photos", "4x6-portrait-1photo": "4×6 Portrait · 1 photo", "4x6-portrait-1photo-bottom": "4×6 Portrait · 1 photo (bas)",
+    "4x6-landscape-3photo": "4×6 Paysage · 3 photos", "4x6-landscape-1photo": "4×6 Paysage · 1 photo", "4x6-landscape-3photo-vertical": "4×6 Paysage · 3 verticales", "square-1photo": "Carré · 1 photo" };
+  const apercu = t => t.f ? CDN + "/" + encodeURIComponent(t.slug) + "/photo-layout-" + t.f + "_preview.jpg?width=400&format=jpg" : vignette(t.slug);
   const IMPR = ["Illimitée", "Sans impression (galerie en ligne)", "À définir"];
 
   /* Onglets de l'espace : ceux des prestations cochées au premier contact (fiche). Fiche sans prestations (anciens
@@ -53,8 +58,9 @@ window.OPTIONS = (() => {
     const fin = () => { document.getElementById("opback").onclick = () => { Object.keys(pend).forEach(envoi); E.back(); }; };   // les saisies en attente partent tout de suite
 
     if(k === "pb"){
-      const tpls = () => (Array.isArray(R.pb_tpls) ? R.pb_tpls : []).map(x => { const [slug, ...n] = String(x).split("|"); return { slug, name: n.join("|") }; });
-      const setTpls = L => { save("pb_tpls", L.map(t => t.slug + "|" + t.name)); save("pb_tpl", L.map(t => t.name).join(" · ")); };
+      const tpls = () => (Array.isArray(R.pb_tpls) ? R.pb_tpls : []).map(x => { const [slug, name, f] = String(x).split("|"); return { slug, name: name || "", f: DECL[f] ? f : "" }; });
+      const setTpls = (L, delai) => { save("pb_tpls", L.map(t => t.slug + "|" + t.name + (t.f ? "|" + t.f : "")), delai);
+        save("pb_tpl", [...new Set(L.map(t => t.slug))].map(s => { const D = L.filter(t => t.slug === s); return D[0].name + (D[0].f ? " (" + D.map(t => DECL[t.f]).join(", ") + ")" : ""); }).join(" · "), delai); };
       /* 🖼 les fonds LumaBooth de la soirée (cases photo repérées toutes seules) : Alexis les importe ici ; les clients les voient */
       let FONDS = null;
       E.call({ action: "tpllist", album: E.G, pw: E.pw }).then(x => { FONDS = x.ok ? x.tpl || [] : []; draw(); }).catch(() => { FONDS = []; draw(); });
@@ -74,7 +80,7 @@ window.OPTIONS = (() => {
         app.innerHTML = `${back}<h1 style="margin-top:14px">📸 Photobooth</h1><p class="sub">Choisissez l'habillage de vos photos et ce qui y sera écrit. <span class="saved" id="opsv"></span></p>
           <div class="card"><h2>Votre modèle</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Un ou plusieurs coups de cœur (je vous aiderai à trancher). Les couleurs et le texte s'adaptent.</small>
             ${L.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px">${L.map((t, i) => `<div style="position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)">
-              <img src="${vignette(t.slug)}" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:contain;background:#fff;display:block"><small style="display:block;padding:6px 8px;font-size:12px">${E.esc(t.name)}</small>
+              <img src="${E.esc(apercu(t))}" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:contain;background:#fff;display:block"><small style="display:block;padding:6px 8px;font-size:12px">${E.esc(t.name)}<br><span style="color:var(--soft)">${t.f ? DECL[t.f] : "Thème entier"}</span></small>
               ${lock ? "" : `<button class="jx-mu" data-tdel="${i}" aria-label="Retirer" style="position:absolute;top:6px;right:6px;background:var(--card)">✕</button>`}</div>`).join("")}</div>`
               : R.pb_tpl ? `<p style="margin:0 0 8px">${E.esc(R.pb_tpl)}</p>` : `<p class="sub" style="margin:0 0 8px">Pas encore choisi.</p>`}
             ${lock ? "" : `<button class="btn${L.length ? "" : " pri"}" id="opgal" style="margin-top:10px">🖼 ${L.length ? "Ajouter un autre modèle" : "Parcourir les modèles"}</button>`}</div>
@@ -94,15 +100,18 @@ window.OPTIONS = (() => {
         app.onclick = e => { const fd = e.target.closest("[data-fdel]"); if(fd){ if(!confirm("Retirer ce fond ? Les photos déjà faites restent.")) return; const id = fd.dataset.fdel; FONDS = FONDS.filter(t => t.id !== id); draw();
             E.call({ action: "tpldel", album: E.G, pw: E.pw, id }).then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => E.toast("Non retiré (" + err.message + ")")); return; }
           const d = e.target.closest("[data-tdel]"); if(d){ const L2 = tpls(); L2.splice(+d.dataset.tdel, 1); setTpls(L2); draw(); } }; };
-      /* la galerie du site, ouverte en plein écran : « ✓ Choisir ce modèle » renvoie le modèle ici */
+      /* la galerie du site, ouverte en plein écran : chaque choix (thème entier ou déclinaisons) arrive ici et s'enregistre aussitôt ; elle reste ouverte jusqu'à « Terminé » */
       const galerie = () => { const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);display:flex;flex-direction:column";
-        ov.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:clamp(4px,1.4vh,10px) 14px;border-bottom:1px solid var(--line);background:var(--card)"><small style="color:var(--soft)">Touchez un modèle, puis « ✓ Choisir ce modèle »</small><button class="btn sm" data-x="1">Fermer</button></div>
+        ov.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:clamp(4px,1.4vh,10px) 14px;border-bottom:1px solid var(--line);background:var(--card)"><small style="color:var(--soft)" data-n="1"></small><button class="btn sm" data-x="1"></button></div>
           <iframe src="/templates-photobooth.html?choix=1" style="flex:1;border:0;width:100%"></iframe>`;
-        document.body.appendChild(ov); document.body.style.overflow = "hidden";
-        const close = () => { removeEventListener("message", recu); ov.remove(); document.body.style.overflow = ""; draw(); };
-        const recu = e => { if(e.origin !== location.origin || !e.data || !e.data.pbTpl) return; const t = e.data.pbTpl, L = tpls();
-          if(!L.some(x => x.slug === t.slug)){ L.push({ slug: String(t.slug).slice(0, 120), name: String(t.name).slice(0, 80) }); setTpls(L.slice(-6)); }
-          E.toast("✓ « " + t.name + " » ajouté"); close(); };
+        const fr = ov.querySelector("iframe"), bilan = () => { const n = tpls().length; ov.querySelector("[data-n]").textContent = n ? "✓ " + n + " choix. Touchez un autre modèle pour en ajouter" : "Touchez un modèle, puis choisissez une ou plusieurs déclinaisons"; ov.querySelector("[data-x]").textContent = n ? "Terminé" : "Fermer"; };
+        bilan(); document.body.appendChild(ov); document.body.style.overflow = "hidden";
+        const close = () => { removeEventListener("message", recu); Object.keys(pend).forEach(envoi); ov.remove(); document.body.style.overflow = ""; draw(); };
+        const recu = e => { if(e.origin !== location.origin || e.source !== fr.contentWindow || !e.data) return;
+          if(e.data.pbPret){ fr.contentWindow.postMessage({ pbSel: tpls().map(t => ({ slug: t.slug, f: t.f })) }, location.origin); return; }
+          const t = e.data.pbTpl; if(!t) return; const slug = String(t.slug).slice(0, 120), name = String(t.name).replace(/\|/g, " ").slice(0, 80), L = tpls(), i = L.findIndex(x => x.slug === slug);
+          const N = (Array.isArray(t.f) ? t.f : [""]).filter(f => !f || DECL[f]).map(f => ({ slug, name, f })), R2 = L.filter(x => x.slug !== slug);
+          R2.splice(i < 0 ? R2.length : i, 0, ...N); setTpls(R2.slice(0, 30), 700); bilan(); };   // les choix de ce thème sont remplacés, à la même place dans la liste
         addEventListener("message", recu); ov.querySelector("[data-x]").onclick = close; };
       draw(); return;
     }
