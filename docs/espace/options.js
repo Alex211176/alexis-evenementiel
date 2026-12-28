@@ -81,6 +81,7 @@ window.OPTIONS = (() => {
           <div class="card"><h2>Votre modèle</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Un ou plusieurs coups de cœur (je vous aiderai à trancher). Les couleurs et le texte s'adaptent.</small>
             ${L.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px">${L.map((t, i) => `<div style="position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)">
               <img src="${E.esc(apercu(t))}" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:contain;background:#fff;display:block"><small style="display:block;padding:6px 8px;font-size:12px">${E.esc(t.name)}<br><span style="color:var(--soft)">${t.f ? DECL[t.f] : "Thème entier"}</span></small>
+              ${admin && window.GENTPL && GENTPL.possible(t.f) ? `<div class="priv-in" style="margin:0 8px 8px"><button class="btn sm" data-gen="${i}" title="Visible par toi seul">✨ Générer</button></div>` : ""}
               ${lock ? "" : `<button class="jx-mu" data-tdel="${i}" aria-label="Retirer" style="position:absolute;top:6px;right:6px;background:var(--card)">✕</button>`}</div>`).join("")}</div>`
               : R.pb_tpl ? `<p style="margin:0 0 8px">${E.esc(R.pb_tpl)}</p>` : `<p class="sub" style="margin:0 0 8px">Pas encore choisi.</p>`}
             ${lock ? "" : `<button class="btn${L.length ? "" : " pri"}" id="opgal" style="margin-top:10px">🖼 ${L.length ? "Ajouter un autre modèle" : "Parcourir les modèles"}</button>`}</div>
@@ -97,7 +98,8 @@ window.OPTIONS = (() => {
         document.getElementById("optx").oninput = e => save("pb_texte", e.target.value, 700);
         document.getElementById("open").oninput = e => save("pb_envie", e.target.value, 700);
         app.onchange = e => { const c = e.target.closest("[data-ch]"); if(!c) return; save(c.dataset.ch, e.target.value); c.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.querySelector("input").checked)); };
-        app.onclick = e => { const fd = e.target.closest("[data-fdel]"); if(fd){ if(!confirm("Retirer ce fond ? Les photos déjà faites restent.")) return; const id = fd.dataset.fdel; FONDS = FONDS.filter(t => t.id !== id); draw();
+        app.onclick = e => { const gn = admin && e.target.closest("[data-gen]"); if(gn){ GENTPL.ouvrir(E, j, tpls()[+gn.dataset.gen], T => { FONDS = T; draw(); }); return; }
+          const fd = e.target.closest("[data-fdel]"); if(fd){ if(!confirm("Retirer ce fond ? Les photos déjà faites restent.")) return; const id = fd.dataset.fdel; FONDS = FONDS.filter(t => t.id !== id); draw();
             E.call({ action: "tpldel", album: E.G, pw: E.pw, id }).then(x => { if(!x.ok) throw new Error(x.error); }).catch(err => E.toast("Non retiré (" + err.message + ")")); return; }
           const d = e.target.closest("[data-tdel]"); if(d){ const L2 = tpls(); L2.splice(+d.dataset.tdel, 1); setTpls(L2); draw(); } }; };
       /* la galerie du site, ouverte en plein écran : chaque choix (thème entier ou déclinaisons) arrive ici et s'enregistre aussitôt ; elle reste ouverte jusqu'à « Terminé » */

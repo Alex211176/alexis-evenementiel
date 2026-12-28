@@ -19,7 +19,7 @@ window.GENTPL = (() => {
       place: { x: 900, y: 1092, w: 470, h: 118, px: 84 }, flou: [900, 1090, 360, 92] },
     "4x6-landscape-3photo": { l: "Paysage · 3 photos", W: 1800, H: 1200, slots: [[153, 98, 704, 454], [943, 98, 704, 454], [153, 648, 704, 454]],
       zones: [[1020, 755, 550, 125], [1040, 912, 510, 80]], temoin: [[1060, 728, 470, 26], [1060, 1000, 470, 24]],
-      place: { x: 1295, y: 872, w: 480, h: 262, px: 100 }, flou: [1295, 872, 300, 160] },
+      place: { x: 1295, y: 872, w: 455, h: 262, px: 100 }, flou: [1295, 872, 300, 160] },
     "4x6-landscape-3photo-vertical": { l: "Paysage · 3 verticales", W: 1800, H: 1200, slots: [[85, 85, 490, 760], [655, 85, 490, 760], [1225, 85, 490, 760]],
       zones: [[370, 910, 1060, 150], [540, 1070, 720, 80]], temoin: [[450, 885, 900, 22], [450, 1155, 900, 30]],
       place: { x: 900, y: 1032, w: 1000, h: 240, px: 130 }, flou: [900, 1030, 620, 165] } };
@@ -120,7 +120,7 @@ window.GENTPL = (() => {
   function miseEnLigne(g, F, t, s, pol){
     const A = F.place, IL = 1.12, k = pol.k || 1, larg = (x, p) => { g.font = p.w + " 100px '" + p.f + "'"; return g.measureText(x).width / 100; }, P2 = { f: POLICE2, w: 500 }, l2 = s ? larg(s, P2) : 0; let best = null;
     coupures(t).forEach(L => { const w = L.map(x => larg(x, pol));
-      for(let px = A.px; px >= 14; px -= 2){ const pt = px * k, ps = s ? Math.max(Math.min(px * .46, A.px * .42), 20) : 0, ht = px * IL * L.length, sup = s ? px * (pol.bas || 0) : 0, H = ht + sup + (s ? ps * 1.5 : 0); if(H > A.h) continue;
+      for(let px = A.px; px >= 14; px -= 2){ const pt = px * k, ps = s ? Math.max(Math.min(px * .46, A.px * .42), 30) : 0, ht = px * IL * L.length, sup = s ? px * (pol.bas || 0) : 0, H = ht + sup + (s ? ps * 1.5 : 0); if(H > A.h) continue;
         const R = L.map((x, i) => ({ t: x, p: pol, px: pt, w: w[i] * pt, y: -H / 2 + px * IL * (i + .5) })); if(s) R.push({ t: s, p: P2, px: ps, w: l2 * ps, y: -H / 2 + ht + sup + ps * .95, s: 1 });
         const tient = r => { const max = A.R ? 2 * Math.sqrt(Math.max(0, A.R ** 2 - (Math.abs(r.y) + r.px * .3) ** 2)) : A.w; if(r.w <= max) return true; if(!r.s || max < 80) return false; r.px *= max / r.w; return r.px >= 18; };
         if(!R.every(tient)) continue; const note = px * (1 - .07 * (L.length - 1) - .12 * L.slice(0, -1).filter(x => /(^|\s)(\d+|l[ea]s?|d[eu]s?|et|à|au|aux|en|un|une|&)$/i.test(x)).length);   // on évite de couper « 40 / ans » ou « de / Julie »
