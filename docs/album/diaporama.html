@@ -282,15 +282,15 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     clearTimeout(tmr); tmr = setTimeout(suivant, 800); }   // rien de prêt : la photo en cours reste, on réessaie
   function precedent(){ if(!L.length || E.mode === "mosaique" || E.mode === "pellicule") return; i = (i - 1 + L.length) % L.length; montrer(L[i]); }
   /* mosaïque : 6 cases, une case change toutes les 3,5 s (les nouveautés d'abord) */
-  let mosI = 0, mosK = 0, mosAtt = 0;
-  function mosaique(init){ clearTimeout(tmr); if(rvPlein()){ tmr = setTimeout(() => mosaique(true), 1500); return; } const box = $("mos"), ph = L.filter(x => !x.txt);
+  let mosI = 0, mosK = 0, mosAtt = 0, mosDep = 0;   // mosDep : la mosaïque reprend où elle en était après l'écran d'attente
+  function mosaique(init){ clearTimeout(tmr); if(rvPlein()){ tmr = setTimeout(() => mosaique(true), 1500); return; } const box = $("mos"); let ph = L.filter(x => !x.txt); const dep = ph.length ? mosDep % ph.length : 0; if(init && dep) ph = ph.slice(dep).concat(ph.slice(0, dep));
     if(!ph.length){ box.innerHTML = ""; $("vide").hidden = false; return; } $("vide").hidden = true;
     const q = !!E.qr, n = Math.min(q ? 5 : 6, ph.length), tot = n + (q ? 1 : 0), [c, r] = [[1, 1], [1, 1], [2, 1], [3, 1], [2, 2], [3, 2], [3, 2]][tot];   /* peu de photos : moins de cases, jamais de doublon ; QR affiché = une case à lui */
     if(init || box.children.length !== tot || box.dataset.q !== String(q)){
       ph.slice(0, n).forEach(y => pre(y, 900)); if(ph.slice(0, n).some(y => !pret(y, 900)) && (mosAtt = (mosAtt || 0) + 1) < 20){ tmr = setTimeout(() => mosaique(true), 700); return; }   // on attend que les photos soient chargées (14 s max)
       const sel = mosAtt ? ph.filter(y => pret(y, 900)).concat(ph.filter(y => !pret(y, 900))).slice(0, n) : ph.slice(0, n); mosAtt = 0;   // toujours pas chargées (hors ligne) : les photos prêtes d'abord
       box.dataset.q = q; box.style.gridTemplateColumns = `repeat(${c},1fr)`; box.style.gridTemplateRows = `repeat(${r},1fr)`;
-      box.innerHTML = sel.map(x => `<div>${tuile(x)}</div>`).join("") + (q ? `<div class="mqr" style="grid-column:${c > 1 ? 2 : 1};grid-row:${r}">${$("qr").innerHTML}</div>` : ""); mosI = n; mosK = 0; }
+      box.innerHTML = sel.map(x => `<div>${tuile(x)}</div>`).join("") + (q ? `<div class="mqr" style="grid-column:${c > 1 ? 2 : 1};grid-row:${r}">${$("qr").innerHTML}</div>` : ""); mosI = n + (init ? dep : 0); mosK = 0; mosDep = 0; }
     else if(ph.length > n || file.length){ file.filter(y => !y.txt).slice(0, 3).forEach(y => pre(y, 900)); for(let k = 0; k < 3; k++) pre(ph[(mosI + k) % ph.length], 900);
       const f = file.findIndex(y => !y.txt && pret(y, 900)); let x = f >= 0 ? file.splice(f, 1)[0] : null;
       if(!x){ for(let k = 0; k < Math.min(8, ph.length); k++){ const y = ph[mosI++ % ph.length]; if(pret(y, 900)){ x = y; break; } } }
@@ -435,10 +435,13 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     if(v !== "mur" && v !== "rebours"){ rvMur = null; $("rvm").innerHTML = ""; $("rvr").innerHTML = ""; }
     TOUT = rvMeler(TOUT); file = file.filter(x => !x.rvd || v === "diapo"); filtrer();
     if(v === "diapo" && av){ file = TOUT.filter(x => x.rvd).sort((a, b) => String(a.le).localeCompare(String(b.le))).concat(file.filter(x => !x.rvd)); }   // d'abord les photos dévoilées, dans l'ordre de la soirée
-    if((v === "diapo" || !v) && av && !debut){ i = -1; demarrer(); } else if(av === "diapo" && !v && !debut) demarrer(); }
+    if((v === "diapo" || !v) && av && !debut){ if(v) i = -1; else mosDep = mosI; demarrer(); } else if(av === "diapo" && !v && !debut) demarrer(); }
+  /* 🔁 en attendant : le diaporama habituel et l'écran d'attente alternent (durées de la fiche) ; attente seule juste avant l'heure, ou choix d'Alexis à la télécommande */
+  function rvTour(n, t0){ if(RVD.vue) return RVD.vue === "attente"; const D = RVD.altd || 0, A = RVD.alta || 0; if(!D || (t0 && n >= t0 - (RVD.altf || 0))) return true;
+    if(n % (D + A) < D) return false; const vd = rvVue === "" && cur && cur.v && document.querySelector("#s video"); return !(vd && !vd.ended && !vd.paused && n % (D + A) < D + Math.min(A / 2, 45000)); }   // une vidéo commencée se termine
   /* chef d'orchestre : 5 fois par seconde, tout se déduit de l'heure */
   function rvTic(){ if(!RVD){ if(rvVue) rvAller(""); return; } const n = rvNow(), t0 = rvT0(), reb = Math.min(RVD.reb * 1000, 600000); let v;
-    if(t0 && n >= t0) v = n < rvFinMur() ? "mur" : "diapo"; else if(t0 && n >= t0 - reb && !RVD.pause) v = "rebours"; else v = !RVD.oubli && RVD.vue !== "diapo" && (!RVD.debut || n >= RVD.debut || RVI.size) && !prioOn ? "attente" : "";
+    if(t0 && n >= t0) v = n < rvFinMur() ? "mur" : "diapo"; else if(t0 && n >= t0 - reb && !RVD.pause) v = "rebours"; else v = !RVD.oubli && rvTour(n, t0) && (!RVD.debut || n >= RVD.debut || RVI.size) && !prioOn ? "attente" : "";
     rvAller(v);
     if(v === "attente") rvAttente();
     if(v === "rebours"){ const s = Math.max(1, Math.ceil((t0 - n) / 1000)), c = $("rvr").querySelector(".c"), t = s > 99 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : String(s); if(c && c.textContent !== t){ c.textContent = t; c.classList.remove("p"); void c.offsetWidth; c.classList.add("p"); } }

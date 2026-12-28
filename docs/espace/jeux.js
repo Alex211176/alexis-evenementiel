@@ -383,7 +383,7 @@ window.JEUX = (() => {
 
   /* ---------------- ✨ Révélation photos : tous les réglages (Alexis) ; les clients voient seulement le principe et l'heure ---------------- */
   const rvQuand = h => { const d = new Date(h); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
-  const RVD = { max: 12, debut: "", fin: 15, pellicule: false, heure: "", decl: "deux", reb: 60, msg: "Bonne année !", effet: "flou", confettis: true, delai: 5, duree: 6, auteur: true, mosaique: true, galerie: "5", qui: "tous" };
+  const RVD = { max: 12, debut: "", fin: 15, pellicule: false, heure: "", decl: "deux", reb: 60, msg: "Bonne année !", effet: "flou", confettis: true, delai: 5, duree: 6, auteur: true, mosaique: true, altd: 3, alta: 1, altf: 10, galerie: "5", qui: "tous" };
   function revelV(E, j){
     const app = E.app, admin = j.role === "admin", date = (j.fiche || {}).date || "", J = j.jeux.revel = Object.assign({}, RVD, j.jeux.revel || {});
     const minuit = () => { if(!/^\d{4}-\d\d-\d\d$/.test(date)) return ""; const x = new Date(date + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10) + "T00:00"; };
@@ -391,7 +391,7 @@ window.JEUX = (() => {
     if(!admin){ app.innerHTML = `<button class="btn sm" id="jxback">← Animations</button><h1 style="margin-top:14px">✨ Révélation photos</h1>
       <p class="sub">Pendant la fête, vos invités prennent des photos depuis leur téléphone. Elles restent floutées, puis se dévoilent toutes d'un coup sur l'écran${J.heure ? ", " + E.esc(rvQuand(J.heure)) : ""}. L'album s'ouvre ensuite.</p>
       <div class="card">Alexis s'occupe des réglages. Une envie particulière (heure, message à l'écran) ? Dites-le-lui.</div>`; back(); return; }
-    const LAB = { max: "photos par invité", debut: "ouverture", fin: "fin des envois", pellicule: "pellicule", heure: "heure", decl: "déclenchement", reb: "compte à rebours", msg: "message", effet: "effet", confettis: "confettis", delai: "avant le diaporama", duree: "durée par photo", auteur: "prénom", mosaique: "mosaïque floutée", galerie: "ouverture de la galerie", qui: "visible par" };
+    const LAB = { max: "photos par invité", debut: "ouverture", fin: "fin des envois", pellicule: "pellicule", heure: "heure", decl: "déclenchement", reb: "compte à rebours", msg: "message", effet: "effet", confettis: "confettis", delai: "avant le diaporama", duree: "durée par photo", auteur: "prénom", mosaique: "mosaïque floutée", altd: "diaporama habituel (min)", alta: "écran d'attente (min)", altf: "attente seule avant l'heure (min)", galerie: "ouverture de la galerie", qui: "visible par" };
     sv = saver(E, j, "revel", (a, b) => Object.keys(LAB).filter(k => a[k] !== b[k] && !(a[k] == null && b[k] === RVD[k])).map(k => LAB[k] + " : " + b[k]).join(" · "));
     /* un choix rapide ou une valeur libre : tout est réglable */
     const nb = (k, l, L, u, aide) => { const v = J[k], libre = !L.some(x => String(x[0]) === String(v)); return `<label class="f" style="margin-top:14px">${l}</label><div class="chips">${L.map(([x, t]) => `<button type="button" class="chip${String(v) === String(x) ? " on" : ""}" data-rk="${k}" data-rv="${x}" style="font:inherit;cursor:pointer;min-height:44px">${t}</button>`).join("")}
@@ -413,6 +413,8 @@ window.JEUX = (() => {
         ${nb("effet", "Effet", [["flou", "Flou vers net"], ["fondu", "Fondu"]], "")}${nb("confettis", "Confettis", on, "")}</div>
       <div class="card priv"><h2 style="font-size:23px">3. Écran géant</h2>
         ${nb("mosaique", "Mosaïque floutée en attendant", on, "", "Avec le QR code et le compteur de photos.")}
+        ${nb("altd", "En attendant : diaporama habituel", [[0, "Jamais"], [2, "2 min"], [3, "3 min"], [5, "5 min"]], "min", "Il alterne avec l'écran d'attente : photobooth, défis, missions et classement restent visibles.")}
+        ${J.altd ? nb("alta", "Puis écran d'attente", [[1, "1 min"], [2, "2 min"], [3, "3 min"]], "min") + nb("altf", "Écran d'attente seul avant la révélation", [[0, "Non"], [5, "5 min"], [10, "10 min"], [15, "15 min"]], "min") : ""}
         ${nb("delai", "Mur de photos avant le diaporama", [[0, "Aussitôt"], [2, "2 min"], [5, "5 min"], [10, "10 min"]], "min")}
         ${nb("duree", "Durée par photo", [[4, "4 s"], [6, "6 s"], [8, "8 s"], [12, "12 s"]], "s")}${nb("auteur", "Prénom de l'auteur", on, "")}</div>
       <div class="card priv"><h2 style="font-size:23px">4. Téléphones des invités</h2>

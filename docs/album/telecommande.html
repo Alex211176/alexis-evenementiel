@@ -192,7 +192,7 @@ a{color:var(--acc)}
     $("rvBt").innerHTML = (fait ? `<button data-rvo="flou" style="grid-column:1/-1">🌫 Re-flouter</button>` : (rvDecl === "heure" ? "" : `<button data-rvo="now" class="go">✨ Révéler maintenant</button>`)
       + (RV.pause ? `<button data-rvo="play">▶ Reprendre</button>` : `<button data-rvo="pause"${RV.t0 ? "" : " disabled"}>⏸ Pause</button>`) + `<button data-rvo="plus"${RV.t0 || RV.pause ? "" : " disabled"}>+5 min</button>`);
     $("rvEc").innerHTML = !ec || ec.s > 40 ? "⚠️ Écran pas connecté : ouvre-le sur le Mac depuis ton espace (bouton 📺 Écran)." : ec.n >= vis ? `✅ Écran prêt : ${ec.n} photo${ec.n > 1 ? "s" : ""} chargée${ec.n > 1 ? "s" : ""}, la révélation marchera même sans Internet.` : `⏳ Écran connecté : ${ec.n} photo${ec.n > 1 ? "s" : ""} chargée${ec.n > 1 ? "s" : ""} sur ${vis}.`;
-    $("rvVu").innerHTML = fait ? "" : [["", "✨ Écran d'attente"], ["diapo", "🖼 Diaporama habituel"]].map(([v, l]) => `<button data-rvv="${v}" class="${(RV.vue || "") === v ? "on" : ""}">${l}</button>`).join("");
+    $("rvVu").innerHTML = fait ? "" : (RV.altd ? [["", "🔁 Alterner (" + Math.round(RV.altd / 60000) + " min / " + Math.round(RV.alta / 60000) + " min)"]] : []).concat([[RV.altd ? "attente" : "", "✨ Écran d'attente"], ["diapo", "🖼 Diaporama habituel"]]).map(([v, l]) => `<button data-rvv="${v}" class="${(RV.vue || "") === v ? "on" : ""}">${l}</button>`).join("");
     const L = rvL.slice().reverse(), M = rvTout ? L : L.slice(0, 12);
     $("rvNb").textContent = rvL.length ? `${vis} photo${vis > 1 ? "s" : ""} secrète${vis > 1 ? "s" : ""}${rvL.length - vis ? " · " + (rvL.length - vis) + " masquée" + (rvL.length - vis > 1 ? "s" : "") : ""}` : fait && n >= RV.gal ? "Les photos sont dans « Vos photos » : masque-les plus bas, comme les autres." : "Aucune photo pour l'instant.";
     $("rvG").innerHTML = M.map(x => `<div class="ph${x.ko ? " ko" : ""}"><img src="${RVI.get(x.id) || x.m || ""}" alt="Photo de ${esc(x.who)}"><span class="v">${esc(x.who)}</span><div class="bt"><button data-rvk="${esc(x.id)}" data-on="${x.ko ? "" : 1}" aria-label="${x.ko ? "Remettre" : "Masquer"}">${x.ko ? "↺ Remettre" : "🙈 Masquer"}</button></div></div>`).join("");
@@ -204,7 +204,7 @@ a{color:var(--acc)}
   const rvCmd = async (b, msg) => { try{ const r = await call(Object.assign({ action: "rvcmd", pw }, b)); if(!r.ok) throw new Error(r.error); if(r.rv){ RV = r.rv; rvO = RV.now - Date.now(); } rvDraw(); toast(msg); }catch(e){ toast("⚠️ " + e.message); rvLire(); } };
   document.body.addEventListener("click", e => { const b = e.target.closest("[data-rvo],[data-rvv],[data-rvk],#rvPl"); if(!b) return; e.stopPropagation(); const d = b.dataset;
     if(b.id === "rvPl"){ rvTout = true; return rvDraw(); }
-    if(d.rvv != null) return rvCmd({ op: "vue", v: d.rvv }, d.rvv ? "🖼 Diaporama habituel" : "✨ Écran d'attente");
+    if(d.rvv != null) return rvCmd({ op: "vue", v: d.rvv }, b.textContent);
     if(d.rvk){ const x = rvL.find(y => y.id === d.rvk); if(x){ if(d.on) x.ko = 1; else delete x.ko; rvDraw(); } return rvCmd({ op: "ko", id: d.rvk, on: !!d.on }, d.on ? "🙈 Jamais projetée" : "↺ Remise"); }
     if(d.rvo === "now" && !confirm("Révéler toutes les photos maintenant ? (compte à rebours de 10 s)")) return;
     if(d.rvo === "flou" && !confirm("Re-flouter ? Les photos quittent l'écran et la galerie. Celles déjà enregistrées par un invité restent chez lui.")) return;

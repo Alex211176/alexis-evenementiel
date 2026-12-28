@@ -1101,10 +1101,10 @@ function guestVid_(album, req) {
    - originaux : dossier PRIVÉ hors de l'album (« _Révélation (privé) »/<idAlbum>) ; ils ne rejoignent « Vos photos » qu'à l'ouverture de la galerie
    - miniature floutée : quelques pixels, tirés de l'original côté serveur (Drive) et rangés dans la description du fichier (m)
    - état en direct : propriété rv_<album> = { h: heure décalée (ms), p: temps restant si pause (ms), t: heure de la révélation lancée au bouton (ms),
-     v: 'diapo' = écran habituel pendant l'attente, ko: photos masquées, bk: 1 = photos à ramener dans le dossier privé, m: 1 = tout est dans l'album }
+     v: 'diapo' ou 'attente' = écran imposé en attendant (sinon alternance), ko: photos masquées, bk: 1 = photos à ramener dans le dossier privé, m: 1 = tout est dans l'album }
    Tout se déduit de l'heure du SERVEUR ; l'écran garde une copie de l'état et continue seul si Internet coupe. */
 const RV_ROOT = '_Révélation (privé)', RV_LOT = 20;
-const RV_DEF = { max: 12, debut: '', fin: 15, pellicule: false, heure: '', decl: 'deux', reb: 60, msg: 'Bonne année !', effet: 'flou', confettis: true, delai: 5, duree: 6, auteur: true, mosaique: true, galerie: '5', qui: 'tous' };
+const RV_DEF = { max: 12, debut: '', fin: 15, pellicule: false, heure: '', decl: 'deux', reb: 60, msg: 'Bonne année !', effet: 'flou', confettis: true, delai: 5, duree: 6, auteur: true, mosaique: true, altd: 3, alta: 1, altf: 10, galerie: '5', qui: 'tous' };
 function rvNum_(v, d, a, b) { const n = Math.floor(+v); return v === '' || v == null || !isFinite(n) ? d : Math.max(a, Math.min(b, n)); }
 function rvMs_(s) { const m = String(s || '').match(/^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/); return m ? Utilities.parseDate(m[1] + ' ' + m[2], 'Europe/Paris', 'yyyy-MM-dd HH:mm').getTime() : 0; }
 /* réglages de la fiche, null si l'option n'est pas cochée (gardés 5 min en mémoire : lire la fiche est lent) */
@@ -1114,7 +1114,7 @@ function rvConf_(album) {
   if ((J.choix || {}).revel === 'oui') { const x = Object.assign({}, RV_DEF, J.revel || {}), date = (d.fiche || {}).date || '', ev = evtGet_(album);
     r = { max: rvNum_(x.max, 12, 0, 500), debut: rvMs_(x.debut) || (ev ? Date.parse(ev.from) : 0) || rvMs_(date + 'T00:00'), fin: rvNum_(x.fin, 15, 0, 1440) * 60e3, pellicule: x.pellicule === true, heure: rvMs_(x.heure),
       decl: ['heure', 'bouton', 'deux'].indexOf(x.decl) >= 0 ? x.decl : 'deux', reb: rvNum_(x.reb, 60, 5, 600), msg: String(x.msg == null ? '' : x.msg).slice(0, 80), effet: x.effet === 'fondu' ? 'fondu' : 'flou', confettis: x.confettis !== false,
-      delai: rvNum_(x.delai, 5, 0, 120) * 60e3, duree: rvNum_(x.duree, 6, 2, 60), auteur: x.auteur !== false, mosaique: x.mosaique !== false,
+      delai: rvNum_(x.delai, 5, 0, 120) * 60e3, duree: rvNum_(x.duree, 6, 2, 60), auteur: x.auteur !== false, mosaique: x.mosaique !== false, altd: rvNum_(x.altd, 3, 0, 120) * 60e3, alta: rvNum_(x.alta, 1, 0, 120) * 60e3, altf: rvNum_(x.altf, 10, 0, 240) * 60e3,   // 🔁 alternance diaporama habituel / écran d'attente (altd = 0 : attente seule), puis attente seule avant l'heure
       galerie: x.galerie === 'lendemain' ? 'lendemain' : rvNum_(x.galerie, 5, 0, 1440) * 60e3, qui: x.qui === 'clients' ? 'clients' : 'tous', jour: rvMs_(date + 'T00:00') };
     if (r.decl === 'bouton') r.heure = 0; }
   c.put('rvc_' + album, JSON.stringify(r), 300); return r;
@@ -1137,7 +1137,7 @@ function rvActif_(album) { const cf = rvConf_(album); if (!cf) return null; cons
 function rvPub_(album, sec) {
   const a = rvActif_(album); if (!a) return null; const N = rvN_(album), u = chatU_(album, sec).slice(0, 8), cf = a.cf, tot = Object.keys(N).reduce((s, k) => s + N[k], 0);
   return { now: Date.now(), t0: a.ph.t0, pause: a.e.p || 0, debut: cf.debut, fin: a.ph.fin, finAv: cf.fin, gal: a.ph.gal, oubli: a.ph.oubli, max: cf.max, pris: u ? N[u] || 0 : 0, n: tot, pel: cf.pellicule, msg: cf.msg, reb: cf.reb, qui: cf.qui,
-    effet: cf.effet, conf: cf.confettis, delai: cf.delai, duree: cf.duree, auteur: cf.auteur, mos: cf.mosaique, vue: a.e.v || '', x: a.e.x ? 1 : 0 };
+    effet: cf.effet, conf: cf.confettis, delai: cf.delai, duree: cf.duree, auteur: cf.auteur, mos: cf.mosaique, altd: cf.altd, alta: cf.alta, altf: cf.altf, vue: a.e.v || '', x: a.e.x ? 1 : 0 };
 }
 function rvFolder_(album, creer) {
   const c = CacheService.getScriptCache(), hit = c.get('rvf_' + album); if (hit) return hit;
@@ -1229,7 +1229,7 @@ function rvCmd_(album, op, req) {
     else if (op === 'zero') {   // après un essai : tout repart de zéro ; les photos d'essai restent dans un dossier privé renommé, rien n'est effacé
       const f = rvFolder_(album, false); if (f) DriveApp.getFolderById(f).setName(album + ' (essai du ' + stamp_() + ')');
       CacheService.getScriptCache().remove('rvf_' + album); props_().deleteProperty('rvn_' + album); rvSave_(album, { ko: [] }); return { ok: true }; }
-    else if (op === 'vue') { if (req.v === 'diapo') e.v = 'diapo'; else delete e.v; }
+    else if (op === 'vue') { if (req.v === 'diapo' || req.v === 'attente') e.v = req.v; else delete e.v; }
     else if (op === 'ko') { const id = String(req.id || ''); if (!/^[\w-]{10,60}$/.test(id)) return { ok: false, error: 'photo' }; e.ko = e.ko.filter(x => x !== id); if (req.on) e.ko.push(id); else if (e.m) delete e.m; e.ko = e.ko.slice(-150); }
     else return { ok: false, error: 'action' };
     rvSave_(album, e); return { ok: true }; } finally { lk.releaseLock(); }
