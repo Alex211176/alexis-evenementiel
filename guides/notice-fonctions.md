@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 33 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 34 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -77,11 +77,11 @@ Essentiels · Mariage · Subtil · HDR · Chaud et froid · Cinéma · Vintage �
 
 **Recadrer**
 Formats, rotation, miroir, **✨ Droit**, Redresser, Verticales, Horizontales.
-*Limites* : ✨ Droit peut se tromper sur une photo avec peu de lignes droites ; une forte correction rogne les bords.
+*Limites* : depuis la v34, ✨ Droit ne touche à rien quand plusieurs inclinaisons sont possibles (utilisez alors Redresser) ; il peut encore se tromper sur un gros plan, une foule ou une photo volontairement penchée ; une forte correction rogne les bords.
 
 **Profondeur**
 Ouvrir l'onglet ne change rien (v32) : le flou commence quand on bouge **Ouverture** ou qu'on touche la photo pour choisir le point net. **Zone nette**, **Net : visages**, **Premier plan flou**.
-*Limites* : la première utilisation télécharge environ 27 Mo ; un bras tendu ou un objet très en avant peut devenir flou . Depuis la v33, le contour du sujet est calculé à la taille réelle de la photo : plus de marches d'escalier. Quelques feuilles ou cheveux au bord du sujet peuvent rester nets.
+*Limites* : la première utilisation télécharge environ 27 Mo ; un bras tendu ou un objet très en avant peut devenir flou. Depuis la v33, le contour du sujet est calculé à la taille réelle de la photo : plus de marches d'escalier. Quelques feuilles ou cheveux au bord du sujet peuvent rester nets.
 
 **Gommer un objet**
 Passer le doigt sur l'objet, ombre comprise. **Tout remettre**, **Terminé**.
@@ -111,13 +111,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 33 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 34 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 34 | ✨ Droit s'abstient en cas de doute et se trompe environ deux fois moins |
 | 33 | Profondeur : contour du sujet net et régulier à la taille réelle, sans marches d'escalier |
 | 32 | Négatifs et boutons de gestion masqués aux visiteurs ; aucun flou à l'ouverture de Profondeur ; Enregistrer gris quand il est inactif ; petits visages et groupes ; version affichée ; bords estompés ; Filtres ouverts sur Essentiels ; même nombre de Best of partout ; couverture affichée plus tôt |
 | 31 | Le ciel pâle s'arrête aux toits, aux murs et aux silhouettes |
