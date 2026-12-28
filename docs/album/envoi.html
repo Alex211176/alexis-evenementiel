@@ -437,7 +437,9 @@ const rvNow = () => Date.now() + RV.off;
 function rvPhase(d){ const n = rvNow(); if(!d || d.oubli) return "libre"; if(d.t0 && n >= d.t0) return n >= d.gal ? "libre" : "devoile"; if(d.debut && n < d.debut) return "avant"; if(d.fin && n > d.fin) return "ferme"; return "ouvert"; }
 const RVL = () => { try{ return JSON.parse(store.get("rv_" + album) || "[]"); }catch(e){ return []; } }, rvlSet = l => store.set("rv_" + album, JSON.stringify(l.slice(-60)));
 function rvRecu(d){ if(!d) return; RV.d = d; RV.off = d.now - Date.now(); }
-async function rvLire(){ try{ const r = await call({ action: "rvetat", sec: rvSec() }); if(r.ok){ if(!r.rv) return location.reload(); rvRecu(r.rv); rvDraw(); } }catch(e){} }
+async function rvLire(){ try{ const r = await call({ action: "rvetat", sec: rvSec() }); if(r.ok){ if(!r.rv) return location.reload(); rvRecu(r.rv);
+  if(!RV.d.pris){ const l = RVL(), k = l.filter(x => x.s !== 1 || Date.now() - parseInt(x.p.slice(0, 8), 36) < 300e3); if(k.length < l.length) rvlSet(k); }   // remise à zéro après un essai : les vignettes déjà envoyées ne comptent plus
+  rvDraw(); } }catch(e){} }
 /* photo envoyée, ou refusée pour de bon */
 function rvSuite(it, j){ const l = RVL(), x = l.find(y => y.p === it.b.pid); if(x){ x.s = j.ok ? 1 : 2; if(!j.ok) x.e = j.error; rvlSet(l); } if(RV.d && j.pris != null) RV.d.pris = j.pris; RV.sig = ""; rvDraw(); }
 async function rvPrendre(files){
@@ -458,7 +460,16 @@ function rvValider(files){ const f = files[0], u = URL.createObjectURL(f), n = f
     const ph = rvPhase(RV.d); if(ph === "ouvert"){ $("fi").value = ""; $("fi").click(); } }; }
 async function rvReste(){ const d = RV.d; if(!d.max) return 999; const att = (await outAll()).filter(x => x.rv && x.album === album).length; return Math.max(0, d.max - (d.pris || 0) - att); }
 const rvHeure = t => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
-const rvDans = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + " h " + String(m).padStart(2, "0") : m ? m + " min" + (m < 5 ? " " + String(s % 60).padStart(2, "0") + " s" : "") : s + " s"; };
+const rvDans = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h >= 24 ? Math.floor(h / 24) + " j " + h % 24 + " h" : h ? h + " h " + String(m).padStart(2, "0") : m ? m + " min" + (m < 5 ? " " + String(s % 60).padStart(2, "0") + " s" : "") : s + " s"; };
+/* « à 18:38 » dans les 12 h qui viennent, sinon avec le jour ; minuit appartient à la soirée qui finit (31 décembre à minuit), sauf pour une ouverture (deb) : le jour suffit */
+const rvJour = t => new Date(t).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }).replace(/ 1 /, " 1er ");
+function rvQuand(t, deb){ const h = rvHeure(t), min = h === "00:00", loin = Math.abs(t - rvNow()) > 12 * 3600e3; if(min && deb) return (loin ? rvJour(t) : "à minuit"); return (loin ? rvJour(min ? t - 1 : t) + " " : "") + (min ? "à minuit" : "à " + h); }
+/* le principe en trois lignes, avec les heures réglées sur la fiche */
+function rvInfos(d, ph, n){ if(ph === "devoile") return ""; const une = d.max === 1, fin = d.fin && d.finAv ? rvQuand(d.fin) : "";
+  const L = [["📸", une ? "Prenez votre photo" : "Prenez vos photos", (une ? "Une seule par personne : choisissez bien !" : d.max ? d.max + " photos par personne." : "Autant que vous voulez.") + (ph === "avant" ? "<br>" + (fin && rvJour(d.debut) === rvJour(d.fin - 1) && rvHeure(d.debut) !== "00:00" ? (d.debut - n > 12 * 3600e3 ? rvJour(d.debut).replace(/^./, c => c.toUpperCase()) + ", de " : "De ") + rvHeure(d.debut) + " à " + rvHeure(d.fin).replace("00:00", "minuit") : "Ouverture " + rvQuand(d.debut, 1) + (fin ? ", fin " + fin : "")) + "." : fin ? "<br>Jusqu" + (fin[0] === "à" ? "'" : "'au ") + fin + "." : "")],
+    ["🔒", une ? "Elle reste floutée" : "Elles restent floutées", "Le suspense dure jusqu'à la révélation."],
+    ["✨", "Révélation " + (d.pause ? "bientôt" : d.t0 ? rvQuand(d.t0) : "surprise pendant la soirée"), "Les photos de tous les invités se dévoilent d'un coup sur l'écran géant" + (d.qui === "clients" ? "." : d.t0 && d.gal && !d.pause ? ", puis dans l'album" + (d.gal - d.t0 < 6e4 ? "." : d.gal - d.t0 <= 3600e3 ? " " + Math.round((d.gal - d.t0) / 6e4) + " min après." : " " + rvQuand(d.gal) + ".") : ", puis dans l'album.")]];
+  return L.map(([e, t, x], i) => `<span class="rvi${i === 2 ? " fort" : ""}"><i aria-hidden="true">${e}</i><span><b>${t}</b>${x}</span></span>`).join(""); }
 async function rvDraw(){
   const d = RV.d, box = $("rvB"); if(!d || !box) return; const ph = rvPhase(d), n = rvNow();
   if(ph === "libre"){ if(!RV.vu){ RV.vu = true; $("rvT").textContent = $("ld").textContent = ""; $("f").hidden = true;
@@ -467,9 +478,11 @@ async function rvDraw(){
       setTimeout(() => call({ action: "rvsync" }).catch(() => {}), Math.random() * 15000); } return; }
   RV.vu = false; const reste = await rvReste();
   $("f").hidden = ph === "devoile"; $("go").disabled = ph !== "ouvert" || reste <= 0; $("go").textContent = ph === "ouvert" && reste <= 0 ? (d.max === 1 ? "Votre photo est prise 🎉" : "Toutes vos photos sont prises 🎉") : d.pel ? "📸 Prendre ou choisir des photos" : "📸 Prendre une photo";
-  $("rvT").textContent = ph === "avant" ? "Les photos ouvrent à " + rvHeure(d.debut) + "." : ph === "ferme" ? "Les photos sont closes. Rendez-vous devant l'écran" + (d.t0 ? " à " + rvHeure(d.t0) + " (dans " + rvDans(d.t0 - n) + ")" : "") + " !"
-    : ph === "devoile" ? "✨ Regardez l'écran ! L'album s'ouvre " + (d.gal - n > 12 * 3600e3 || new Date(d.gal).getDate() !== new Date(n).getDate() ? new Date(d.gal).toLocaleDateString("fr-FR", { weekday: "long" }) + " à " + rvHeure(d.gal) : "dans " + rvDans(d.gal - n)) + "."
-    : d.pause ? "Révélation en pause : elle reprend bientôt." : d.t0 ? "Révélation à " + rvHeure(d.t0) + ", dans " + rvDans(d.t0 - n) + (d.fin && d.finAv ? ". Photos jusqu'à " + rvHeure(d.fin) + "." : ".") : "Révélation surprise pendant la soirée !";
+  $("rvT").textContent = ph === "avant" ? "⏳ Ouverture dans " + rvDans(d.debut - n) : ph === "ferme" ? "Les photos sont closes. Rendez-vous devant l'écran" + (d.t0 ? " dans " + rvDans(d.t0 - n) : "") + " !"
+    : ph === "devoile" ? "✨ Regardez l'écran ! L'album s'ouvre " + (d.gal - n > 12 * 3600e3 ? rvQuand(d.gal) : "dans " + rvDans(d.gal - n)) + "."
+    : d.pause ? "Révélation en pause : elle reprend bientôt." : d.t0 ? "⏳ Révélation dans " + rvDans(d.t0 - n) : "";
+  if(ph === "avant") $("go").textContent = "📸 Ouvre " + rvQuand(d.debut, 1);
+  const inf = rvInfos(d, ph, n); if(RV.inf !== inf){ RV.inf = inf; $("ld").innerHTML = inf; }
   const l = RVL(), sig = JSON.stringify([ph, reste, l.map(x => x.s), d.max, d.pris]); if(sig === RV.sig) return; RV.sig = sig;
   const L = l.filter(x => x.s !== 2 || x.e !== "vu");
   box.innerHTML = (d.max ? `<div class="rvc" role="img" aria-label="${reste} photo${reste > 1 ? "s" : ""} restante${reste > 1 ? "s" : ""}"><b>${reste}</b><span>photo${reste > 1 ? "s" : ""} restante${reste > 1 ? "s" : ""} sur ${d.max}</span></div>` : "")
@@ -477,8 +490,8 @@ async function rvDraw(){
   if(l.some(x => x.s === 2)){ const m = l.find(x => x.s === 2).e; $("rvS").textContent = m === "ferme" ? "Une photo est arrivée après la fin des envois." : m === "quota" ? "Une photo dépassait le nombre permis." : "Une photo n'a pas été acceptée."; }
 }
 function rvForm(){
-  $("ld").textContent = RV.d.max === 1 ? "Une seule photo par personne : choisissez bien ! Elle reste floutée, puis toutes se dévoilent d'un coup sur l'écran." : "Prenez vos photos ici : elles restent floutées, puis se dévoilent toutes d'un coup sur l'écran.";
-  $("ld").insertAdjacentHTML("afterend", `<style>.rvc{margin:22px 0 0}.rvc b{display:block;font:400 64px/1 Cormorant,Georgia,serif}.rvc span{font-size:14px;color:var(--soft)}.thumbs.rvg img{filter:blur(5px);transform:scale(1.25);opacity:.9}#rvT{font-size:16px;margin:0 0 18px}</style>
+  $("ld").textContent = "";
+  $("ld").insertAdjacentHTML("afterend", `<style>#ld .rvi{display:flex;gap:12px;text-align:left;align-items:flex-start;padding:9px 14px;font-size:16px;line-height:1.45}#ld .rvi i{flex:none;width:32px;text-align:center;font-style:normal;font-size:24px;line-height:1.2}#ld .rvi b{display:block;font-size:19px;font-weight:500}#ld .rvi.fort{border:1.5px solid currentColor;border-radius:18px;margin-top:6px;padding:14px 16px}#ld .rvi.fort b{font-size:21px}.rvc{margin:22px 0 0}.rvc b{display:block;font:400 64px/1 Cormorant,Georgia,serif}.rvc span{font-size:14px;color:var(--soft)}.thumbs.rvg img{filter:blur(5px);transform:scale(1.25);opacity:.9}#rvT{font-size:16px;margin:0 0 18px}</style>
     <p id="rvT" aria-live="polite"></p><form id="f"><label for="who">Votre prénom</label><input type="text" id="who" autocomplete="given-name" placeholder="ex. Julie" required>
     <button class="btn" type="submit" id="go" disabled>📸 Prendre une photo</button><input type="file" id="fi" accept="image/*"${RV.d.pel ? " multiple" : ' capture="environment"'} hidden><p class="note" id="rvS" aria-live="polite"></p></form><div id="rvB"></div><div id="pr"></div>`);
   $("who").value = store.get("invite_nom");
