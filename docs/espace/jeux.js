@@ -511,7 +511,7 @@ window.JEUX = (() => {
         return `<div class="card"><b style="font-weight:400">📸 La preuve des binômes</b><small style="display:block;color:var(--soft);margin:2px 0 8px">Quand deux partenaires se sont trouvés, comment immortaliser la rencontre ?</small>
         <div class="chips" id="jxpv">${[["lien", "📲 Photo envoyée par le lien invités"], ["photobooth", "📸 Rendez-vous au photobooth"], ["non", "Pas de preuve"]].filter(x => x[0] !== "photobooth" || pb || J.preuve === "photobooth")
           .map(([v, l]) => `<label class="chip${J.preuve === v ? " on" : ""}"><input type="radio" name="jxpv" value="${v}"${J.preuve === v ? " checked" : ""}${dis}>${l}</label>`).join("")}</div>
-        <small style="display:block;color:var(--soft);margin-top:6px">${J.preuve === "lien" ? "Les binômes se prennent en photo ensemble et l'envoient avec leurs personnages : elle passe sur l'écran." : J.preuve === "photobooth" ? "Le lien invités les invite à filer ensemble au photobooth." : "Rien n'est proposé sur le lien invités."}</small></div>`; })()}
+        <small style="display:block;color:var(--soft);margin-top:6px">${J.preuve === "lien" ? "Les binômes se prennent en photo avec leurs étiquettes (dans un cadre photobooth s'il y en a un) : elle passe sur l'écran." : J.preuve === "photobooth" ? "Le lien invités ouvre le photobooth s'il a un cadre, sinon il les invite à y filer ensemble." : "Rien n'est proposé sur le lien invités."}</small></div>`; })()}
       <div class="jx-cnt" id="jxcnt"></div>
       ${pdfBox(E, j, "bin")}
       ${syncBox(E, j, "bin")}

@@ -786,22 +786,24 @@ function eclair(){
     try{ const j = await call({ action: "eclair", who: w, txt: t }); if(!j.ok) throw new Error(j.error); $("ecT").value = ""; $("ecSt").textContent = "⚡ Envoyé ! Regardez l'écran."; }
     catch(e){ $("ecSt").textContent = "Envoi impossible (" + e.message + ")."; } finally{ $("ecB").disabled = false; } };
 }
-/* 🎭 jeu des binômes : la preuve de la rencontre (photo envoyée ici, ou rendez-vous au photobooth) */
+/* 🎭 jeu des binômes : la photo de la rencontre, étiquettes visibles (ni personnages ni nom à saisir).
+   Un fond photobooth est prêt → prise de photo dans le cadre (pbBin) ; sinon l'appareil photo du téléphone.
+   Dans les deux cas la photo va dans l'onglet « Binômes » et sur l'écran, et ne s'imprime que si on le demande. */
 function binome(B){
   const box = document.createElement("section"); box.className = "moi"; box.id = "bnx"; $("m").appendChild(box);
-  if(B.preuve === "photobooth"){ box.innerHTML = `<h2>🎭 Jeu des binômes</h2><p>Vous avez retrouvé votre binôme ? Bravo ! Filez ensemble au <b>photobooth</b> pour immortaliser la rencontre 📸</p>`; return; }
-  box.innerHTML = `<h2>🎭 Jeu des binômes</h2><p>Vous avez retrouvé votre binôme ? Prenez-vous en photo ensemble et envoyez la preuve : elle passera sur l'écran !</p>
-    <input id="bnP" maxlength="120" placeholder="Vos personnages (ex. : Tom et Jerry)" style="width:100%;margin-top:12px;font:inherit;padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.15)">
-    <button class="btn" type="button" id="bnB" style="margin-top:8px">📸 Envoyer la preuve</button><input type="file" id="bnF" accept="image/*" capture="environment" hidden><p class="note" id="bnSt"></p>`;
-  const nom = () => { let w = ($("who") && $("who").value.trim()) || store.get("invite_nom"); if(w.length < 2){ w = (prompt("Votre prénom et votre nom :") || "").trim(); if(w.length < 2) return ""; store.set("invite_nom", w); if($("who")) $("who").value = w; } return w; };
-  $("bnB").onclick = () => { if(!nom()) return; $("bnF").value = ""; $("bnF").click(); };
-  $("bnF").onchange = async () => { const f = $("bnF").files[0], w = nom(); if(!f || !w) return; $("bnSt").textContent = "Envoi de votre photo…";
+  const cadres = () => (window.TPLG || []).some(t => t.slots && t.slots.length);
+  if(B.preuve === "photobooth" && !cadres()){ box.innerHTML = `<h2>🎭 Jeu des binômes</h2><p>Vous avez retrouvé votre binôme ? Bravo ! Filez ensemble au <b>photobooth</b> pour immortaliser la rencontre 📸</p>`; return; }
+  box.innerHTML = `<h2>🎭 Jeu des binômes</h2><p>Montrez vos étiquettes et prenez-vous en photo : elle passera sur l'écran !</p>
+    <button class="btn" type="button" id="bnB" style="margin-top:14px">📸 Prendre la photo</button><input type="file" id="bnF" accept="image/*" capture="environment" hidden><p class="note" id="bnSt" aria-live="polite"></p>`;
+  $("bnB").onclick = () => { $("bnSt").textContent = ""; if(cadres()) return pbBin(); $("bnF").value = ""; $("bnF").click(); };
+  $("bnF").onchange = async () => { const f = $("bnF").files[0]; if(!f) return; $("bnSt").textContent = "Envoi de votre photo…";
     try{ const bmp = await createImageBitmap(f), k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
       c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); const bl = await new Promise(r => c.toBlob(r, "image/jpeg", .9));
-      const j = await putFile({ action: "guestput", who: w, name: "binome-" + Date.now() + ".jpg", mime: "image/jpeg", binome: $("bnP").value.trim(), data: toB64(await bl.arrayBuffer()) });
-      if(!j || !j.ok) throw new Error(j && j.error || "réseau"); if(j.queued){ $("bnSt").textContent = "⏳ Pas de réseau pour l\'instant : votre photo est gardée sur le téléphone et partira toute seule dès que la connexion revient."; return; } $("bnSt").textContent = "✓ Bravo ! Votre preuve est envoyée 🎉"; $("bnP").value = ""; }
+      const j = await putFile({ action: "guestput", who: binWho(), name: "binome-" + Date.now() + ".jpg", mime: "image/jpeg", binome: "", data: toB64(await bl.arrayBuffer()) });
+      if(!j || !j.ok) throw new Error(j && j.error || "réseau"); if(j.queued){ $("bnSt").textContent = "⏳ Pas de réseau pour l'instant : votre photo est gardée sur le téléphone et partira toute seule dès que la connexion revient."; return; } $("bnSt").textContent = "✓ Bravo ! Votre photo est envoyée 🎉"; }
     catch(err){ $("bnSt").textContent = "Envoi impossible (" + err.message + "). Réessayez."; } };
 }
+const binWho = () => { const w = ($("who") && $("who").value.trim()) || store.get("invite_nom") || ""; return w.length < 2 ? "Un binôme" : w; };
 /* 🎯 missions photo : ouvertes une à une (rythme choisi par les clients), relevées par table (QR de la table) ou chacun pour soi */
 function missions(M){
   const box = document.createElement("section"); box.className = "moi"; box.id = "msx"; $("m").appendChild(box);
@@ -881,7 +883,12 @@ async function photobooth(Q, who){
 const PBK = "pbmode_" + album;
 const PB = { t: null, stream: null, front: true, raf: 0, shots: [], idle: 0, busy: false, conv: 0, hist: [] };
 const PBID = {};   // 🕘 identifiant dans l'album de chaque photo envoyée (pour la réimprimer depuis les miniatures)
-function pbEnter(id){ store.set(PBK, "1"); pbMode(id); }
+function pbEnter(id){ PB.bin = false; store.set(PBK, "1"); pbMode(id); }
+/* 🎭 le même photobooth pour une photo de binôme : onglet « Binômes », impression à la demande seulement, puis retour à la page.
+   Pas mémorisé (ni PBK ni pb=1) : une page rechargée ne doit pas rouvrir le photobooth classique à la place. */
+function pbBin(){ PB.bin = true; pbMode(); }
+const pbSuite = t => { if(!PB.bin) return pbPrise(t); pbExit(); if($("bnSt")) $("bnSt").textContent = "✓ Bravo ! Votre photo rejoint l'onglet « Binômes » de l'album 🎉"; };   // après une photo validée
+const pbImpr = () => { const I = window.IMP; return I && PB.bin ? Object.assign({}, I, { mode: "demande" }) : I; };   // réglage d'impression de la photo en cours
 /* pb=1 dans l'adresse tant qu'on est dans le photobooth : « Partager › Sur l'écran d'accueil » crée une icône qui s'ouvre en plein écran, droit dans le photobooth */
 function pbUrl(on){ try{ const u = new URL(location.href); if(on) u.searchParams.set("pb", "1"); else u.searchParams.delete("pb"); if(u.href !== location.href) history.replaceState(history.state, "", u.href); }catch(e){} }
 /* viewport-fit=cover seulement dans le photobooth : en paysage, l'image va jusqu'aux bords (encoche comprise, boutons gardés hors de l'encoche) */
@@ -898,7 +905,7 @@ function pbAstuce(){
 }
 function pbCamOff(){ pbRecStop(); if(PB.stream){ PB.stream.getTracks().forEach(t => t.stop()); PB.stream = null; } }
 function pbStop(){ cancelAnimationFrame(PB.raf); clearTimeout(PB.idle); pbRecStop(); }
-function pbExit(){ pbValide(); pbStop(); pbCamOff(); store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
+function pbExit(){ pbValide(); pbStop(); pbCamOff(); PB.bin = false; store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
 const pbWho = () => (($("who") && $("who").value.trim()) || store.get("invite_nom") || "Photobooth");
 document.addEventListener("visibilitychange", () => { if(document.hidden){ pbCamOff(); } else { if($("pbm")) pbVeille(true); if($("pbC")) pbPrise(PB.t); } });
 /* id : cadre déjà choisi sur la page → prise de photo directe ; sinon (ou cadre retiré entre-temps) écran de choix */
@@ -957,17 +964,17 @@ function pbMode(id){
   let o = $("pbm"); if(!o){ o = document.createElement("div"); o.id = "pbm"; document.body.appendChild(o); }
   o.classList.toggle("gauche", store.get("pb_cote") === "g");
   document.body.style.overflow = "hidden";
-  o.innerHTML = `<div class="hd"><b>📸 Photobooth · ${esc(($("ti") && $("ti").textContent) || "")}</b><button type="button" class="x" id="pbQ">✕ Quitter</button></div><div class="bd" id="pbB"></div>`;
+  o.innerHTML = `<div class="hd"><b>${PB.bin ? "🎭 Binômes" : "📸 Photobooth"} · ${esc(($("ti") && $("ti").textContent) || "")}</b><button type="button" class="x" id="pbQ">✕ Quitter</button></div><div class="bd" id="pbB"></div>`;
   $("pbQ").onclick = pbExit;
   o.onclick = e => { if(e.target.closest("[data-q]")) pbExit(); };
   pbPlein(); o.addEventListener("pointerdown", pbPlein);
-  pbUrl(true); pbVp(true); pbVeille(true);
+  pbUrl(!PB.bin); pbVp(true); pbVeille(true);
   /* 🔒 verrou=1 dans l'adresse : pas de bouton Quitter pour les invités ; sortie cachée = appui de 3 s dans le coin en haut à gauche */
   if(P.get("verrou") === "1"){ o.classList.add("verrou"); const v = document.createElement("div"); v.id = "pbV"; o.appendChild(v); let t = 0;
     const fin = () => clearTimeout(t); v.addEventListener("pointerdown", e => { e.stopPropagation(); fin(); t = setTimeout(() => { if(confirm("Quitter le photobooth ?")) pbExit(); }, 3000); });
     ["pointerup", "pointercancel", "pointerleave"].forEach(n => v.addEventListener(n, fin)); v.addEventListener("contextmenu", e => e.preventDefault()); }
   const t0 = id && T.find(t => t.id === id); if(t0) pbPrise(t0); else pbChoix();
-  pbAstuce(); pbVidLoad();
+  if(!PB.bin) pbAstuce(); pbVidLoad();
 }
 /* plein écran quand le navigateur le permet (iPad, Android) ; sur iPhone : « Sur l'écran d'accueil » ouvre la page sans barres */
 function pbPlein(){ const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if(!f || document.fullscreenElement || document.webkitFullscreenElement) return; try{ const r = f.call(d); if(r && r.catch) r.catch(() => {}); }catch(e){} }
@@ -1035,17 +1042,17 @@ async function pbPrise(t){
 function pbFin(t, fond){
   pbStop();
   const c = TPL.composer(t, fond, PB.shots), u = c.toDataURL("image/jpeg", .9);
-  PB.attente = { c, shots: PB.shots.slice(), le: Date.now() };   // le : heure de la photo, reprise dans tous les noms de fichier
+  PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin };   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
     ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button><button type="button" class="b" id="pbSv">📥 Garder</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
-  PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, pbDelai() * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
+  PB.idle = setTimeout(() => { if($("pbRe")) pbSuite(t); }, pbDelai() * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
   $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
   pbImp(t);
   $("pbSv").onclick = async () => { clearTimeout(PB.idle); const le = PB.attente ? PB.attente.le : Date.now(), bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + le + ".jpg", { type: "image/jpeg" });
     pbValide();
     try{ if(navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else { const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); } }catch(e){}
-    pbPrise(t); };
+    pbSuite(t); };
 }
 /* 🎥 mode vidéo : un toucher sur 🎥 filme (caméra en cours + micro si permis, 60 s max), ⏹ arrête.
    La vidéo reste sur ce téléphone (gardée même après rechargement) et rejoint les miniatures ; elle ne part dans l'album que si on touche 📤. */
@@ -1140,10 +1147,10 @@ function pbHist(t){
    nombre au choix de l'invité → le bouton ouvre 1, 2, 3… (sans choix en mode auto : le nombre prévu). Le tirage part avec la photo. */
 /* ⏱ durée de l'écran du résultat (la photo part, et s'imprime en auto, à la fin) : &delai=N dans l'adresse (secondes, gardé sur ce téléphone pour l'album),
    sinon 5 s en impression auto, 7 s à la demande, 3 s sans impression */
-const pbDelai = () => { const v = +P.get("delai") || +store.get("pbdelai_" + album); if(v >= 1) return Math.min(60, v); const I = window.IMP; return !I ? 3 : I.mode === "auto" && !I.libre ? 5 : I.mode === "auto" ? 8 : 7; };
+const pbDelai = () => { const v = +P.get("delai") || +store.get("pbdelai_" + album); if(v >= 1) return Math.min(60, v); const I = pbImpr(); return !I ? 3 : I.mode === "auto" && !I.libre ? 5 : I.mode === "auto" ? 8 : 7; };
 if(+P.get("delai") >= 1) store.set("pbdelai_" + album, String(+P.get("delai")));
 function pbImp(t){
-  const I = window.IMP; if(!I || !$("pbRe")) return;
+  const I = pbImpr(); if(!I || !$("pbRe")) return;
   if(I.mode === "auto" && !I.libre){ const st = document.querySelector("#pbm .st"); if(!st) return;
     st.insertAdjacentHTML("beforeend", `<div id="pbAu" style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:99px;padding:10px 20px;font-size:18px;max-width:92%;width:max-content;text-align:center"></div>`);
     let n = pbDelai(); const tic = () => { const e = $("pbAu"); if(!e) return; e.textContent = "🖨 Impression dans " + n + " s · ↺ Refaire pour recommencer"; if(n-- > 1) setTimeout(tic, 1000); }; tic(); return; }
@@ -1152,11 +1159,11 @@ function pbImp(t){
   const go = n => { clearTimeout(PB.idle); if(PB.attente) PB.attente.imp = n;
     bar.querySelectorAll("button").forEach(x => x.disabled = true);
     const st = document.querySelector("#pbm .st"); if(st) st.insertAdjacentHTML("beforeend", `<div style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:99px;padding:12px 22px;font-size:20px;white-space:nowrap">🖨 C'est parti ! ${n > 1 ? n + " tirages" : "Votre tirage"} arrive${n > 1 ? "nt" : ""}</div>`);
-    PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, 1600); };
+    PB.idle = setTimeout(() => { if($("pbRe")) pbSuite(t); }, 1600); };
   b.onclick = () => { if(!I.libre) return go(I.nb); clearTimeout(PB.idle);
     const n = Math.max(1, Math.min(5, I.max || 1)); bar.querySelectorAll(".b:not(.sd)").forEach(x => x.style.display = "none");
     for(let i = n; i >= 1; i--){ const q = document.createElement("button"); q.type = "button"; q.className = "b"; q.textContent = "🖨 " + i; q.onclick = () => go(i); bar.insertBefore(q, bar.firstChild); }
-    PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, 8000); };   // sans choix : retour en live (en auto, le nombre prévu)
+    PB.idle = setTimeout(() => { if($("pbRe")) pbSuite(t); }, 8000); };   // sans choix : retour en live (en auto, le nombre prévu)
 }
 /* 🖨 photobooth ouvert des heures : le réglage d'impression et les fonds sont relus chaque minute.
    Fond ajouté ou refait : pris en compte sans recharger, jamais au milieu d'une prise ; si le cadre affiché a été retiré, retour au choix. */
@@ -1171,8 +1178,8 @@ function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.
   try{ const k = 260 / Math.max(a.c.width, a.c.height), m = document.createElement("canvas"); m.width = Math.round(a.c.width * k); m.height = Math.round(a.c.height * k); m.getContext("2d").drawImage(a.c, 0, 0, m.width, m.height);
     PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: a.le }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
   (async () => { const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
-    const who = pbWho();   // 🖨 le montage part tout de suite (écran + impression) ; les prises brutes suivent, dans un 2e envoi
-    try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le } }); outRun();
+    const who = a.bin ? binWho() : pbWho();   // 🖨 le montage part tout de suite (écran + impression) ; les prises brutes suivent, dans un 2e envoi
+    try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0 } }); outRun();
       await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
 addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul
@@ -1201,7 +1208,7 @@ async function outPost(it, b){
 async function outPas(it){
   if(it.b){ const j = await outPost(it, it.b); if(it.rv){ await outDel(it); rvSuite(it, j); return true; } }
   else if(it.pb){ const x = it.pb, le = x.le || it.le;   // noms fixes : un envoi arrivé mais dont la réponse s'est perdue n'est pas enregistré (ni imprimé) deux fois
-    if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", pb: 1, orig: x.orig || "", imp: x.imp || 0, data: x.c });
+    if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", ...(x.bin ? { binome: "" } : { pb: 1, orig: x.orig || "" }), imp: x.imp || 0, data: x.c });
       if(j && j.id && x.tk) PBID[x.tk] = j.id; x.fait = 1; x.c = ""; }
     else if(x.shots.length){ const j = await outPost(it, { action: "guestput", who: x.who, name: "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, mont: x.prem ? 0 : 1, data: x.shots[0] });
       if(j === null) x.shots = []; else { x.prem = 1; x.shots.shift(); } }

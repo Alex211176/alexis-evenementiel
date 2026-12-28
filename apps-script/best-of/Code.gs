@@ -930,7 +930,7 @@ function guestPut_(album, req) {
   const pc = req.portrait != null ? portConf_(album) : null, por = pc && pc.hotes.find(h => h.n === String(req.portrait));
   if (req.portrait != null && !por) return { ok: false, error: 'portrait' };
   const bin = req.binome != null ? binConf_(album) : null;
-  if (req.binome != null && !(bin && bin.preuve === 'lien')) return { ok: false, error: 'binômes' };
+  if (req.binome != null && !bin) return { ok: false, error: 'binômes' };
   const binT = bin ? String(req.binome || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const table = String(req.table || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
   if (req.pb && !pbOn_(album)) return { ok: false, error: 'photobooth' };   // seulement si le photobooth est prévu sur la fiche
@@ -949,8 +949,8 @@ function guestPut_(album, req) {
   { const it = folder.getFilesByName(name); if (it.hasNext()) return { ok: true, skipped: true, id: it.next().getId(), name: name }; }
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name)), le = stamp_();
   /* 🖨 et 📺 d'abord : le tirage et l'écran n'attendent pas la description */
-  if (pbOrig) try { const ic = impConf_(album), dem = Math.floor(+req.imp || 0);   // 🖨 automatique, ou demandé par l'invité sur l'écran du résultat
-    if (ic.mode === 'auto' || (ic.mode === 'demande' && dem > 0)) { c.put('impm_' + f.getId(), JSON.stringify({ nom: name, t: bytes.length }), 21600); const add = () => impAdd_(album, f.getId(), ic.libre && dem > 0 ? Math.min(dem, ic.max) : ic.nb, who); try { add(); } catch (e) { add(); } } } catch (e) { console.warn('impression', e); }
+  if (pbOrig || bin) try { const ic = impConf_(album), dem = Math.floor(+req.imp || 0);   // 🖨 automatique, ou demandé par l'invité sur l'écran du résultat ; 🎭 binôme : seulement sur demande, même en automatique
+    if (ic.mode !== 'off' && (dem > 0 || (pbOrig && ic.mode === 'auto'))) { c.put('impm_' + f.getId(), JSON.stringify({ nom: name, t: bytes.length }), 21600); const add = () => impAdd_(album, f.getId(), ic.libre && dem > 0 ? Math.min(dem, ic.max) : ic.nb, who); try { add(); } catch (e) { add(); } } } catch (e) { console.warn('impression', e); }
   if (!pbSrc) try { if (tabOpt_(fo, folder.getDescription()).ecran) nvAdd_(album, { id: f.getId(), v: 0, txt: 0, msg: '', k: pbOrig ? 'photobooth' : mis ? 'mission' : por ? 'portrait' : bin ? 'binome' : defi ? 'defi' : '', who: who,
     t: mis ? mis.t : defi ? String(req.defiT || '').slice(0, 120) : por ? 'Portrait de ' + por.n : binT, por: por ? por.n : '', defi: defi, table: table, orig: '', le: le }); } catch (e) { console.warn('écran', e); }
   f.setDescription(JSON.stringify(Object.assign({ invite: who, le: le }, pbOrig ? { pb: 1, orig: pbOrig } : {}, pbSrc ? Object.assign({ pbsrc: 1 }, req.mont ? { mont: 1 } : {}) : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
