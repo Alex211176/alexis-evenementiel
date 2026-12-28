@@ -564,7 +564,7 @@ function onglets(){
     if($("ps") && $("go").disabled){ e.preventDefault(); window.open(a.href, "_blank"); } });   // envoi de photos en cours : le chat s'ouvre à côté, sans couper l'envoi
 }
 /* ---------- 👋 Le mot d'accueil d'Alexis : à la première visite, il présente ce qui est prévu pour CET événement (les mêmes activités que les onglets, donc que la fiche) ----------
-   Ne s'ouvre pas tout seul sur un lien direct (#…, table des missions, photobooth) ni après la fête. « photographe et vidéaste » seulement si « Photographie » est cochée sur la fiche (chk.photo). Case cochée = il revient à la prochaine visite ; sinon il reste en bas de page. */
+   Ne s'ouvre pas tout seul sur un lien direct (#…, table des missions, photobooth) ni après la fête. « photographe » et « vidéaste 360° » seulement si « Photographie » / « Captation 360° » sont cochées sur la fiche (chk.roles). Case cochée = il revient à la prochaine visite ; sinon il reste en bas de page. */
 const accTxt = {
   f: () => { const d = RV.d; if(!d) return ["Envoyer vos photos", "Ajoutez vos photos et vidéos : elles rejoignent l'album de l'événement."];
     const une = d.max === 1, ph = rvPhase(d); if(ph === "ferme" || ph === "devoile") return ["La révélation des photos", "Les envois sont terminés : tout se passe sur l'écran géant."];
@@ -584,9 +584,10 @@ function accueil(chk, n){
   if(FINI) return; const K = "accueil_" + album;
   const ouvrir = () => {
     if($("accV")) return; const L = Object.keys(ONG).filter(k => $(k)).sort((a, b) => ONG[a][0] - ONG[b][0]), avant = document.activeElement;
+    const R = chk.roles || [], M = ["DJ animateur"].concat(R.includes("photo") ? "photographe" : [], R.includes("360") ? "vidéaste 360°" : []), metiers = M.length > 1 ? M.slice(0, -1).join(", ") + " et " + M[M.length - 1] : "le DJ animateur";
     const o = document.createElement("div"); o.className = "acc"; o.id = "accV"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-labelledby", "accT");
     o.innerHTML = `<div class="bo"><div class="tx" tabindex="-1"><h2 id="accT">Bienvenue !</h2>${n.title && n.title !== "Vos photos" ? `<p class="ev">${esc(n.title)}</p>` : ""}
-      <p>Moi, c'est Alexis, ${chk.photo ? "DJ animateur, photographe et vidéaste" : "le DJ animateur"} de l'événement. Voici ce que je vous ai préparé sur cette page :</p>
+      <p>Moi, c'est Alexis, ${metiers} de l'événement. Voici ce que je vous ai préparé sur cette page :</p>
       <ul>${L.map(k => { const [t, x] = accTxt[k](chk); return `<li><button type="button" data-go="${k}"><i aria-hidden="true">${k === "f" && RV.d ? "✨" : ONG[k][1]}</i><span><b>${esc(t)}</b>${esc(x)}</span></button></li>`; }).join("")}</ul>
       <p>${L.length > 1 ? "Faites ce qui vous plaît, dans l'ordre que vous voulez. " : ""}Pour revenir ici plus tard, touchez « 📌 Garder ce lien ».</p><p>Amusez-vous bien !</p><p class="si">Alexis</p></div>
       <div class="pi"><label><input type="checkbox" id="accR"${store.get(K) === "revoir" ? " checked" : ""}> Revoir ce message la prochaine fois</label><button type="button" class="btn" data-ok>C'est parti !</button></div></div>`;
