@@ -17,9 +17,9 @@ Album déjà ouvert : recharger la page pour avoir la dernière version.
 
 Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauche de l'album.
 
-**Dossiers Drive fermés depuis le 28/12** : « Négatifs » des trois albums qui en ont un (Céline et Virgile, Mathilde et Romain, Sophie et Lilian), et « _historique » de Céline et Virgile. Un visiteur n'en voit que le nom, même avec le lien Drive. Par la page, Alexis et les clients connectés gardent les négatifs ; seul Alexis garde les anciennes versions. Ouvrir un négatif dans l'éditeur demande 15 à 25 secondes de chargement.
+**Dossiers Drive fermés depuis le 28/12** : « Négatifs » des trois albums qui en ont un (Céline et Virgile, Mathilde et Romain, Sophie et Lilian), et « _historique » des 16 albums existants. Un visiteur n'en voit que le nom, même avec le lien Drive. Par la page, Alexis et les clients connectés gardent les négatifs ; seul Alexis garde les anciennes versions. Ouvrir un négatif dans l'éditeur demande 15 à 25 secondes de chargement.
 
-**Encore lisibles par lien Drive** : les dossiers « _historique » des autres albums. Un futur dossier « Négatifs » sera à fermer lui aussi : dans Drive, Partager > roue dentée > « Limiter l'accès ».
+**Futurs albums** : leur dossier « _historique » est fermé automatiquement dès sa création (script version 137). Un futur dossier « Négatifs » sera à fermer lui aussi : dans Drive, Partager > roue dentée > « Limiter l'accès ».
 
 ## 2. La galerie
 
