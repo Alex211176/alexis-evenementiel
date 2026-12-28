@@ -74,10 +74,11 @@ def remplace(i, chemin, info):
     return n
 
 
+GED = "Retouches des invités"
 def api(q):
     a, le = q.get("action"), time.strftime("%Y-%m-%d %Hh%Mm%S"); F = E["f"]; i = str(q.get("fileId", "")); etat = {"favs": E["best"], "bw": [], "bestId": BEST}
     role = "couple" if str(q.get("pw", "")).lower().startswith("client") else "admin"; who = q.get("who") or "Alexis"
-    if a not in ("login", "history", "setprive", "save", "restore", "delete", "toggle"): return {"ok": False, "error": "absent de l'essai"}
+    if a not in ("login", "history", "setprive", "save", "restore", "delete", "toggle", "gedit"): return {"ok": False, "error": "absent de l'essai"}
     if a == "login": return {"ok": True, "role": role, "hasCouplePw": True, "coupleEdit": True, "guestEdit": False, "settings": {}, **etat}
     if a == "history": return {"ok": True, "entries": [x for x in E["j"] if not q.get("name") or q["name"] in (x["name"], x.get("newName"))]}
     if a == "restore":
@@ -93,6 +94,16 @@ def api(q):
     if i not in F: return {"ok": False, "error": "hors album"}
     f = F[i]
     if f["d"] == HIST: return {"ok": False, "error": "dossier"}
+    if a == "gedit":   # copie d'un invité, comme gedSave_ du vrai script
+        d = js(f["desc"])
+        if len(str(q.get("who") or "")) < 2: return {"ok": False, "error": "nom"}
+        if d.get("prive"): return {"ok": False, "error": "fichier"}
+        g = next((k for k, n in E["d"].items() if n == GED), None)
+        if not g: g = "DOSSIER_INVITES"; E["d"][g] = GED
+        src, base = (d["copieDe"], d.get("nom") or f["nom"]) if E["d"].get(f["d"]) == GED and d.get("copieDe") else (i, f["nom"])
+        c = os.path.join(TRAV, "version-%06d.jpg" % (E["n"] + 1)); open(c, "wb").write(base64.b64decode(q["data"])); nom = os.path.splitext(base)[0] + " — " + who + ".jpg"
+        n = ajoute(g, nom, c, json.dumps({"retouche": True, "copieDe": src, "nom": base, "par": who, "role": "invite", "le": le, "ops": str(q.get("ops", ""))[:500]}))
+        return {"ok": True, "files": [{"from": i, "id": n, "name": nom, "folder": g, "folderName": GED, "copieDe": src, "nom": base, "le": le}]}
     if a == "toggle":
         E["best"] = [b for b in E["best"] if b != i] + ([i] if q.get("on") else []); return {"ok": True, **etat, "favs": E["best"]}
     if a == "setprive":
@@ -179,8 +190,9 @@ class H(BaseHTTPRequestHandler):
             with V:
                 panne = PANNE["n"] > 0 and q.get("action") == PANNE["sur"]
                 if panne: PANNE["n"] -= 1
-                if q.get("action") in ("save", "restore", "delete", "setprive"): LOG.append([q["action"], q.get("mode", ""), q.get("fileId") or q.get("histId"), PANNE["type"] if panne else ""])
+                if q.get("action") in ("save", "restore", "delete", "setprive", "gedit"): LOG.append([q["action"], q.get("mode", ""), q.get("fileId") or q.get("histId"), PANNE["type"] if panne else ""])
                 if panne and PANNE["type"] == "refus": return self.rep({"ok": False, "error": "panne simulée"})
+                if panne and PANNE["type"] == "coupe": self.close_connection = True; self.connection.close(); return   # rien n'est arrivé
                 r = api(q); garde()
                 if panne: self.close_connection = True; self.connection.close(); return   # enregistré, mais la réponse se perd
             self.rep(r)

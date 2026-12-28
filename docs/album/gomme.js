@@ -136,13 +136,14 @@ function remplir(I, T, w, h, st, sorte, V){   /* V = zones où ne jamais prendre
       for(const q of cib){ const m = M[q], k = conf[q] * Math.exp(-D[q] / s2) + 1e-9; for(let v = -R; v <= R; v++) for(let u = -R; u <= R; u++){ const o = q + v * W + u; if(!U[o]) continue; const z = m + v * W + u; P[o] += k; A[o*3] += C[z*3] * k; A[o*3+1] += C[z*3+1] * k; A[o*3+2] += C[z*3+2] * k; } }
       for(let q = 0; q < n; q++) if(U[q] && P[q]){ C[q*3] = A[q*3] / P[q]; C[q*3+1] = A[q*3+1] / P[q]; C[q*3+2] = A[q*3+2] / P[q]; } };
     if(N || dec) vote();
-    const tours = e === 0 ? 4 : e === 1 ? 8 : 24;
+    /* en grand, l'étage d'avant a déjà trouvé le bon endroit : moins de tours, et une recherche proche suffit (deux fois plus rapide, raccord équivalent) */
+    const tours = e === 0 ? 3 : e === 1 ? 5 : e === 2 ? 14 : 24, passes = e < 2 ? 2 : 4, loin = e === 0 ? 16 : e === 1 ? 32 : 9999;
     for(let t = 0; t < tours; t++){
       for(const q of cib) D[q] = dist(q, M[q], Infinity);
-      for(let p = 0; p < 4; p++){ const av = p & 1, L = cib.length, pas = av ? -1 : 1;
+      for(let p = 0; p < passes; p++){ const av = p & 1, L = cib.length, pas = av ? -1 : 1;
         for(let i = 0; i < L; i++){ const q = cib[av ? L - 1 - i : i]; let m = M[q], d = D[q]; const essai = z => { if(z === m || !ok(z)) return; const k = dist(q, z, d); if(k < d){ d = k; m = z; } };
           if(M[q - pas] >= 0) essai(M[q - pas] + pas); if(M[q - pas * W] >= 0) essai(M[q - pas * W] + pas * W);
-          for(let r = Math.max(W, H) >> (N ? 2 : 0); r >= 1; r >>= 1){ const x = m % W + alea(2 * r + 1) - r, y = ((m / W) | 0) + alea(2 * r + 1) - r; if(x >= R && x < W - R && y >= R && y < H - R) essai(y * W + x); }
+          for(let r = Math.min(N ? loin : 9999, Math.max(W, H) >> (N ? 2 : 0)); r >= 1; r >>= 1){ const x = m % W + alea(2 * r + 1) - r, y = ((m / W) | 0) + alea(2 * r + 1) - r; if(x >= R && x < W - R && y >= R && y < H - R) essai(y * W + x); }
           M[q] = m; D[q] = d; } }
       vote();
     }

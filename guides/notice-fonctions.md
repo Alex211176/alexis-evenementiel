@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 35 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 36 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -85,6 +85,12 @@ Formats, rotation, miroir, **✨ Droit**, Redresser, Verticales, Horizontales.
 Ouvrir l'onglet ne change rien (v32) : le flou commence quand on bouge **Ouverture** ou qu'on touche la photo pour choisir le point net. **Zone nette**, **Net : visages**, **Premier plan flou**.
 *Limites* : la première utilisation télécharge environ 27 Mo ; un bras tendu ou un objet très en avant peut devenir flou. Depuis la v33, le contour du sujet est calculé à la taille réelle de la photo : plus de marches d'escalier. Quelques feuilles ou cheveux au bord du sujet peuvent rester nets.
 
+**Vitesse**
+
+- À l'ouverture, la photo s'affiche tout de suite ; les outils arrivent quand le fichier complet est chargé (durée selon la connexion).
+- Pendant qu'un curseur bouge, l'aperçu peut être un peu moins fin sur un appareil lent ; il redevient net dès que le doigt s'arrête. Le fichier enregistré est toujours calculé en pleine qualité.
+- Les curseurs du portrait restent les plus lents.
+
 **Gommer un objet**
 Passer le doigt sur l'objet, ombre comprise. **Tout remettre**, **Terminé**.
 *Limites* : moyen contre une personne, meilleur mais imparfait sur un mur de pierres, impossible sur un négatif.
@@ -113,13 +119,14 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 35 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 36 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 36 | Plus rapide : gomme environ deux fois plus rapide, photo affichée dès l'ouverture, curseurs plus fluides |
 | 35 | Retouche d'un invité protégée : si la connexion coupe, elle est gardée et un nouvel essai est proposé, sans doublon |
 | 34 | ✨ Droit s'abstient en cas de doute et se trompe environ deux fois moins |
 | 33 | Profondeur : contour du sujet net et régulier à la taille réelle, sans marches d'escalier |

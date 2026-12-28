@@ -814,6 +814,8 @@ const CSS = `
 #ed .ic:disabled{opacity:.3}
 #ed .sp{flex:1}
 #ed .stage{position:relative;overflow:hidden;touch-action:none;min-height:0}
+#ed .stage img.avant{position:absolute;inset:0;margin:auto;max-width:calc(100% - 8px);max-height:calc(100% - 8px);display:block;pointer-events:none}
+#ed .stage img.avant~.msg{place-items:end center;color:#fff;text-shadow:0 1px 4px #000,0 0 2px #000}
 #ed .stage canvas{position:absolute;inset:0;margin:auto;max-width:calc(100% - 8px);max-height:calc(100% - 8px);display:block;-webkit-touch-callout:none;-webkit-user-select:none}
 #ed .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ccc;pointer-events:none}
 #ed .tag{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:4px 10px;border-radius:6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;pointer-events:none}
@@ -922,12 +924,15 @@ export async function openEditor(photo){
 
   /* Négatif ouvert directement (onglet Négatifs) : l'aperçu intégré sert d'« Avant », la photo couleur du même nom (si elle existe) est la cible */
   const rawDirect = A().isRawName(photo.name), target = rawDirect ? A().colourFor(photo) : photo;
+  /* la photo s'affiche tout de suite, en attendant le fichier complet */
+  let avant = null; if(!rawDirect && !A().OVRB.get(photo.id)){ avant = new Image(); avant.className = "avant"; avant.alt = ""; const a = avant; a.onload = () => { if(avant === a && ED) stage.insertBefore(a, msg); }; a.src = A().thumb(photo.id, 1600); }
+  const finAvant = () => { if(avant){ avant.onload = null; avant.remove(); avant.src = ""; avant = null; } };
   let full;
   try{
     if(rawDirect){ const pv = await A().rawPreview(photo.id, true); full = { buf: new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]).buffer, bmp: await createImageBitmap(pv.blob) }; }
     else full = await loadFull(photo.id);
   }
-  catch(e){ msg.textContent = "La photo n'a pas pu être chargée."; console.error(e); q('[data-a="close"]').onclick = close; return; }
+  catch(e){ finAvant(); msg.textContent = "La photo n'a pas pu être chargée."; console.error(e); q('[data-a="close"]').onclick = close; return; }
   const W0 = full.bmp.width, H0 = full.bmp.height;
   ED.P.ratio0 = W0 / H0;
   const PV = Math.min(1, (IOS ? 1400 : 1800) / Math.max(W0, H0));
@@ -938,7 +943,7 @@ export async function openEditor(photo){
   if(rawFile && A().BO.role) q('[data-a="raw"]').hidden = false;   /* invités : retouche du JPEG seulement */
   const isRaw = () => !!RAW;
   const rawRebuild = () => { if(!RAW) return; const e = effAdj(ED.P), k = RAWK.map(x => e[x] || 0).join("|"); if(k === rawKey) return; rawKey = k; pvSrc = rawStage(RAW.pv.data, RAW.pv.w, RAW.pv.h, e); geoKey = ""; };
-  msg.textContent = "";
+  msg.textContent = ""; requestAnimationFrame(() => requestAnimationFrame(finAvant));
 
   /* rendu de l'aperçu */
   let geo = null, geoKey = "", raf = 0;
@@ -1011,6 +1016,10 @@ export async function openEditor(photo){
     const M = new DOMMatrix().translate(FW / 2, FH / 2).rotate(P.angle).scale(z, z).rotate(-P.rot * 90).scale(P.flip ? -1 : 1, 1).inverse(), p = M.transformPoint(new DOMPoint(gx * FW, gy * FH));
     return [clamp(p.x / W + .5, 0, 1), clamp(p.y / H + .5, 0, 1)];
   }
+  /* curseur en mouvement : aperçu calculé en plus petit si l'appareil peine, puis en entier dès que le doigt s'arrête */
+  let msP = 0, petit = null, petitK = "";
+  const vif = () => { ED.vif = true; clearTimeout(ED.vifT); ED.vifT = setTimeout(finVif, 180); }, finVif = () => { if(!ED || ED !== moiZ || !ED.vif) return; clearTimeout(ED.vifT); ED.vif = false; redraw(); };
+  const geoVif = q => { const k = geoKey + "|" + q; if(k !== petitK){ petit = document.createElement("canvas"); petit.width = Math.round(geo.width * q); petit.height = Math.round(geo.height * q); const z = petit.getContext("2d"); z.imageSmoothingQuality = "high"; z.drawImage(geo, 0, 0, petit.width, petit.height); petitK = k; } return petit; };
   const draw = () => { raf = 0; netPlan();
     rawRebuild();
     if(CARTES[srcK()]) ED.P.carte = CARTES[srcK()].cle;
@@ -1031,13 +1040,13 @@ export async function openEditor(photo){
       [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(([px, py, sx2, sy2]) => { g.fillRect(px, py, L * sx2, T * sy2); g.fillRect(px, py, T * sx2, L * sy2); });
       return;
     }
-    const out = cropCanvas(geo, P);
-    cv.width = out.width; cv.height = out.height;
+    const q = ED.vif && !ED.cmp && msP > 22 ? Math.max(.4, Math.round(Math.sqrt(18 / msP) * 20) / 20) : 1, src = q < 1 ? geoVif(q) : geo, t0 = performance.now(), out = cropCanvas(src, P);
+    const cw = Math.max(1, Math.round(P.crop.w * geo.width)), ch = Math.max(1, Math.round(P.crop.h * geo.height)); if(cv.width !== cw || cv.height !== ch){ cv.width = cw; cv.height = ch; }
     if(ED.cmp){ cv.width = jpgPv.width; cv.height = jpgPv.height; g.drawImage(jpgPv, 0, 0); }
-    else { const tmp = out === geo ? (() => { const c = document.createElement("canvas"); c.width = geo.width; c.height = geo.height; c.getContext("2d").drawImage(geo, 0, 0); return c; })() : out;
+    else { const tmp = out === src ? (() => { const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); return c; })() : out;
       const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height), sm = ED.tab === "masque" && (P.masques || [])[ED.mq], mv = sm && (ED.mvoir || ED.mtire || !masqueOn(sm)), mc = mv && sm.t === "ciel" ? alphaCiel(d, P.carte ? carteVue(P) : null) : null; adjust(d, adjPart(P, isRaw()));
       if(mv){ const f = masqueForce(P, sm, d.width, d.height, mc), a = d.data; if(f) for(let y = 0, i = 0; y < d.height; y++) for(let x = 0; x < d.width; x++, i += 4){ const k = f(x, y) * .55; a[i] += (255 - a[i]) * k; a[i+1] += (60 - a[i+1]) * k; a[i+2] += (80 - a[i+2]) * k; } }   /* zone montrée en rouge */
-      g.putImageData(d, 0, 0); }
+      if(q < 1){ tg.putImageData(d, 0, 0); g.imageSmoothingQuality = "high"; g.drawImage(tmp, 0, 0, cv.width, cv.height); } else { g.putImageData(d, 0, 0); msP = performance.now() - t0; } }
     if(ED.trait && !ED.cmp){ g.strokeStyle = g.fillStyle = "rgba(255,70,90,.5)"; g.lineCap = g.lineJoin = "round"; const T = ED.trait, X = p => [p.u * cv.width, p.v * cv.height], a = X(T[0]), q = T[0].ru * cv.width;
       if(T.length < 2){ g.beginPath(); g.arc(a[0], a[1], q, 0, 7); g.fill(); } else { g.lineWidth = q * 2; g.beginPath(); T.forEach((p, i) => { const z = X(p); i ? g.lineTo(z[0], z[1]) : g.moveTo(z[0], z[1]); }); g.stroke(); } }
   };
@@ -1057,8 +1066,8 @@ export async function openEditor(photo){
   const slider = (min, max, step, val, fmt, onIn, onDone, onReset) => {
     const r = el("input", { type: "range", min, max, step, value: val, "aria-label": "Réglage" }), b = el("b", { text: fmt(val) });
     let started = false, remis = 0, vr = 0;
-    r.addEventListener("input", () => { if(Date.now() - remis < 350){ r.value = vr; return; } if(!started){ snap(); started = true; } onIn(+r.value); b.textContent = fmt(+r.value); redraw(); });
-    r.addEventListener("change", () => { started = false; onDone && onDone(); });
+    r.addEventListener("input", () => { if(Date.now() - remis < 350){ r.value = vr; return; } if(!started){ snap(); started = true; } vif(); onIn(+r.value); b.textContent = fmt(+r.value); redraw(); });
+    r.addEventListener("change", () => { started = false; onDone && onDone(); finVif(); });
     /* double appui sur la ligne (curseur ou chiffre) : retour à la valeur neutre. L'iPhone n'envoie pas « dblclick » sur un curseur : on compte les appuis */
     const zero = () => { if(r.disabled || Date.now() - remis < 350) return; snap(); vr = onReset() || 0; remis = Date.now(); started = false; r.value = vr; b.textContent = fmt(vr); onDone && onDone(); redraw(); };
     const li = el("div", { class: "sl" }, [r, b]); let t0 = null, der = 0, dx = 0;
