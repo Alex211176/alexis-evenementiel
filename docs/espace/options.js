@@ -91,7 +91,7 @@ window.OPTIONS = (() => {
               : R.pb_tpl ? `<p style="margin:0 0 8px">${E.esc(R.pb_tpl)}</p>` : `<p class="sub" style="margin:0 0 8px">Pas encore choisi.</p>`}
             ${lock ? "" : `<button class="btn${L.length ? "" : " pri"}" id="opgal" style="margin-top:10px">🖼 ${L.length ? "Ajouter un autre modèle" : "Parcourir les modèles"}</button>`}</div>
           ${admin ? `<div class="card priv"><h2>🔒 Les fonds de la soirée</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Tes fonds LumaBooth (JPG/PNG) : les cases photo (aplats de couleur) sont repérées toutes seules. Les photos des invités y sont mises en page (dossier Photobooth + écran).</small>
-            ${fondsHtml()}<label class="btn" style="display:inline-block;cursor:pointer;margin-top:10px">＋ Importer des fonds<input type="file" id="opfonds" accept="image/jpeg,image/png" multiple hidden></label> <small id="opfst"></small></div>`
+            ${fondsHtml()}<label class="btn" style="display:inline-block;cursor:pointer;margin-top:10px">＋ Importer des fonds<input type="file" id="opfonds" accept="image/jpeg,image/png" multiple hidden></label> <button class="btn" id="oprep" style="margin-top:10px">📑 Reprendre d'un autre événement</button> <small id="opfst"></small></div>`
             : (FONDS && FONDS.length ? `<div class="card"><h2>✓ Votre cadre est prêt</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Préparé par Alexis : les photos de vos invités y seront mises en page.</small>${fondsHtml()}</div>` : "")}
           <div class="card"><h2>Le texte sur les photos</h2><small style="display:block;color:var(--soft);margin:-4px 0 8px">Ex. : « Les 40 ans de Julie · 19.12.2026 ». Laissez vide si vous préférez sans texte.</small>
             <input id="optx" value="${E.esc(R.pb_texte || "")}" placeholder="Vos prénoms, l'occasion, la date…" maxlength="120"${dis}></div>
@@ -100,6 +100,7 @@ window.OPTIONS = (() => {
         fin();
         const g = document.getElementById("opgal"); g && (g.onclick = galerie);
         const fi = document.getElementById("opfonds"); fi && (fi.onchange = () => { const F = [...fi.files]; fi.value = ""; importer(F); });
+        const rp = document.getElementById("oprep"); rp && (rp.onclick = () => reprendre());
         document.getElementById("optx").oninput = e => save("pb_texte", e.target.value, 700);
         document.getElementById("open").oninput = e => save("pb_envie", e.target.value, 700);
         app.onchange = e => { const c = e.target.closest("[data-ch]"); if(!c) return; save(c.dataset.ch, e.target.value); c.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.querySelector("input").checked)); };
@@ -120,7 +121,9 @@ window.OPTIONS = (() => {
           const N = (Array.isArray(t.f) ? t.f : [""]).filter(f => !f || DECL[f]).map(f => ({ slug, name, f })), R2 = L.filter(x => x.slug !== slug);
           R2.splice(i < 0 ? R2.length : i, 0, ...N); setTpls(R2.slice(0, 30), 700); bilan(); };   // les choix de ce thème sont remplacés, à la même place dans la liste
         addEventListener("message", recu); ov.querySelector("[data-x]").onclick = close; };
-      draw(); return;
+      /* 📑 fonds d'un autre événement ; la page n'est redessinée que si elle est encore affichée */
+      const reprendre = src => REPRISE.fonds(E, j, T => { FONDS = T; if(document.getElementById("oprep")) draw(); }, src);
+      draw(); const deja = admin && window.REPRISE && REPRISE.enAttente(E.G); if(deja) reprendre(deja); return;
     }
 
     if(k === "livre"){

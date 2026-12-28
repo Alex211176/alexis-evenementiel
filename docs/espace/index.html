@@ -110,8 +110,9 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <script src="deroule.js?v=18"></script>
 <script src="musique.js?v=45"></script>
 <script src="disco.js?v=10"></script>
-<script src="generer.js?v=5"></script>
-<script src="options.js?v=16"></script>
+<script src="generer.js?v=6"></script>
+<script src="reprise.js?v=1"></script>
+<script src="options.js?v=17"></script>
 <script src="urgences.js?v=28"></script>
 <script>
 {
@@ -289,6 +290,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
     ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">🔒 Notes et moments secrets</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Surprises des proches, animations cachées, choses à ne pas oublier.</small><div id="sx"></div>
       <div class="jx-add" style="display:flex;gap:8px;margin-top:8px"><input id="sxin" placeholder="Ex. : surprise des témoins au dessert, vidéo à projeter…" style="flex:1"><button class="btn sm" id="sxadd">Ajouter</button></div></div>` : ""}
+    ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">📑 Dupliquer l'événement</h2><small style="display:block;color:var(--soft);margin-bottom:10px">Un nouvel événement avec les mêmes réglages et templates photobooth, sans les photos ni les messages.</small><button class="btn" id="dup">Dupliquer</button></div>` : ""}
     ${admin ? `<div class="card priv"><h2>Historique</h2><div id="histf"></div><ul class="hist" id="hist"></ul></div>
     <p style="text-align:center;margin:28px 0 8px"><button class="lnk" id="del" style="background:none;border:0;color:var(--soft);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer">Supprimer cet événement (créé par erreur)</button></p>` : ""}`;
   if(admin){ const SX = j.secret = j.secret || [];
@@ -314,6 +316,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
   $("mopen") && ($("mopen").onclick = () => { MUSIQUE.view({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } }, j); });
   const optE = () => ({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } });
   $("pbopen") && ($("pbopen").onclick = () => OPTIONS.view(optE(), j, "pb"));
+  $("dup") && ($("dup").onclick = () => REPRISE.dupliquer(optE(), j));
   /* « Votre événement » : toute la ligne s'ouvre (comme « À faire en priorité ») ; le bouton de droite devient un › */
   app.querySelectorAll(".card .sec").forEach(sec => { const b = [...sec.querySelectorAll("a.btn, button.btn")].filter(x => x.id !== "qcli").pop(); if(!b) return;
     b.style.display = "none"; sec.classList.add("secgo"); sec.insertAdjacentHTML("beforeend", '<span class="chev">›</span>');
@@ -345,7 +348,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     /* ⚙️ tout ce qui se réglait sur la page de l'album, réuni ici */
     const adm = $("adm"); let admOk = false;
     const dl = iso => { if(!iso) return ""; const d = new Date(iso); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
-    const admDraw = a => { const ev = a.evt || {}, d0 = f.date || new Date().toISOString().slice(0, 10), lend = new Date(d0 + "T08:00"); lend.setDate(lend.getDate() + 1);
+    const admDraw = a => { if(!$("admb")) return; const ev = a.evt || {}, d0 = f.date || new Date().toISOString().slice(0, 10), lend = new Date(d0 + "T08:00"); lend.setDate(lend.getDate() + 1);
       const gst = a.k ? SITE + "/album/envoi.html?g=" + encodeURIComponent(G) + "&k=" + encodeURIComponent(a.k) : "";
       $("admb").innerHTML = `
         <label class="f" for="adpw">Code client <small style="color:var(--soft)">(espace + vitrine)</small></label><div class="row" style="flex-wrap:nowrap"><input id="adpw" value="${esc(a.code)}" autocomplete="off" style="flex:1"><button class="btn sm" id="adpwok">Enregistrer</button></div>
@@ -359,7 +362,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
         <label class="f" for="adexp">Accès aux photos jusqu'au</label><div class="row" style="flex-wrap:nowrap"><input type="date" id="adexp" value="${esc(a.exp || "")}" style="flex:1"><button class="btn sm" id="adexpok">Enregistrer</button></div>
         <label class="chip${a.edit ? " on" : ""}" style="margin-top:12px"><input type="checkbox" id="aded"${a.edit ? " checked" : ""}> Le client peut retoucher ses photos</label>
         <p style="margin:12px 0 0"><a class="btn sm" href="${vitrine}" target="_blank" rel="noopener">🖼 Vitrine (réglages photos : couverture, tri, visages…)</a></p>`; };
-    const admLoad = () => call({ action: "adminget", album: G, pw }).then(a => { if(!a.ok) throw new Error(a.error); admOk = true; admDraw(a); }).catch(err => $("admb").innerHTML = `<small style="color:var(--warn)">Indisponible (${esc(err.message)})</small>`);
+    const admLoad = () => call({ action: "adminget", album: G, pw }).then(a => { if(!a.ok) throw new Error(a.error); admOk = true; admDraw(a); }).catch(err => $("admb") && ($("admb").innerHTML = `<small style="color:var(--warn)">Indisponible (${esc(err.message)})</small>`));
     adm.ontoggle = () => { if(adm.open && !admOk) admLoad(); };
     if(adm.open) admLoad();
     const go = async (btn, body, msg) => { btn.disabled = true; try{ const r = await call(Object.assign({ album: G, pw }, body)); if(!r.ok) throw new Error(r.error === "court" ? "4 caractères minimum" : r.error); toast(msg); return r; }
@@ -410,6 +413,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
   if(!window.__hc) (window.__hc = 1, document.addEventListener("click", e => { const c = e.target.closest(".hcourt"); if(!c) return; c.style.display = "none"; c.nextElementSibling.style.display = ""; }));
   function drawHist(){ if(!admin) return; const HF = H.filter(h => (!fQui || (h.par || "?") === fQui) && (!fQuoi || hCat(h) === fQuoi)); $("hist").innerHTML = HF.slice(0, 80).map(h => `<li>${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2/$1 $4h$5"))} · ${esc(h.par)} · <b>${esc(CHAMP[h.champ] || (String(h.champ).startsWith("jeu.") ? hCat(h) : h.champ))}</b> : ${h.champ === "statut" ? esc(SL[String(h.apres).split(" — ")[0]] || h.apres) + esc(String(h.apres).includes(" — ") ? " (" + String(h.apres).split(" — ")[1] + ")" : "") : ((t => t.length > 160 ? `<span class="hcourt">${esc(t.slice(0, 150))}… <u style="cursor:pointer">voir tout</u></span><span class="hlong" style="display:none">${esc(t)}</span>` : esc(t))((h.avant !== "" && h.avant != null ? val(h.avant) + " → " : "") + val(h.apres)))}</li>`).join("") || "<li>Rien pour l'instant.</li>"; }
   if(admin) drawHistF(); drawHist();
+  if(admin && store.get("esp_repr_" + G)){ if(nouveau) store.set("esp_new_" + G, "1"); OPTIONS.view(optE(), j, "pb"); }   // copie faite « avec un nouveau texte » : on commence par les templates
 }
 
 /* ================= Questionnaire ================= */
