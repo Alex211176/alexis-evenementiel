@@ -29,6 +29,14 @@ les photos photobooth : `~/Pictures/Photobooth/<album>/` (les tirages dans `Impr
 Toute photo déposée dans **Bureau → À imprimer** (JPEG, PNG ou HEIC de l'iPhone) sort en 1 tirage sur la DNP branchée,
 puis passe dans `À imprimer/Imprimées`. Marche sans Internet. Avec AirDrop : la photo arrive dans Téléchargements, la glisser dans « À imprimer ».
 
+## Bandes 2×6 et carrés
+Le format est reconnu tout seul (photobooth, galerie, télécommande et dossier « À imprimer ») :
+- bande 2×6 : deux bandes identiques côte à côte sur une feuille 10×15, coupées par la DNP (`Cutter=2Inch`, pour ce tirage seulement).
+  Le nombre demandé est un nombre de bandes : 1 ou 2 = une feuille, 3 ou 4 = deux feuilles ;
+- carré : entier au milieu de la feuille, avec du blanc en haut et en bas.
+Sans Internet : dans le photobooth de l'iPhone, « 📥 Garder » → AirDrop vers le Mac, puis glisser la photo dans « À imprimer ».
+Quand Internet revient, l'iPhone envoie tout seul les photos en attente (page ouverte) ; celles déjà sorties par le dossier ne sont pas réimprimées.
+
 ## Options
 - `python3 impression.py --config` : refaire le réglage (autre imprimante, nouveau mot de passe).
 - `python3 impression.py --essai photo.jpg` : imprimer un fichier du Mac.

@@ -969,14 +969,14 @@ async function pbPrise(t){
 function pbFin(t, fond){
   pbStop();
   const c = TPL.composer(t, fond, PB.shots), u = c.toDataURL("image/jpeg", .9);
-  PB.attente = { c, shots: PB.shots.slice() };
+  PB.attente = { c, shots: PB.shots.slice(), le: Date.now() };   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
     ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button><button type="button" class="b" id="pbSv">📥 Garder</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
   PB.idle = setTimeout(() => { if($("pbRe")) pbPrise(t); }, pbDelai() * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
   $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
   pbImp(t);
-  $("pbSv").onclick = async () => { clearTimeout(PB.idle); const bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + Date.now() + ".jpg", { type: "image/jpeg" });
+  $("pbSv").onclick = async () => { clearTimeout(PB.idle); const le = PB.attente ? PB.attente.le : Date.now(), bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + le + ".jpg", { type: "image/jpeg" });
     pbValide();
     try{ if(navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else { const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); } }catch(e){}
     pbPrise(t); };
@@ -1054,7 +1054,7 @@ function pbHist(t){
       ${pbBar(`<button type="button" class="b" id="pbBa">← Photos</button>${window.IMP ? `<button type="button" class="b" id="pbHi">🖨 Imprimer</button>` : ""}<button type="button" class="b" id="pbHs">📥 Garder</button>`)}</div><p class="msg" id="pbM"></p>`;
     $("pbCt").onclick = pbCote; $("pbBa").onclick = () => pbHist(t); $("pbHv").onclick = veille;
     glisse($("pbHv"), i);   // 👆 glisser à gauche / à droite : suivante / précédente
-    $("pbHs").onclick = async () => { veille(); const bl = await new Promise(ok => h.c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + Date.now() + ".jpg", { type: "image/jpeg" });
+    $("pbHs").onclick = async () => { veille(); const bl = await new Promise(ok => h.c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + h.le + ".jpg", { type: "image/jpeg" });
       try{ if(navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else { const a = document.createElement("a"); a.href = URL.createObjectURL(bl); a.download = f.name; a.click(); } }catch(e){} };
     const msg = m => { const st = $("pbHv"); if(!st) return; const o = st.querySelector(".hm") || st.appendChild(Object.assign(document.createElement("div"), { className: "hm" }));
       o.style.cssText = "position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.78);color:#fff;border-radius:99px;padding:12px 22px;font-size:18px;max-width:90%;text-align:center"; o.textContent = m; };
@@ -1098,9 +1098,9 @@ setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "gues
 function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.conv++;
   const tk = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   try{ const k = 260 / Math.max(a.c.width, a.c.height), m = document.createElement("canvas"); m.width = Math.round(a.c.width * k); m.height = Math.round(a.c.height * k); m.getContext("2d").drawImage(a.c, 0, 0, m.width, m.height);
-    PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: Date.now() }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
+    PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: a.le }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
   (async () => { const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
-    try{ await outAdd({ pb: { who: pbWho(), shots: await Promise.all(a.shots.map(b64)), c: await b64(a.c), orig: "", imp: a.imp || 0, tk } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
+    try{ await outAdd({ pb: { who: pbWho(), shots: await Promise.all(a.shots.map(b64)), c: await b64(a.c), orig: "", imp: a.imp || 0, tk, le: a.le } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
 addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul
    dès que la connexion revient, ou à la prochaine ouverture de la page (même le lendemain). Repli en mémoire si IndexedDB est indisponible. */
@@ -1116,15 +1116,15 @@ async function outRun(){
   if(OUT.busy) return; OUT.busy = true; OUT.re = false;
   try{ for(const it of await outAll()){
       const go = async b => { const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album: it.album, k: it.k }, b)) }); if(!r.ok) throw new Error("http " + r.status); const j = await r.json();
-        if(!j.ok && it.rv && /^(lien|type|quota|ferme|taille|nom|revelation)$/.test(j.error)) return j; if(!j.ok && /^(lien|type|template)$/.test(j.error)) return null; if(!j.ok) throw new Error(j.error); return j; };   // lien révoqué : on abandonne cet envoi
+        if(!j.ok && it.rv && /^(lien|type|quota|ferme|taille|nom|revelation)$/.test(j.error)) return j; if(!j.ok && /^(lien|type|template)$/.test(j.error)) return null; if(!j.ok) throw Object.assign(new Error(j.error), { srv: 1 }); return j; };   // lien révoqué : on abandonne cet envoi
       try{
         if(it.b){ const j = await go(it.b); if(it.rv){ await outDel(it); rvSuite(it, j); continue; } }
-        else if(it.pb){ const x = it.pb;
-          while(x.shots.length){ const j = await go({ action: "guestput", who: x.who, name: "booth-" + Date.now() + ".jpg", mime: "image/jpeg", pbsrc: 1, data: x.shots[0] }); if(j === null) break; if(!x.orig) x.orig = j.id; x.shots.shift(); await outSet(it); }
-          const jf = await go({ action: "guestput", who: x.who, name: "photobooth-" + Date.now() + ".jpg", mime: "image/jpeg", pb: 1, orig: x.orig || "", imp: x.imp || 0, data: x.c });
+        else if(it.pb){ const x = it.pb, le = x.le || it.le;   // noms fixes : un envoi arrivé mais dont la réponse s'est perdue n'est pas enregistré (ni imprimé) deux fois
+          while(x.shots.length){ const j = await go({ action: "guestput", who: x.who, name: "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, data: x.shots[0] }); if(j === null) break; if(!x.orig) x.orig = j.id; x.shots.shift(); await outSet(it); }
+          const jf = await go({ action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", pb: 1, orig: x.orig || "", imp: x.imp || 0, data: x.c });
           if(jf && jf.id && x.tk) PBID[x.tk] = jf.id; }
         await outDel(it);
-      }catch(e){ console.warn("envoi reporté", e); if(e.message === "revelation") continue; break; } }   // pas de réseau : on réessaiera plus tard, dans l'ordre
+      }catch(e){ console.warn("envoi reporté", e); if(e.srv) continue; break; } }   // refusé par le serveur : on passe aux suivantes ; pas de réseau : on réessaiera plus tard, dans l'ordre
   }finally{ OUT.busy = false; outMaj(); if(OUT.re) setTimeout(outRun, 50); }
 }
 async function outMaj(){ const n = (await outAll()).filter(x => x.album === album && !(x.rv && Date.now() - x.le < 45000)).length; let b = $("outB");

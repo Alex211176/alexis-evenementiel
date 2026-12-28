@@ -12,7 +12,7 @@ Options : --config (refaire le réglage), --essai photo.jpg (imprimer un fichier
           --retourner (tirages tête en bas : la photo est tournée de 180°, réglage gardé ; --retourner non pour annuler).
 Python 3 seul, aucune bibliothèque à installer.
 """
-import base64, getpass, json, os, re, subprocess, sys, time
+import base64, getpass, json, os, re, subprocess, sys, tempfile, time
 from datetime import datetime
 from pathlib import Path
 
@@ -29,7 +29,7 @@ def dit(msg):
 
 def appel(corps, delai=120):
     """POST JSON vers Apps Script. curl (toujours présent sur macOS) : suit la redirection de Google en GET, comme il faut."""
-    r = subprocess.run(["curl", "-sS", "-L", "--max-time", str(delai), "-H", "Content-Type: text/plain",
+    r = subprocess.run(["curl", "-sS", "-L", "--connect-timeout", "8", "--max-time", str(delai), "-H", "Content-Type: text/plain",
                         "--data-binary", "@-", API], input=json.dumps(corps).encode(), capture_output=True)
     if r.returncode:
         raise RuntimeError("réseau : " + r.stderr.decode(errors="replace").strip()[:120])
@@ -156,6 +156,79 @@ def regler(force=False):
     return c
 
 
+def taille_jpeg(b):
+    """(largeur, hauteur, composantes) lues dans l'en-tête d'un JPEG ; None si ce n'en est pas un."""
+    if b[:2] != b"\xff\xd8":
+        return None
+    i = 2
+    while i + 9 < len(b):
+        if b[i] != 0xFF:
+            i += 1; continue
+        m = b[i + 1]
+        if m == 0xFF:
+            i += 1; continue
+        if m == 0x01 or 0xD0 <= m <= 0xD9:
+            i += 2; continue
+        if 0xC0 <= m <= 0xCF and m not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(b[i + 7:i + 9], "big"), int.from_bytes(b[i + 5:i + 7], "big"), b[i + 9]
+        i += 2 + int.from_bytes(b[i + 2:i + 4], "big")
+    return None
+
+
+def coupe_bandes(q):
+    """Ce que sait faire l'imprimante pour deux bandes 2x6 sur une feuille 10x15 : (options lp, page du pilote en points).
+    Pilote DNP : Cutter=2Inch, page couchée un peu plus grande que le papier. Gutenprint (Raspberry) : format « -div2 ». Sinon : pas de coupe."""
+    r = subprocess.run(["lpoptions", "-p", q, "-l"], capture_output=True, text=True).stdout
+    vals = {l.split("/")[0]: [v.lstrip("*") for v in l.split(":", 1)[-1].split()] for l in r.splitlines()}
+    page = (442.56, 297.6) if "dnp6x4" in vals.get("PageSize", []) else (288, 432)
+    if "2Inch" in vals.get("Cutter", []):
+        return ["Cutter=2Inch"], page
+    if "w288h432-div2" in vals.get("PageSize", []):
+        return ["PageSize=w288h432-div2"], page
+    return [], page
+
+
+def planche(fichier, page=(288, 432)):
+    """Bande 2x6 : feuille 10x15 avec deux bandes identiques côte à côte. Carré : entier au milieu de la feuille
+    (le pilote DNP remplit le 10x15 et couperait les bords). Renvoie (PDF, bande ?), ou None pour un 10x15 ordinaire.
+    page : taille de la page du pilote en points (couchée ou debout) ; ce qui dépasse 4x6 pouces tombe hors du papier.
+    Le JPEG est posé tel quel dans un PDF, sans perte et sans bibliothèque."""
+    b = Path(fichier).read_bytes(); t = taille_jpeg(b)
+    if not t or not t[1] or t[2] not in (1, 3):
+        return None
+    l, h, k = t; r = l / h; couchee = page[0] > page[1]
+    P, G = sorted(page)   # petit et grand côté de la page
+    bande = 1 / r > 2.5 or r > 2.5
+    if bande:
+        if r > 1:
+            return None   # bande couchée : le photobooth n'en fait pas
+        large = 144 if P <= 288 else 150   # pilote DNP : un peu plus large que 2 pouces, pour ne pas laisser de liseré blanc
+        haut = large / r; dessin = ""
+        for i in (0, 1):   # une bande par moitié de feuille, centrée sur sa moitié visible, sans déborder sur l'autre
+            c = P / 2 + (i * 2 - 1) * 72; x, y = c - large / 2, (G - haut) / 2; m = i * P / 2
+            zone = f"0 {m:.3f} {G:.3f} {P / 2:.3f}" if couchee else f"{m:.3f} 0 {P / 2:.3f} {G:.3f}"
+            pose = f"0 {large:.3f} {-haut:.3f} 0 {y + haut:.3f} {x:.3f}" if couchee else f"{large:.3f} 0 0 {haut:.3f} {x:.3f} {y:.3f}"
+            dessin += f"q {zone} re W n {pose} cm /P Do Q\n"
+    elif .95 < r < 1.05:   # carré : 4 pouces de côté, centré
+        z = 288 / max(l, h); w, g = l * z, h * z
+        dessin = f"q {w:.3f} 0 0 {g:.3f} {(page[0] - w) / 2:.3f} {(page[1] - g) / 2:.3f} cm /P Do Q\n"
+    else:
+        return None
+    dessin = dessin.encode()
+    objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 %.2f %.2f]/Resources<</XObject<</P 5 0 R>>>>/Contents 4 0 R>>" % page,
+            b"<</Length %d>>stream\n" % len(dessin) + dessin + b"endstream",
+            b"<</Type/XObject/Subtype/Image/Width %d/Height %d/BitsPerComponent 8/ColorSpace/%s/Filter/DCTDecode/Length %d>>stream\n"
+            % (l, h, b"DeviceGray" if k == 1 else b"DeviceRGB", len(b)) + b + b"\nendstream"]
+    out, pos = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        pos.append(len(out)); out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    x = len(out)
+    out += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % p for p in pos) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % x
+    d = Path(tempfile.gettempdir()) / ("planche-" + Path(fichier).stem[:80] + ".pdf"); d.write_bytes(out)
+    return d, bande
+
+
 def imprimer(c, fichier, n, q=None):
     if c.get("retourner"):   # sur la borne Raspberry, la DS620 sortait le 10x15 tête en bas : on tourne la photo de 180°
         t = Path(str(fichier) + ".180.jpg")
@@ -169,8 +242,20 @@ def imprimer(c, fichier, n, q=None):
     q = q or choisir(c)
     if not q:
         raise RuntimeError("aucune DNP sur ce Mac")
-    cmd = ["lp", "-d", q, "-n", str(max(1, int(n)))]
-    for o in c.get("options", []):
+    n, opts, coupe = max(1, int(n)), list(c.get("options", [])), []
+    try:
+        coupe, page = coupe_bandes(q); pl = planche(fichier, page)
+    except Exception as e:   # au pire, la photo part telle quelle
+        dit(f"⚠️ mise en planche impossible ({e})"); pl = None
+    if pl:
+        fichier, bande = pl
+        if bande:   # une feuille = deux bandes ; la coupe ne vaut que pour ce tirage
+            n = (n + 1) // 2
+            if any(o.startswith("PageSize=") for o in coupe):
+                opts = [o for o in opts if not o.startswith("PageSize=")]
+            opts += coupe
+    cmd = ["lp", "-d", q, "-n", str(n)]
+    for o in opts:
         cmd += ["-o", o]
     r = subprocess.run(cmd + [str(fichier)], capture_output=True, text=True)
     if r.returncode:
@@ -183,6 +268,15 @@ def nom_dossier(albums, a):
     return LOCAL / (n or a)
 
 
+def cle_photo(nom):
+    """« photobooth-1766912345678.jpg » → « p1766912345678 » : la même photo, reçue par AirDrop ou par Internet."""
+    m = re.search(r"photobooth-(\d{13})", nom or "")
+    return "p" + m.group(1) if m else ""
+
+
+NOMS = {}   # id de la photo → son nom dans l'album (donné par le téléchargement)
+
+
 def telecharger(a, fid, dest):
     """Photo de l'album → fichier local (déjà là : rien à faire)."""
     if dest.exists() and dest.stat().st_size:
@@ -191,6 +285,7 @@ def telecharger(a, fid, dest):
     if not r.get("ok"):
         raise RuntimeError("téléchargement : " + str(r.get("error")))
     dest.parent.mkdir(parents=True, exist_ok=True)
+    NOMS[fid] = str(r.get("name") or "")
     tmp = dest.with_suffix(".part"); tmp.write_bytes(base64.b64decode(r["b64"])); tmp.replace(dest)
     return dest
 
@@ -226,7 +321,7 @@ A_IMPRIMER = Path.home() / "Desktop" / "À imprimer"   # sans réseau : AirDrop 
 IMAGES = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".tif", ".tiff"}
 
 
-def dossier_a_imprimer(c, q, etat, vus):
+def dossier_a_imprimer(c, q, etat, vus, fait):
     """Chaque photo déposée dans « À imprimer » (Bureau) sort en 1 tirage puis part dans « À imprimer/Imprimées ».
     Marche sans Internet. Une photo encore en cours de copie (taille qui bouge) attend le tour suivant."""
     A_IMPRIMER.mkdir(exist_ok=True); fini = A_IMPRIMER / "Imprimées"; fini.mkdir(exist_ok=True)
@@ -239,7 +334,7 @@ def dossier_a_imprimer(c, q, etat, vus):
         if not q or "❌" in etat or "⏸" in etat:
             return                             # pas d'imprimante prête : les photos attendent dans le dossier
         src = f
-        if f.suffix.lower() in (".heic", ".heif", ".tif", ".tiff"):   # photo d'iPhone : en JPEG pour la DNP
+        if f.suffix.lower() in (".heic", ".heif", ".tif", ".tiff", ".png"):   # photo d'iPhone, capture : en JPEG pour la DNP
             src = fini / (f.stem + ".jpg")
             subprocess.run(["sips", "-s", "format", "jpeg", str(f), "--out", str(src)], capture_output=True)
             if not src.exists():
@@ -250,6 +345,9 @@ def dossier_a_imprimer(c, q, etat, vus):
             dit(f"⚠️ {f.name} : {e}"); continue
         f.rename(fini / f"{datetime.now():%Hh%M%S} {f.name}"); vus.pop(f.name, None)
         dit(f"🖨 1 tirage · {f.name} (dossier À imprimer)")
+        k = cle_photo(f.name)
+        if k and k not in fait:   # quand Internet revient, le tirage automatique de cette photo ne ressort pas une 2e fois
+            fait[k] = time.time(); ecrire_json(JOURNAL, fait)
 
 
 def boucle(c):
@@ -262,13 +360,13 @@ def boucle(c):
         if "⏸" in etat and time.time() - derniere_relance > 60:
             derniere_relance = time.time(); [relancer_file(x) for x in (dnp_files() if c["imprimante"] == "auto" else [q])]
         try:
-            dossier_a_imprimer(c, q, etat, vus)
+            dossier_a_imprimer(c, q, etat, vus, fait)
         except Exception as e:
             dit(f"⚠️ dossier À imprimer : {e}")
         try:
             r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"]}, delai=60)
         except Exception as e:
-            dit(f"⚠️ {e} (nouvel essai dans 10 s)"); time.sleep(10); continue
+            dit(f"⚠️ {e} (nouvel essai dans 5 s ; le dossier « À imprimer » marche sans Internet)"); time.sleep(5); continue
         if not r.get("ok"):
             dit(f"⚠️ serveur : {r.get('error')}"); time.sleep(10); continue
         albums = r.get("albums") or {}
@@ -285,9 +383,15 @@ def boucle(c):
                 if "❌" in etat or "⏸" in etat:
                     raise RuntimeError(etat)
                 p = telecharger(j["a"], j["id"], nom_dossier(albums, j["a"]) / "Imprimées" / f"{datetime.now():%Hh%M%S} {propre(j.get('who') or 'photo')} {j['id'][:6]}.jpg")
-                imprimer(c, p, j["n"], q)
+                k = cle_photo(NOMS.get(j["id"])); deja = fait.get(k) if k else None
+                if deja and deja != "file" and not str(j.get("who") or "").endswith("(galerie)"):
+                    dit(f"✓ {j.get('who') or ''} : déjà sortie par le dossier À imprimer, pas de 2e tirage")
+                else:
+                    imprimer(c, p, j["n"], q)
+                    dit(f"🖨 {j['n']} tirage(s) · {j.get('who') or ''}")
+                if k:
+                    fait[k] = "file"   # une nouvelle demande pour la même photo sortira normalement
                 fait[j["j"]] = time.time(); ecrire_json(JOURNAL, fait)
-                dit(f"🖨 {j['n']} tirage(s) · {j.get('who') or ''}")
                 appel({"action": "impfait", "pw": c["pw"], "j": j["j"], "ok": True})
             except Exception as e:
                 dit(f"⚠️ tirage en attente ({e}) · nouvel essai dans 30 s")
