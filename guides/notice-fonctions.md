@@ -17,7 +17,7 @@ Album déjà ouvert : recharger la page pour avoir la dernière version.
 
 Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauche de l'album.
 
-**Album de Céline et Virgile** : depuis le 28/12, le dossier Drive « Négatifs » est fermé. Un visiteur n'en voit que le nom, même avec le lien Drive. Alexis et les clients connectés y accèdent par la page ; ouvrir un négatif dans l'éditeur demande alors environ 30 secondes (36 s mesurées). **Les autres albums restent partagés par lien** : leurs négatifs sont masqués dans la page, mais encore lisibles dans Drive.
+**Album de Céline et Virgile** : depuis le 28/12, le dossier Drive « Négatifs » est fermé. Un visiteur n'en voit que le nom, même avec le lien Drive. Alexis et les clients connectés y accèdent par la page ; ouvrir un négatif dans l'éditeur demande alors environ 15 à 25 secondes de chargement. **Les autres albums restent partagés par lien** : leurs négatifs sont masqués dans la page, mais encore lisibles dans Drive.
 
 ## 2. La galerie
 
