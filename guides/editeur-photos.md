@@ -1,5 +1,7 @@
 # Éditeur photo de la galerie : mode d'emploi
 
+Toutes les fonctions, limites et versions : [notice complète](notice-fonctions.md).
+
 Si l'album était déjà ouvert, recharger la page pour avoir la nouvelle version.
 
 Une photo privée 🔒 le reste quand on la retouche, la copie, la supprime puis la restaure. Pour vérifier ce que voient les invités : **Vue : Invités**, en bas de l'album.
@@ -26,9 +28,9 @@ Toucher une photo, puis l'icône crayon (**Modifier la photo**). Les onglets : �
 **Zoomer** : toucher deux fois la photo, ou écarter deux doigts. Un doigt déplace la photo zoomée ; avec la gomme et les masques dessinés, ce sont deux doigts. Toucher deux fois à nouveau, ou resserrer les doigts, pour revoir la photo entière. Dès qu'on s'arrête, la partie visible devient nette (pas encore pour un négatif). Dans **Recadrer**, écarter deux doigts change le cadrage.
 
 **Gommer un objet** : ⚡ Rapide > **Gommer un objet**. Passer le doigt sur l'objet, ombre comprise ; deux doigts pour zoomer. **Tout remettre** efface tous les traits, **Terminé** revient aux outils.
-Très bon sur l'herbe, le ciel, un carrelage, des briques, un grillage. Bon sur les lignes d'une carrosserie. Reste moyen sur un mur de pierres irrégulières et quand l'objet touche une personne : gommer par petits traits, en zoomant. Un visage n'est jamais recopié ailleurs. Ne marche pas sur un négatif : enregistrer, puis rouvrir la photo.
+Très bon sur l'herbe, le ciel, un carrelage, des briques, un grillage. Bon sur les lignes d'une carrosserie. Correct sur un mur de pierres irrégulières. Reste moyen quand l'objet touche une personne : gommer par petits traits, en zoomant. Un visage n'est jamais recopié ailleurs. Ne marche pas sur un négatif : enregistrer, puis rouvrir la photo.
 
-**Portrait** : ⚡ Rapide > **Portrait**. Agit sur tous les visages reconnus. **Peau** atténue rougeurs et petites marques en gardant le grain ; **Yeux** et **Dents** éclaircissent un peu. Les traits ne sont jamais déformés. Les visages de profil, très petits ou très flous peuvent être ignorés. **Retirer** enlève tout.
+**Portrait** : ⚡ Rapide > **Portrait**. Agit sur tous les visages reconnus. **Peau** atténue rougeurs et petites marques en gardant le grain ; **Yeux** et **Dents** éclaircissent un peu. Les traits ne sont jamais déformés. Un visage de plein profil ou très flou peut être ignoré. **Retirer** enlève tout.
 
 **Masques** : ⚡ Rapide > **Masques**, pour régler une partie seulement de la photo.
 

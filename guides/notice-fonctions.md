@@ -1,0 +1,127 @@
+# Notice complète de la galerie et de l'éditeur
+
+Tenue à jour à chaque version publiée. **Version en ligne : 32 (28/12/2026).**
+Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
+Album déjà ouvert : recharger la page pour avoir la dernière version.
+
+## 1. Qui voit quoi
+
+| | Visiteur (sans code) | Client (son mot de passe) | Alexis |
+|---|---|---|---|
+| Best of, Couleur, Noir & blanc, Photobooth, vidéos | oui, sauf photos privées 🔒 | oui | oui |
+| Activité | version réduite, sans suppressions ni masquages | complète | complète |
+| Négatifs | **non, depuis la v32** | oui | oui |
+| Retoucher | si l'option est cochée, toujours en copie | si l'option est cochée | oui |
+| Best of, Publique/Privée, Supprimer | non | oui | oui |
+| Couverture, Infos, historique, réglages de l'album | non | non | oui |
+
+Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauche de l'album.
+
+**Limite importante** : la v32 retire les négatifs de la page, mais le dossier Drive de l'album reste partagé par lien. Une personne qui ouvre ce dossier directement dans Google Drive y trouve encore « Négatifs ».
+
+## 2. La galerie
+
+- **Onglets** : le nombre entre parenthèses est celui des photos visibles.
+- **Photos par ligne** : − et +.
+- **Où j'apparais** : un selfie retrouve les photos d'une personne.
+- **Tout télécharger**, ou **Télécharger la sélection** dans le Best of.
+- **♥ Favori** : pour tout le monde. **★ Best of** : Alexis et les clients.
+- **Coller sur des photos…** : en bas, une fois des réglages copiés (partie 5).
+
+**Photo en grand.** iPhone : boutons en grille sous la photo. Mac : barre en haut.
+Selon la personne : N&B/Couleur, Retoucher, Best of, Favori, Avis (commentaires), Imprimer, Couverture, Publique/Privée, Supprimer (récupérable), Infos, Original (le négatif), Télécharger. « Modèle » n'apparaît que sur un défi photo, « Avant » et « Garder » que sur une retouche d'invité.
+
+**⚙ Gérer l'album** : livre d'or audio, doublons, photos oubliées par visage, fonds de photobooth, mot de passe client, droits de retouche, date de fin, noir et blanc manquants, historique et import de retouches, aperçus et tri des négatifs, visages, onglets, QR codes, réglages de l'éditeur, notifications, proposition de Best of.
+
+## 3. L'éditeur : la barre du haut
+
+Ouvrir une photo, puis **Retoucher** (iPhone) ou **Modifier** (Mac).
+
+| Bouton | Effet |
+|---|---|
+| × | Fermer. Demande confirmation si quelque chose a changé |
+| ↶ ↷ | Annuler, rétablir |
+| ✨ Auto | Lumière et couleur automatiques. Un second appui retire |
+| 📋 | Copier les réglages |
+| RAW | Repartir du négatif, s'il existe |
+| 🕘 | Versions précédentes (Alexis) |
+| Enregistrer | Gris : rien à enregistrer. Doré : une modification attend |
+
+Alexis choisit si ✨ Auto s'applique à l'ouverture : **Gérer l'album > Réglages de l'éditeur**. Pour un visiteur, la photo s'ouvre toujours telle quelle.
+
+**Gestes**
+
+| | iPhone | Mac |
+|---|---|---|
+| Zoomer | deux appuis, ou écarter deux doigts | double clic |
+| Déplacer la photo zoomée | un doigt (deux avec la gomme et les masques dessinés) | glisser |
+| Voir l'avant | rester appuyé | rester appuyé |
+| Remettre un curseur au neutre | deux appuis dessus | double clic |
+| Annuler | ↶ | Cmd + Z |
+
+Un bord estompé signale d'autres boutons : faire glisser la rangée.
+
+## 4. L'éditeur : les outils
+
+**⚡ Rapide** — un appui applique, un second retire.
+Couleur et lumière · Sujet en valeur · Flou d'arrière-plan · Améliorer le ciel · Gommer un objet · Portrait · Masques · Reproduire un style.
+
+**Ajuster**
+Ciel · Exposition · Éclat · Hautes lumières · Ombres · Contraste · Luminosité · Point noir · Saturation · Vibrance · Chaleur · Teinte · Netteté · Vignette.
+
+- **Ciel** : curseur de bleu et ciels tout prêts ; « Autre photo » reprend le ciel d'une autre image. Depuis la v31, un ciel pâle s'arrête aux toits et aux murs.
+  *Limites* : liserés pâles possibles au bord d'un toit avec un bleu très fort ; petits trous blancs dans le feuillage ; volets bleus touchant le haut d'une photo sans ciel parfois pris pour du ciel.
+
+**Filtres**
+Essentiels · Mariage · Subtil · HDR · Chaud et froid · Cinéma · Vintage · Saisons · Soirée · Noir et blanc · Les vôtres. L'Intensité apparaît une fois un filtre choisi.
+
+**Recadrer**
+Formats, rotation, miroir, **✨ Droit**, Redresser, Verticales, Horizontales.
+*Limites* : ✨ Droit peut se tromper sur une photo avec peu de lignes droites ; une forte correction rogne les bords.
+
+**Profondeur**
+Ouvrir l'onglet ne change rien (v32) : le flou commence quand on bouge **Ouverture** ou qu'on touche la photo pour choisir le point net. **Zone nette**, **Net : visages**, **Premier plan flou**.
+*Limites* : la première utilisation télécharge environ 27 Mo ; un bras tendu ou un objet très en avant peut devenir flou ; léger crénelage possible du contour, visible à la taille réelle.
+
+**Gommer un objet**
+Passer le doigt sur l'objet, ombre comprise. **Tout remettre**, **Terminé**.
+*Limites* : moyen contre une personne, meilleur mais imparfait sur un mur de pierres, impossible sur un négatif.
+
+**Portrait**
+Peau, Yeux, Dents, sur tous les visages reconnus, sans déformer les traits. La v32 reconnaît beaucoup mieux les groupes et les petits visages.
+*Limites* : un visage de plein profil ou très flou est encore ignoré ; « aucun visage » ne se sait qu'après la recherche.
+
+**Masques**
+Sujet, Arrière-plan, Ciel (automatiques) · Cercle, Dégradé, Pinceau (dessinés). **Voir la zone**, **Inverser**, plusieurs masques possibles.
+
+## 5. Mêmes réglages sur plusieurs photos
+
+1. Dans l'éditeur, 📋, cocher ce qu'on veut, **Copier**.
+2. Fermer l'éditeur, puis **Coller sur des photos…** en bas de la galerie. Ce bouton n'existe que si des réglages sont copiés, et pas dans le Best of.
+3. Choisir les photos, **Coller**, regarder l'aperçu, puis **Remplacer** ou **Enregistrer des copies**.
+
+- Jamais copiés : la gomme et les masques dessinés.
+- Photos déjà retouchées : laissées de côté par défaut.
+- Coupure : **Reprendre le collage**, dans les 24 h, même appareil.
+- Retour : **Annuler le dernier collage**, dans les 24 h, même appareil.
+
+## 6. Revenir en arrière
+
+L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis la retrouve avec 🕘 dans l'éditeur, ou dans **Gérer l'album > Réglages de l'album > Historique des retouches**.
+
+## 7. Limites générales
+
+- Les versions 28 à 32 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Négatif zoomé : l'aperçu n'est pas encore net.
+
+## 8. Ce qui change à chaque version
+
+| Version | Changements |
+|---|---|
+| 32 | Négatifs et boutons de gestion masqués aux visiteurs ; aucun flou à l'ouverture de Profondeur ; Enregistrer gris quand il est inactif ; petits visages et groupes ; version affichée ; bords estompés ; Filtres ouverts sur Essentiels ; même nombre de Best of partout ; couverture affichée plus tôt |
+| 31 | Le ciel pâle s'arrête aux toits, aux murs et aux silhouettes |
+| 30 | Gomme : vraies pierres sur les murs irréguliers, matière plus nette |
+| 29 | Photo nette une fois zoomée |
+| 28 | Zoom par double appui ou pincement dans tous les outils |
+| 27 | Portrait, masques, perspective et ✨ Droit, gomme améliorée |
+| 26 | Collage par lots revu, photos privées protégées |
