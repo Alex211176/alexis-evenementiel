@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Photobooth · Alexis Événementiel 81</title>
+<link rel="apple-touch-icon" href="/espace/icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Photobooth">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* Lien unique du photobooth, pour l'iPad laissé aux convives : /booth/?c=<clé secrète>.
+   Dans Safari : le mode d'emploi pour créer l'icône (surtout pas de redirection : l'icône garderait l'événement du jour).
+   Depuis l'icône : l'événement dont le créneau est en cours s'ouvre droit dans le photobooth verrouillé ; sinon Alexis choisit parmi les événements à venir,
+   et on revérifie chaque minute. Retour automatique en fin de créneau (&fin=1) : pas de liste, les convives n'ont pas à voir les autres événements. */
+.ev{display:flex;gap:16px;align-items:center;width:100%;min-height:64px;margin-top:10px;padding:10px 18px;border:1px solid #3a3e3b;border-radius:16px;background:#1a1c1b;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ev:disabled{opacity:.5}.ev small{display:block;font-size:15px;color:#a3a6a3}.ev small.w{color:#f0a35e}.ev b{flex:1}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:#111312;color:#ecebe8;font:300 20px/1.5 Jost,system-ui,sans-serif}
+main{max-width:560px;padding:32px 24px;text-align:center}
+.brand{font-size:14px;letter-spacing:.04em;color:#a3a6a3;margin:0 0 20px}
+h1{font:400 clamp(44px,8vw,64px)/1.05 Cormorant,Georgia,serif;margin:0}
+p{margin:20px 0 0;text-wrap:pretty}ol{text-align:left;margin:20px 0 0;padding-left:26px}li{margin:8px 0}b{font-weight:500}
+.btn{display:inline-flex;align-items:center;justify-content:center;font:inherit;min-height:56px;padding:0 28px;margin-top:26px;border-radius:999px;border:1px solid #ecebe8;background:#ecebe8;color:#111312;cursor:pointer}
+</style>
+</head>
+<body>
+<main><p class="brand">Alexis Événementiel 81</p><h1>📸 Photobooth</h1><div id="x"><p>Un instant…</p></div></main>
+<script>
+{
+const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
+const $ = id => document.getElementById(id), c = new URLSearchParams(location.search).get("c") || "";
+const app = !!navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+const lire = () => { try{ return JSON.parse(localStorage.getItem("booth_evt") || "null"); }catch(e){ return null; } };
+const dire = t => { $("x").innerHTML = "<p></p>"; $("x").firstChild.textContent = t; };
+const go = (e, choisi) => location.replace("/album/envoi.html?g=" + encodeURIComponent(e.album) + "&k=" + encodeURIComponent(e.k) + "&pb=1&verrou=1" + (choisi ? "" : "&lu=1"));
+const quand = iso => new Date(iso).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+const fin = new URLSearchParams(location.search).get("fin") === "1"; let montre = false;
+const poste = async b => { const ac = new AbortController(), h = setTimeout(() => ac.abort(), 20000); try{ return await (await fetch(API, { method: "POST", signal: ac.signal, body: JSON.stringify(Object.assign({ action: "boothnow", c }, b)) })).json(); }catch(e){ return null; } finally{ clearTimeout(h); } };
+/* hors créneau : les événements à venir, à choisir (valable jusqu'à la prochaine ouverture de l'icône) */
+function liste(j){
+  montre = true; $("x").innerHTML = "<p></p>"; $("x").firstChild.textContent = "Aucun événement en cours. Choisis celui à ouvrir :";
+  j.liste.forEach(e => { const b = document.createElement("button"), t = document.createElement("b"), s = document.createElement("small"); b.className = "ev"; t.textContent = e.t || "Événement";
+    s.textContent = new Date(e.d + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }); t.appendChild(s);
+    if(e.vide){ const w = document.createElement("small"); w.className = "w"; w.textContent = "Pas encore de cadre photobooth"; t.appendChild(w); b.disabled = true; }
+    b.appendChild(t); b.onclick = async () => { b.disabled = true; const r = await poste({ choix: e.id }); if(r && r.ok) return go(r, 1); b.disabled = false; $("x").firstChild.textContent = r ? "Cet événement n'est plus disponible." : "Pas de réseau. Réessaie."; };
+    $("x").appendChild(b); });
+}
+async function chercher(){
+  const j = await poste({ liste: fin || montre ? 0 : 1 });
+  if(j && j.ok){ const e = { album: j.album, k: j.k, to: j.to, c }; try{ localStorage.setItem("booth_evt", JSON.stringify(e)); }catch(x){} return go(e); }
+  if(j && j.error === "lien") return dire("Ce lien n'est plus valable. Reprends-le dans « Mes événements ».");
+  if(!j && montre) return setTimeout(chercher, 60000);
+  if(!j){ const e = lire(); if(e && e.c === c && Date.now() < Date.parse(e.to)) return go(e); dire("Pas de réseau pour le moment. Nouvel essai dans quelques secondes…"); return setTimeout(chercher, 10000); }
+  if(j.liste && j.liste.length) liste(j);
+  else if(!montre) dire(fin ? "Le photobooth est terminé. Merci et à bientôt !" : j.prochain ? "Le photobooth ouvrira " + quand(j.prochain.from) + "." : "Aucun événement en cours pour le moment."); setTimeout(chercher, 60000);
+}
+if(!c) dire("Lien incomplet. Reprends-le dans « Mes événements ».");
+else if(app) chercher();
+else { $("x").innerHTML = `<ol><li>Touche <b>Partager</b>, puis <b>« Sur l'écran d'accueil »</b>.</li><li>Ouvre ensuite le photobooth avec la nouvelle icône : elle trouvera l'événement en cours à chaque fois.</li></ol><button class="btn" id="o">Ouvrir sans créer l'icône</button>`;
+  $("o").onclick = () => { dire("Un instant…"); chercher(); }; }
+}
+</script>
+</body>
+</html>

@@ -182,7 +182,7 @@ function showDash(evs){ $("ecran").hidden = true;
     sel.sort((a, b) => (!a.d) - (!b.d) || (asc ? String(a.d).localeCompare(b.d) : String(b.d).localeCompare(a.d)));
     const n = k => evs.filter(e => e.s === k && ok(e)).length;
     app.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h1>Mes événements</h1><button class="btn pri" id="nv">＋ Nouveau client</button></div>
-      <div class="row" style="justify-content:flex-end;margin:-2px 0 8px;gap:6px"><button class="btn sm" id="urgg" title="Ce que les clients doivent remplir en premier">⭐ Urgences</button><button class="btn sm" id="tri" title="Changer l'ordre">${asc ? "↓ Du plus proche au plus lointain" : "↑ Du plus lointain au plus proche"}</button></div>
+      <div class="row" style="justify-content:flex-end;margin:-2px 0 8px;gap:6px;flex-wrap:wrap"><button class="btn sm" id="pbu" title="Un seul lien pour l'iPad : il ouvre le photobooth de l'événement en cours">📸 Photobooth iPad</button><button class="btn sm" id="urgg" title="Ce que les clients doivent remplir en premier">⭐ Urgences</button><button class="btn sm" id="tri" title="Changer l'ordre">${asc ? "↓ Du plus proche au plus lointain" : "↑ Du plus lointain au plus proche"}</button></div>
       <label class="chip${passes ? " on" : ""}" style="margin:0 0 8px;display:inline-flex"><input type="checkbox" id="pas"${passes ? " checked" : ""}> Voir aussi les événements passés</label>
       <div class="filt">${[["actifs", passes ? "Sauf perdus" : "À venir"], ["contact", "Contact"], ["devis", "Devis"], ["accepte", "Acceptés"], ["preparation", "En préparation"], ["perdu", "Perdus"], ["tous", "Tous"]]
         .map(([k, l]) => `<span class="chip${filt === k ? " on" : ""}" data-f="${k}">${l}${["contact", "devis", "accepte", "preparation", "perdu"].includes(k) ? " · " + n(k) : ""}</span>`).join("")}</div>
@@ -193,7 +193,7 @@ function showDash(evs){ $("ecran").hidden = true;
     app.querySelectorAll("[data-f]").forEach(c => c.onclick = () => { filt = c.dataset.f; draw(); });
     $("pas").onchange = e => { store.set("esp_passes", e.target.checked ? "1" : ""); draw(); };
     $("tri").onclick = () => { store.set("esp_tri", asc ? "desc" : "asc"); draw(); };
-    $("nv").onclick = newClient;
+    $("nv").onclick = newClient; $("pbu").onclick = () => PBVERROU.unique({ pw: ADMIN, call, esc, toast });
     $("urgg").onclick = () => URG.reglage({ app, pw: ADMIN, call, toast, back: () => { app.onclick = null; showDash(evs); scrollTo(0, 0); } }, null);
   };
   draw();

@@ -45,6 +45,12 @@ function handle_(req) {
   if (req.action === 'evtcode') return evtCode_(String(req.code || ''));
   /* QR du livre d'or (alexisevenementiel.fr/livre), le même pour tous les événements : l'événement dont le créneau est en cours → album + clé « livre d'or seulement » */
   if (req.action === 'evtnow') return evtNow_();
+  /* 📸 lien unique du photobooth (alexisevenementiel.fr/booth/?c=…), le même pour tous les événements : clé secrète de l'iPad → événement en cours + lien invités */
+  if (req.action === 'boothnow') return boothNow_(String(req.c || ''), req);
+  if (req.action === 'boothlink') {   // la clé du lien unique (Alexis seul) ; reset : l'ancien lien ne marche plus
+    if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
+    let c = props_().getProperty('BOOTH_C'); if (!c || req.reset) { c = Utilities.getUuid().replace(/-/g, ''); props_().setProperty('BOOTH_C', c); }
+    const e = evtEnCours_(); return { ok: true, c: c, titre: e ? evtTitre_(e.a) : '', prochain: e ? null : evtProchain_() }; }
   /* liens courts pour les QR codes : alexisevenementiel.fr/L/AB12CD → une page du site (QR plus petit, lisible de plus loin) */
   if (req.action === 'short') return short_(String(req.url || ''));
   /* 🔗 programme partagé (page publique, sans mot de passe) : version client, invités ou complète selon le lien */
@@ -2401,11 +2407,39 @@ function livreKey_(album, k) {
   k = k || props_().getProperty('gst_' + album); if (!k) return '';
   return 'lv' + Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'livre|' + album + '|' + k).slice(0, 8).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
 }
-function evtNow_() {
+function evtEnCours_() {
   const now = Date.now(), list = (props_().getProperty('EVTS') || '').split(',').filter(Boolean);
   let best = null;
   for (const a of list) { const e = evtGet_(a); if (!e) continue; const f = Date.parse(e.from);
-    if (now >= f && now <= Date.parse(e.to) && (!best || f > best.f)) best = { a: a, f: f }; }
+    if (now >= f && now <= Date.parse(e.to) && (!best || f > best.f)) best = { a: a, f: f, to: e.to }; }
+  return best;
+}
+/* prochain créneau à venir : { titre, from } ou null */
+function evtProchain_() {
+  const now = Date.now(); let p = null;
+  (props_().getProperty('EVTS') || '').split(',').filter(Boolean).forEach(a => { const e = evtGet_(a), f = e ? Date.parse(e.from) : 0; if (f > now && (!p || f < p.f)) p = { a: a, f: f, from: e.from }; });
+  return p ? { titre: evtTitre_(p.a), from: p.from } : null;
+}
+function evtTitre_(a) { return String(((espData_(a) || {}).fiche || {}).titre || ''); }
+/* 📸 lien unique du photobooth : seule la clé secrète rend le lien invités complet de l'événement en cours (jamais sans clé : l'adresse serait devinable) */
+function boothNow_(c, req) {
+  const ref = props_().getProperty('BOOTH_C');
+  if (!ref || c !== ref) { Utilities.sleep(900); return { ok: false, error: 'lien' }; }
+  if (req.choix) {   // hors créneau : événement choisi dans la liste (seulement un de ceux qu'elle propose)
+    const a = String(req.choix), x = boothAVenir_().find(v => v.id === a); if (!x) return { ok: false, error: 'choix' };
+    let g = props_().getProperty('gst_' + a); if (!g) { g = Utilities.getUuid().replace(/-/g, '').slice(0, 12); props_().setProperty('gst_' + a, g); }
+    return { ok: true, album: a, k: g, titre: x.t }; }
+  const e = evtEnCours_(), k = e && props_().getProperty('gst_' + e.a);
+  return k ? { ok: true, album: e.a, k: k, to: e.to, titre: evtTitre_(e.a) } : { ok: false, error: 'aucun', prochain: evtProchain_(), liste: req.liste ? boothAVenir_().slice(0, 12).map(x => Object.assign(x, { vide: !tplListe_(x.id).length })) : null };
+}
+/* événements à venir (aujourd'hui compris) où le photobooth est prévu, du plus proche au plus lointain */
+function boothAVenir_() {
+  let idx = {}; try { idx = JSON.parse(props_().getProperty('ESPACE_IDX') || '{}'); } catch (e) {}
+  const jour = Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd');
+  return Object.keys(idx).filter(a => idx[a].d && idx[a].d >= jour && idx[a].s !== 'perdu' && pbOn_(a)).map(a => ({ id: a, t: idx[a].t, d: idx[a].d })).sort((x, y) => x.d.localeCompare(y.d));
+}
+function evtNow_() {
+  const best = evtEnCours_();
   if (!best) return { ok: false, error: 'aucun' };
   const lk = livreKey_(best.a); return lk ? { ok: true, album: best.a, k: lk } : { ok: false, error: 'aucun' };
 }
