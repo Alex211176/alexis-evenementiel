@@ -976,7 +976,7 @@ function binNum(B, box){
     const L = d().cartes, calme = L.length && L.every(c => c.f || c.ok || d().e === "c"); qr = window.CARTE && CARTE.ouverte && CARTE.plaque && L.some(c => !c.f); tm = setTimeout(lire, (qr ? 3500 : calme ? 45e3 : 14e3) * (1 + Math.random() * .5)); };   // QR en grand : le binôme est en train de scanner, la réponse arrive vite
   /* QR d'une carte scanné avec l'appareil photo du téléphone (&bc=code) : même chose qu'avec le bouton Scanner */
   const bc = (P.get("bc") || "").toUpperCase(); if(/^[A-Z0-9]{5}$/.test(bc)){ const u = new URL(location.href); u.searchParams.delete("bc"); history.replaceState(null, "", u); }
-  const parLien = async () => { await lire(1); const c = d().cartes.find(x => !x.f) || d().cartes[0]; if(!c) return; await montre(false, d().cartes.indexOf(c)); if(window.CARTE && CARTE.ouverte) CARTE.scanne(c, bc); };
+  const parLien = async () => { await lire(1); const c = d().cartes.find(x => !x.f) || d().cartes[0]; if(!c){ err = "Vous venez de scanner la carte d'un joueur. Si vous avez déjà la vôtre, retournez sur la page où elle est affichée et touchez « Scanner »."; sig = ""; draw(); return; } await montre(false, d().cartes.indexOf(c)); if(window.CARTE && CARTE.ouverte) CARTE.scanne(c, bc); };
   BN.lire = lire; draw(); if(bc && !BN.bc){ BN.bc = 1; parLien(); } else lire(); js().then(() => { if(!bc && store.get(KO) && d().cartes.length && !$("pbm")) montre(false); }).catch(() => {});   // page rechargée ou téléphone rallumé : la carte revient
   document.addEventListener("visibilitychange", () => { if(!document.hidden && box.isConnected) lire(); });
 }
