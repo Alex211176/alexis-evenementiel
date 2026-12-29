@@ -1059,7 +1059,7 @@ async function photobooth(Q, who){
    Rapide : cadres et caméra préparés dès l'entrée ; la caméra reste allumée tant qu'on est dans le photobooth.
    Envoi invisible : une photo part quand l'invité passe à la suite (« Refaire » la jette), en tâche de fond, avec reprises. */
 const PBK = "pbmode_" + album;
-const PB = { t: null, stream: null, front: true, raf: 0, shots: [], idle: 0, busy: false, conv: 0, hist: [] };
+const PB = { t: null, stream: null, front: true, raf: 0, shots: [], idle: 0, busy: false, conv: 0, hist: [], tour: 0, manuel: false };
 const PBID = {};   // 🕘 identifiant dans l'album de chaque photo envoyée (pour la réimprimer depuis les miniatures)
 function pbEnter(id){ PB.bin = false; store.set(PBK, "1"); pbMode(id); }
 /* 🎭 le même photobooth pour une photo de binôme : onglet « Binômes », impression à la demande seulement, puis retour à la page.
@@ -1083,7 +1083,8 @@ function pbAstuce(){
   a.onclick = () => a.remove(); $("pbm").appendChild(a); setTimeout(() => a.remove(), 15000);
 }
 function pbCamOff(){ pbRecStop(); if(PB.stream){ PB.stream.getTracks().forEach(t => t.stop()); PB.stream = null; } }
-function pbStop(){ PB.ecr = null; cancelAnimationFrame(PB.raf); clearTimeout(PB.idle); pbRecStop(); }
+function pbStop(){ PB.ecr = null; PB.tour++; PB.busy = false;   /* arrête aussi un décompte ou un enchaînement en cours */
+  cancelAnimationFrame(PB.raf); clearTimeout(PB.idle); pbRecStop(); }
 function pbExit(){ pbValide(); pbStop(); pbCamOff(); PB.bin = false; store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
 const pbWho = () => (($("who") && $("who").value.trim()) || store.get("invite_nom") || "Photobooth");
 document.addEventListener("visibilitychange", () => { if(document.hidden){ pbCamOff(); } else { if($("pbm")) pbVeille(true); if($("pbC")) pbPrise(PB.t); } });
@@ -1144,6 +1145,11 @@ function pbMode(id){
     #pbm .fh{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:64px;border:0;border-radius:14px;background:rgba(0,0,0,.55);color:#fff;font-size:36px;line-height:1;padding:0;cursor:pointer;touch-action:manipulation}
     #pbm #pbRec{order:2} #pbm #pbRec.on{background:#e3342f;border-color:#fff}
     #pbm .rec{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);color:#fff;border-radius:99px;padding:6px 14px;font-size:16px;pointer-events:none}
+    #pbm .en{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:1;display:flex;align-items:center;gap:10px;min-height:48px;padding:0 18px;border-radius:99px;background:rgba(0,0,0,.72);color:#fff;font-size:16px;white-space:nowrap;cursor:pointer} #pbm .en[hidden]{display:none}
+    #pbm .en input{width:24px;height:24px;margin:0;accent-color:#e3342f}
+    #pbm .vu{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(17,17,17,.94)}
+    #pbm .vu canvas{flex:0 1 auto;min-height:0;max-width:100%;border-radius:10px;object-fit:contain} #pbm .vu p{margin:0;font-size:18px;text-align:center} #pbm .vu div{display:flex;gap:12px;flex:none}
+    #pbm .vu .b{min-height:54px;font-size:18px;padding:8px 20px}
     #pbA b{font-weight:500} #pbA span{margin-left:6px;opacity:.6}
   </style>`);
   let o = $("pbm"); if(!o){ o = document.createElement("div"); o.id = "pbm"; document.body.appendChild(o); }
@@ -1180,11 +1186,17 @@ async function pbCam(){
     .then(s => { PB.stream = s; return s; }).finally(() => { PB.camP = null; });
   return PB.camP;
 }
+/* ⏩ cadre à plusieurs poses : elles s'enchaînent seules (case cochée par défaut, choix gardé sur le téléphone).
+   Photobooth verrouillé, partagé par tous les convives : la case se recoche après chaque montage. */
+const PBVU = 5;   // secondes pour regarder une pose et la refaire
+const pbVerrou = () => P.get("verrou") === "1";
+const pbAuto = () => pbVerrou() ? !PB.manuel : store.get("pb_enchaine") !== "0";
+const pbAutoSet = on => { if(pbVerrou()) PB.manuel = !on; else store.set("pb_enchaine", on ? "1" : "0"); };
 const pbBar = (html) => `<div class="bar">${html}<button type="button" class="b sd" id="pbCt" title="Boutons de l'autre côté">⇄</button><button type="button" class="b sd" data-q>✕ Quitter</button></div>`;
 /* écran 2 : on se voit en direct dans la case du cadre ; un toucher = décompte 3-2-1 puis photo (autant que de cases) */
 async function pbPrise(t){
   pbValide(); pbStop(); PB.t = t; PB.shots = [];
-  $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div></div>
+  $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div><label class="en" id="pbEn" hidden><input type="checkbox" id="pbEnC"> Enchaîner les ${t.slots.length} poses</label></div>
     ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button><button type="button" class="b" id="pbBk">🖼 Cadres</button><button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
   $("pbLa").onclick = () => { if(!PB.busy) pbHist(t); }; pbDern();
   $("pbRec").onclick = () => { if(PB.rec) pbRecStop(); else if(!PB.busy) pbRecGo(); };
@@ -1208,20 +1220,40 @@ async function pbPrise(t){
     if(dz) g.drawImage(dz, 0, 0, c.width, c.height);
     PB.raf = requestAnimationFrame(draw); };
   draw();
-  const n = t.slots.length, info = () => $("pbM").textContent = n > 1 ? "Photo " + (ph() + 1) + " sur " + n + " · touchez 📸" : "Touchez 📸 : 3, 2, 1… souriez !";
+  const n = t.slots.length, info = () => $("pbM").textContent = n > 1 ? "Photo " + (ph() + 1) + " sur " + n + " · touchez 📸" + (pbAuto() ? ", la suite s'enchaîne" : "") : "Touchez 📸 : 3, 2, 1… souriez !";
   if(!cam){ /* pas de caméra en direct (refus, vieux téléphone) : l'appareil photo du téléphone, une photo par case */
     $("pbM").textContent = "Touchez 📸 pour ouvrir l'appareil photo."; $("pbGo").disabled = false;
     const fi = document.createElement("input"); fi.type = "file"; fi.accept = "image/*"; fi.capture = PB.front ? "user" : "environment";
     fi.onchange = async () => { const f = fi.files[0]; fi.value = ""; if(!f) return; PB.shots.push(await imgDe(f)); if(ph() >= n) pbFin(t, fond); else $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n; };
     $("pbGo").onclick = () => fi.click(); return; }
-  $("pbGo").disabled = false; info();
-  $("pbGo").onclick = async () => { if(PB.busy) return; PB.busy = true; $("pbGo").disabled = true; netSonde();   // 📶 réponse connue avant la fin de l'écran du résultat
-    for(const s of ["3", "2", "1"]){ $("pbD").textContent = s; await new Promise(r => setTimeout(r, 900)); } $("pbD").textContent = "";
-    const f = document.createElement("canvas"); f.width = vid.videoWidth; f.height = vid.videoHeight; f.getContext("2d").drawImage(vid, 0, 0);   // la photo enregistrée n'est pas en miroir (comme un vrai photobooth)
-    $("pbF").style.transition = "none"; $("pbF").style.opacity = 1; requestAnimationFrame(() => { $("pbF").style.transition = ""; $("pbF").style.opacity = 0; });
-    PB.shots.push(f); PB.busy = false;
-    if(ph() >= n){ setTimeout(() => pbFin(t, fond), 450); } else { $("pbGo").disabled = false; info(); } };
+  const attend = ms => new Promise(ok => setTimeout(ok, ms)), libre = () => { PB.busy = false; $("pbGo").disabled = false; $("pbEn").hidden = n < 2; info(); };
+  $("pbEnC").checked = pbAuto(); $("pbEnC").onchange = e => { pbAutoSet(e.target.checked); info(); };
+  libre();
+  $("pbGo").onclick = async () => { if(PB.busy) return; PB.busy = true; $("pbGo").disabled = true; $("pbEn").hidden = true;
+    const tour = PB.tour, parti = () => PB.tour !== tour || !c.isConnected, auto = n > 1 && pbAuto();   // parti : l'invité a touché Cadres, Caméra, Quitter…
+    do{
+      netSonde();   // 📶 réponse connue avant la fin de l'écran du résultat
+      if(auto) $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n;
+      for(const s of ["3", "2", "1"]){ $("pbD").textContent = s; await attend(900); if(parti()) return; } $("pbD").textContent = "";
+      if(document.hidden) return;   // téléphone mis en veille : on repart de zéro au retour (visibilitychange)
+      const f = document.createElement("canvas"); f.width = vid.videoWidth; f.height = vid.videoHeight; f.getContext("2d").drawImage(vid, 0, 0);   // la photo enregistrée n'est pas en miroir (comme un vrai photobooth)
+      $("pbF").style.transition = "none"; $("pbF").style.opacity = 1; requestAnimationFrame(() => { const e = $("pbF"); if(e){ e.style.transition = ""; e.style.opacity = 0; } });
+      PB.shots.push(f);
+      if(auto){ await attend(350); if(parti()) return; const garde = await pbVoir(t, f, W, H, ph(), n, parti); if(parti()) return; if(!garde) PB.shots.pop(); }
+    } while(auto && ph() < n);
+    if(ph() < n) return libre();
+    if(!auto){ await attend(450); if(parti()) return; }
+    PB.manuel = false; pbFin(t, fond); };
 }
+/* la pose qui vient d'être prise, en grand et cadrée comme dans sa case : « Refaire » → false ; sans toucher (ou « Continuer ») → true */
+function pbVoir(t, f, W, H, k, n, parti){ return new Promise(ok => {
+  const z = t.slots[k - 1], L = z[2] * W, Hh = z[3] * H, s = Math.min(f.width / L, f.height / Hh), sw = L * s, sh = Hh * s, v = document.createElement("div"); v.className = "vu"; v.id = "pbVu";
+  v.innerHTML = `<canvas></canvas><p role="status"></p><div><button type="button" class="b" id="pbVr">↺ Refaire</button><button type="button" class="b" id="pbVs">Continuer ▶</button></div>`;
+  const m = v.querySelector("canvas"); m.width = Math.round(sw); m.height = Math.round(sh); m.getContext("2d").drawImage(f, (f.width - sw) / 2, (f.height - sh) / 2, sw, sh, 0, 0, m.width, m.height);
+  $("pbS").appendChild(v);
+  let r = PBVU, iv = 0; const fin = x => { clearInterval(iv); v.remove(); ok(x); };
+  const tic = () => { if(parti()) return fin(true); if(r < 1) return fin(true); v.querySelector("p").textContent = k < n ? "Photo " + (k + 1) + " sur " + n + " dans " + r + " s" : "Votre montage dans " + r + " s"; r--; };
+  tic(); iv = setInterval(tic, 1000); v.querySelector("#pbVr").onclick = () => fin(false); v.querySelector("#pbVs").onclick = () => fin(true); }); }
 /* écran 3 : le résultat, 3 secondes seulement, puis retour direct en live (photo validée et envoyée en douce).
    « Refaire » pendant ces 3 s : la photo est jetée ; « Enregistrer dans la galerie » : on la partage, puis retour en live. */
 /* ia : images transformées par l'IA, à la place des prises dans le cadre (les prises d'origine restent dans shots, pour l'onglet des originaux) */
