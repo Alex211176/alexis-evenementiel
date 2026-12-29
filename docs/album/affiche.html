@@ -38,6 +38,11 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
 .qr{background:#fff;border-radius:2mm;flex:none}
 .qr svg{display:block;width:100%;height:100%}
 .ms{font-weight:500}.st{opacity:.8;font-weight:300;line-height:1.35}
+/* affiche des invités : la carte commune (carte-qr.js) ; sur les fonds sombres, seul le QR reste sur blanc */
+.bl .cqr{background:none;color:inherit}
+.t-or .cqr cq-bas,.t-nuit .cqr cq-bas,.t-fete .cqr cq-bas{color:inherit;opacity:.85}
+.t-or .cqr cq-code,.t-nuit .cqr cq-code,.t-fete .cqr cq-code{margin:3cqw 0}
+.t-pur .pg{color:#111}label[hidden]{display:none}
 .nt{opacity:.7;font-style:italic}
 .orn{width:35%;height:.25mm;background:currentColor;opacity:.35}
 .t-blanc .pg{background:#fbf8f3;color:#2a2520}.t-blanc .mini{background:#fbf8f3}
@@ -58,11 +63,11 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
   <div class="card"><b>FORMAT</b><div class="chips" id="fmt"></div><div class="aide" id="aide"></div></div>
   <div class="card"><b>STYLE</b><div class="chips" id="thm"></div></div>
   <div class="card"><b>TEXTES</b>
-    <label>En haut<input id="iK" maxlength="60"></label>
+    <label id="lK">En haut<input id="iK" maxlength="60"></label>
     <label id="lT">Titre<input id="iT" maxlength="80"></label>
     <label>Date / sous-titre<input id="iD" maxlength="80"></label>
-    <label>Message<input id="iM" maxlength="90"></label>
-    <label>Petit texte<textarea id="iS" rows="2" maxlength="220"></textarea></label>
+    <label id="lM">Message<input id="iM" maxlength="90"></label>
+    <label id="lS">Petit texte<textarea id="iS" rows="2" maxlength="220"></textarea></label>
     <button class="go" id="pdf">📄 Télécharger le PDF (format exact)</button>
     <button class="go" id="pr" style="background:#fff;color:#222;border:1px solid #ccc">🖨 Imprimer directement (ordinateur)</button>
     <p class="aide" id="pdfst" style="display:none"></p>
@@ -70,6 +75,8 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
 </div>
 <div id="prev"></div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="/court.js?v=1"></script>
+<script src="/album/carte-qr.js?v=1"></script>
 <script>
 /* 🖨 Affiche, chevalet, cartes ou tirage 10×15 (imprimante DNP) avec le QR code du lien invités.
    Mode tables (&tb=Rose|Lilas|3…) : une carte par table, avec le QR propre à cette table (missions photo par table).
@@ -83,18 +90,23 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
   const FMT = [["dnp", "📷 Tirage 10×15 (DNP)"], ["a5", "Affiche A5"], ["a4", "Affiche A4"], ["chev", "Chevalet de table (A4 plié)"], ["mini", "4 cartes par A4"]];
   const AIDE = { dnp: "Format exact du papier DNP 6×4 (10×15). Dans la fenêtre d'impression : imprimante <b>DNP DS620</b>, taille <b>6×4 / dnp6x4</b>, marges <b>aucune</b>, échelle <b>100 %</b>, et décoche « En-têtes et pieds de page ». Une page = un tirage.",
     a5: "Papier A5, marges aucune, échelle 100 %.", a4: "Papier A4, marges aucune, échelle 100 %.", chev: "A4 à plier en deux dans la largeur : la face du haut est retournée pour se lire des deux côtés.", mini: "A4 à découper en 4 cartes A6 (traits pointillés)." };
-  const THM = [["blanc", "🤍 Ivoire"], ["or", "✨ Noir & or"], ["nuit", "🌙 Nuit"], ["fete", "🎉 Fête"]];
-  const cle = "affiche_" + (modeT ? "tb_" : "") + P.get("g");
-  const S = { f: modeT ? "dnp" : "a5", t: "blanc", k: modeT ? "Missions photo" : "Toutes les photos", ti: P.get("p") || P.get("t") || "Notre fête", d: date, m: "📸 Scannez-moi !",
-    s: modeT ? "Envoyez vos photos et relevez les missions avec votre table : le classement passe sur l'écran !" : "Regardez l'album et ajoutez-y les vôtres !" };
+  const THM = [...(modeT ? [] : [["pur", "Blanc"]]), ["blanc", "🤍 Ivoire"], ["or", "✨ Noir & or"], ["nuit", "🌙 Nuit"], ["fete", "🎉 Fête"]];
+  const cle = (modeT ? "affiche_tb_" : "affiche2_") + P.get("g");
+  const S = { f: modeT ? "dnp" : "a5", t: modeT ? "blanc" : "pur", k: modeT ? "Missions photo" : CARTEQR.TEXTE.replace("\n", " "), ti: (modeT ? P.get("p") || P.get("t") : P.get("t") || P.get("p")) || "Notre fête", d: date, m: "📸 Scannez-moi !",
+    s: "Envoyez vos photos et relevez les missions avec votre table : le classement passe sur l'écran !" };
   try{ Object.assign(S, JSON.parse(localStorage.getItem(cle) || "{}")); }catch(e){}
   if(!FMT.some(x => x[0] === S.f)) S.f = "dnp";
   $("ev").textContent = (P.get("t") || "") + (date ? " · " + date : "") + (modeT ? " · " + TB.length + " table" + (TB.length > 1 ? "s" : "") : "");
   if(modeT){ $("h1").textContent = "🖨 QR codes des tables"; $("lT").firstChild.textContent = "Nom de l'événement (sous la table)"; }
+  else { $("lK").firstChild.textContent = "Texte au-dessus du QR"; $("lT").firstChild.textContent = "Nom de l'événement"; $("lM").hidden = $("lS").hidden = true; }
+  let lien = base;   // affiche des invités : lien court dès qu'il arrive (QR plus simple, le même que sur les cartes)
+  const court = modeT || !P.get("k") ? Promise.resolve() : COURT(base).then(c => { if(c.qr !== base){ lien = c.qr; draw(); } });
+  const texte = () => S.k === CARTEQR.TEXTE.replace("\n", " ") ? CARTEQR.TEXTE : S.k;   // texte d'origine : coupé au même endroit que sur la carte
   const qrSvg = u => { const q = qrcode(0, "M"); q.addData(u); q.make(); return q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); };
   /* tailles (mm et pt) selon le support : z = facteur d'échelle */
   const Z = { dnp: 1, a5: 1.35, a4: 1.9, chev: 1.25, mini: .95 };
   const bloc = (z, table) => { const u = table ? base + "&t=" + encodeURIComponent(table) : base, q = 52 * z, pt = n => (n * z).toFixed(1) + "pt";
+    if(!modeT) return `<div class="bl"><div style="width:${80 * z}mm">${CARTEQR.html(CARTEQR.svg(lien, lien !== base), CARTEQR.pied(S.ti, S.d), texte())}</div></div>`;
     return `<div class="bl">
       ${S.k ? `<div class="k" style="font-size:${pt(7)}">${esc(S.k)}</div>` : ""}
       ${table ? `<div class="tb" style="font-size:${pt(34)};margin-top:${2 * z}mm">${esc(nomT(table))}</div>${S.ti ? `<div class="dt" style="font-size:${pt(10)};margin-top:${1.5 * z}mm">${esc(S.ti)}</div>` : ""}`
@@ -120,7 +132,7 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
   /* 📄 PDF aux dimensions exactes du papier (l'aperçu d'impression de l'iPhone force l'A4) : chaque page est photographiée à 300 dpi puis posée sur une page PDF à la bonne taille */
   const load = u => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = u; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
   async function pdf(){ const st = $("pdfst"), pv = $("prev"); st.style.display = "block"; st.textContent = "Préparation du PDF…";
-    try{ if(!window.html2canvas) await load("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"); if(!window.jspdf) await load("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
+    try{ await court; if(!window.html2canvas) await load("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"); if(!window.jspdf) await load("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
       try{ await document.fonts.ready; }catch(e){}
       const [w, h] = S.f === "dnp" ? [101.6, 152.4] : S.f === "a5" ? [148, 210] : [210, 297], zoom = pv.style.zoom; pv.style.zoom = 1;
       const pages = [...pv.querySelectorAll(".pg")], doc = new jspdf.jsPDF({ unit: "mm", format: [w, h], orientation: "portrait" });

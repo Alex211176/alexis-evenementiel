@@ -6,13 +6,14 @@ const QR = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js";
 const PAGE = "diapo-page-v2", IMG = "diapo-img-v1", MAX_IMG = 2000;   // ~2000 photos gardées, les plus anciennes sont oubliées
 
 self.addEventListener("install", e => { self.skipWaiting();
-  e.waitUntil(caches.open(PAGE).then(c => Promise.all(["./diaporama.html", "/court.js?v=1", QR].map(u => c.add(u).catch(() => {}))))); });
+  e.waitUntil(caches.open(PAGE).then(c => Promise.all(["./diaporama.html", "/court.js?v=1", "/album/carte-qr.js?v=1", "/album/polices/carte-titre.woff2", "/album/polices/carte-texte.woff2", QR].map(u => c.add(u).catch(() => {}))))); });
 self.addEventListener("activate", e => e.waitUntil((async () => {
   const garder = [PAGE, IMG]; for(const n of await caches.keys()) if(n.startsWith("diapo-") && !garder.includes(n)) await caches.delete(n);
   await self.clients.claim(); })()));
 
 const estPhoto = u => u.hostname === "lh3.googleusercontent.com" && u.pathname.startsWith("/d/");
-const estPage = u => u.origin === location.origin && (/\/album\/diaporama(\.html)?$/.test(u.pathname) || u.pathname === "/court.js");
+const estAnnexe = p => p === "/court.js" || p === "/album/carte-qr.js" || p.startsWith("/album/polices/");   // ce que la page charge à côté
+const estPage = u => u.origin === location.origin && (/\/album\/diaporama(\.html)?$/.test(u.pathname) || estAnnexe(u.pathname));
 const estLib = u => u.hostname === "cdn.jsdelivr.net";
 
 let nAjouts = 0;
@@ -30,7 +31,7 @@ async function photo(req){
 async function page(req){
   const c = await caches.open(PAGE), cle = req.url.split("?")[0].replace(/\/diaporama$/, "/diaporama.html");
   const minuteur = new Promise(ok => setTimeout(ok, 6000, null));
-  const net = fetch(req).then(r => { if(r.ok) c.put(new URL(req.url).pathname === "/court.js" ? req.url : cle, r.clone()).catch(() => {}); return r; }).catch(() => null);
+  const net = fetch(req).then(r => { if(r.ok) c.put(estAnnexe(new URL(req.url).pathname) ? req.url : cle, r.clone()).catch(() => {}); return r; }).catch(() => null);
   const r = await Promise.race([net, minuteur]);
   if(r) return r;
   return (await c.match(req.url)) || (await c.match(cle)) || (await net) || Response.error(); }

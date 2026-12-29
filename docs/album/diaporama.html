@@ -23,8 +23,7 @@ body:not(.m-plein) #fond{opacity:.25}
 #mos{position:fixed;inset:3vh 3vw 12vh;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:1.6vh}
 #mos div{position:relative;overflow:hidden;border-radius:1.4vh;background:rgba(255,255,255,.06)}
 #mos img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:apparait .9s ease}
-#mos .mqr{background:radial-gradient(circle at 50% 20%,#2d2416,#0f0c07 75%);color:#f3e4bd;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.8vh;padding:2vh;text-align:center}
-#mos .mqr div{background:none;border-radius:0;overflow:visible}#mos .mqr .qq{background:#fff;border-radius:1.2vh;padding:1.4vh}#mos .mqr .qt{font:400 3.6vh/1.1 Georgia,serif;color:#fff;text-wrap:balance}#mos .mqr .qq{height:60%;aspect-ratio:1}#mos .mqr .qs{font-size:2.2vh;opacity:.9}
+#mos .mqr{background:#fff;display:flex;align-items:center;justify-content:center;container-type:size}#mos .mqr>.cqr{width:min(100cqw,85cqh)}
 #mos span{position:absolute;left:0;right:0;bottom:0;padding:1vh 1.2vw;font-size:2vh;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff}
 #pel{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);height:52vh;background:#111;border-top:3.4vh solid #111;border-bottom:3.4vh solid #111;overflow:hidden;box-shadow:0 2vh 6vh rgba(0,0,0,.6)}
 #pel:before,#pel:after{content:"";position:absolute;left:0;right:0;height:1.6vh;background:repeating-linear-gradient(90deg,transparent 0 1.2vh,#eee 1.2vh 3vh,transparent 3vh 4.4vh);opacity:.85;z-index:2}
@@ -40,10 +39,8 @@ body.t-blanc #bar{background:linear-gradient(transparent,rgba(246,242,234,.95));
 #t{font-size:3.6vh;font-weight:600}#cm{font-size:2.5vh;margin-top:1vh;opacity:.95;max-width:70vw}#cm:empty{display:none}#w{font-size:2.6vh;opacity:.85;margin-top:.6vh}
 .tag{display:inline-block;background:var(--acc);color:var(--accfg);border-radius:99px;padding:.4vh 1.4vw;font-size:2.2vh;font-weight:700;margin-right:1vw;vertical-align:middle}
 .tag.new{background:#ff375f;color:#fff}
-/* carte QR « fond noir » : la même que dans l'espace (Photos des invités et QR codes), dans le coin et en mosaïque */
-#qr{position:fixed;top:3vh;right:2.5vw;background:radial-gradient(circle at 50% 20%,#2d2416,#0f0c07 75%);color:#f3e4bd;border-radius:1.8vh;padding:1.6vh 1.4vh 1.4vh;text-align:center;width:21vh;box-shadow:0 1vh 3vh rgba(0,0,0,.5);z-index:5}
-#qr .qt{font:400 2.3vh/1.1 Georgia,serif;color:#fff;margin-bottom:1.1vh;text-wrap:balance}#qr .qq{width:82%;margin:0 auto}#qr .qs{font-size:1.45vh;margin-top:1vh;opacity:.9;line-height:1.25}
-.qq{background:#fff;padding:1vh;border-radius:1vh;box-sizing:border-box}.qq svg{width:100%;height:100%;display:block}
+/* carte QR des invités (carte-qr.js, la même partout), dans le coin et en mosaïque */
+#qr{position:fixed;top:3vh;right:2.5vw;background:#fff;border-radius:1.4vh;overflow:hidden;width:25vh;box-shadow:0 1vh 3vh rgba(0,0,0,.5);z-index:5}
 #vb{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 #vide{font-size:4vh;opacity:.85;text-align:center;padding:0 10vw}
 #ann{position:fixed;left:50%;top:5vh;transform:translateX(-50%);background:var(--card);border:.3vh solid var(--acc);border-radius:2vh;padding:2vh 3vw;font-size:3.6vh;text-align:center;max-width:70vw;box-shadow:0 1vh 4vh rgba(0,0,0,.6);z-index:6}
@@ -88,7 +85,7 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
 .rvt img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.rvt img.m{filter:blur(1.6vh);transform:scale(1.2)}
 #rva .rvt,#rvr .rvt{opacity:.5}
 .rvcarte{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5vw;background:rgba(10,8,5,.82);border-radius:3vh;padding:5vh 5vw;box-shadow:0 2vh 8vh rgba(0,0,0,.6)}
-.rvcarte .q{width:36vh;flex:none;text-align:center;color:#f3e4bd}.rvcarte .q .qt{font:400 3vh/1.15 Georgia,serif;color:#fff;margin-bottom:1.6vh}.rvcarte .q .qs{font-size:1.9vh;margin-top:1.4vh}.rvcarte .q .qq{padding:1.6vh}
+.rvcarte .q{width:42vh;flex:none;background:#fff;border-radius:1.6vh;overflow:hidden}.rvcarte .i{font-size:3.4vh;margin-top:2.4vh;color:#f3e4bd}
 .rvcarte h1{font:400 6.4vh/1.05 Georgia,serif;margin:0;white-space:nowrap}.rvcarte .n{font:400 15vh/1 Georgia,serif;color:#ffd60a;margin:2vh 0 0}.rvcarte .l{font-size:3.2vh}.rvcarte .h{font-size:3vh;margin-top:3vh;color:#f3e4bd}
 #rvr .c{position:relative;font:400 52vh/1 Georgia,serif;text-shadow:0 0 8vh rgba(255,214,10,.55);font-variant-numeric:tabular-nums}#rvr .c.p{animation:rvp 1s ease-out}@keyframes rvp{from{transform:scale(1.25);opacity:.4}40%{opacity:1}to{transform:none}}
 #rvr p{position:absolute;left:0;right:0;bottom:7vh;margin:0;font-size:4vh}
@@ -115,6 +112,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
 <div id="rva" hidden></div><div id="rvr" hidden></div><div id="rvm" hidden></div>
 <div id="aide">F : plein écran · ← → : défiler · Espace : pause · S : son des vidéos · C : classement · P : podium · Q : QR code · M : changer de mode · V deux fois : révéler les photos</div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="/album/carte-qr.js?v=1"></script>
 <script>
 /* 📺 Écran en direct : tout ce que les invités envoient (photos, vidéos, défis photo, missions photo, messages, photobooth), les nouveautés d'abord.
    Piloté depuis le téléphone d'Alexis (album/telecommande.html) : mode d'affichage, thème, modération, partie de la fête, pause, suivant,
@@ -142,15 +140,19 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   const montre = x => (E.src || {})[cat(x)] !== false;
   const MODES = ["plein", "polaroid", "mosaique", "pellicule"];
-  /* QR invités : la même carte « fond noir » que dans l'espace, avec le lien court (QR moins dense, lisible de loin) */
-  { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
-    const carte = (d, mode) => { if(typeof qrcode === "undefined") return;   // hors ligne sans copie de la bibliothèque : pas de QR, mais le diaporama tourne
-      const q = qrcode(0, "M"); q.addData(d, mode); q.make();
-      $("qr").innerHTML = '<div class="qt">📸 Retrouvez toutes les photos&nbsp;!</div><div class="qq">' + q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + "</div><div class=\"qs\">Regardez l'album et ajoutez-y les vôtres ✨</div>";
+  /* QR invités : la carte commune (carte-qr.js), avec le lien court (QR moins dense, lisible de loin), le nom et la date de l'événement (gardés pour le hors ligne) */
+  { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), NK = "diapo:nom:" + album; let bas = "", lien = u;
+    try{ bas = localStorage.getItem(NK) || ""; }catch(e){}
+    const carte = () => { if(typeof qrcode === "undefined" || !window.CARTEQR) return;   // hors ligne sans copie de la bibliothèque : pas de QR, mais le diaporama tourne
+      $("qr").innerHTML = CARTEQR.html(CARTEQR.svg(lien, lien !== u), bas);
       const m = document.querySelector("#mos .mqr"); if(m) m.innerHTML = $("qr").innerHTML; };
-    carte(u);   // lien long tout de suite, remplacé par le lien court dès qu'il arrive
+    carte();   // lien long tout de suite, remplacé par le lien court dès qu'il arrive
+    fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(album)}?fields=name&key=${KEY}`).then(r => r.json()).then(j => { if(!j.name) return;
+      let [t, d] = j.name.split("|").map(s => s.trim()); const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})\s+(.+)$/);
+      if(iso && !d){ t = iso[4]; d = new Date(+iso[1], +iso[2] - 1, +iso[3]).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }); }
+      bas = CARTEQR.pied(t, d); try{ localStorage.setItem(NK, bas); }catch(e){} carte(); }).catch(() => {});
     const sc = document.createElement("script"); sc.src = "/court.js?v=1";
-    sc.onload = async () => { const c = await COURT(u); if(c.qr !== u) carte(c.qr, "Alphanumeric"); }; document.head.appendChild(sc); }
+    sc.onload = async () => { const c = await COURT(u); if(c.qr !== u){ lien = c.qr; carte(); } }; document.head.appendChild(sc); }
   /* réglages de l'écran (venus de la télécommande) */
   function appliquer(n){ const avant = JSON.stringify([E.mode, E.partie, E.mod, E.src || {}]); Object.assign(E, n);
     document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim();
@@ -421,11 +423,11 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     rvQuand = t => { const h = rvHeure(t), loin = t - rvNow() > 12 * 3600e3, d = new Date(h === "00:00" ? t - 1 : t); return (loin ? d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }) + " " : "") + (h === "00:00" ? "à minuit" : "à " + h); };   // minuit appartient à la soirée qui finit
   let rvSig = "";
   function rvAttente(){ const el = $("rva"), n = Math.max(RVD.n || 0, RVI.size), sig = [[...RVI.keys()].join(), RVD.mos, rvKo.size].join("|");
-    if(!el.firstChild){ el.innerHTML = '<div class="f"></div><div class="rvcarte"><div class="q"></div><div><h1>✨ Révélation photos</h1><div class="n"></div><div class="l"></div><div class="h"></div></div></div>'; rvSig = ""; }
+    if(!el.firstChild){ el.innerHTML = '<div class="f"></div><div class="rvcarte"><div class="q"></div><div><h1>✨ Révélation photos</h1><div class="i"></div><div class="n"></div><div class="l"></div><div class="h"></div></div></div>'; rvSig = ""; }
     if(sig !== rvSig){ rvSig = sig; el.querySelector(".f").innerHTML = rvFond(); }
     const q = el.querySelector(".q"), h = $("qr").innerHTML; if(q._h !== h){ q._h = h; q.innerHTML = h; }
     const mets = (c, t) => { const e = el.querySelector(c); if(e && e.textContent !== t) e.textContent = t; }, t0 = rvT0(), nw = rvNow(), tot = RVD.debut && nw < RVD.debut && !n;   // tot : les photos ne sont pas encore ouvertes
-    mets(".qt", tot ? "📸 Bientôt, à vos photos !" : "📸 Prenez vos photos !"); mets(".qs", tot ? "Scannez et gardez la page ouverte" : "Scannez, visez, c'est envoyé");
+    mets(".i", tot ? "📸 Bientôt, à vos photos !" : "📸 Prenez vos photos !");
     mets(".n", tot ? "" : String(n)); mets(".l", tot ? "Ouverture " + (rvHeure(RVD.debut) === "00:00" ? "dans " + rvDans(RVD.debut - nw) : rvQuand(RVD.debut)) : n > 1 ? "photos attendent d'être dévoilées" : "photo attend d'être dévoilée");
     mets(".h", RVD.pause ? "⏸ La révélation arrive bientôt" : t0 ? "Révélation " + rvQuand(t0) + " · dans " + rvDans(t0 - nw) + (RVD.fin && RVD.finAv ? (nw < RVD.fin ? (t0 - nw > 12 * 3600e3 ? "" : " · photos jusqu'à " + rvHeure(RVD.fin)) : " · les photos sont closes") : "") : "Surprise pendant la soirée !"); }
   /* le mur : prêt derrière le compte à rebours, dévoilé à zéro */

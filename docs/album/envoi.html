@@ -108,15 +108,9 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 .err{color:var(--err)}
 /* mode écran */
 body.ecran{background:#111312;color:#ecebe8;height:100svh;overflow:hidden}
-.scr{height:100svh;display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;gap:6vw;padding:5vh 6vw}
-.scr .qr{background:#fff;padding:clamp(14px,2.2vmin,30px);border-radius:clamp(14px,2vmin,28px);width:min(78vh,44vw);aspect-ratio:1}
-.scr .qr svg{display:block;width:100%;height:100%}
-.scr .t{text-align:left;max-width:34vw}
-.scr .t .brand{color:#a3a6a3;font-size:clamp(13px,1.6vw,22px)}
-.scr .t h2{font:400 clamp(30px,5.6vw,96px)/1.02 Cormorant,Georgia,serif;margin:0}
-.scr .t p{font-size:clamp(16px,2vw,32px);line-height:1.35;margin:3vh 0 0;color:#cfd2cf}
-.scr .t .who{font:italic 400 clamp(20px,2.6vw,40px)/1.2 Cormorant,Georgia,serif;color:#9fb3a8;margin-top:2vh}
-@media (orientation:portrait){.scr{grid-template-columns:1fr;justify-items:center;text-align:center;gap:4vh}.scr .qr{width:min(86vw,58vh)}.scr .t{text-align:center;max-width:none}}
+.scr{height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh}
+.scr .c{width:min(92vw,78svh);border-radius:clamp(14px,2vmin,28px);overflow:hidden;background:#fff}
+.scr .who{font:italic 400 clamp(18px,3.4vh,40px)/1.2 Cormorant,Georgia,serif;color:#9fb3a8;margin:0}
 .fsb{position:fixed;right:14px;bottom:14px;font:inherit;font-size:14px;color:#a3a6a3;background:rgba(255,255,255,.06);border:1px solid #2a2d2b;border-radius:999px;padding:8px 14px;cursor:pointer}
 </style>
 </head>
@@ -162,10 +156,9 @@ function loadQr(){ return new Promise((ok, ko) => { if(window.qrcode) return ok(
 async function ecran(){
   document.body.className = "ecran"; const n = await names(); document.title = "Les photos · " + n.title;
   await loadQr(); if(!window.COURT) await new Promise(ok => { const sc = document.createElement("script"); sc.src = "/court.js?v=1"; sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
-  const c = window.COURT ? await COURT(link) : { qr: link }; const q = qrcode(0, "M"); q.addData(c.qr, c.qr === link ? "Byte" : "Alphanumeric"); q.make();
-  $("m").outerHTML = `<div class="scr"><div class="qr">${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}</div>
-    <div class="t"><p class="brand">Alexis Événementiel 81</p><h2>Retrouvez toutes les photos</h2><p class="who">${esc(n.title)}</p>
-    <p>Regardez l'album et ajoutez-y les vôtres.</p>${P.get("c") ? `<p class="who" style="margin-top:3vh">Code de l'événement : <b style="font-style:normal;letter-spacing:.12em;color:#ecebe8">${esc(P.get("c"))}</b></p>` : ""}</div></div>
+  if(!window.CARTEQR) await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "/album/carte-qr.js?v=1"; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+  const c = window.COURT ? await COURT(link) : { qr: link };
+  $("m").outerHTML = `<div class="scr"><div class="c">${CARTEQR.html(CARTEQR.svg(c.qr, c.qr !== link), CARTEQR.pied(n.title, n.date))}</div>${P.get("c") ? `<p class="who">Code de l'événement : <b style="font-style:normal;letter-spacing:.12em;color:#ecebe8">${esc(P.get("c"))}</b></p>` : ""}</div>
     <button class="fsb" id="fs">Plein écran</button>`;
   $("fs").onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); };
   document.addEventListener("fullscreenchange", () => { $("fs").hidden = !!document.fullscreenElement; });
