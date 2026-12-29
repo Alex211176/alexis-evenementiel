@@ -56,9 +56,10 @@ O -= B
 
 aujourdhui = dt.date.today()
 
-# Haute saison = vacances scolaires de Noël et d'hiver (toutes zones), [début, fin exclue).
-# À compléter chaque année quand le calendrier scolaire officiel est publié.
-HAUTE = [('2026-12-19', '2027-01-04'), ('2027-02-06', '2027-03-08'), ('2028-02-05', '2028-03-06')]
+# Haute saison = saison de ski de Luchon-Superbagnères, de l'ouverture à la fermeture de la
+# station, [première nuit, jour de fermeture). À mettre à jour chaque saison.
+# 2026-2027 : fermeture annoncée le 29 mars 2027 (sous réserve d'enneigement).
+HAUTE = [('2026-12-04', '2027-03-29')]
 cal = ''
 an, m = aujourdhui.year, aujourdhui.month
 for _ in range(NB_MOIS):
@@ -160,8 +161,8 @@ ul.l{{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:10px;fo
 <section class="w">
 <h2>Tarifs</h2>
 <div class="price">
-<div class="card"><p class="k">Haute saison</p><p class="big">60 €<span style="font-size:18px;font-weight:500"> / nuit</span></p><p style="font-weight:600">400 € la semaine</p><p class="k" style="margin-top:6px!important">Vacances scolaires de Noël et d&#39;hiver</p></div>
-<div class="card"><p class="k">Intersaison</p><p class="big">40 €<span style="font-size:18px;font-weight:500"> / nuit</span></p><p style="font-weight:600">260 € la semaine</p><p class="k" style="margin-top:6px!important">Hiver hors vacances, printemps et automne</p></div>
+<div class="card"><p class="k">Haute saison</p><p class="big">60 €<span style="font-size:18px;font-weight:500"> / nuit</span></p><p style="font-weight:600">400 € la semaine</p><p class="k" style="margin-top:6px!important">Saison de ski : de l&#39;ouverture à la fermeture de la station (fin mars)</p></div>
+<div class="card"><p class="k">Intersaison</p><p class="big">40 €<span style="font-size:18px;font-weight:500"> / nuit</span></p><p style="font-weight:600">260 € la semaine</p><p class="k" style="margin-top:6px!important">Printemps, automne et début d&#39;hiver avant l&#39;ouverture des pistes</p></div>
 <div class="card"><p class="k">Été</p><p class="big">30 €<span style="font-size:18px;font-weight:500"> / nuit</span></p><p style="font-weight:600">200 € la semaine</p><p class="k" style="margin-top:6px!important">Juillet et août</p></div>
 </div>
 <p style="margin:12px 0 0;font-size:14px;color:#475569">Minimum 2 nuits · arrivée et départ à 12 h · couettes et oreillers fournis ; draps, linge de maison et produits ménagers à apporter · ménage à faire avant le départ · non-fumeur · animaux non admis · taxe de séjour en sus.</p>
