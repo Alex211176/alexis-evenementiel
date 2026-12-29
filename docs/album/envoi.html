@@ -1224,21 +1224,21 @@ async function pbPrise(t){
 }
 /* écran 3 : le résultat, 3 secondes seulement, puis retour direct en live (photo validée et envoyée en douce).
    « Refaire » pendant ces 3 s : la photo est jetée ; « Enregistrer dans la galerie » : on la partage, puis retour en live. */
-/* ia : images transformées par l'IA, à la place des prises dans le cadre (les prises d'origine restent dans shots, pour l'onglet des originaux) */
+/* ia : { imgs, etat } = le montage choisi par l'invité (photos d'origine ou versions IA, case par case ; les prises d'origine restent dans shots, pour l'onglet des originaux) */
 function pbFin(t, fond, ia){
   pbStop();
-  const c = TPL.composer(t, fond, ia || PB.shots), avecIA = !PB.bin && window.PBIAI && PBIAI.possible(), u = c.toDataURL("image/jpeg", .9);
+  const c = TPL.composer(t, fond, ia ? ia.imgs : PB.shots), avecIA = !PB.bin && window.PBIAI && PBIAI.possible(), u = c.toDataURL("image/jpeg", .9);
   if(Date.now() - NET.le > 8000) netSonde();
   PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
-    ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${ia ? "✨ Autre thème" : "✨ Avec l'IA"}</button>` : ""}<button type="button" class="b" id="pbSv">📥 Enregistrer dans la galerie</button>`)}</div><p class="msg" id="pbM"></p>`;
+    ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${!ia ? "✨ Avec l'IA" : t.slots.length > 1 ? "✨ Modifier" : "✨ Autre version"}</button>` : ""}<button type="button" class="b" id="pbSv">📥 Enregistrer dans la galerie</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
   const delai = pbDelai() + (avecIA ? 4 : 0);   // ✨ le temps de voir le bouton de l'IA, ou l'image transformée
   PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
   $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
   if(avecIA) $("pbIA").onclick = () => { clearTimeout(PB.idle);   // PB.attente reste la photo affichée : si l'invité part ou abandonne, c'est elle qui est envoyée
-    PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, call, esc, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
-      fini: L => { PB.attente = null; pbFin(t, fond, L); }, normal: () => { if(PB.attente) pbFin(t, fond, ia); else pbSuite(t); } }); };
+    PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, etat: ia && ia.etat, call, esc, montage: L => TPL.composer(t, fond, L), maj: x => { if(PB.attente) PB.attente.c = x; if(PB.der) PB.der.c = x; }, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
+      fini: (imgs, etat) => { PB.attente = null; pbFin(t, fond, { imgs, etat }); }, normal: () => { if(PB.attente) pbFin(t, fond, ia); else pbSuite(t); } }); };
   pbImp(t, delai);
   $("pbSv").onclick = async () => { clearTimeout(PB.idle); const le = PB.attente ? PB.attente.le : Date.now(), bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + le + ".jpg", { type: "image/jpeg" });
     pbValide(); let garde = true;
@@ -1522,6 +1522,6 @@ else if(P.get("ecran")) ecran(); else form();
 </script>
 <script src="template.js?v=3"></script>
 <script src="/ia/vignettes.js?v=1"></script>
-<script src="photobooth-ia.js?v=1"></script>
+<script src="photobooth-ia.js?v=2"></script>
 </body>
 </html>
