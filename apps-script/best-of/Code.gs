@@ -417,6 +417,7 @@ function handle_(req) {
       case 'tirfix':
       case 'tirst':
       case 'tirraz':
+      case 'tirbord':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return tirAdmin_(album, req);
       case 'impget':    // 🖨 impression : réglage, file d'attente, derniers tirages, état du Mac (télécommande)
@@ -1964,10 +1965,11 @@ function impDemG_(album, req) {
 /* le Mac : « je suis là » (état de l'imprimante) + les tirages à faire, et les albums dont il garde une copie locale */
 function impNext_(req) {
   const c = CacheService.getScriptCache();
-  c.put('imp_vu', JSON.stringify({ le: Date.now(), etat: String(req.etat || '').slice(0, 200), imp: String(req.imprimante || '').slice(0, 80) }), 21600);
+  c.put('imp_vu', JSON.stringify({ le: Date.now(), etat: String(req.etat || '').slice(0, 200), imp: String(req.imprimante || '').slice(0, 80), bord: !!req.bord }), 21600);
   let A = {}; try { A = JSON.parse(props_().getProperty('IMP_ALB') || '{}'); } catch (e) {}
   if (c.get('impn') === '0') return { ok: true, q: [], albums: A };
-  const q = impQ_().slice(0, 10), m = q.length ? c.getAll(q.map(x => 'impm_' + x.id)) : {};   // nom et taille du fichier : le Mac le télécharge directement, sans passer par ce service
+  const q = impQ_().filter(x => !x.b || req.bord).slice(0, 10), m = q.length ? c.getAll(q.map(x => 'impm_' + x.id)) : {};   // nom et taille du fichier : le Mac le télécharge directement, sans passer par ce service
+  /* x.b = bord blanc : gardé en file tant que le programme du Mac ne sait pas le faire (il l'imprimerait sans bord) */
   return { ok: true, q: q.map(x => { let i = {}; try { i = JSON.parse(m['impm_' + x.id] || '{}'); } catch (e) {} return Object.assign({}, x, i); }), albums: A };
 }
 function impFait_(req) {
@@ -2001,12 +2003,13 @@ function tirVue_(album, role, d) {
   let k = props_().getProperty('TIR_NOTIF'); if (!k) { k = Utilities.getUuid().replace(/-/g, '').slice(0, 16); props_().setProperty('TIR_NOTIF', k); }
   out.notif = k; out.cle = !!props_().getProperty('ONESIGNAL_KEY');
   let vu = null; try { vu = JSON.parse(CacheService.getScriptCache().get('imp_vu') || 'null'); } catch (e) {}
-  out.mac = vu ? { s: Math.round((Date.now() - vu.le) / 1000), etat: vu.etat } : null;
+  out.mac = vu ? { s: Math.round((Date.now() - vu.le) / 1000), etat: vu.etat, bord: !!vu.bord } : null;
   return out;
 }
 function tirClient_(album, role, req) {
   const d = tirData_(album), P = d.panier;
   if (!d.conf.on) return { ok: false, error: 'panier fermé' };
+  if ('bord' in req) { if (req.bord) P.bord = true; else delete P.bord; }
   if ('mot' in req) P.mot = String(req.mot || '').trim().slice(0, 600);
   if (req.action === 'tirput') {
     (Array.isArray(req.l) ? req.l : []).slice(0, TIR_LIGNES).forEach(x => {
@@ -2024,7 +2027,7 @@ function tirClient_(album, role, req) {
   if (!nb) return { ok: false, error: 'panier vide' };
   if (nb > TIR_MAX) return { ok: false, error: 'trop de tirages' };
   if (nb !== Math.floor(+req.nb)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'panier changé' });   // modifié entre-temps depuis un autre téléphone : les clients revoient avant d'envoyer
-  const c = { no: d.cmd.reduce((a, x) => Math.max(a, x.no), 0) + 1, le: stamp_(), par: role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Clients'), l: P.l, mot: P.mot, nb: nb, st: 'envoyee' };
+  const c = { no: d.cmd.reduce((a, x) => Math.max(a, x.no), 0) + 1, le: stamp_(), par: role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Clients'), l: P.l, mot: P.mot, nb: nb, st: 'envoyee' }; if (P.bord) c.bord = true;
   d.cmd.push(c); d.panier = { l: [], mot: '' }; tirSave_(album, d);
   tirPush_(album, c);
   return tirVue_(album, role, d);
@@ -2044,6 +2047,10 @@ function tirAdmin_(album, req) {
   if (req.action === 'tirfix') {   // la version N&B demandée vient d'être créée : elle remplace la photo couleur dans la commande
     const l = c.l.find(x => x.id === String(req.id || '') && x.bw), nid = String(req.nid || ''), f = /^[\w-]{10,}$/.test(nid) && inAlbum_(nid, album); if (!l || !f) return { ok: false, error: 'photo' };
     const ps = f.getParents(); l.id = nid; l.nom = f.getName(); l.d = ps.hasNext() ? ps.next().getId() : ''; delete l.bw; tirSave_(album, d); return tirVue_(album, 'admin', d);
+  }
+  if (req.action === 'tirbord') {   // bord blanc changé par Alexis, avant l'impression seulement
+    if (c.st !== 'envoyee') return { ok: false, error: 'état' };
+    if (req.on) c.bord = true; else delete c.bord; tirSave_(album, d); return tirVue_(album, 'admin', d);
   }
   const st = String(req.st || '');
   if (['envoyee', 'impression', 'remise', 'annulee'].indexOf(st) < 0) return { ok: false, error: 'état' };
@@ -2082,7 +2089,7 @@ function tirPompe_() {
         const id = tirPhoto_(album, l); change = true;
         if (!id) { l.s = 'absente'; return; }
         l.id = id; l.s = 'file'; l.j = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
-        q.push({ j: l.j, a: album, id: id, n: l.n, who: 'Commande ' + c.no + ' (galerie)', le: stamp_(), c: c.no }); });
+        q.push(Object.assign({ j: l.j, a: album, id: id, n: l.n, who: 'Commande ' + c.no + ' (galerie)', le: stamp_(), c: c.no }, c.bord ? { b: 1 } : {})); });
       if (c.l.every(l => l.s && l.s !== 'file')) { c.st = 'imprimee'; change = true; } });
     if (change) tirSave_(album, d);
     if (d.cmd.some(c => c.st === 'impression')) reste.push(album);
