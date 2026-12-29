@@ -13,13 +13,15 @@ window.PBIAI = (() => {
     #pbm .iao{display:flex;flex-wrap:wrap;gap:8px;justify-content:center} #pbm .iao label{font-size:14px;color:#bdb9b0;display:flex;flex-direction:column;gap:3px}
     #pbm .iao select{font:inherit;font-size:16px;min-height:44px;color:#f1efea;background:#262827;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:6px 10px;max-width:44vw}
     #pbm .iab{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
-    #pbm .iaw{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center} #pbm .iaw img{max-width:80%;max-height:55vh;border-radius:10px} #pbm .iaw p{margin:0;font-size:20px}
+    #pbm .iaw{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center} #pbm .iaw p{margin:0;font-size:20px;flex:none}
     #pbm .iap{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap} #pbm .iap>span{font-size:15px;color:#bdb9b0}
     #pbm .iap button,#pbm .iav button{position:relative;padding:0;background:none;border:3px solid transparent;border-radius:12px;color:inherit;font:inherit;cursor:pointer;overflow:hidden}
     #pbm .iap img{display:block;height:58px;width:auto;border-radius:8px;opacity:.4} #pbm .iap [aria-pressed=true]{border-color:#e8c46a} #pbm .iap [aria-pressed=true] img{opacity:1}
     #pbm .iap button::after{content:"";position:absolute;right:4px;bottom:4px;width:20px;height:20px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.5);font:500 13px/16px Jost,system-ui;color:#111;text-align:center;box-sizing:border-box} #pbm .iap [aria-pressed=true]::after{content:"✓";background:#e8c46a}
-    #pbm .iaq{display:flex;gap:10px;justify-content:center;align-items:center;max-width:100%} #pbm .iaw .iaq img{min-width:0;max-height:40vh;flex:0 1 auto;max-width:min(80%,360px)} #pbm .iaw .iaq img:not(:only-child){max-width:30%}
-    #pbm .iat{max-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none} #pbm .iac{flex:1;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center} #pbm .iaf{position:relative;flex:none} #pbm .iaf canvas{width:100%;height:100%;max-width:none;max-height:none}
+    /* pendant la transformation : les photos aussi grandes que l'écran le permet (disposition calculée par grand) */
+    #pbm .iaq{flex:1;min-height:0;width:100%;display:grid;gap:8px} #pbm .iaq img{min-width:0;min-height:0;width:100%;height:100%;object-fit:contain}
+    @media (orientation:landscape){#pbm .iaw p br{display:none}} @media (orientation:landscape) and (max-height:430px){#pbm .iaw{gap:4px} #pbm .iaw p{font-size:16px} #pbm .ia .iab .b{min-height:38px;padding:4px 16px}}
+    #pbm .ia.large{max-width:none} #pbm .iat{max-width:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none} #pbm .iac{flex:1;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center} #pbm .iaf{position:relative;flex:none} #pbm .iaf canvas{width:100%;height:100%;max-width:none;max-height:none}
     #pbm .iaf button{position:absolute;padding:0;border:0;background:none;cursor:pointer;touch-action:none;border-radius:4px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)} #pbm .iaf [aria-pressed=true]{box-shadow:inset 0 0 0 5px #e8c46a} #pbm .iaf .ici{background:rgba(232,196,106,.45)}
     #pbm .iad{flex:none;display:flex;flex-direction:column;gap:10px;min-width:0} #pbm .iav{display:flex;gap:8px;overflow-x:auto;padding:2px;touch-action:pan-x} #pbm .iav button:first-child{margin-left:auto} #pbm .iav button:last-child{margin-right:auto}
     #pbm .iav button{flex:none;width:104px;background:rgba(255,255,255,.08)} #pbm .iav img{display:block;width:100%;height:74px;object-fit:cover;pointer-events:none} #pbm .iav span{display:block;font-size:13px;line-height:1.2;padding:5px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #pbm .iav .pose{background:rgba(232,196,106,.28)} #pbm .iav [aria-pressed=true]{border-color:#e8c46a}
@@ -42,6 +44,11 @@ window.PBIAI = (() => {
     const E = o.etat || { V: o.shots.map((img, k) => ({ id: "o" + k, src: k, img, nom: N > 1 ? "Photo " + (k + 1) : "Ma photo" })), cases: o.slots.map((z, k) => "o" + Math.min(k, o.shots.length - 1)), sel: 0 };
     const vue = id => E.V.find(v => v.id === id), images = () => E.cases.map(c => vue(c).img), aIA = () => E.V.some(v => v.ia), $ = x => B.querySelector(x);
     const vig = v => { if(!v.u){ const w = v.img.naturalWidth || v.img.width, h = v.img.naturalHeight || v.img.height, k = 220 / Math.max(w, h), c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(v.img, 0, 0, c.width, c.height); v.u = c.toDataURL("image/jpeg", .8); } return v.u; };
+    /* la pose k telle qu'elle est envoyée à l'IA : cadrée comme dans sa case */
+    const pose = k => { const c = E.cases.findIndex(id => vue(id).src === k), z = o.slots[c < 0 ? Math.min(k, N - 1) : c], v = vue("o" + k), cle = z[2] + "/" + z[3]; if(!v.g || v.g.cle !== cle) v.g = Object.assign(recadre(v.img, z[2] * W, z[3] * H), { cle }); return v.g; };
+    const grand = poses => { const q = $(".iaq"), n = poses.length, x = o.slots[0], r = x[2] * W / (x[3] * H); const f = () => { if(!q.isConnected) return ro.disconnect(); let m = 0, col = 1;
+        for(let c = 1; c <= n; c++){ const l = Math.min((q.clientWidth - 8 * (c - 1)) / c, (q.clientHeight - 8 * (Math.ceil(n / c) - 1)) / Math.ceil(n / c) * r); if(l > m){ m = l; col = c; } }
+        q.style.gridTemplate = `repeat(${Math.ceil(n / col)}, minmax(0, 1fr)) / repeat(${col}, minmax(0, 1fr))`; }, ro = new ResizeObserver(f); f(); ro.observe(q); };
     const quitte = () => { vivant++; o.normal(); }, fini = () => { vivant++; o.fini(images(), E); };
     const retour = () => aIA() ? atelier() : quitte(), mot = () => aIA() ? "‹ Retour" : N > 1 ? "📸 Garder les photos normales" : "📸 Garder la photo normale";
 
@@ -64,12 +71,12 @@ window.PBIAI = (() => {
     /* 2. l'attente. Les images obtenues sont gardées même si une autre échoue : on ne repaie que ce qui manque */
     async function faire(t, poses){
       const moi = ++vivant, t0 = Date.now(), n = poses.length; o.veille(0); let faites = 0;
-      B.innerHTML = `<div class="ia"><div class="iaw" role="status"><div class="iaq">${poses.map(k => `<img src="${vig(vue("o" + k))}" alt="">`).join("")}</div><p>✨ ${esc(t.name)}<br><span id="iaS"></span></p></div><div class="iab"><button type="button" class="b" id="iaN">${mot()}</button></div></div>`;
-      $("#iaN").onclick = retour;
+      B.innerHTML = `<div class="ia large"><div class="iaw" role="status"><div class="iaq">${poses.map(k => `<img src="${pose(k).url}" alt="">`).join("")}</div><p>✨ ${esc(t.name)}<br> <span id="iaS"></span></p></div><div class="iab"><button type="button" class="b" id="iaN">${mot()}</button></div></div>`;
+      $("#iaN").onclick = retour; grand(poses);
       const tic = () => { const s = $("#iaS"); if(moi !== vivant || !s) return clearInterval(iv); const d = Math.round((Date.now() - t0) / 1000); s.textContent = (d < 40 ? "Transformation… " : "Encore un petit instant… ") + (n > 1 ? faites + " sur " + n + " · " : "") + d + " s"; }, iv = setInterval(tic, 500); tic();
       const p = Object.fromEntries(Object.entries(picks).filter(x => x[1])), err = [], rate = [], neuves = [];
       await Promise.all(poses.map(async k => {
-        try{ const c = E.cases.findIndex(id => vue(id).src === k), z = o.slots[c < 0 ? Math.min(k, N - 1) : c], x = recadre(o.shots[k], z[2] * W, z[3] * H);
+        try{ const x = pose(k);
           const r = await Promise.race([o.call({ action: "iapb", theme: t.id, picks: p, mime: "image/jpeg", data: x.url.split(",")[1], ratio: x.ratio }), new Promise((_, ko) => setTimeout(() => ko(new Error("lent")), 100000))]);
           if(!r.ok){ err.push(r.genre || "autre"); rate.push(k); return; }
           const im = new Image(); im.src = "data:" + r.mime + ";base64," + r.data; await im.decode(); neuves.push({ id: "a" + E.V.length + "_" + k + "_" + Date.now(), src: k, img: im, nom: t.name, ia: 1 }); faites++; }catch(e){ err.push("reseau"); rate.push(k); } }));
@@ -80,9 +87,9 @@ window.PBIAI = (() => {
       if(err.some(x => x === "off" || x === "max")) window.IA = null;
       if(neuves.length) return N > 1 || rate.length ? atelier(rate.length ? (rate.length > 1 ? rate.length + " photos n'ont pas pu être transformées." : "Une photo n'a pas pu être transformée.") : "") : fini();
       const ferme = !window.IA;
-      B.innerHTML = `<div class="ia"><div class="iaw" role="alert"><div class="iaq">${poses.map(k => `<img src="${vig(vue("o" + k))}" alt="">`).join("")}</div><p>${ferme ? "L'IA n'est plus disponible pour le moment." : err.includes("contenu") ? "L'IA n'a pas voulu de cette photo avec ce thème." : err.includes("reseau") ? "L'IA n'a pas répondu. Le réseau est peut-être trop faible." : "L'IA n'a pas réussi cette fois."}</p></div>
+      B.innerHTML = `<div class="ia large"><div class="iaw" role="alert"><div class="iaq">${poses.map(k => `<img src="${pose(k).url}" alt="">`).join("")}</div><p>${ferme ? "L'IA n'est plus disponible pour le moment." : err.includes("contenu") ? "L'IA n'a pas voulu de cette photo avec ce thème." : err.includes("reseau") ? "L'IA n'a pas répondu. Le réseau est peut-être trop faible." : "L'IA n'a pas réussi cette fois."}</p></div>
         <div class="iab">${ferme ? "" : `<button type="button" class="b" id="iaR">↻ Réessayer</button><button type="button" class="b" id="iaT">✨ Autre thème</button>`}<button type="button" class="b" id="iaN">${mot()}</button></div></div>`;
-      $("#iaN").onclick = retour; if(!ferme){ $("#iaR").onclick = () => faire(t, poses); $("#iaT").onclick = () => choix(poses); }
+      $("#iaN").onclick = retour; grand(poses); if(!ferme){ $("#iaR").onclick = () => faire(t, poses); $("#iaT").onclick = () => choix(poses); }
       o.veille(ferme ? 6 : 30, () => { if(moi === vivant) aIA() ? fini() : quitte(); });
     }
 
@@ -101,12 +108,12 @@ window.PBIAI = (() => {
         const a = $("#iaT"); a.hidden = !possible(); };
       const montre = () => { const b = S.querySelector('[aria-pressed="true"]'); if(b) b.scrollIntoView({ block: "nearest", inline: "nearest" }); };
       const dire = t => { $("#iaH").textContent = t || (N > 1 ? "Touchez une case, puis l'image à y mettre." : "Touchez l'image que vous préférez."); };
-      const pose = (id, k) => { E.cases[k] = id; E.sel = k; dessine(); dire(); };
+      const poser = (id, k) => { E.cases[k] = id; E.sel = k; dessine(); dire(); };
       dessine(); taille(); montre(); dire(note); v(); if(window.ResizeObserver){ const ro = new ResizeObserver(() => { if(!Z.isConnected) return ro.disconnect(); taille(); }); ro.observe(Z); }
       const R = B.firstElementChild; S.addEventListener("scroll", v, true);
       R.onclick = e => { if(sup && Date.now() - sup < 400) return; const z = e.target.closest("[data-z]"), x = e.target.closest("[data-v]"), id = (e.target.closest(".iab button") || {}).id;
         if(z){ E.sel = +z.dataset.z; dessine(); montre(); dire(); }
-        else if(x) pose(x.dataset.v, E.sel);
+        else if(x) poser(x.dataset.v, E.sel);
         else if(id === "iaK") fini();
         else if(id === "iaT") choix([vue(E.cases[E.sel]).src]);
         else if(id === "iaO"){ E.cases = E.cases.map(c => "o" + vue(c).src); dessine(); dire(); }
@@ -118,7 +125,7 @@ window.PBIAI = (() => {
       R.addEventListener("pointerdown", e => { v(); if(e.button) return; const b = e.target.closest("[data-v],[data-z]"); finG(); if(b) g = { id: b.dataset.v || E.cases[+b.dataset.z], de: b.dataset.z ? +b.dataset.z : -1, x: e.clientX, y: e.clientY, p: e.pointerId, f: null }; });
       R.addEventListener("pointermove", e => { if(!g || e.pointerId !== g.p) return; if(!g.f){ if(Math.hypot(e.clientX - g.x, e.clientY - g.y) < 14) return; g.f = document.createElement("img"); g.f.src = vig(vue(g.id)); g.f.className = "iafl"; g.f.alt = ""; R.appendChild(g.f); try{ R.setPointerCapture(g.p); }catch(x){} }
         g.f.style.left = e.clientX + "px"; g.f.style.top = e.clientY + "px"; const k = case_(e); B.querySelectorAll("[data-z]").forEach(x => x.classList.toggle("ici", +x.dataset.z === k)); });
-      R.addEventListener("pointerup", e => { if(!g) return; const h = g, k = h.f ? case_(e) : -1; finG(); if(!h.f) return; sup = Date.now(); if(k < 0) return; if(h.de >= 0 && h.de !== k) E.cases[h.de] = E.cases[k]; pose(h.id, k); });
+      R.addEventListener("pointerup", e => { if(!g) return; const h = g, k = h.f ? case_(e) : -1; finG(); if(!h.f) return; sup = Date.now(); if(k < 0) return; if(h.de >= 0 && h.de !== k) E.cases[h.de] = E.cases[k]; poser(h.id, k); });
       R.addEventListener("pointercancel", finG);
     }
     aIA() ? atelier() : choix(o.shots.map((x, k) => k));
