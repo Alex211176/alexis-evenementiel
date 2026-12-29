@@ -417,12 +417,15 @@ function handle_(req) {
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return { ok: true, ecr: ecrSet_(album, req) };
       case 'tirput':    // 🛒 panier d'impression : ajouter, changer le nombre ou retirer des photos ; mot pour Alexis
+      case 'tircode':   // 🎁 code promo saisi par les clients
       case 'tirenv':    // 🛒 les clients envoient leur panier à Alexis
         return tirClient_(album, role, req);
       case 'tirconf':   // 🛒 réglages, impression et suivi des commandes (Alexis)
       case 'tirfix':
       case 'tirst':
       case 'tirraz':
+      case 'tirpromo':
+      case 'tirprix':
       case 'tirbord':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return tirAdmin_(album, req);
@@ -2068,6 +2071,8 @@ function impFait_(req) {
    { conf: { on: panier ouvert aux clients },
      panier: { l: [ligne], mot }, cmd: [{ no, le, par, l: [ligne], mot, nb, st }] }
    ligne = { id, n: exemplaires, f: format, nom, d: dossier, bw: N&B demandée mais pas encore créée ; dans une commande, s: file | ok | absente | annulee, j: tirage en file }
+   promos: [{ i: identifiant, c: code, n: tirages offerts, le, act: saisi par les clients le, par }] = 🎁 codes d'Alexis, propres à l'album ;
+   conf.stop : pas de commande au-delà des tirages offerts ; dans une commande, of: [{ i, c, n }] = tirages offerts qu'elle utilise (rendus si elle est annulée)
    st = envoyee | impression | imprimee | remise | annulee. Un seul panier par album, commun aux téléphones des clients.
    TIRQ : albums dont une commande s'imprime. La commande entre dans la file IMPQ par petits paquets (TIR_PAQ) : une propriété du
    script est limitée à 9 Ko, et les photos d'une soirée en cours n'attendent jamais plus de quelques tirages. */
@@ -2076,11 +2081,22 @@ function tirFile_(album, creer) { const it0 = DriveApp.getFolderById(album).getF
   const it = fo.getFilesByName('_tirages.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_tirages.json', '{}', 'application/json') : null; }
 /* un fichier illisible n'est jamais pris pour un fichier vide : l'erreur remonte, rien n'est écrasé */
 function tirData_(album) { const f = tirFile_(album, false), d = f ? JSON.parse(f.getBlob().getDataAsString() || '{}') : {};
-  return { conf: { on: !!(d.conf || {}).on }, panier: Object.assign({ l: [], mot: '' }, d.panier || {}), cmd: d.cmd || [] }; }
+  return { conf: { on: !!(d.conf || {}).on, stop: !!(d.conf || {}).stop }, panier: Object.assign({ l: [], mot: '' }, d.panier || {}), cmd: d.cmd || [], promos: d.promos || [] }; }
 function tirSave_(album, d) { tirFile_(album, true).setContent(JSON.stringify(d)); }
 const tirNb_ = l => l.reduce((a, x) => a + x.n, 0);
+/* 💶 prix du 4x6, communs à tous les albums (propriété TIR_PRIX), en centimes : pu = l'unité, pal = [[à partir de n tirages, prix de l'unité]].
+   on: false = aucun prix envoyé aux clients. Le palier vaut pour tous les tirages payants ; on ne paie jamais plus que le palier suivant (19 à 0,80 € → prix de 20). Même calcul dans panier.js */
+function tirPrix_() { let p = null; try { p = JSON.parse(props_().getProperty('TIR_PRIX') || 'null'); } catch (e) {} return p || { on: false, pu: 80, pal: [[20, 60], [50, 50], [100, 40]] }; }
+const tirTotal_ = (P, n) => n < 1 ? 0 : Math.min.apply(null, [[1, P.pu]].concat(P.pal).map(x => Math.max(n, x[0]) * x[1]));
+/* 🎁 codes promo : tirages déjà pris sur un code (commandes annulées exclues) et ce qu'il en reste */
+const tirCode_ = v => String(v || '').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 20);
+const tirPris_ = (d, p) => d.cmd.reduce((a, c) => a + (c.st === 'annulee' ? 0 : tirNb_((c.of || []).filter(o => o.i === p.i))), 0);
+const tirReste_ = (d, p) => p.act ? Math.max(0, p.n - tirPris_(d, p)) : 0;
 function tirVue_(album, role, d) {
   const out = { ok: true, conf: d.conf, max: TIR_MAX, panier: d.panier, cmd: d.cmd };
+  out.promos = d.promos.filter(p => role === 'admin' || p.act).map(p => Object.assign({ u: tirPris_(d, p) }, p));   // un code pas encore saisi n'est jamais envoyé aux clients
+  out.code = d.promos.some(p => !p.act);   // il reste un code à saisir : le champ s'affiche
+  const px = tirPrix_(); if (role === 'admin' || px.on) out.prix = px;
   if (role !== 'admin') return out;
   let k = props_().getProperty('TIR_NOTIF'); if (!k) { k = Utilities.getUuid().replace(/-/g, '').slice(0, 16); props_().setProperty('TIR_NOTIF', k); }
   out.notif = k; out.cle = !!props_().getProperty('ONESIGNAL_KEY');
@@ -2091,6 +2107,11 @@ function tirVue_(album, role, d) {
 function tirClient_(album, role, req) {
   const d = tirData_(album), P = d.panier;
   if (!d.conf.on) return { ok: false, error: 'panier fermé' };
+  if (req.action === 'tircode') {   // 🎁 les clients saisissent le code reçu d'Alexis
+    const c = tirCode_(req.code), p = c && d.promos.find(x => x.c === c); if (!p) return { ok: false, error: 'code inconnu' };
+    if (!p.act) { p.act = stamp_(); p.par = role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Clients'); tirSave_(album, d); }
+    return tirVue_(album, role, d);
+  }
   if ('bord' in req) { if (req.bord) P.bord = true; else delete P.bord; }
   if ('mot' in req) P.mot = String(req.mot || '').trim().slice(0, 600);
   if (req.action === 'tirput') {
@@ -2109,7 +2130,11 @@ function tirClient_(album, role, req) {
   if (!nb) return { ok: false, error: 'panier vide' };
   if (nb > TIR_MAX) return { ok: false, error: 'trop de tirages' };
   if (nb !== Math.floor(+req.nb)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'panier changé' });   // modifié entre-temps depuis un autre téléphone : les clients revoient avant d'envoyer
-  const c = { no: d.cmd.reduce((a, x) => Math.max(a, x.no), 0) + 1, le: stamp_(), par: role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Clients'), l: P.l, mot: P.mot, nb: nb, st: 'envoyee' }; if (P.bord) c.bord = true;
+  if (d.conf.stop && nb > d.promos.reduce((a, p) => a + tirReste_(d, p), 0)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'tirages offerts dépassés' });
+  let aOffrir = nb; const of = []; d.promos.forEach(p => { const k = Math.min(aOffrir, tirReste_(d, p)); if (k) { of.push({ i: p.i, c: p.c, n: k }); aOffrir -= k; } });
+  const px = tirPrix_(), total = px.on ? tirTotal_(px, aOffrir) : null;   // aOffrir : ce que les codes ne couvrent pas
+  if (total !== null && total !== Math.floor(+req.prix)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'prix changé' });   // le client n'envoie jamais une commande à un prix qu'il n'a pas vu
+  const c = { no: d.cmd.reduce((a, x) => Math.max(a, x.no), 0) + 1, le: stamp_(), par: role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Clients'), l: P.l, mot: P.mot, nb: nb, st: 'envoyee' }; if (P.bord) c.bord = true; if (of.length) c.of = of; if (total !== null) c.prix = total;
   d.cmd.push(c); d.panier = { l: [], mot: '' }; tirSave_(album, d);
   tirPush_(album, c);
   return tirVue_(album, role, d);
@@ -2118,12 +2143,28 @@ function tirAdmin_(album, req) {
   const d = tirData_(album);
   if (req.action === 'tirconf') {
     if ('on' in (req.set || {})) d.conf.on = !!req.set.on;
+    if ('stop' in (req.set || {})) d.conf.stop = !!req.set.stop;
+    tirSave_(album, d); return tirVue_(album, 'admin', d);
+  }
+  if (req.action === 'tirprix') {   // 💶 prix de tous les albums ; les commandes déjà envoyées gardent le leur
+    const ct = v => Math.round(+v || 0), pu = ct(req.pu), pal = (Array.isArray(req.pal) ? req.pal : []).slice(0, 6).map(x => [Math.floor(+x[0] || 0), ct(x[1])]).sort((a, b) => a[0] - b[0]);
+    if (pu < 1 || pu > 10000 || pal.some((x, i) => x[0] < 2 || x[1] < 1 || x[1] >= (i ? pal[i - 1][1] : pu) || (i && x[0] === pal[i - 1][0]))) return { ok: false, error: 'prix' };
+    props_().setProperty('TIR_PRIX', JSON.stringify({ on: !!req.on, pu: pu, pal: pal })); return tirVue_(album, 'admin', d);
+  }
+  if (req.action === 'tirpromo') {   // 🎁 créer un code, changer son nombre de tirages, le supprimer
+    const p = d.promos.find(x => x.i === String(req.i || ''));
+    if (req.op === 'del') d.promos = d.promos.filter(x => x !== p);
+    else { const n = Math.floor(+req.n || 0); if (n < 1 || n > 5000) return { ok: false, error: 'nombre de tirages' };
+      if (req.i) { if (!p) return { ok: false, error: 'code supprimé' }; p.n = n; }
+      else { const c = tirCode_(req.c); if (c.length < 4) return { ok: false, error: 'code trop court' }; if (d.promos.some(x => x.c === c)) return { ok: false, error: 'ce code existe déjà' };
+        if (d.promos.length >= 20) return { ok: false, error: 'trop de codes' };
+        d.promos.push({ i: Utilities.getUuid().replace(/-/g, '').slice(0, 8), c: c, n: n, le: stamp_() }); } }
     tirSave_(album, d); return tirVue_(album, 'admin', d);
   }
   if (req.action === 'tirraz') {   // tout remettre à vide (commandes d'essai) ; refusé si une commande ou une photo est arrivée depuis l'affichage chez Alexis
     if (d.cmd.length !== Math.floor(+req.nc) || tirNb_(d.panier.l) !== Math.floor(+req.np)) return Object.assign(tirVue_(album, 'admin', d), { ok: false, error: 'commandes changées' });
     impQSave_(impQ_().filter(x => !(x.a === album && x.c)));
-    d.cmd = []; d.panier = { l: [], mot: '' }; tirSave_(album, d); tirPompe_(); return tirVue_(album, 'admin', d);
+    d.cmd = []; d.panier = { l: [], mot: '' }; d.promos.forEach(p => { delete p.act; delete p.par; }); tirSave_(album, d); tirPompe_(); return tirVue_(album, 'admin', d);
   }
   const c = d.cmd.find(x => x.no === +req.no); if (!c) return { ok: false, error: 'commande' };
   if (req.action === 'tirfix') {   // la version N&B demandée vient d'être créée : elle remplace la photo couleur dans la commande
