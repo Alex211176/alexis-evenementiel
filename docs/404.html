@@ -14,13 +14,15 @@ a{color:inherit}
 <body>
 <main><p id="m">Un instant…</p></main>
 <script>
-/* GitHub Pages n'a pas de redirections : les liens courts des QR codes (/L/AB12CD) arrivent ici et sont résolus. */
+/* GitHub Pages n'a pas de redirections : les liens courts des QR codes (/L/AB12CD) arrivent ici et sont résolus.
+   /L/AB12CD/K7P2M : QR d'une carte de binôme scanné avec l'appareil photo du téléphone ; le code de la carte suit vers la page invités. */
 {
-  const m = location.pathname.match(/^\/l\/([a-z0-9]{4,10})\/?$/i);
+  const m = location.pathname.match(/^\/l\/([a-z0-9]{4,10})(?:\/([a-z0-9]{5}))?\/?$/i);
   const perdu = () => { document.getElementById("m").innerHTML = 'Cette page n\'existe pas (ou plus).<br><a href="/">Retour à l\'accueil</a>'; };
-  if(!m) perdu();
+  if(/^\/b\/[a-z0-9]{5}\/?$/i.test(location.pathname)) document.getElementById("m").textContent = "🎭 C'est la carte d'un joueur. Retournez sur la page où votre carte est affichée et touchez « Scanner ».";
+  else if(!m) perdu();
   else fetch("https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec", { method: "POST", body: JSON.stringify({ action: "unshort", id: m[1] }) })
-    .then(r => r.json()).then(j => { if(j.ok && /^https:\/\/alexisevenementiel\.fr\//.test(j.url)) location.replace(j.url); else perdu(); }).catch(perdu);
+    .then(r => r.json()).then(j => { if(j.ok && /^https:\/\/alexisevenementiel\.fr\//.test(j.url)) location.replace(m[2] ? j.url.replace(/#.*$/, "") + (j.url.includes("?") ? "&" : "?") + "bc=" + m[2] + "#binomes" : j.url); else perdu(); }).catch(perdu);
 }
 </script>
 </body>

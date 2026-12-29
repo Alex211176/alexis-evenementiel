@@ -927,40 +927,57 @@ function binPhoto(){
 const BN = { nom: "", d: { e: "", cartes: [] } };
 function binNum(B, box){
   const K = "bn_" + album, KO = "bno_" + album, d = () => BN.d; try{ BN.d = Object.assign({ e: "", cartes: [] }, JSON.parse(store.get(K) || "{}")); }catch(e){}
-  const photo = B.preuve !== "non" && (B.preuve !== "photobooth" || (window.TPLG || []).some(t => t.slots && t.slots.length)); let sig = "", occupe = false, tm = 0, err = "";
-  const js = () => window.CARTE ? Promise.resolve() : new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "carte-binome.js?v=1"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  const photo = B.preuve !== "non" && (B.preuve !== "photobooth" || (window.TPLG || []).some(t => t.slots && t.slots.length)); let sig = "", occupe = false, tm = 0, luT = 0, err = "";
+  const js = () => window.CARTE ? Promise.resolve() : new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "carte-binome.js?v=2"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
   const O = { cartes: () => d().cartes, titre: () => d().titre, ajout: () => { CARTE.ferme(); ajoute(); }, ferme: () => { store.set(KO, ""); draw(); box.scrollIntoView({ block: "nearest" }); },
-    photo: photo && (c => { BN.nom = nomG(c); $("bnB").click(); }),
-    trouve: async c => { if(!confirm("Vous avez retrouvé " + c.a.join(", ") + " ?")) return; try{ const r = await call({ action: "bintrouve", sec: rvSec(), i: c.i }); if(!r.ok) throw 0; recu(r); CARTE.dessine(); CARTE.message("🎉 Bravo, le groupe est réuni !" + (photo ? " Prenez-vous en photo." : "")); }catch(e){ CARTE.message("Pas de réseau pour l'instant. Réessayez dans un moment."); } } };
-  const nomG = c => [c.p].concat(c.a.map(x => x.replace(/ \(×\d+\)$/, "").replace(/^ton double /, ""))).join(", ").slice(0, 120);
+    lien: () => d().l || "", touche: () => { if(Date.now() - luT > 3000) lire(); },
+    photo: photo && (c => { BN.nom = nomG(c); if($("bnB")) $("bnB").click(); }),
+    scan: async (c, code) => { const r = await insiste({ action: "binscan", i: c.i, c: code }); if(!r.ok) return { s: r.error === "ferme" ? "carte" : "reseau" }; recu(r, true); return r.scan; },
+    trouve: async c => { const r = await insiste({ action: "bintrouve", i: c.i }); if(!r.ok) return CARTE.message("Pas de réseau pour l'instant. Réessayez dans un moment."); recu(r, true); CARTE.dessine(); CARTE.reunis(d().cartes.find(x => x.i === c.i) || c); } };
+  const nomG = c => c.lab || c.nom || "";   // sous la photo, sur l'écran : « Jeu des binômes : Tom et Jerry »
+  /* tout le monde joue en même temps : si le script est occupé, on insiste */
+  const insiste = async o => { let r = null; for(let t = 0; t < 8; t++){ try{ r = await call({ ...o, sec: rvSec() }); }catch(e){ r = { ok: false, error: "réseau" }; } if(r.ok || !/^(attente|réseau)$/.test(r.error) || (o.action !== "binjoin" && t > 2)) break; await new Promise(k => setTimeout(k, 1200 + Math.random() * 2500)); } return r; };
+  /* prénom facultatif, vu seulement par Alexis (télécommande) ; NP = ce qui est écrit ici, NE = ce que le script connaît déjà */
+  const KP = "bnp_" + album, lis = k => { try{ return JSON.parse(store.get(k) || "{}"); }catch(e){ return {}; } }, NP = lis(KP), NE = lis(KP + "e");
+  const prenom = i => (NP[i] != null ? NP[i] : i ? "" : store.get("invite_nom") || "").trim().slice(0, 24);
+  const champ = (i, t) => `<label style="display:block;margin-top:14px;font-size:15px">${t} <span style="opacity:.7">(facultatif)</span><input type="text" data-bnn="${i}" value="${esc(prenom(i)).replace(/"/g, "&quot;")}" maxlength="24" autocomplete="${i ? "off" : "given-name"}" style="display:block;width:100%;box-sizing:border-box;margin-top:4px"></label>`;
+  const nomme = async () => { for(const c of d().cartes){ const n = prenom(c.i), cle = d().t + "|" + n; if(NE[c.i] === cle || (!n && !NE[c.i])) continue; const r = await insiste({ action: "binnom", i: c.i, n }); if(!r.ok) return; NE[c.i] = cle; store.set(KP + "e", JSON.stringify(NE)); } };
+  const saisie = () => box.contains(document.activeElement) && document.activeElement.matches("input[data-bnn]");
   const montre = async (geste, i) => { try{ await js(); }catch(e){ err = "La carte n'a pas pu s'ouvrir. Réessayez."; sig = ""; return draw(); } store.set(KO, "1"); CARTE.ouvre(O, geste, i); };
-  const draw = () => { const L = d().cartes, s = JSON.stringify([d().e, L, occupe, err]); if(s === sig) return; sig = s; const st = $("bnSt") ? $("bnSt").textContent : "";
+  const draw = () => { const L = d().cartes, s = JSON.stringify([d().e, L, occupe, err]); if(s === sig || (saisie() && !occupe)) return; sig = s; const st = $("bnSt") ? $("bnSt").textContent : "";
     const deux = B.sep, btn = (enf, t, cl) => `<button class="btn${cl || ""}" type="button" data-bj="${enf}"${occupe ? " disabled" : ""} style="margin-top:12px">${occupe ? "⏳ Votre carte arrive…" : t}</button>`;
-    box.innerHTML = `<h2>🎭 Jeu des binômes</h2>` + (L.length ? `<p>${L.every(c => c.f) ? "Bravo, vous avez retrouvé votre binôme 🎉" : `Vous êtes <b style="font-weight:500">${L.map(c => esc(c.p)).join("</b> et <b style=\"font-weight:500\">")}</b>. Montrez votre carte autour de vous et trouvez qui va avec !`}</p>
+    box.innerHTML = `<h2>🎭 Jeu des binômes</h2>` + (L.length ? `<p>${L.every(c => c.f) ? `Bravo, vous êtes réunis : <b style="font-weight:500">${L.map(c => esc(c.lab || c.nom)).join(" · ")}</b> 🎉` : `Vous êtes <b style="font-weight:500">${L.map(c => esc(c.p)).join("</b> et <b style=\"font-weight:500\">")}</b>. Montrez votre carte autour de vous et trouvez qui va avec, puis scannez sa carte !`}</p>
         <button class="btn" type="button" data-bv style="margin-top:14px">🎭 Voir ma carte en plein écran</button><p class="note">L'écran reste allumé tant que la carte est affichée. Montez la luminosité pour qu'on la voie de loin.</p>
+        ${L.map(c => champ(c.i, L.length > 1 ? "Prénom de " + esc(c.p) : "Votre prénom")).join("")}<p class="note">Seul l'animateur le voit : il peut ainsi vous aider à vous retrouver.</p>
         ${d().e && L.length < 6 ? `<div id="bnP"><button class="btn alt" type="button" data-bp style="margin-top:8px">＋ Une carte pour un proche sans téléphone</button></div>` : ""}`
-      : d().e ? `<p>Vous allez recevoir la carte d'un personnage. À vous de retrouver la personne qui va avec !</p>${deux ? btn(0, "🎭 Je suis adulte ou ado") + btn(1, "👶 J'ai entre 4 et 10 ans", " alt") : btn(0, "🎭 Recevoir ma carte")}`
+      : d().e ? `<p>Vous allez recevoir la carte d'un personnage. À vous de retrouver la personne qui va avec !</p>${champ(0, "Votre prénom")}<p class="note">Seul l'animateur le voit : il peut ainsi vous aider à vous retrouver.</p>${deux ? btn(0, "🎭 Je suis adulte ou ado") + btn(1, "👶 J'ai entre 4 et 10 ans", " alt") : btn(0, "🎭 Recevoir ma carte")}`
       : `<p>Le jeu n'a pas encore commencé. Restez sur cet onglet : le bouton pour recevoir votre carte apparaîtra ici.</p>`)
       + (err ? `<p class="note err" role="alert">${esc(err)}</p>` : "")
-      + (L.length ? (photo ? `<p style="margin-top:22px">📸 Une fois réunis, prenez-vous en photo avec une carte affichée : elle passera sur l'écran !</p>${BINPH}` : B.preuve === "photobooth" ? `<p style="margin-top:22px">Une fois réunis, filez ensemble au <b>photobooth</b> 📸</p>` : "") : "");
+      + (L.length ? (photo ? (L.some(c => c.f) ? `<p style="margin-top:22px">📸 Prenez-vous en photo avec une carte affichée : elle passera sur l'écran !</p>${BINPH}` : `<p style="margin-top:22px">📸 Une fois réunis, l'un de vous touche <b>Scanner</b> sur sa carte et vise celle de l'autre : la photo s'ouvre juste après.</p>`) : B.preuve === "photobooth" ? `<p style="margin-top:22px">Une fois réunis, filez ensemble au <b>photobooth</b> 📸</p>` : "") : "");
     if($("bnB")){ binPhoto(); $("bnSt").textContent = st; } };
-  const recu = r => { if(!r || !r.ok) return; const av = d().cartes; if(r.t === d().t) for(const c of r.cartes){ const a = av.find(x => x.i === c.i);
-      if(a && window.CARTE && CARTE.ouverte){ if(a.p !== c.p || a.id !== c.id){ CARTE.montre(r.cartes.indexOf(c)); BN.d = r; CARTE.dessine(); CARTE.message("🔄 Nouvelle carte ! Vous êtes maintenant " + c.p, 9000); try{ navigator.vibrate && navigator.vibrate([200, 100, 200]); }catch(e){} }
+  const recu = (r, moi) => { if(!r || !r.ok) return; const av = d().cartes; if(r.t === d().t) for(const c of r.cartes){ const a = av.find(x => x.i === c.i);
+      if(a && window.CARTE && CARTE.ouverte){ if(a.p !== c.p || a.id !== c.id){ CARTE.finPlaque(); CARTE.montre(r.cartes.indexOf(c)); BN.d = r; CARTE.dessine(); CARTE.message("🔄 Nouvelle carte ! Vous êtes maintenant " + c.p, 9000); try{ navigator.vibrate && navigator.vibrate([200, 100, 200]); }catch(e){} }
+        else if(c.f && !a.f && !moi) setTimeout(() => { if(!CARTE.ouverte) return; CARTE.finPlaque(); CARTE.message("🎉 Vous êtes réunis !" + (photo ? " Une seule photo suffit pour le groupe." : ""), 9000); }, 0);   // scanné par le binôme
         else if(a.a.join() !== c.a.join()) setTimeout(() => CARTE.ouverte && CARTE.message("🔄 Vos partenaires ont changé : " + c.a.join(", "), 9000), 0); } }
-    const ch = JSON.stringify(av) !== JSON.stringify(r.cartes); BN.d = r; if(r.cartes[0]) BN.nom = nomG(r.cartes[0]); store.set(K, JSON.stringify(r)); if(ch && window.CARTE && CARTE.ouverte) CARTE.dessine(); draw(); };
-  const joindre = async (i, enf) => { if(occupe) return; occupe = true; err = ""; draw(); let r = null;
-    for(let t = 0; t < 8; t++){ try{ r = await call({ action: "binjoin", sec: rvSec(), i, enf }); }catch(e){ r = { ok: false, error: "réseau" }; } if(r.ok || !/^(attente|réseau)$/.test(r.error)) break; await new Promise(k => setTimeout(k, 1200 + Math.random() * 2500)); }   // tout le monde rejoint en même temps : on insiste
+    const ch = JSON.stringify(av) !== JSON.stringify(r.cartes); BN.d = r; if(r.cartes[0] && !r.cartes.some(c => c.f && nomG(c) === BN.nom)) BN.nom = nomG(r.cartes.find(c => c.f) || r.cartes[0]); store.set(K, JSON.stringify(r)); if(ch && window.CARTE && CARTE.ouverte) CARTE.dessine(); draw(); };
+  const joindre = async (i, enf) => { if(occupe) return; occupe = true; err = ""; draw(); const n = prenom(i), r = await insiste({ action: "binjoin", i, enf, n });
     occupe = false; if(!r.ok){ err = r.error === "ferme" ? "Le jeu n'est pas ouvert pour le moment." : r.error === "complet" ? "Toutes les cartes sont distribuées." : "Pas de réseau pour l'instant. Réessayez dans un moment."; sig = ""; draw(); return; }
+    if(n){ NE[i] = r.t + "|" + n; store.set(KP + "e", JSON.stringify(NE)); }
     recu(r); montre(true, Math.max(0, d().cartes.findIndex(c => c.i === i))); };
   const ajoute = () => { const i = Math.max(-1, ...d().cartes.map(c => c.i)) + 1; if(!B.sep) return joindre(i, 0); if(!$("bnP")) return; $("bnP").innerHTML = `<p style="margin-top:14px">Cette carte est pour :</p><button class="btn alt" type="button" data-ba="0" style="margin-top:8px">Un adulte ou un ado</button><button class="btn alt" type="button" data-ba="1" style="margin-top:8px">👶 Un enfant de 4 à 10 ans</button>`; $("bnP").scrollIntoView({ block: "center" }); };
   box.onclick = e => { const b = e.target.closest("button"); if(!b) return; const x = b.dataset;
     if(x.bj != null) return joindre(0, +x.bj);
     if(x.ba != null) return joindre(Math.max(-1, ...d().cartes.map(c => c.i)) + 1, +x.ba);
     if("bp" in x) return ajoute(); if("bv" in x) return montre(true); };
+  box.oninput = e => { const i = e.target.dataset.bnn; if(i != null){ NP[i] = e.target.value; store.set(KP, JSON.stringify(NP)); } };
+  box.addEventListener("focusout", e => { if(e.target.dataset.bnn != null) setTimeout(() => { draw(); nomme(); }, 400); });   // un instant : le bouton touché juste après garde sa place
   /* lecture : souvent tant que la carte peut encore changer, rarement ensuite ; jamais quand on n'est ni sur la carte ni sur l'onglet */
-  const lire = async () => { clearTimeout(tm); if(!document.hidden && ((window.CARTE && CARTE.ouverte) || box.classList.contains("vu") || !box.closest(".ong"))){ try{ recu(await call({ action: "binget", sec: rvSec() })); }catch(e){} }
-    const L = d().cartes, calme = L.length && L.every(c => c.f || c.ok || d().e === "c"); tm = setTimeout(lire, (calme ? 45e3 : 14e3) * (1 + Math.random() * .5)); };
-  BN.lire = lire; draw(); lire(); js().then(() => { if(store.get(KO) && d().cartes.length && !$("pbm")) montre(false); }).catch(() => {});   // page rechargée ou téléphone rallumé : la carte revient
+  const lire = async force => { clearTimeout(tm); luT = Date.now(); if(!document.hidden && (force === 1 || (window.CARTE && CARTE.ouverte) || box.classList.contains("vu") || !box.closest(".ong"))){ try{ recu(await call({ action: "binget", sec: rvSec() })); nomme(); }catch(e){} }
+    const L = d().cartes, calme = L.length && L.every(c => c.f || c.ok || d().e === "c"); qr = window.CARTE && CARTE.ouverte && CARTE.plaque && L.some(c => !c.f); tm = setTimeout(lire, (qr ? 3500 : calme ? 45e3 : 14e3) * (1 + Math.random() * .5)); };   // QR en grand : le binôme est en train de scanner, la réponse arrive vite
+  /* QR d'une carte scanné avec l'appareil photo du téléphone (&bc=code) : même chose qu'avec le bouton Scanner */
+  const bc = (P.get("bc") || "").toUpperCase(); if(/^[A-Z0-9]{5}$/.test(bc)){ const u = new URL(location.href); u.searchParams.delete("bc"); history.replaceState(null, "", u); }
+  const parLien = async () => { await lire(1); const c = d().cartes.find(x => !x.f) || d().cartes[0]; if(!c){ err = "Vous venez de scanner la carte d'un joueur. Si vous avez déjà la vôtre, retournez sur la page où elle est affichée et touchez « Scanner »."; sig = ""; draw(); return; } await montre(false, d().cartes.indexOf(c)); if(window.CARTE && CARTE.ouverte) CARTE.scanne(c, bc); };
+  BN.lire = lire; draw(); if(bc && !BN.bc){ BN.bc = 1; parLien(); } else lire(); js().then(() => { if(!bc && store.get(KO) && d().cartes.length && !$("pbm")) montre(false); }).catch(() => {});   // page rechargée ou téléphone rallumé : la carte revient
   document.addEventListener("visibilitychange", () => { if(!document.hidden && box.isConnected) lire(); });
 }
 const binWho = () => { const w = ($("who") && $("who").value.trim()) || store.get("invite_nom") || ""; return w.length < 2 ? "Un binôme" : w; };
