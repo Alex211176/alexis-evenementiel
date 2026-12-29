@@ -91,9 +91,9 @@ function homogene(C, T, w, h){
   if(G.length < 12) return false; G.sort((a, b) => a - b); const med = G[G.length >> 1], p10 = G[(G.length * .1) | 0]; let e = 0; for(let c = 0; c < 3; c++){ const u = K.reduce((s, k) => s + k[c], 0) / K.length; e += K.reduce((s, k) => s + (k[c] - u) ** 2, 0) / K.length; }
   loc /= K.length; return med > 42 && p10 > med * .6 && Math.sqrt(e) < loc * .8;
 }
-function remplir(I, T, w, h, st, sorte, V){   /* V = zones où ne jamais prendre de matière (visages) */
+function remplir(I, T, w, h, st, sorte, V, KX){   /* V = zones où ne jamais prendre de matière (visages) ; KX = croquis imposé (proposition de l'IA) */
   /* deux essais rapides en petit : sans croquis (motifs réguliers) et avec (contours) ; le plus cohérent est repris en grand */
-  const sorte0 = sorte;   /* essai en petit : pas de finition */
+  const sorte0 = KX ? null : sorte;   /* essai en petit : pas de finition */
   if(!sorte){ const q = Math.max(1, Math.ceil(Math.max(w, h) / 230)), W = Math.floor(w / q), H = Math.floor(h / q), J = new Float32Array(W * H * 3), U = new Uint8Array(W * H), X = V && new Uint8Array(W * H);
     for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ const o = y * W + x; let k = 0; for(let v = 0; v < q; v++) for(let u = 0; u < q; u++){ const z = (y * q + v) * w + x * q + u; if(X && V[z]) X[o] = 1; if(T[z]){ U[o] = 1; continue; } k++; J[o*3] += I[z*3]; J[o*3+1] += I[z*3+1]; J[o*3+2] += I[z*3+2]; } if(k){ J[o*3] /= k; J[o*3+1] /= k; J[o*3+2] /= k; } }
     const a = remplir(J.slice(), U, W, H, null, "simple", X), b = remplir(J.slice(), U, W, H, null, "guide", X), J0 = J.slice(), c = remplir(J, U, W, H, null, "bloc", X);
@@ -105,7 +105,7 @@ function remplir(I, T, w, h, st, sorte, V){   /* V = zones où ne jamais prendre
     for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ let n = 0, r = 0, g = 0, b = 0; for(let k = 0; k < 4; k++){ const q = (y * 2 + (k >> 1)) * a.w + x * 2 + (k & 1); if(X && a.V[q]) X[y * W + x] = 1; if(!a.T[q]){ n++; r += a.I[q*3]; g += a.I[q*3+1]; b += a.I[q*3+2]; } }
       const o = y * W + x; if(n < 4) U[o] = 1; else libres++; if(n){ J[o*3] = r / n; J[o*3+1] = g / n; J[o*3+2] = b / n; } }
     if(libres < W * H * .3) break; etages.push({ I: J, T: U, V: X, w: W, h: H }); }
-  const ec = etages.find(a => Math.max(a.w, a.h) <= 330) || etages[etages.length - 1], K = sorte === "guide" ? croquis(ec.I, ec.T, ec.w, ec.h) : null; let bilan = null, dec = null;
+  const ec = etages.find(a => Math.max(a.w, a.h) <= 330) || etages[etages.length - 1], K = KX ? KX : sorte === "guide" ? croquis(ec.I, ec.T, ec.w, ec.h) : null; let bilan = null, dec = null;
   let N = null, pw = 0, ph = 0, graine = 12345; const alea = n => { graine = (Math.imul(graine, 1103515245) + 12345) & 0x7fffffff; return Math.floor(graine / 0x80000000 * n); };
   if(sorte === "bloc"){ let e = etages.findIndex(a => Math.max(a.w, a.h) <= 115); if(e < 0) e = etages.length - 1; const a = etages[e]; dec = decale(a.I, a.T, a.w, a.h, a.V); if(!dec){ if(st) return remplir(I, T, w, h, st, "simple", V); return null; }
     while(etages.length > e + 1) etages.pop(); }
@@ -124,7 +124,7 @@ function remplir(I, T, w, h, st, sorte, V){   /* V = zones où ne jamais prendre
       for(let c = 0; c < 3; c++) Gd[q*3+c] = (K.G[o*3+c] * (1 - u) + K.G[o*3+3+c] * u) * (1 - v) + (K.G[(o+K.w)*3+c] * (1 - u) + K.G[(o+K.w)*3+3+c] * u) * v;
       Pd[q] = K.P[o]; if(U[q]){ if(!N) for(let c = 0; c < 3; c++) C[q*3+c] = Gd[q*3+c]; continue; }
       let k = 0, r = 0, g = 0, c = 0; for(let v2 = Math.max(0, y - 2); v2 <= Math.min(H - 1, y + 2); v2++) for(let u2 = Math.max(0, x - 2); u2 <= Math.min(W - 1, x + 2); u2++){ const o = v2 * W + u2; if(U[o]) continue; k++; r += C[o*3]; g += C[o*3+1]; c += C[o*3+2]; } Ad[q*3] = r / k; Ad[q*3+1] = g / k; Ad[q*3+2] = c / k; }
-    const kg = K ? POIDS[Math.min(2, e)] : 0, PT = [0, 3 * W, -3 * W, 3, -3];
+    const kg = KX ? 14 : K ? POIDS[Math.min(2, e)] : 0, PT = [0, 3 * W, -3 * W, 3, -3];
     const cib = [], src = []; for(let y = R; y < H - R; y++) for(let x = R; x < W - R; x++) { const q = y * W + x; if(dil[q]) cib.push(q); else if(!X || !X[q]) src.push(q); }
     if(!src.length || !cib.length) continue;
     const ok = q => { const x = q % W, y = (q / W) | 0; return q >= 0 && q < n && x >= R && x < W - R && y >= R && y < H - R && !dil[q] && !(X && X[q]); };
@@ -156,9 +156,9 @@ function remplir(I, T, w, h, st, sorte, V){   /* V = zones où ne jamais prendre
   return bilan;
 }
 /* le même fichier sert de fil de calcul */
-if(typeof document === "undefined") self.onmessage = e => { const { I, T, w, h, V } = e.data; remplir(I, T, w, h, (a, b) => self.postMessage({ a, b }), null, V); self.postMessage({ I }, [I.buffer]); };
-const calcul = (I, T, w, h, st, V) => new Promise((ok, ko) => { const f = new Worker(import.meta.url, { type: "module" });
-  f.onmessage = e => { if(e.data.I){ f.terminate(); ok(e.data.I); } else st && st("Effacement… " + Math.round(e.data.a / e.data.b * 100) + " %"); }; f.onerror = e => { f.terminate(); ko(new Error(e.message || "calcul interrompu")); }; f.postMessage({ I, T, w, h, V }, [I.buffer, T.buffer]); });
+if(typeof document === "undefined") self.onmessage = e => { const { I, T, w, h, V, K } = e.data; remplir(I, T, w, h, (a, b) => self.postMessage({ a, b }), K ? "guide" : null, V, K); self.postMessage({ I }, [I.buffer]); };
+const calcul = (I, T, w, h, st, V, K) => new Promise((ok, ko) => { const f = new Worker(import.meta.url, { type: "module" });
+  f.onmessage = e => { if(e.data.I){ f.terminate(); ok(e.data.I); } else st && st("Effacement… " + Math.round(e.data.a / e.data.b * 100) + " %"); }; f.onerror = e => { f.terminate(); ko(new Error(e.message || "calcul interrompu")); }; f.postMessage({ I, T, w, h, V, K }, [I.buffer, T.buffer]); });
 
 const cnv = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 /* pose les morceaux réparés sur une photo (quelle que soit sa taille) */
@@ -167,29 +167,59 @@ export function applique(src, morceaux, max){
   const q = max ? Math.min(1, Math.sqrt(max / (src.width * src.height))) : 1, c = cnv(Math.round(src.width * q), Math.round(src.height * q)), g = c.getContext("2d"); g.imageSmoothingQuality = "high";
   g.drawImage(src, 0, 0, c.width, c.height); pose(g, c.width, c.height, morceaux); return c;
 }
-/* trait = [{ x, y, r }] : positions 0-1 dans la photo, r en part de la largeur. Renvoie le morceau réparé { c, x, y, w, h }. */
-export async function efface(src, trait, morceaux, st, visages){
-  st && st("Effacement…");
-  const W = src.width, H = src.height, xs = trait.map(p => p.x * W), ys = trait.map(p => p.y * H), R = trait[0].r * W;
-  let x0 = Math.max(0, Math.min(...xs) - R), x1 = Math.min(W, Math.max(...xs) + R), y0 = Math.max(0, Math.min(...ys) - R), y1 = Math.min(H, Math.max(...ys) + R);
+/* contour de la zone à effacer, en traits (positions 0-1, r en part de la largeur) ou en masque détecté */
+const enPlace = (g, w, h, cw, ch, cx, cy) => { g.scale(w / cw, h / ch); g.translate(-cx, -cy); };
+export function boucle(trait, W, H){   /* objet entouré d'un trait fermé : l'intérieur compte aussi */
+  let l = 0; for(let i = 1; i < trait.length; i++) l += Math.hypot((trait[i].x - trait[i-1].x) * W, (trait[i].y - trait[i-1].y) * H);
+  const a = trait[0], b = trait[trait.length - 1], R = a.r * W; return trait.length > 7 && l > 9 * R && Math.hypot((a.x - b.x) * W, (a.y - b.y) * H) < Math.max(2.4 * R, l * .14);
+}
+export function peins(z, trait, W, H, k){   /* z est déjà mis à l'échelle de la photo */
+  const P = trait.map(p => [p.x * W, p.y * H]), R = trait[0].r * W; z.lineWidth = 2 * R * k; z.lineCap = z.lineJoin = "round";
+  z.beginPath(); P.forEach((p, i) => i ? z.lineTo(p[0], p[1]) : z.moveTo(p[0], p[1])); if(boucle(trait, W, H)){ z.closePath(); z.fill(); } z.stroke(); z.beginPath(); z.arc(P[0][0], P[0][1], R * k, 0, 7); z.fill();
+}
+const bornes = z => [z.x, z.y, z.x + z.w, z.y + z.h];
+/* Prépare la réparation. trait = [{ x, y, r }], zone = { c, x, y, w, h } (masque détecté, prioritaire). Renvoie { matiere, ia, mixte } : trois façons de remplir, chacune donnant un morceau { c, x, y, w, h }. */
+export function prepare(src, trait, morceaux, visages, zone){
+  const W = src.width, H = src.height, R = trait && trait.length ? trait[0].r * W : 0; let x0, x1, y0, y1;
+  if(zone){ [x0, y0, x1, y1] = bornes(zone); x0 *= W; x1 *= W; y0 *= H; y1 *= H; }
+  else { const xs = trait.map(p => p.x * W), ys = trait.map(p => p.y * H); x0 = Math.max(0, Math.min(...xs) - R); x1 = Math.min(W, Math.max(...xs) + R); y0 = Math.max(0, Math.min(...ys) - R); y1 = Math.min(H, Math.max(...ys) + R); }
   /* zone à la forme de l'objet, avec assez de décor autour pour trouver de quoi remplir */
   const bw = x1 - x0, bh = y1 - y0, mg = Math.max(1.8 * Math.min(bw, bh), .4 * Math.max(bw, bh), .06 * Math.max(W, H)), cw = Math.min(W, Math.round(bw + 2 * mg)), ch = Math.min(H, Math.round(bh + 2 * mg));
   const cx = Math.max(0, Math.min(W - cw, (x0 + x1 - cw) / 2)), cy = Math.max(0, Math.min(H - ch, (y0 + y1 - ch) / 2)), q = Math.min(1, 1200 / Math.max(cw, ch)), w = Math.round(cw * q), h = Math.round(ch * q);
+  const dessine = (g, w, h, cw, ch, cx, cy) => { g.imageSmoothingQuality = "high"; g.save(); enPlace(g, w, h, cw, ch, cx, cy); g.drawImage(src, 0, 0); pose(g, W, H, morceaux); g.restore(); };
   const c = cnv(w, h), g = c.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(src, cx, cy, cw, ch, 0, 0, w, h);
-  g.save(); g.scale(w / cw, h / ch); g.translate(-cx, -cy); pose(g, W, H, morceaux); g.restore();
-  const ligne = (t, k, flou) => { const m = cnv(w, h), z = m.getContext("2d"), P = trait.map(p => [(p.x * W - cx) * w / cw, (p.y * H - cy) * h / ch]); z.strokeStyle = z.fillStyle = t; z.lineWidth = 2 * R * q * k; z.lineCap = z.lineJoin = "round";
-    z.beginPath(); P.forEach((p, i) => i ? z.lineTo(p[0], p[1]) : z.moveTo(p[0], p[1])); z.stroke(); z.beginPath(); z.arc(P[0][0], P[0][1], R * q * k, 0, 7); z.fill();
-    if(!flou) return z.getImageData(0, 0, w, h).data;
+  g.save(); enPlace(g, w, h, cw, ch, cx, cy); pose(g, W, H, morceaux); g.restore();
+  /* épaisseur de sécurité autour d'un objet détecté : ses bords ont déteint sur le décor */
+  const ep = zone ? Math.max(4 / q, .004 * Math.max(W, H), Math.min(.09 * Math.min(bw, bh), .016 * Math.max(W, H))) : 0;
+  const masque = (w, h, cw, ch, cx, cy, k, flou) => { const m = cnv(w, h), z = m.getContext("2d", { willReadFrequently: true }); z.strokeStyle = z.fillStyle = "#fff"; z.save(); enPlace(z, w, h, cw, ch, cx, cy);
+    if(zone){ const d = ep * (k > 1.1 ? 1 : .55); for(const e of [1, .66, .33]) for(let a = 0; a < 16; a++) z.drawImage(zone.c, zone.x * W + d * e * Math.cos(a * Math.PI / 8), zone.y * H + d * e * Math.sin(a * Math.PI / 8), zone.w * W, zone.h * H); z.drawImage(zone.c, zone.x * W, zone.y * H, zone.w * W, zone.h * H); }
+    else peins(z, trait, W, H, k); z.restore();
     /* bord adouci sans « filter » (absent sur iPhone) : réduction puis agrandissement */
-    const s = cnv(Math.max(1, Math.round(w / flou)), Math.max(1, Math.round(h / flou))), y = s.getContext("2d"); y.imageSmoothingQuality = "high"; y.drawImage(m, 0, 0, s.width, s.height); z.clearRect(0, 0, w, h); z.imageSmoothingQuality = "high"; z.drawImage(s, 0, 0, w, h); return z.getImageData(0, 0, w, h).data; };
-  const d = g.getImageData(0, 0, w, h), M = ligne("#fff", 1.12, 0), n = w * h, I = new Float32Array(3 * n), T = new Uint8Array(n);
+    if(flou){ const s = cnv(Math.max(1, Math.round(w / flou)), Math.max(1, Math.round(h / flou))), y = s.getContext("2d"); y.imageSmoothingQuality = "high"; y.drawImage(m, 0, 0, s.width, s.height); z.clearRect(0, 0, w, h); z.imageSmoothingQuality = "high"; z.drawImage(s, 0, 0, w, h); }
+    return z.getImageData(0, 0, w, h).data; };
+  const d = g.getImageData(0, 0, w, h), M = masque(w, h, cw, ch, cx, cy, 1.12, 0), n = w * h, I = new Float32Array(3 * n), T = new Uint8Array(n);
   for(let i = 0; i < n; i++){ I[i*3] = d.data[i*4]; I[i*3+1] = d.data[i*4+1]; I[i*3+2] = d.data[i*4+2]; T[i] = M[i*4+3] > 40 ? 1 : 0; }
   /* ne pas recopier un œil ou une bouche dans le décor ; si la retouche est sur le visage lui-même, il reste une source */
   let V = null; (visages || []).forEach(f => { const a = Math.max(0, Math.floor((f.x * W - cx) * q)), b = Math.min(w, Math.ceil(((f.x + f.w) * W - cx) * q)), e = Math.max(0, Math.floor((f.y * H - cy) * q)), z = Math.min(h, Math.ceil(((f.y + f.h) * H - cy) * q)); if(a >= b || e >= z) return;
     let k = 0, t = 0; for(let i = 0; i < n; i++) if(T[i]){ t++; const X = i % w, Y = (i / w) | 0; if(X >= a && X < b && Y >= e && Y < z) k++; } if(k > t * .5) return;
     V = V || new Uint8Array(n); for(let Y = e; Y < z; Y++) for(let X = a; X < b; X++) V[Y * w + X] = 1; });
   if(V){ let k = 0; for(let i = 0; i < n; i++) if(!T[i] && !V[i]) k++; if(k < n * .2) V = null; }
-  const v = await calcul(I, T, w, h, st, V), A = ligne("#fff", 1.06, 5);
-  for(let i = 0; i < n; i++){ d.data[i*4] = v[i*3]; d.data[i*4+1] = v[i*3+1]; d.data[i*4+2] = v[i*3+2]; d.data[i*4+3] = A[i*4+3]; }
-  g.putImageData(d, 0, 0); return { c, x: cx / W, y: cy / H, w: cw / W, h: ch / H };
+  const A = masque(w, h, cw, ch, cx, cy, 1.06, 5), base = d.data;
+  const morceau = v => { const o = cnv(w, h), z = o.getContext("2d"), D = z.createImageData(w, h); for(let i = 0; i < n; i++){ D.data[i*4] = v[i*3]; D.data[i*4+1] = v[i*3+1]; D.data[i*4+2] = v[i*3+2]; D.data[i*4+3] = A[i*4+3]; } z.putImageData(D, 0, 0); return { c: o, x: cx / W, y: cy / H, w: cw / W, h: ch / H }; };
+  /* proposition de l'IA : fenêtre carrée de 512 points autour de l'objet, jamais agrandie au-delà du nécessaire */
+  const propositions = {};
+  async function proposition(nom, devine){
+    if(propositions[nom]) return propositions[nom]; const N = 512, L = Math.max(N, 2.3 * Math.max(bw, bh)), lw = Math.min(W, L), lh = Math.min(H, L), lx = Math.max(0, Math.min(W - lw, (x0 + x1 - lw) / 2)), ly = Math.max(0, Math.min(H - lh, (y0 + y1 - lh) / 2));
+    const a = cnv(N, N), z = a.getContext("2d", { willReadFrequently: true }); dessine(z, N, N, lw, lh, lx, ly); const D = z.getImageData(0, 0, N, N), m = masque(N, N, lw, lh, lx, ly, 1.12, 0), U = new Uint8Array(N * N); for(let i = 0; i < N * N; i++) U[i] = m[i*4+3] > 40 ? 1 : 0;
+    const r = await devine(D.data, U); for(let i = 0; i < N * N; i++) if(U[i]) for(let c = 0; c < 3; c++) D.data[i*4+c] = r[i*3+c]; z.putImageData(D, 0, 0);
+    /* remise à la taille du morceau */
+    const o = cnv(w, h), y = o.getContext("2d", { willReadFrequently: true }); y.imageSmoothingQuality = "high"; y.save(); enPlace(y, w, h, cw, ch, cx, cy); y.drawImage(a, lx, ly, lw, lh); y.restore(); const E = y.getImageData(0, 0, w, h).data, v = I.slice();
+    for(let i = 0; i < n; i++) if(T[i]) for(let c = 0; c < 3; c++) v[i*3+c] = E[i*4+c]; return propositions[nom] = { v, agr: lw / N * q };   /* agr : agrandissement subi */
+  }
+  return {
+    matiere: async st => morceau(await calcul(I.slice(), T.slice(), w, h, st, V)),
+    ia: async (nom, devine) => { const p = await proposition(nom, devine); return { ...morceau(p.v), agr: p.agr }; },
+    mixte: async (nom, devine, st) => { const p = await proposition(nom, devine), G = p.v, P = new Float32Array(n).fill(1); return morceau(await calcul(I.slice(), T.slice(), w, h, st, V, { G, P, w, h, n: 1 })); }
+  };
 }
+export const efface = (src, trait, morceaux, st, visages) => { st && st("Effacement…"); return prepare(src, trait, morceaux, visages).matiere(st); };
