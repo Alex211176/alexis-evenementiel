@@ -153,7 +153,7 @@ def regler(force=False):
     imp = L[int(ch) - 1] if ch.isdigit() and 1 <= int(ch) <= len(L) else "auto"
     fmt = format_10x15(D[0] if imp == "auto" and D else imp)
     opts = (["PageSize=" + fmt] if fmt else []) + ["fit-to-page"]
-    c = {"pw": pw, "imprimante": imp, "options": c.get("options", opts) if not force else opts, "retourner": c.get("retourner", False), "luminosite": c.get("luminosite", LUMIERE)}
+    c = {"pw": pw, "imprimante": imp, "options": c.get("options", opts) if not force else opts, "retourner": c.get("retourner", False), "luminosite": c.get("luminosite", LUMIERE), **({"decalage": c["decalage"]} if c.get("decalage") else {})}
     ecrire_json(CONF, c); os.chmod(CONF, 0o600)
     print(f"\nC'est réglé : {imp}. (Réglages gardés dans {CONF})\n")
     return c
@@ -192,13 +192,27 @@ def coupe_bandes(q):
 
 
 BORD = 14.2   # bord blanc des tirages d'art : 5 mm, en points
+# Recentrage du bord blanc, par imprimante (numéro de série) : (x, y) en mm sur la page couchée du pilote DNP.
+# +y = vers la droite d'une photo debout, vers le haut d'une photo couchée. Se remplace par la clé "decalage" du fichier de réglage.
+DECALAGES = {"DS6C84014150": (0, -0.3)}   # mesuré le 29/12/2026 : 5,3 mm à gauche, 4,7 mm à droite
 
 
-def planche(fichier, page=(288, 432), bord=False):
+def decalage(q):
+    """Recentrage de l'imprimante de cette file ; (0, 0) pour une imprimante jamais mesurée."""
+    try:
+        m = re.search(r"serial=([^&\s]+)", subprocess.run(["lpstat", "-v", q], capture_output=True, text=True).stdout)
+        x, y = {**DECALAGES, **(lire_json(CONF, {}).get("decalage") or {})}.get(m.group(1) if m else "", (0, 0))
+        return max(-3, min(3, float(x))), max(-3, min(3, float(y)))
+    except Exception as e:
+        dit(f"⚠️ recentrage ignoré ({e})"); return 0, 0
+
+
+def planche(fichier, page=(288, 432), bord=False, decal=(0, 0)):
     """Bande 2x6 : feuille 10x15 avec deux bandes identiques côte à côte. Carré : entier au milieu de la feuille
     (le pilote DNP remplit le 10x15 et couperait les bords). Renvoie (PDF, bande ?), ou None pour un 10x15 ordinaire.
     page : taille de la page du pilote en points (couchée ou debout) ; ce qui dépasse 4x6 pouces tombe hors du papier.
     bord : photo ordinaire ou carrée avec 5 mm de blanc autour (bouts à peine coupés en 3:2, photo entière pour les autres formats).
+    decal : recentrage du bord blanc en mm (voir DECALAGES), sur page couchée seulement.
     Le JPEG est posé tel quel dans un PDF, sans perte et sans bibliothèque."""
     b = Path(fichier).read_bytes(); t = taille_jpeg(b)
     if not t or not t[1] or t[2] not in (1, 3):
@@ -221,9 +235,10 @@ def planche(fichier, page=(288, 432), bord=False):
         W, H = (h, l) if tourne else (l, h)
         bw, bh = (432 - 2 * BORD, 288 - 2 * BORD) if couchee else (288 - 2 * BORD, 432 - 2 * BORD)
         petit, grand = sorted((bw / W, bh / H)); z = grand if grand / petit < 1.06 else petit
-        w, g = W * z, H * z; vw, vh = min(w, bw), min(g, bh); x, y = (page[0] - w) / 2, (page[1] - g) / 2
+        dx, dy = (v * 72 / 25.4 for v in decal) if couchee else (0, 0)
+        w, g = W * z, H * z; vw, vh = min(w, bw), min(g, bh); x, y = (page[0] - w) / 2 + dx, (page[1] - g) / 2 + dy
         pose = f"0 {g:.3f} {-w:.3f} 0 {x + w:.3f} {y:.3f}" if tourne else f"{w:.3f} 0 0 {g:.3f} {x:.3f} {y:.3f}"
-        dessin = f"q {(page[0] - vw) / 2:.3f} {(page[1] - vh) / 2:.3f} {vw:.3f} {vh:.3f} re W n {pose} cm /P Do Q\n"
+        dessin = f"q {(page[0] - vw) / 2 + dx:.3f} {(page[1] - vh) / 2 + dy:.3f} {vw:.3f} {vh:.3f} re W n {pose} cm /P Do Q\n"
     elif .95 < r < 1.05:   # carré : 4 pouces de côté, centré
         z = 288 / max(l, h); w, g = l * z, h * z
         dessin = f"q {w:.3f} 0 0 {g:.3f} {(page[0] - w) / 2:.3f} {(page[1] - g) / 2:.3f} cm /P Do Q\n"
@@ -275,10 +290,24 @@ def luminosite():
         return LUMIERE
 
 
+def a_redresser(fichier):
+    """JPEG dont le sens n'est écrit que dans l'EXIF (photo d'iPhone) : la mise en planche ne le lit pas, il faut tourner les pixels."""
+    with open(fichier, "rb") as f:
+        b = f.read(200000)
+    i = b.find(b"Exif\0\0")
+    if b[:2] != b"\xff\xd8" or i < 0:
+        return False
+    t = b[i + 6:]; e = "little" if t[:2] == b"II" else "big"; d = int.from_bytes(t[4:8], e)
+    for k in range(d + 2, d + 2 + 12 * int.from_bytes(t[d:d + 2], e), 12):
+        if int.from_bytes(t[k:k + 2], e) == 0x112:
+            return 2 <= int.from_bytes(t[k + 8:k + 10], e) <= 8
+    return False
+
+
 def eclaircir(fichier, n):
-    """Copie plus claire, pour le papier seulement (l'original n'est jamais modifié). En cas de souci, la photo part telle quelle."""
+    """Copie plus claire et remise dans le bon sens, pour le papier seulement (l'original n'est jamais modifié). En cas de souci, la photo part telle quelle."""
     import shutil
-    if not n:
+    if not n and not a_redresser(fichier):
         return fichier
     t, g = Path(tempfile.gettempdir()) / f"clair-{n}-{Path(fichier).stem[:80]}.jpg", f"{1 + n / 100:.2f}"
     t.unlink(missing_ok=True)
@@ -328,7 +357,7 @@ def imprimer(c, fichier, n, q=None, bord=False):
     try:
         if bord:
             fichier = en_jpeg(fichier)
-        coupe, page = coupe_bandes(q); pl = planche(fichier, page, bord)
+        coupe, page = coupe_bandes(q); pl = planche(fichier, page, bord, decalage(q) if bord else (0, 0))
     except Exception as e:   # au pire, la photo part telle quelle
         dit(f"⚠️ mise en planche impossible ({e})"); pl = None
     if pl:
