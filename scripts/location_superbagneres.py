@@ -59,7 +59,8 @@ aujourdhui = dt.date.today()
 # Haute saison = saison de ski de Luchon-Superbagnères, de l'ouverture à la fermeture de la
 # station, [première nuit, jour de fermeture). À mettre à jour chaque saison.
 # 2026-2027 : fermeture annoncée le 29 mars 2027 (sous réserve d'enneigement).
-HAUTE = [('2026-12-04', '2027-03-29')]
+# 2027-2028 : début fixé au 24/12/2027 ; fin provisoire fin mars 2028, à caler sur la fermeture annoncée.
+HAUTE = [('2026-12-04', '2027-03-29'), ('2027-12-24', '2028-03-27')]
 cal = ''
 an, m = aujourdhui.year, aujourdhui.month
 for _ in range(NB_MOIS):
