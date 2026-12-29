@@ -10,7 +10,7 @@ Il garde aussi une copie locale de toutes les photos photobooth des albums où l
 Lancement : double-clic sur « Impression photobooth.command » (ou python3 impression.py).
 Options : --config (refaire le réglage), --essai photo.jpg (imprimer un fichier local pour tester),
           --bord (avec --essai : tirage avec 5 mm de blanc autour, comme l'option de la galerie),
-          --luminosite 20 (tirages plus clairs, de 0 à 50, seulement sur le papier ; sans nombre : menu),
+          --luminosite (tirages plus clairs, de 0 à 50, seulement sur le papier : petit menu, imprimante par imprimante),
           --retourner (tirages tête en bas : la photo est tournée de 180°, réglage gardé ; --retourner non pour annuler).
 Python 3 seul, aucune bibliothèque à installer.
 """
@@ -21,6 +21,7 @@ from pathlib import Path
 API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec"
 CONF = Path.home() / ".impression-photobooth.json"
 LOCAL = Path.home() / "Pictures" / "Photobooth"
+REGLAGES = Path.home() / ".impression-photobooth-dnp.json"   # luminosité et centrage de chaque imprimante (aussi réglables sur la télécommande)
 JOURNAL = LOCAL / ".tirages-faits.json"   # tirages déjà imprimés : jamais deux fois, même si la réponse « fait » s'est perdue
 PAUSE, SYNC = 1.5, 60
 LUMIERE = 20 if sys.platform == "darwin" else 0   # tirages plus clairs que l'écran, +20 comme sur la borne ; le Raspberry a déjà son propre réglage dans CUPS
@@ -153,7 +154,7 @@ def regler(force=False):
     imp = L[int(ch) - 1] if ch.isdigit() and 1 <= int(ch) <= len(L) else "auto"
     fmt = format_10x15(D[0] if imp == "auto" and D else imp)
     opts = (["PageSize=" + fmt] if fmt else []) + ["fit-to-page"]
-    c = {"pw": pw, "imprimante": imp, "options": c.get("options", opts) if not force else opts, "retourner": c.get("retourner", False), "luminosite": c.get("luminosite", LUMIERE), **({"decalage": c["decalage"]} if c.get("decalage") else {})}
+    c = {"pw": pw, "imprimante": imp, "options": c.get("options", opts) if not force else opts, "retourner": c.get("retourner", False)}
     ecrire_json(CONF, c); os.chmod(CONF, 0o600)
     print(f"\nC'est réglé : {imp}. (Réglages gardés dans {CONF})\n")
     return c
@@ -192,27 +193,58 @@ def coupe_bandes(q):
 
 
 BORD = 14.2   # bord blanc des tirages d'art : 5 mm, en points
-# Recentrage du bord blanc, par imprimante (numéro de série) : (x, y) en mm sur la page couchée du pilote DNP.
-# +y = vers la droite d'une photo debout, vers le haut d'une photo couchée. Se remplace par la clé "decalage" du fichier de réglage.
-DECALAGES = {"DS6C84014150": (0, -0.3)}   # mesuré le 29/12/2026 : 5,3 mm à gauche, 4,7 mm à droite
+# Recentrage du bord blanc au départ, par imprimante (numéro de série) : (d, h) en mm, vers la droite et vers le haut de la feuille tenue debout.
+DECALAGES = {"DS6C84014150": (-0.3, 0)}   # mesuré le 29/12/2026 : 5,3 mm à gauche, 4,7 mm à droite
+CLES = {}   # file CUPS → numéro de série
 
 
-def decalage(q):
-    """Recentrage de l'imprimante de cette file ; (0, 0) pour une imprimante jamais mesurée."""
+def cle_dnp(q):
+    """Le numéro de série de l'imprimante de cette file (à défaut, le nom de la file). Sur la borne, la file CUPS a ses propres
+    corrections : la même imprimante y garde un réglage à part."""
+    if q not in CLES:
+        v = subprocess.run(["lpstat", "-v", q], capture_output=True, text=True).stdout
+        m = re.search(r"serial=([^&\s]+)", v)
+        k = re.sub(r"[^\w.-]", "", m.group(1) if m else q)[:50] + ("" if sys.platform == "darwin" else "@borne")
+        if not v:
+            return k
+        CLES[q] = k
+    return CLES[q]
+
+
+def borne_(v, a, b, defaut):
     try:
-        m = re.search(r"serial=([^&\s]+)", subprocess.run(["lpstat", "-v", q], capture_output=True, text=True).stdout)
-        x, y = {**DECALAGES, **(lire_json(CONF, {}).get("decalage") or {})}.get(m.group(1) if m else "", (0, 0))
-        return max(-3, min(3, float(x))), max(-3, min(3, float(y)))
-    except Exception as e:
-        dit(f"⚠️ recentrage ignoré ({e})"); return 0, 0
+        v = float(v)
+        return max(a, min(b, v)) if v == v else defaut
+    except (TypeError, ValueError):
+        return defaut
 
 
-def planche(fichier, page=(288, 432), bord=False, decal=(0, 0)):
+def reglage(k):
+    """{lum, d, h, le} de cette imprimante. le : moment du dernier changement (0 = valeurs de départ), le plus récent gagne."""
+    r = lire_json(REGLAGES, {}); r = r.get(k) if isinstance(r, dict) else None; r = r if isinstance(r, dict) else {}
+    d, h = DECALAGES.get(k.split("@")[0], (0, 0)) if "@" not in k else (0, 0)
+    return {"lum": int(borne_(r.get("lum"), 0, 50, LUMIERE)), "d": borne_(r.get("d"), -3, 3, d), "h": borne_(r.get("h"), -3, 3, h), "le": int(borne_(r.get("le"), 0, 9e15, 0))}
+
+
+def garder_reglages(neufs):
+    """Réglages venus de la télécommande : gardés sur l'ordinateur, donc valables aussi sans Internet."""
+    if not isinstance(neufs, dict):
+        return
+    t = lire_json(REGLAGES, {}); t = t if isinstance(t, dict) else {}; change = []
+    for k, v in neufs.items():
+        if isinstance(v, dict) and borne_(v.get("le"), 0, 9e15, 0) > reglage(k)["le"]:
+            t[k] = {x: v.get(x) for x in ("lum", "d", "h", "le")}; change += [k]
+    if change:
+        ecrire_json(REGLAGES, t)
+        dit("🎚 réglages reçus : " + ", ".join(f"{k} luminosité +{reglage(k)['lum']}" for k in change))
+
+
+def planche(fichier, page=(288, 432), bord=False, decal=(0, 0), reperes=""):
     """Bande 2x6 : feuille 10x15 avec deux bandes identiques côte à côte. Carré : entier au milieu de la feuille
     (le pilote DNP remplit le 10x15 et couperait les bords). Renvoie (PDF, bande ?), ou None pour un 10x15 ordinaire.
     page : taille de la page du pilote en points (couchée ou debout) ; ce qui dépasse 4x6 pouces tombe hors du papier.
     bord : photo ordinaire ou carrée avec 5 mm de blanc autour (bouts à peine coupés en 3:2, photo entière pour les autres formats).
-    decal : recentrage du bord blanc en mm (voir DECALAGES), sur page couchée seulement.
+    decal : recentrage du bord blanc en mm (voir DECALAGES). reperes : tirage d'essai, HAUT / GAUCHE / DROITE / BAS écrits sur la photo, et cette ligne.
     Le JPEG est posé tel quel dans un PDF, sans perte et sans bibliothèque."""
     b = Path(fichier).read_bytes(); t = taille_jpeg(b)
     if not t or not t[1] or t[2] not in (1, 3):
@@ -234,8 +266,8 @@ def planche(fichier, page=(288, 432), bord=False, decal=(0, 0)):
         tourne = (l > h) != couchee and l != h   # photo debout sur page couchée (ou l'inverse) : tournée d'un quart de tour
         W, H = (h, l) if tourne else (l, h)
         bw, bh = (432 - 2 * BORD, 288 - 2 * BORD) if couchee else (288 - 2 * BORD, 432 - 2 * BORD)
-        petit, grand = sorted((bw / W, bh / H)); z = grand if grand / petit < 1.06 else petit
-        dx, dy = (v * 72 / 25.4 for v in decal) if couchee else (0, 0)
+        petit, grand = sorted((bw / W, bh / H)); z = grand if reperes or grand / petit < 1.06 else petit   # tirage d'essai : cadre toujours rempli, pour mesurer les quatre bords
+        d, m = (v * 72 / 25.4 for v in decal); dx, dy = (-m, d) if couchee else (d, m)   # page couchée : le haut de la feuille debout est à gauche
         w, g = W * z, H * z; vw, vh = min(w, bw), min(g, bh); x, y = (page[0] - w) / 2 + dx, (page[1] - g) / 2 + dy
         pose = f"0 {g:.3f} {-w:.3f} 0 {x + w:.3f} {y:.3f}" if tourne else f"{w:.3f} 0 0 {g:.3f} {x:.3f} {y:.3f}"
         dessin = f"q {(page[0] - vw) / 2 + dx:.3f} {(page[1] - vh) / 2 + dy:.3f} {vw:.3f} {vh:.3f} re W n {pose} cm /P Do Q\n"
@@ -244,9 +276,15 @@ def planche(fichier, page=(288, 432), bord=False, decal=(0, 0)):
         dessin = f"q {w:.3f} 0 0 {g:.3f} {(page[0] - w) / 2:.3f} {(page[1] - g) / 2:.3f} cm /P Do Q\n"
     else:
         return None
-    dessin = dessin.encode()
+    if reperes:   # écrits dans le sens de la feuille tenue debout, même si la photo est couchée
+        dessin += f"q 0 1 -1 0 {page[0]:.3f} 0 cm\n" if couchee else "q\n"
+        for mot, x, y, c in (("HAUT", P / 2, G - 50, 14), ("BAS", P / 2, 40, 14), ("GAUCHE", 65, G / 2, 14), ("DROITE", P - 65, G / 2, 14), (reperes, P / 2, 70, 8)):
+            lg = len(mot) * c * .62 + 8
+            dessin += f"0 g {x - lg / 2:.2f} {y - 5:.2f} {lg:.2f} {c + 8} re f 1 g BT /F {c} Tf {x - lg / 2 + 4:.2f} {y:.2f} Td ({re.sub(r'[()]', '', mot)}) Tj ET\n"
+        dessin += "Q\n"
+    dessin = dessin.encode("cp1252", "replace")
     objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
-            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 %.2f %.2f]/Resources<</XObject<</P 5 0 R>>>>/Contents 4 0 R>>" % page,
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 %.2f %.2f]/Resources<</XObject<</P 5 0 R>>/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Courier-Bold/Encoding/WinAnsiEncoding>>>>>>/Contents 4 0 R>>" % page,
             b"<</Length %d>>stream\n" % len(dessin) + dessin + b"endstream",
             b"<</Type/XObject/Subtype/Image/Width %d/Height %d/BitsPerComponent 8/ColorSpace/%s/Filter/DCTDecode/Length %d>>stream\n"
             % (l, h, b"DeviceGray" if k == 1 else b"DeviceRGB", len(b)) + b + b"\nendstream"]
@@ -280,14 +318,6 @@ function run(a) {
   const d = $.CIContext.context.JPEGRepresentationOfImageColorSpaceOptions(f.valueForKey('outputImage'), cs, $({ kCGImageDestinationLossyCompressionQuality: 0.95 }));
   if (!d.writeToFileAtomically(a[1], true)) throw new Error('écriture');
 }"""
-
-
-def luminosite():
-    """Le réglage du moment, relu à chaque tirage : le changer ne demande pas de relancer le programme."""
-    try:
-        return max(0, min(50, int(lire_json(CONF, {}).get("luminosite", LUMIERE))))
-    except (TypeError, ValueError):
-        return LUMIERE
 
 
 def a_redresser(fichier):
@@ -327,20 +357,54 @@ def menu_luminosite():
     c = lire_json(CONF, {})
     if not c.get("pw"):
         sys.exit("Lance d'abord « Impression photobooth.command » une fois.")
-    print(f"\nLuminosité des tirages : +{luminosite()}   (0 = comme l'écran, 20 = conseillé, 50 = maximum)")
-    print("Seul le papier change : la galerie et l'écran gardent les photos telles quelles.\n")
-    ch = input("Nouvelle valeur de 0 à 50 (Entrée = ne rien changer) : ").strip().lstrip("+")
+    L = dnp_files()
+    if not L:
+        sys.exit("Aucune DNP installée sur cet ordinateur.")
+    print("\nSeul le papier change : la galerie et l'écran gardent les photos telles quelles. (Aussi sur la télécommande, carte 🖨.)\n")
+    for i, q in enumerate(L, 1):
+        print(f"  {i}. {cle_dnp(q)} : luminosité +{reglage(cle_dnp(q))['lum']}{'   ← branchée' if branchee(q) else ''}")
+    ch = input("\nQuelle imprimante ? (Entrée = " + ("la seule" if len(L) == 1 else "celle qui est branchée") + ") : ").strip()
+    q = L[int(ch) - 1] if ch.isdigit() and 1 <= int(ch) <= len(L) else L[0] if len(L) == 1 else choisir({"imprimante": "auto"})
+    if not q:
+        sys.exit("Aucune DNP branchée : relance et donne son numéro.")
+    k = cle_dnp(q); r = reglage(k)
+    ch = input(f"Luminosité de {k}, de 0 (comme l'écran) à 50, maintenant +{r['lum']} (Entrée = ne rien changer) : ").strip().lstrip("+")
     if ch.isdigit():
-        c["luminosite"] = min(50, int(ch)); ecrire_json(CONF, c); os.chmod(CONF, 0o600)
-    print(f"\nC'est réglé : +{luminosite()}, dès le prochain tirage.")
+        r.update(lum=min(50, int(ch)), le=int(time.time() * 1000)); t = lire_json(REGLAGES, {}); t[k] = r; ecrire_json(REGLAGES, t)
+    print(f"\nC'est réglé : +{reglage(k)['lum']}, dès le prochain tirage.")
     f = input("\nPour un essai papier, glisse une photo ici puis Entrée (Entrée seule = terminer) : ").strip()
     if f:
         import shlex
-        print(imprimer(c, shlex.split(f)[0], 1))
+        print(imprimer(c, shlex.split(f)[0], 1, q))
 
 
-def imprimer(c, fichier, n, q=None, bord=False):
-    fichier = eclaircir(fichier, luminosite())
+def etat_dnp():
+    """Toutes les DNP installées, leur réglage, et si elles sont branchées (pour la télécommande)."""
+    return {cle_dnp(q): {**reglage(cle_dnp(q)), "br": branchee(q) is not False} for q in dnp_files()}
+
+
+def tirage_essai(c, k):
+    """Demandé sur la télécommande : la dernière photo imprimée ressort avec bord blanc et repères, sur cette imprimante. Renvoie le réglage utilisé."""
+    q = next((x for x in dnp_files() if cle_dnp(x) == k), "")
+    if not q or branchee(q) is False:
+        raise RuntimeError("cette DNP n'est pas branchée")
+    e = etat_imprimante(q)
+    if e.startswith(("❌", "⏸")):
+        raise RuntimeError(e)
+    for f in sorted(LOCAL.glob("*/Imprimées/*.jpg"), key=lambda f: f.stat().st_mtime, reverse=True)[:60]:
+        t = taille_jpeg(f.read_bytes())
+        if t and t[1] and .5 < t[0] / t[1] < 2:   # pas une bande
+            r = reglage(k); imprimer(c, f, 1, q, True, f"{k} luminosité +{r['lum']}")
+            return r
+    raise RuntimeError("aucune photo déjà imprimée sur cet ordinateur")
+
+
+def imprimer(c, fichier, n, q=None, bord=False, reperes=""):
+    q = q or choisir(c)
+    if not q:
+        raise RuntimeError("aucune DNP sur ce Mac")
+    reg = reglage(cle_dnp(q))
+    fichier = eclaircir(fichier, reg["lum"])
     if c.get("retourner"):   # sur la borne Raspberry, la DS620 sortait le 10x15 tête en bas : on tourne la photo de 180°
         t = Path(str(fichier) + ".180.jpg")
         import shutil
@@ -350,14 +414,11 @@ def imprimer(c, fichier, n, q=None, bord=False):
             subprocess.run(["convert", str(fichier) + "[0]", "-auto-orient", "-rotate", "180", "-quality", "92", str(t)], capture_output=True)
         if t.exists():
             fichier = t
-    q = q or choisir(c)
-    if not q:
-        raise RuntimeError("aucune DNP sur ce Mac")
     n, opts, coupe = max(1, int(n)), list(c.get("options", [])), []
     try:
         if bord:
             fichier = en_jpeg(fichier)
-        coupe, page = coupe_bandes(q); pl = planche(fichier, page, bord, decalage(q) if bord else (0, 0))
+        coupe, page = coupe_bandes(q); pl = planche(fichier, page, bord, (reg["d"], reg["h"]), reperes)
     except Exception as e:   # au pire, la photo part telle quelle
         dit(f"⚠️ mise en planche impossible ({e})"); pl = None
     if pl:
@@ -501,7 +562,7 @@ def copies_locales():
 
 def boucle(c):
     fait = lire_json(JOURNAL, {})
-    derniere_relance, erreurs, vus = 0, {}, {}
+    derniere_relance, erreurs, vus, dnp, dnp_le, essai = 0, {}, {}, {}, 0, {}
     dit(f"En route. Imprimante : {c['imprimante']}{' (' + ', '.join(dnp_files()) + ')' if c['imprimante'] == 'auto' else ''}. Laisse cette fenêtre ouverte (Ctrl+C pour arrêter).")
     while True:
         q = choisir(c)
@@ -512,12 +573,29 @@ def boucle(c):
             dossier_a_imprimer(c, q, etat, vus, fait)
         except Exception as e:
             dit(f"⚠️ dossier À imprimer : {e}")
+        if time.time() - dnp_le > 5:
+            try:
+                dnp, dnp_le = etat_dnp(), time.time()
+            except Exception as e:
+                dit(f"⚠️ état des DNP : {e}")
         try:
-            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"], "bord": 1}, delai=20)
+            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"], "bord": 1, "dnp": dnp, **({"essai": essai} if essai else {})}, delai=20)
         except Exception as e:
             dit(f"⚠️ {e} (nouvel essai dans 3 s ; le dossier « À imprimer » marche sans Internet)"); time.sleep(3); continue
         if not r.get("ok"):
             dit(f"⚠️ serveur : {r.get('error')}"); time.sleep(10); continue
+        try:   # réglages et tirage d'essai de la télécommande : un souci ici ne bloque jamais les tirages
+            garder_reglages(r.get("reg"))
+            x = r.get("essai") or {}
+            if x.get("id") and x["id"] != essai.get("id"):
+                essai = {"id": x["id"], "k": x["k"]}
+                try:
+                    u = tirage_essai(c, x["k"]); essai.update(ok=True, lum=u["lum"], d=u["d"], h=u["h"]); dit(f"🎚 tirage d'essai · {x['k']}")
+                except Exception as e:
+                    essai.update(ok=False, err=str(e)[:120]); dit(f"⚠️ tirage d'essai : {e}")
+                dnp_le = 0
+        except Exception as e:
+            dit(f"⚠️ réglages : {e}")
         albums = r.get("albums") or {}
         ALBUMS.clear(); ALBUMS.update(albums)
         for j in r.get("q", []):
@@ -551,12 +629,7 @@ def boucle(c):
 
 if __name__ == "__main__":
     if "--luminosite" in sys.argv:
-        v = sys.argv[sys.argv.index("--luminosite") + 1:][:1]
-        if v and v[0].lstrip("+").isdigit() and CONF.exists():
-            c = lire_json(CONF, {}); c["luminosite"] = min(50, int(v[0].lstrip("+"))); ecrire_json(CONF, c); os.chmod(CONF, 0o600)
-            print(f"Luminosité des tirages : +{luminosite()}")
-        else:
-            menu_luminosite()
+        menu_luminosite()
         sys.exit(0)
     CONFIG = regler(force="--config" in sys.argv)
     if "--retourner" in sys.argv:

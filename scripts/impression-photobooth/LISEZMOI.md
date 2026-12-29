@@ -38,15 +38,18 @@ Le format est reconnu tout seul (photobooth, galerie, télécommande et dossier 
 ## Bord blanc (commandes de la galerie)
 Option de la commande, cochée par les clients ou par Alexis : 5 mm de blanc autour de la photo. Essai papier :
 `python3 impression.py --essai photo.jpg --bord`. Un programme pas à jour ne reçoit pas ces tirages, ils attendent en file.
-Recentrage par imprimante : -0,3 mm sur la DNP DS6C84014150 (mesuré 5,3 / 4,7 mm le 29/12/2026), rien sur l'autre tant qu'elle n'est pas mesurée. Autre valeur : clé `"decalage": {"numéro de série": [x, y]}` en mm dans le fichier de réglage (+y = vers la droite d'une photo debout).
 
 Sans Internet : dans le photobooth de l'iPhone, « 📥 Garder » → AirDrop vers le Mac, puis glisser la photo dans « À imprimer ».
 Quand Internet revient, l'iPhone envoie tout seul les photos en attente (page ouverte) ; celles déjà sorties par le dossier ne sont pas réimprimées.
 
-## Luminosité des tirages
-Le papier sort plus sombre que l'écran : chaque tirage est éclairci (+20 au départ sur le Mac), sans toucher à la photo d'origine.
-Pour changer : double-clic sur **Luminosité des tirages.command**, valeur de 0 à 50, essai papier possible. Pris en compte dès le tirage suivant.
-Sur le Raspberry, 0 au départ : la file CUPS a déjà sa propre correction.
+## Luminosité et centrage, imprimante par imprimante
+Chaque DNP est reconnue à son numéro de série et garde ses réglages (`~/.impression-photobooth-dnp.json`), valables aussi sans Internet.
+- **Télécommande → carte 🖨 → 🎚 Réglages par imprimante** : luminosité (0 = comme l'écran, +20 au départ), tirage d'essai, puis les quatre marges
+  mesurées en mm sur cet essai : la correction du bord blanc est calculée.
+- Sans Internet : double-clic sur **Luminosité des tirages.command** (luminosité seulement). Le changement le plus récent gagne.
+- Pris en compte dès le tirage suivant. Seul le papier change, jamais la photo d'origine.
+- Au départ : 0,3 mm vers la gauche sur la DS6C84014150 (mesurée le 29/12/2026), rien sur les autres. Bandes, carrés et 10x15 pleins ne sont pas recentrés.
+- Borne Raspberry : réglage à part (numéro suivi de `@borne`), 0 au départ car sa file CUPS a déjà sa correction.
 
 ## Options
 - `python3 impression.py --config` : refaire le réglage (autre imprimante, nouveau mot de passe).
