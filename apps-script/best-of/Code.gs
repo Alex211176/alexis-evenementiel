@@ -1001,10 +1001,10 @@ function putFiles_(album, req) {
     Une photo par appel ; le nom de l'invité préfixe le nom du fichier. */
 const GUEST_NAME = 'Vos photos';
 /* 📸 photos source du photobooth (prises brutes avant le montage) : onglet à part, ni à l'écran ni dans les visages par défaut */
-const PBO_NAME = 'Photobooth (originaux)';
+const PBO_NAME = 'Photobooth (originaux)', PBI_NAME = 'Photobooth IA';   // prises brutes, et versions IA seules (sans cadre) : ni à l'écran ni dans les visages, sauf réglage
 /* options d'un onglet, dans la description de son dossier (« visages=0 ecran=1 ») ; sans réglage : oui partout, sauf les originaux du photobooth */
 function tabOpt_(name, desc) {
-  const pbo = String(name || '').trim().toLowerCase() === PBO_NAME.toLowerCase(), d = String(desc || '');
+  const pbo = [PBO_NAME, PBI_NAME].some(x => x.toLowerCase() === String(name || '').trim().toLowerCase()), d = String(desc || '');
   const v = d.match(/visages\s*=\s*([01])/i), e = d.match(/[ée]cran\s*=\s*([01])/i);
   return { visages: v ? v[1] === '1' : !pbo, ecran: e ? e[1] === '1' : !pbo };
 }
@@ -1079,7 +1079,8 @@ function guestPut_(album, req) {
   const pbOrig = req.pb ? String(req.orig || '').replace(/[^\w-]/g, '').slice(0, 80) || 'x' : '';   // 🖼 version « template photobooth » faite par le téléphone de l'invité
   const pbSrc = !pbOrig && (req.pbsrc === 1 || req.pbsrc === true || /^booth-\d+\.jpe?g$/i.test(orig));   // aussi les pages restées en cache (sans pbsrc) : le nom « booth-<n>.jpg » suffit   // 📸 prise brute du photobooth (avant le montage) : onglet « Photobooth (originaux) »
   if (!pbOrig && !pbSrc && !mis && !por && !bin && !defi && rvBloque_(album)) return { ok: false, error: 'revelation' };   // ✨ avant la révélation, rien n'entre dans « Vos photos »
-  const c = CacheService.getScriptCache(), fo = pbOrig ? 'Photobooth' : pbSrc ? PBO_NAME : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME;
+  const pbIa = pbSrc && req.pbia === 1; if (pbIa && !pbOn_(album)) return { ok: false, error: 'photobooth' };   // ✨ version IA seule d'un montage validé : onglet « Photobooth IA »
+  const c = CacheService.getScriptCache(), fo = pbOrig ? 'Photobooth' : pbIa ? PBI_NAME : pbSrc ? PBO_NAME : mis ? MIS_NAME : por ? PORT_NAME : bin ? BIN_NAME : defi ? DEFI_NAME : GUEST_NAME;
   const name = (pbOrig ? 'Photobooth - ' : mis ? 'Mission - ' : por ? 'Portrait de ' + por.n + ' par ' : bin ? 'Binôme - ' : defi ? 'Défi - ' : '') + who + ' - ' + orig;
   /* ⏱ le téléphone relance un envoi sans réponse : pendant que le premier s'enregistre encore, le second attend (« encours »), jamais de double */
   const res = 'gp_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, album + '/' + fo + '/' + name, Utilities.Charset.UTF_8));
@@ -1095,7 +1096,7 @@ function guestPut_(album, req) {
     if (ic.mode !== 'off' && (dem > 0 || (pbOrig && ic.mode === 'auto'))) { c.put('impm_' + f.getId(), JSON.stringify({ nom: name, t: bytes.length }), 21600); const add = () => impAdd_(album, f.getId(), ic.libre && dem > 0 ? Math.min(dem, ic.max) : ic.nb, who); try { add(); } catch (e) { add(); } } } catch (e) { console.warn('impression', e); }
   if (!pbSrc) try { if (tabOpt_(fo, folder.getDescription()).ecran) nvAdd_(album, { id: f.getId(), v: 0, txt: 0, msg: '', k: pbOrig ? 'photobooth' : mis ? 'mission' : por ? 'portrait' : bin ? 'binome' : defi ? 'defi' : '', who: who,
     t: mis ? mis.t : defi ? String(req.defiT || '').slice(0, 120) : por ? 'Portrait de ' + por.n : binT, por: por ? por.n : '', defi: defi, table: table, orig: '', le: le }); } catch (e) { console.warn('écran', e); }
-  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: le }, pbOrig ? { pb: 1, orig: pbOrig } : {}, pbSrc ? Object.assign({ pbsrc: 1 }, req.mont ? { mont: 1 } : {}) : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
+  f.setDescription(JSON.stringify(Object.assign({ invite: who, le: le }, pbOrig ? { pb: 1, orig: pbOrig } : {}, pbSrc ? Object.assign({ pbsrc: 1 }, req.mont ? { mont: 1 } : {}, pbIa ? { pbia: 1, iaT: String(req.iaT || '').slice(0, 80) } : {}) : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
   if (defi) CacheService.getScriptCache().remove('dr_' + album);
   if (mis) CacheService.getScriptCache().remove('mr_' + album);
   CacheService.getScriptCache().remove('gl_' + album);
