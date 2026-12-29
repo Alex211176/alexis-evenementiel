@@ -2086,7 +2086,16 @@ function tirSave_(album, d) { tirFile_(album, true).setContent(JSON.stringify(d)
 const tirNb_ = l => l.reduce((a, x) => a + x.n, 0);
 /* 💶 prix du 4x6, communs à tous les albums (propriété TIR_PRIX), en centimes : pu = l'unité, pal = [[à partir de n tirages, prix de l'unité]].
    on: false = aucun prix envoyé aux clients. Le palier vaut pour tous les tirages payants ; on ne paie jamais plus que le palier suivant (19 à 0,80 € → prix de 20). Même calcul dans panier.js */
-function tirPrix_() { let p = null; try { p = JSON.parse(props_().getProperty('TIR_PRIX') || 'null'); } catch (e) {} return p || { on: false, pu: 80, pal: [[20, 60], [50, 50], [100, 40]] }; }
+function tirPrix_() { let p = null; try { p = JSON.parse(props_().getProperty('TIR_PRIX') || 'null'); } catch (e) {} p = p || { on: false, pu: 80, pal: [[20, 60], [50, 50], [100, 40]] };
+  if (!p.port) p.port = { on: false, main: true, cad: false, g: 4, emb: 40, gr: [[20, 217], [100, 384], [250, 579], [500, 799], [750, 979], [1000, 1009], [2000, 1179], [5000, 1829]] }; return p; }
+/* 📮 envoi postal suivi (France métropolitaine) : g = grammes par tirage, emb = emballage, gr = [[jusqu'à x grammes, prix]] : au départ, le moins cher de la Lettre verte suivie
+   et du Colissimo à domicile, tarifs La Poste 2027. main : remise en main propre possible ; cad : port offert quand un code promo sert. null = trop lourd.
+   L'adresse va dans une propriété du script (tiradr_<album>_<n°>), jamais dans _tirages.json, que le dossier partagé de l'album rend lisible à tous */
+const tirPoids_ = (o, n) => Math.ceil(o.g * n + o.emb);
+const tirPort_ = (o, n) => { const x = o.gr.find(y => tirPoids_(o, n) <= y[0]); return x ? x[1] : null; };
+const tirAdrCle_ = (album, no) => 'tiradr_' + album + '_' + no;
+function tirAdr_(a) { const t = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n), x = { nom: t((a || {}).nom, 80), rue: t((a || {}).rue, 120), plus: t((a || {}).plus, 120), cp: t((a || {}).cp, 5), ville: t((a || {}).ville, 80) };
+  return x.nom && x.rue && x.ville && /^(?!9[78])\d{5}$/.test(x.cp) ? x : null; }
 const tirTotal_ = (P, n) => n < 1 ? 0 : Math.min.apply(null, [[1, P.pu]].concat(P.pal).map(x => Math.max(n, x[0]) * x[1]));
 /* 🎁 codes promo : tirages déjà pris sur un code (commandes annulées exclues) et ce qu'il en reste */
 const tirCode_ = v => String(v || '').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 20);
@@ -2098,6 +2107,7 @@ function tirVue_(album, role, d) {
   out.code = d.promos.some(p => !p.act);   // il reste un code à saisir : le champ s'affiche
   const px = tirPrix_(); if (role === 'admin' || px.on) out.prix = px;
   if (role !== 'admin') return out;
+  out.cmd = d.cmd.map(c => { if (c.liv !== 'port') return c; let a = null; try { a = JSON.parse(props_().getProperty(tirAdrCle_(album, c.no)) || 'null'); } catch (e) {} return Object.assign({}, c, { adr: a }); });
   let k = props_().getProperty('TIR_NOTIF'); if (!k) { k = Utilities.getUuid().replace(/-/g, '').slice(0, 16); props_().setProperty('TIR_NOTIF', k); }
   out.notif = k; out.cle = !!props_().getProperty('ONESIGNAL_KEY');
   let vu = null; try { vu = JSON.parse(CacheService.getScriptCache().get('imp_vu') || 'null'); } catch (e) {}
@@ -2132,9 +2142,14 @@ function tirClient_(album, role, req) {
   if (nb !== Math.floor(+req.nb)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'panier changé' });   // modifié entre-temps depuis un autre téléphone : les clients revoient avant d'envoyer
   if (d.conf.stop && nb > d.promos.reduce((a, p) => a + tirReste_(d, p), 0)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'tirages offerts dépassés' });
   let aOffrir = nb; const of = []; d.promos.forEach(p => { const k = Math.min(aOffrir, tirReste_(d, p)); if (k) { of.push({ i: p.i, c: p.c, n: k }); aOffrir -= k; } });
-  const px = tirPrix_(), total = px.on ? tirTotal_(px, aOffrir) : null;   // aOffrir : ce que les codes ne couvrent pas
+  const px = tirPrix_(), O = px.port, poste = px.on && O.on && req.liv === 'port', adr = poste ? tirAdr_(req.adr) : null, port = !poste ? 0 : tirPort_(O, nb);
+  if (px.on && O.on && !O.main && !poste) return { ok: false, error: 'envoi postal seulement' };
+  if (poste && !adr) return { ok: false, error: 'adresse' };
+  if (port === null) return { ok: false, error: 'trop lourd' };
+  const portDu = O.cad && of.length ? 0 : port, total = px.on ? tirTotal_(px, aOffrir) + portDu : null;   // aOffrir : ce que les codes ne couvrent pas
   if (total !== null && total !== Math.floor(+req.prix)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'prix changé' });   // le client n'envoie jamais une commande à un prix qu'il n'a pas vu
   const c = { no: d.cmd.reduce((a, x) => Math.max(a, x.no), 0) + 1, le: stamp_(), par: role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Clients'), l: P.l, mot: P.mot, nb: nb, st: 'envoyee' }; if (P.bord) c.bord = true; if (of.length) c.of = of; if (total !== null) c.prix = total;
+  if (poste) { c.liv = 'port'; c.port = portDu; c.g = tirPoids_(O, nb); props_().setProperty(tirAdrCle_(album, c.no), JSON.stringify(adr)); }   // l'adresse d'abord : si elle ne peut pas être gardée, la commande ne part pas
   d.cmd.push(c); d.panier = { l: [], mot: '' }; tirSave_(album, d);
   tirPush_(album, c);
   return tirVue_(album, role, d);
@@ -2149,7 +2164,10 @@ function tirAdmin_(album, req) {
   if (req.action === 'tirprix') {   // 💶 prix de tous les albums ; les commandes déjà envoyées gardent le leur
     const ct = v => Math.round(+v || 0), pu = ct(req.pu), pal = (Array.isArray(req.pal) ? req.pal : []).slice(0, 6).map(x => [Math.floor(+x[0] || 0), ct(x[1])]).sort((a, b) => a[0] - b[0]);
     if (pu < 1 || pu > 10000 || pal.some((x, i) => x[0] < 2 || x[1] < 1 || x[1] >= (i ? pal[i - 1][1] : pu) || (i && x[0] === pal[i - 1][0]))) return { ok: false, error: 'prix' };
-    props_().setProperty('TIR_PRIX', JSON.stringify({ on: !!req.on, pu: pu, pal: pal })); return tirVue_(album, 'admin', d);
+    let port = tirPrix_().port; if (req.port) { const q = req.port, gr = (Array.isArray(q.gr) ? q.gr : []).slice(0, 12).map(x => [Math.floor(+x[0] || 0), ct(x[1])]).sort((a, b) => a[0] - b[0]);
+      port = { on: !!q.on, main: !!q.main, cad: !!q.cad, g: +(+q.g || 0).toFixed(2), emb: Math.floor(+q.emb || 0), gr: gr };
+      if (!(port.g > 0 && port.g < 100) || port.emb < 0 || port.emb > 5000 || !gr.length || gr.some((x, i) => x[0] < 1 || x[1] < 1 || (i && (x[0] === gr[i - 1][0] || x[1] < gr[i - 1][1])))) return { ok: false, error: 'port' }; }
+    props_().setProperty('TIR_PRIX', JSON.stringify({ on: !!req.on, pu: pu, pal: pal, port: port })); return tirVue_(album, 'admin', d);
   }
   if (req.action === 'tirpromo') {   // 🎁 créer un code, changer son nombre de tirages, le supprimer
     const p = d.promos.find(x => x.i === String(req.i || ''));
@@ -2164,6 +2182,7 @@ function tirAdmin_(album, req) {
   if (req.action === 'tirraz') {   // tout remettre à vide (commandes d'essai) ; refusé si une commande ou une photo est arrivée depuis l'affichage chez Alexis
     if (d.cmd.length !== Math.floor(+req.nc) || tirNb_(d.panier.l) !== Math.floor(+req.np)) return Object.assign(tirVue_(album, 'admin', d), { ok: false, error: 'commandes changées' });
     impQSave_(impQ_().filter(x => !(x.a === album && x.c)));
+    d.cmd.forEach(c => { if (c.liv) props_().deleteProperty(tirAdrCle_(album, c.no)); });
     d.cmd = []; d.panier = { l: [], mot: '' }; d.promos.forEach(p => { delete p.act; delete p.par; }); tirSave_(album, d); tirPompe_(); return tirVue_(album, 'admin', d);
   }
   const c = d.cmd.find(x => x.no === +req.no); if (!c) return { ok: false, error: 'commande' };
@@ -2182,7 +2201,7 @@ function tirAdmin_(album, req) {
     if (c.st === 'impression') return tirVue_(album, 'admin', d);
     c.l.forEach(x => { if (x.s !== 'ok') { delete x.s; delete x.j; } });   // reprise : seulement ce qui n'est pas encore sorti
   } else { const J = c.l.filter(x => x.s === 'file').map(x => x.j); if (J.length) impQSave_(impQ_().filter(x => J.indexOf(x.j) < 0)); c.l.forEach(x => { if (x.s === 'file') { delete x.s; delete x.j; } }); }
-  c.st = st; tirSave_(album, d);
+  c.st = st; tirSave_(album, d); if (st === 'annulee' && c.liv) props_().deleteProperty(tirAdrCle_(album, c.no));
   if (st === 'impression') { const T = tirAlbums_(); if (T.indexOf(album) < 0) { T.push(album); props_().setProperty('TIRQ', JSON.stringify(T)); } }
   tirPompe_(); return tirVue_(album, 'admin', tirData_(album));
 }
