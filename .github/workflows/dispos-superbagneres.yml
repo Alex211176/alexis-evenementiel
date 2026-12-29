@@ -1,0 +1,40 @@
+name: Disponibilités Superbagnères
+
+# Relit l'agenda Google « Superbagnères » et met à jour le calendrier de
+# docs/location-superbagneres/. Seules les dates sont publiées.
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # toutes les 3 heures
+  workflow_dispatch:          # bouton « Run workflow » pour forcer une mise à jour
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dispos-superbagneres
+  cancel-in-progress: false
+
+jobs:
+  maj:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Générer la page depuis l'agenda
+        env:
+          SUPERBAGNERES_ICS: ${{ secrets.SUPERBAGNERES_ICS }}
+          TZ: Europe/Paris
+        run: python scripts/location_superbagneres.py
+      - name: Publier si le calendrier a changé
+        run: |
+          if git diff --quiet -- docs/location-superbagneres; then
+            echo "Aucun changement"; exit 0
+          fi
+          git config user.name "Disponibilités Superbagnères"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/location-superbagneres
+          git commit -m "Superbagnères : disponibilités mises à jour depuis l'agenda"
+          git pull --rebase origin main
+          git push origin HEAD:main
