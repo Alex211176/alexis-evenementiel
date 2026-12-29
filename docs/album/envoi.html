@@ -1058,7 +1058,8 @@ function pbVeille(on){ try{ if(on && !PB.lock && navigator.wakeLock) navigator.w
 const pbApp = () => !!(navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
 /* 💡 sur iPhone dans Safari : rappel discret pour passer en plein écran (une fois par ouverture du photobooth, disparaît seul) */
 function pbAstuce(){
-  if(!/iPhone|iPod/.test(navigator.userAgent) || pbApp() || $("pbA")) return;
+  const ipad = P.get("verrou") === "1" && (/iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));   // iPad laissé aux invités, ouvert dans Safari
+  if(!(/iPhone|iPod/.test(navigator.userAgent) || ipad) || pbApp() || $("pbA")) return;
   const a = document.createElement("div"); a.id = "pbA";
   a.innerHTML = `📲 <b>Plein écran :</b> touchez <b>Partager</b> (carré avec une flèche) puis <b>« Sur l'écran d'accueil »</b>, et ouvrez la nouvelle icône. <span aria-hidden="true">✕</span>`;
   a.onclick = () => a.remove(); $("pbm").appendChild(a); setTimeout(() => a.remove(), 15000);
@@ -1112,6 +1113,7 @@ function pbMode(id){
     }
     #pbA{position:absolute;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:3;width:max-content;max-width:min(92vw,520px);background:rgba(255,255,255,.95);color:#1b1d1c;border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.4);cursor:pointer}
     #pbm.verrou #pbQ,#pbm.verrou [data-q]{display:none!important}
+    #pbm.verrou #pbSv,#pbm.verrou #pbHs{display:none!important}   /* « Garder » ouvre le menu de partage de l'iPad (Messages, Mail…) : une sortie pour les invités */
     #pbV{position:absolute;left:0;top:0;width:70px;height:70px;z-index:4;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
     #pbm .dn{padding:3px;line-height:0;overflow:hidden;order:4} #pbm .dn img{height:54px;width:auto;max-width:100%;border-radius:6px;object-fit:cover}
     #pbm .fh{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:64px;border:0;border-radius:14px;background:rgba(0,0,0,.55);color:#fff;font-size:36px;line-height:1;padding:0;cursor:pointer;touch-action:manipulation}
@@ -1135,7 +1137,7 @@ function pbMode(id){
   if(!PB.bin) pbAstuce(); pbVidLoad();
 }
 /* plein écran quand le navigateur le permet (iPad, Android) ; sur iPhone : « Sur l'écran d'accueil » ouvre la page sans barres */
-function pbPlein(){ const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if(!f || document.fullscreenElement || document.webkitFullscreenElement) return; try{ const r = f.call(d); if(r && r.catch) r.catch(() => {}); }catch(e){} }
+function pbPlein(){ const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if(!f || (P.get("verrou") === "1" && pbApp()) /* icône verrouillée : déjà sans barres ; le ✕ du plein écran de l'iPad couvrirait la sortie cachée */ || document.fullscreenElement || document.webkitFullscreenElement) return; try{ const r = f.call(d); if(r && r.catch) r.catch(() => {}); }catch(e){} }
 /* ⇄ boutons à gauche ou à droite (paysage), mémorisé sur ce téléphone */
 const pbCote = () => { const o = $("pbm"), g = !o.classList.contains("gauche"); o.classList.toggle("gauche", g); store.set("pb_cote", g ? "g" : "d"); };
 /* écran 1 : le choix du cadre (on y revient après chaque série) */
