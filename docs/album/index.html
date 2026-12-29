@@ -246,6 +246,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="boFcGo">Analyser les photos</button><button type="button" class="btn" id="boFcLs">Selfies des invités</button></div>
       <p id="boFcSt" style="font-size:13px;margin:8px 0 0"></p><div id="boFcList"></div></div>
     </details>
+    <details class="sec" id="boCou"><summary>💌 Courrier aux clients <small style="opacity:.6">🔒 visible par toi seul</small></summary></details>
     <details class="sec" id="boOng"><summary>🗂 Onglets : écran et visages <small style="opacity:.6">🔒 visible par toi seul</small></summary><div style="margin-top:10px">
       <p style="font-size:13px;margin:0 0 8px;opacity:.8">Pour chaque onglet : 📺 ses photos passent sur l'écran en direct, 🙂 elles sont analysées pour la recherche par visage (invités, Photos oubliées). « Photobooth (originaux) » (les prises brutes, avant le montage) est décoché par défaut.</p>
       <div id="boOngL"></div><div id="boOngMv"></div><p id="boOngSt" style="font-size:13px;margin:6px 0 0"></p></div></details>
@@ -1566,7 +1567,7 @@ async function boLogin(pw, quiet){
   if(j.role === "admin" && window.__iso && Date.parse(window.__iso) > Date.now() - 864e5) boCall({ action: "evtget", pw: BO.pw }).then(r => {
     if(r.ok && !r.evt){ const t = new Date(window.__iso + "T08:00"); t.setDate(t.getDate() + 1);
       boCall({ action: "evtset", pw: BO.pw, from: new Date(window.__iso + "T12:00").toISOString(), to: t.toISOString() }).catch(() => {}); } }).catch(() => {});
-  rawsLoad();
+  BO.rawsP = rawsLoad();
   return true;
 }
 /* négatifs réservés : ajoutés à l'album après la connexion (dossier absent des listes publiques) */
@@ -1624,6 +1625,8 @@ window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, 
   bestSet: () => sets.find(x => x.best), voirDansGrille: () => rerenderKeep(), escD: t => escD(t), osTir: async k => { const O = await osCharger();
     if(!O.Notifications.isPushSupported()) throw new Error("ce navigateur ne gère pas les notifications"); await O.Notifications.requestPermission(); if(!O.Notifications.permission) throw new Error("notifications refusées dans les réglages du téléphone");
     await O.User.PushSubscription.optIn(); await O.User.addTags({ tir: k }); },
+  /* 💌 courrier.js : onglets tels que les clients les voient, date de fin, chat clôturé */
+  onglets: () => sets.concat(HIDDEN_SETS), valid: () => VALID, chatOff: () => CH.off,
   curSetName: () => sets[cur] ? sets[cur].name : "",
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || RAWREJ.get(b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
@@ -2476,6 +2479,7 @@ function boInit(){
   $("boCfg").querySelectorAll("[data-set]").forEach(i => i.addEventListener("change", async () => { const k = i.dataset.set, v = i.checked; BO.settings = Object.assign({ autoOpen: true }, BO.settings, { [k]: v });
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
     catch(e){ i.checked = !v; BO.settings[k] = !v; $("boCfgSt").textContent = "Enregistrement impossible (" + boErr(e) + ")."; } }));
+  $("boCou").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./courrier.js?v=1"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Le courrier n'a pas pu s'ouvrir."); } });
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe client enregistré : " + np; $("boNew").value = ""; }
@@ -2612,6 +2616,6 @@ start();
 }
 </script>
 <script src="template.js?v=3"></script>
-<script src="panier.js?v=6"></script>
+<script src="panier.js?v=7"></script>
 </body>
 </html>

@@ -307,6 +307,12 @@ function reglages(){
     if(/iP(hone|ad|od)/.test(navigator.userAgent) && !(matchMedia("(display-mode: standalone)").matches || navigator.standalone)) return st("Sur iPhone : ajoute d'abord l'album à l'écran d'accueil, ouvre-le depuis son icône, puis touche 🔔.");
     st("…"); try{ if(!T.d.cle) throw new Error("clé OneSignal à enregistrer dans « Notifications du chat »"); await A.osTir(T.d.notif); try{ localStorage.setItem("tir_notif", "1"); }catch(e){} st("✓ Tu seras prévenu ici des commandes de tous tes albums."); }catch(e){ st("Impossible : " + (e.message || e)); } };
 }
-const TIR = window.TIR = { ICO, sync, bouton, ok: p => ouvert() && imprimable(p), nb, touche, lbUpd: null };
+/* 💌 pour courrier.js : ce que les clients auront dans leur panier (codes encore à saisir, offerts restants, tarif et envoi s'ils sont montrés) */
+async function courrier(){
+  await charge(); if(!T.d || !T.d.promos) throw new Error("panier illisible");
+  const P = prixOn() ? T.d.prix : null, o = P && P.port && P.port.on ? P.port : null;
+  return { on: T.d.conf.on, stop: !!T.d.conf.stop, codes: T.d.promos.filter(p => !p.act).map(p => ({ c: p.c, n: p.n })), reste: restants(), tarif: P ? tarif(P) : "", poste: !!o, main: !!(o && o.main) };
+}
+const TIR = window.TIR = { ICO, courrier, sync, bouton, ok: p => ouvert() && imprimable(p), nb, touche, lbUpd: null };
 sync();
 })();
