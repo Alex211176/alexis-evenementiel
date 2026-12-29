@@ -18,7 +18,10 @@ const cadeau = c => { const o = deOf(c); return o ? ` · 🎁 ${o >= c.nb ? (c.n
 /* 💶 prix en centimes ; même calcul que tirTotal_ côté service. Tant qu'Alexis ne les a pas ouverts, personne n'en voit en vue Clients */
 const prixOn = () => !!(T.d.prix && T.d.prix.on), total = (P, n) => n < 1 ? 0 : Math.min(...[[1, P.pu], ...P.pal].map(x => Math.max(n, x[0]) * x[1]));
 const eur = c => (c / 100).toLocaleString("fr-FR", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }) + " €";
-const du = c => c.prix === undefined ? "" : c.prix ? ` · ${eur(c.prix)} à régler` : " · rien à régler";
+const du = c => (c.liv ? ` · 📮 envoi postal${c.port ? ` (port ${eur(c.port)})` : " (port offert)"}` : "") + (c.prix === undefined ? "" : c.prix ? ` · ${eur(c.prix)} à régler` : " · rien à régler");
+/* 📮 envoi postal : même calcul que tirPort_ côté service ; null = trop lourd */
+const poids = (o, n) => Math.ceil(o.g * n + o.emb), port = (o, n) => { const x = o.gr.find(y => poids(o, n) <= y[0]); return x ? x[1] : null; };
+const etat = c => c.liv && c.st === "remise" ? "Expédiée" : ETAT[c.st];
 const nbL = l => l.reduce((a, x) => a + x.n, 0);
 const ETAT = { envoyee: "Envoyée", impression: "En cours d'impression", imprimee: "Imprimée", remise: "Remise", annulee: "Annulée" };
 
@@ -94,6 +97,7 @@ const css = document.createElement("style"); css.textContent = `
 #tirm .of{border:1px solid #d9b45a;background:rgba(242,193,78,.14);border-radius:12px;padding:12px 14px;display:grid;gap:8px}
 #tirm .of i{display:block;height:6px;border-radius:9px;background:rgba(128,128,128,.25);overflow:hidden}#tirm .of i::before{content:"";display:block;height:100%;width:var(--p);background:#e0a92e}
 #tirm .px>div{display:flex;justify-content:space-between;gap:12px}
+#tirm .ad{font:inherit;font-size:16px;width:100%;min-height:44px;box-sizing:border-box;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--ink)}
 #tirm .ch{display:flex;gap:8px}#tirm .ch label{flex:1;min-width:0;font-size:13px;color:var(--soft)}
 #tirm .ch input{font:inherit;font-size:16px;width:100%;min-height:44px;box-sizing:border-box;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--ink)}#tirm .cd{text-transform:uppercase}#tirm .cd::placeholder{text-transform:none}
 #tirm .er{color:#c0392b;margin:0;font-size:14px}`;
@@ -136,18 +140,25 @@ function ouvre(){
 }
 function rangee(l, droite, plus, bord){ const p = photo(l); return `<div class="tl"><span class="im"><img alt="" loading="lazy" class="${l.bw ? "nb" : ""}${bord ? " bd" : ""}" ${p ? `src="${esc(A.thumb(p.id, 300))}"` : ""}></span><div>4x6<small>${p ? coupe(p, bord) : "photo retirée de l'album"}${l.bw ? " · noir et blanc" : ""}</small>${plus || ""}</div>${droite}</div>`; }
 
+/* 📮 remise par Alexis ou envoi postal ; l'adresse n'est demandée que pour un envoi, gardée ici le temps de la page, et montrée à Alexis seul */
+const ADR = [["nom", "Nom et prénom", "name", 80], ["rue", "Numéro et rue", "address-line1", 120], ["plus", "Complément (facultatif)", "address-line2", 120], ["cp", "Code postal", "postal-code", 5], ["ville", "Ville", "address-level2", 80]];
+const livraison = (o, poste, pb, pd) => `<div class="cm"><b>Comment recevoir vos tirages</b>
+  ${o.main ? `<label class="ck"><input type="radio" name="tliv" value="main" ${poste ? "" : "checked"}> <span>Remis par Alexis<small>Gratuit</small></span></label>` : ""}
+  <label class="ck"><input type="radio" name="tliv" value="port" ${poste ? "checked" : ""}> <span>Envoi postal suivi<small>${pb === null ? "Commande trop lourde pour un envoi" : pd ? eur(pd) + " pour cette commande" : "Offert"}</small></span></label>
+  ${poste ? ADR.map(a => `<input class="ad" data-ad="${a[0]}" type="text" ${a[0] === "cp" ? 'inputmode="numeric"' : ""} autocomplete="${a[2]}" maxlength="${a[3]}" placeholder="${a[1]}" aria-label="${a[1]}">`).join("") + "<small>France métropolitaine. Votre adresse sert seulement à cet envoi, Alexis est le seul à la voir.</small>" : ""}</div>`;
+const adrBonne = a => !!(a.nom || "").trim() && !!(a.rue || "").trim() && !!(a.ville || "").trim() && /^(?!9[78])\d{5}$/.test((a.cp || "").trim());
 const tarif = P => `Tirage 4x6 : ${eur(P.pu)} l'unité${P.pal.map(x => `, ${eur(x[1])} à partir de ${x[0]}`).join("")}.`;
 function vueClient(f){
   const L = T.d.panier.l, n = nbL(L), ta = f.querySelector("textarea"), mot = ta ? ta.value : T.d.panier.mot;
-  const c0 = f.querySelector("[data-cd]"), saisi = c0 ? c0.value : "", O = offerts(), R = restants(), stop = !!T.d.conf.stop, trop = stop && n > R, P = prixOn() && !(stop && !O) ? T.d.prix : null, pay = Math.max(0, n - R), aSaisir = T.d.promos && T.d.promos.some(p => !p.act) || T.d.code;
+  const c0 = f.querySelector("[data-cd]"), saisi = c0 ? c0.value : "", O = offerts(), R = restants(), stop = !!T.d.conf.stop, trop = stop && n > R, P = prixOn() && !(stop && !O) ? T.d.prix : null, pay = Math.max(0, n - R), op = P && P.port && P.port.on ? P.port : null, poste = !!op && (!op.main || T.liv === "port"), pb = op && n ? port(op, n) : 0, pd = op && op.cad && R ? 0 : pb, du1 = P ? total(P, pay) + (poste ? pd : 0) : 0, aSaisir = T.d.promos && T.d.promos.some(p => !p.act) || T.d.code;
   const b = A.bestSet(), bo = b ? b.photos.filter(imprimable).map(p => ({ p, bw: BO.bw.has(p.id) && !A.CP.has(p.id), n: 1 })).filter(x => !ligne(x.p.id, x.bw)) : [], place = T.d.max - n;
   f.innerHTML = `<h3>Mes tirages</h3>
     ${O ? `<div class="of"><div>🎁 <b>${O} tirage${s_(O)} offert${s_(O)} par Alexis</b><small>${R ? `Il vous en reste ${R}${n ? `, dont ${Math.min(n, R)} dans ce panier` : ""}` : "Tous utilisés"}</small></div><i style="--p:${Math.min(100, Math.round((O - R + Math.min(n, R)) / O * 100))}%"></i></div>` : ""}
     ${L.length ? `<div class="li">${L.map(l => rangee(l, pm(cle(l.id, l.bw), l.n), "", T.d.panier.bord)).join("")}</div>` : `<p>Touchez ${ICO} sur une photo pour l'ajouter. Alexis imprime votre commande et vous la remet.</p>${P && !stop ? `<p>${tarif(P)}</p>` : ""}`}
     ${bo.length ? `<button type="button" class="btn" data-bo ${bo.length > place ? "disabled" : ""}>＋ Tout le Best of (${bo.length} photo${s_(bo.length)})</button>${bo.length > place ? `<p>Le Best of dépasse la limite de ${T.d.max} tirages par commande.</p>` : ""}` : ""}
     ${aSaisir ? `<div class="ch"><input class="cd" data-cd type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code promo" aria-label="Code promo"><button type="button" class="btn" data-cv>Valider</button></div>${T.er ? `<p class="er" role="alert">${esc(T.er)}</p>` : ""}` : ""}
-    ${L.length ? `<p>${n} tirage${s_(n)} 4x6 (10x15 cm)${O && n > R && !stop && !P ? `<br>${R ? `${R} offert${s_(R)} et ${n - R}` : n} au-delà de votre cadeau : Alexis verra avec vous.` : ""}</p>${P && !trop ? `<div class="of px">${R && O ? `<div><span>🎁 ${Math.min(n, R)} offert${s_(Math.min(n, R))}</span><span>0 €</span></div>` : ""}${pay ? `<div><span>${pay} tirage${s_(pay)} à ${eur(total(P, pay) / pay)}</span><span>${eur(total(P, pay))}</span></div>` : ""}<div><b>Total</b><b>${eur(total(P, pay))}</b></div>${pay ? `<small>À régler à Alexis, rien à payer ici.</small>` : ""}</div>` : ""}${P && !stop ? `<small>${tarif(P)}</small>` : ""}${trop ? `<p class="er">${R ? `Il vous reste ${R} tirage${s_(R)} offert${s_(R)} : retirez-en ${n - R} pour envoyer.` : O ? "Vos tirages offerts sont tous utilisés." : "Saisissez votre code promo pour envoyer la commande."}</p>` : ""}<label class="ck"><input type="checkbox" data-b ${T.d.panier.bord ? "checked" : ""}> <span>Bord blanc autour des photos<small>Style tirage d'art, pour toute la commande</small></span></label><textarea rows="2" maxlength="600" placeholder="Un mot pour Alexis" aria-label="Un mot pour Alexis"></textarea><button type="button" class="btn go" data-go ${trop ? "disabled" : ""}>Envoyer à Alexis</button>` : ""}
-    ${T.d.cmd.length ? `<b>Vos commandes</b>${T.d.cmd.slice().reverse().map(c => `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b><small>${c.nb} tirage${s_(c.nb)}${c.bord ? " · bord blanc" : ""}${c.st === "annulee" ? "" : cadeau(c) + du(c)} · ${date(c.le)}</small></div></div>`).join("")}` : ""}
+    ${L.length ? `<p>${n} tirage${s_(n)} 4x6 (10x15 cm)${O && n > R && !stop && !P ? `<br>${R ? `${R} offert${s_(R)} et ${n - R}` : n} au-delà de votre cadeau : Alexis verra avec vous.` : ""}</p>${P && !trop ? `<div class="of px">${R && O ? `<div><span>🎁 ${Math.min(n, R)} offert${s_(Math.min(n, R))}</span><span>0 €</span></div>` : ""}${pay ? `<div><span>${pay} tirage${s_(pay)} à ${eur(total(P, pay) / pay)}</span><span>${eur(total(P, pay))}</span></div>` : ""}${poste ? `<div><span>📮 Envoi suivi</span><span>${pb === null ? "indisponible" : pd ? eur(pd) : "offert"}</span></div>` : ""}<div><b>Total</b><b>${eur(du1)}</b></div>${du1 ? `<small>À régler à Alexis, rien à payer ici.</small>` : ""}</div>` : ""}${P && !stop ? `<small>${tarif(P)}</small>` : ""}${op ? livraison(op, poste, pb, pd) : ""}${trop ? `<p class="er">${R ? `Il vous reste ${R} tirage${s_(R)} offert${s_(R)} : retirez-en ${n - R} pour envoyer.` : O ? "Vos tirages offerts sont tous utilisés." : "Saisissez votre code promo pour envoyer la commande."}</p>` : ""}<label class="ck"><input type="checkbox" data-b ${T.d.panier.bord ? "checked" : ""}> <span>Bord blanc autour des photos<small>Style tirage d'art, pour toute la commande</small></span></label><textarea rows="2" maxlength="600" placeholder="Un mot pour Alexis" aria-label="Un mot pour Alexis"></textarea><button type="button" class="btn go" data-go ${trop ? "disabled" : ""}>Envoyer à Alexis</button>` : ""}
+    ${T.d.cmd.length ? `<b>Vos commandes</b>${T.d.cmd.slice().reverse().map(c => `<div class="cm"><div>Commande ${c.no} · <b>${etat(c)}</b><small>${c.nb} tirage${s_(c.nb)}${c.bord ? " · bord blanc" : ""}${c.st === "annulee" ? "" : cadeau(c) + du(c)} · ${date(c.le)}</small></div></div>`).join("")}` : ""}
     <div class="row"><button type="button" class="btn" data-x>Fermer</button></div>`;
   relie(f); const t2 = f.querySelector("textarea"); if(t2){ t2.value = mot; t2.onchange = () => { T.d.panier.mot = T.mot = t2.value; vide().catch(() => {}); }; }
   const bd = f.querySelector("[data-b]"); if(bd) bd.onchange = () => { T.d.panier.bord = T.bord = bd.checked; maj(); vide().catch(() => {}); };
@@ -158,13 +169,18 @@ function vueClient(f){
       T.envoi = false; maj(); T.er = ""; };
     cv.onclick = va; cd.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); va(); } }; }
   const bb = f.querySelector("[data-bo]"); if(bb) bb.onclick = () => pose(bo);
+  T.adr = T.adr || {}; f.querySelectorAll("[name=tliv]").forEach(i => i.onchange = () => { T.liv = i.value; dessine(); });
+  f.querySelectorAll("[data-ad]").forEach(i => { i.value = T.adr[i.dataset.ad] || ""; i.oninput = () => { T.adr[i.dataset.ad] = i.value; }; });
   const go = f.querySelector("[data-go]"); if(go) go.onclick = async () => {
-    const m = t2.value; const px = prixOn() ? total(T.d.prix, pay) : undefined;
+    if(poste && pb === null) return alert("Cette commande est trop lourde pour un envoi postal : retirez des tirages ou voyez avec Alexis.");
+    if(poste && !adrBonne(T.adr)) return alert("Complétez votre adresse : nom, rue, code postal de France métropolitaine et ville.");
+    const m = t2.value; const px = !prixOn() ? undefined : P ? du1 : 0;
     if(!confirm(`Envoyer ${n} tirage${s_(n)} à Alexis${px === undefined ? "" : px ? ` pour ${eur(px)}` : ", sans rien à régler"} ?`)) return;
     go.disabled = true; go.textContent = "Envoi…"; T.envoi = true;
-    try{ await vide(true); prend(await A.boSend({ action: "tirenv", nb: n, mot: m, prix: px })); T.envoi = false; maj(); if(T.m) T.m.querySelector("h3").insertAdjacentHTML("afterend", '<p class="ok">✓ Votre commande est envoyée à Alexis.</p>'); }
+    try{ await vide(true); prend(await A.boSend({ action: "tirenv", nb: n, mot: m, prix: px, ...(poste ? { liv: "port", adr: T.adr } : {}) })); T.envoi = false; maj(); if(T.m) T.m.querySelector("h3").insertAdjacentHTML("afterend", '<p class="ok">✓ Votre commande est envoyée à Alexis.</p>'); }
     catch(e){ T.envoi = false; const c = e.message === "panier changé", q = e.message === "tirages offerts dépassés", pc = e.message === "prix changé"; try{ await charge(); }catch(x){} maj(); alert(pc ? "Le total a changé entre-temps : votre commande n'est pas partie. Vérifiez-le puis renvoyez-la." : q ? "Cette commande dépasse vos tirages offerts : elle n'est pas partie." : c ? "Le panier a changé entre-temps, peut-être depuis un autre téléphone. Vérifiez-le puis renvoyez-le." : "La commande n'est peut-être pas partie (" + A.boErr(e) + "). Regardez la liste de vos commandes avant de la renvoyer."); } };
 }
+const adrTxt = a => [a.nom, a.rue, a.plus, a.cp + " " + a.ville].filter(Boolean).join("\n");
 const date = le => { const m = /^(\d+)-(\d+)-(\d+) (\d+)h(\d+)/.exec(le || ""); return m ? `${m[3]}/${m[2]} à ${m[4]}h${m[5]}` : ""; };
 const macTxt = () => { const m = T.d.mac; return !m || m.s > 60 ? "⚠️ Le programme d'impression du Mac ne répond pas. Les tirages attendront qu'il soit ouvert." : esc(m.etat) + (!m.bord && T.d.cmd.some(c => c.bord && /envoyee|impression/.test(c.st)) ? "<br>⚠️ Le programme du Mac doit être mis à jour pour le bord blanc : ces tirages l'attendront." : ""); };
 function vueAlexis(f){
@@ -172,19 +188,21 @@ function vueAlexis(f){
   const ouvertes = new Set([...f.querySelectorAll("details[open]")].map(d => d.dataset.no));
   f.innerHTML = `<h3>Commandes de tirages</h3>${C.length ? `<p>${macTxt()}</p>` : "<p>Aucune commande pour l'instant.</p>"}
     ${C.map(c => { const ok = nbL(c.l.filter(l => l.s === "ok")), nbw = c.l.filter(l => l.bw).length;
-      return `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b>${c.st === "impression" ? ` ${ok}/${c.nb}` : ""}<small>${esc(c.par)} · ${date(c.le)} · ${c.nb} tirage${s_(c.nb)} 4x6${c.bord ? " · bord blanc" : ""}${c.st === "annulee" ? "" : cadeau(c) + du(c)}</small></div>
+      return `<div class="cm"><div>Commande ${c.no} · <b>${etat(c)}</b>${c.st === "impression" ? ` ${ok}/${c.nb}` : ""}<small>${esc(c.par)} · ${date(c.le)} · ${c.nb} tirage${s_(c.nb)} 4x6${c.bord ? " · bord blanc" : ""}${c.st === "annulee" ? "" : cadeau(c) + du(c)}</small></div>
       ${c.mot ? `<p>« ${esc(c.mot)} »</p>` : ""}
+      ${c.liv && c.st !== "annulee" ? `<div class="of"><div style="white-space:pre-line">${c.adr ? esc(adrTxt(c.adr)) : "Adresse indisponible"}</div><small>Environ ${c.g} g</small>${c.adr ? `<button type="button" class="btn" data-ca="${c.no}">Copier l'adresse</button>` : ""}</div>` : ""}
       <details data-no="${c.no}" ${ouvertes.has(String(c.no)) ? "open" : ""}><summary>Voir les photos</summary><div class="li">${c.l.map(l => rangee(l, `<b>× ${l.n}</b>`, l.s ? `<small>${S[l.s]}</small>` : "", c.bord)).join("")}</div></details>
       ${nbw && c.st !== "annulee" ? `<small>${nbw} photo${s_(nbw)} en noir et blanc : la version N&amp;B sera créée dans l'album avant l'impression.</small>` : ""}
       ${c.st === "envoyee" ? `<label class="ck"><input type="checkbox" data-bc="${c.no}" ${c.bord ? "checked" : ""}> <span>Bord blanc autour des photos</span></label>` : ""}
       <div class="row" style="justify-content:flex-start">
       ${c.st === "envoyee" || (c.st === "imprimee" && c.l.some(l => l.s !== "ok")) ? `<button type="button" class="btn go" data-a="impression" data-no="${c.no}">🖨 ${c.l.some(l => l.s) ? "Reprendre l'impression" : `Imprimer toute la commande (${c.nb})`}</button>` : ""}
       ${c.st === "impression" ? `<button type="button" class="btn" data-a="envoyee" data-no="${c.no}">⏸ Arrêter</button>` : ""}
-      ${c.st === "imprimee" || (c.st === "envoyee" && c.l.every(l => l.s === "ok")) ? `<button type="button" class="btn" data-a="remise" data-no="${c.no}">✓ Remise</button>` : ""}
+      ${c.st === "imprimee" || (c.st === "envoyee" && c.l.every(l => l.s === "ok")) ? `<button type="button" class="btn" data-a="remise" data-no="${c.no}">✓ ${c.liv ? "Expédiée" : "Remise"}</button>` : ""}
       ${c.st === "envoyee" ? `<button type="button" class="btn" data-a="annulee" data-no="${c.no}">Annuler</button>` : ""}</div></div>`; }).join("")}
     <div class="row">${T.d.prix ? '<button type="button" class="btn" data-px>💶 Prix</button>' : ""}${T.d.promos ? '<button type="button" class="btn" data-pr>🎁 Codes promo</button>' : ""}${C.length || T.d.panier.l.length || actifs().length ? '<button type="button" class="btn" data-z>🗑 Tout remettre à zéro</button>' : ""}<button type="button" class="btn" data-x>Fermer</button></div>`;
   const pr = f.querySelector("[data-pr]"); if(pr) pr.onclick = ouvrePromos; const bp = f.querySelector("[data-px]"); if(bp) bp.onclick = ouvrePrix;
   const z = f.querySelector("[data-z]"); if(z) z.onclick = () => raz(z);
+  f.querySelectorAll("[data-ca]").forEach(b => b.onclick = async () => { const t = adrTxt(T.d.cmd.find(c => c.no === +b.dataset.ca).adr); try{ await navigator.clipboard.writeText(t); b.textContent = "✓ Adresse copiée"; }catch(e){ prompt("Adresse à copier :", t); } });
   f.querySelectorAll("[data-bc]").forEach(i => i.onchange = async () => { i.disabled = true; T.envoi = true;
     try{ prend(await A.boSend({ action: "tirbord", no: +i.dataset.bc, on: i.checked })); }catch(e){ alert("Impossible (" + A.boErr(e) + ")."); try{ T.envoi = false; await charge(); }catch(x){} }
     T.envoi = false; maj(); });
@@ -230,21 +248,32 @@ function vuePromos(f){
 }
 /* 💶 prix des tirages, les mêmes pour tous les albums (Alexis) */
 function ouvrePrix(){
-  const f = fenetre(), P = T.d.prix, e = c => (c / 100).toFixed(2).replace(".", ","), L = [0, 1, 2].map(i => P.pal[i] || ["", ""]);
+  const f = fenetre(), P = T.d.prix, O = P.port, e = c => (c / 100).toFixed(2).replace(".", ","), L = [0, 1, 2].map(i => P.pal[i] || ["", ""]);
   f.innerHTML = `<h3>Prix des tirages 4x6</h3><p>Les mêmes pour tous tes albums. Laisse un palier vide pour ne pas t'en servir.</p>
     <div class="ch"><label>L'unité (€)<input data-pu inputmode="decimal" value="${e(P.pu)}"></label></div>
     ${L.map(x => `<div class="ch" data-l><label>À partir de<input inputmode="numeric" value="${x[0]}" placeholder="nombre"></label><label>L'unité (€)<input inputmode="decimal" value="${x[1] && e(x[1])}" placeholder="prix"></label></div>`).join("")}
     <div class="of" data-ap></div>
     <label class="ck"><input type="checkbox" data-on ${P.on ? "checked" : ""}> <span>Montrer les prix aux clients<small>Sur tous les albums où le panier est ouvert</small></span></label>
+    ${O ? `<label class="ck"><input type="checkbox" data-po ${O.on ? "checked" : ""}> <span>📮 Proposer l'envoi postal<small>Port ajouté selon le poids ; l'adresse n'est visible que de toi</small></span></label>
+    <details class="sec"><summary>Réglages de l'envoi postal</summary><div style="display:grid;gap:10px;padding-bottom:12px">
+      <label class="ck"><input type="checkbox" data-pm ${O.main ? "checked" : ""}> <span>Garder la remise en main propre, sans port</span></label>
+      <label class="ck"><input type="checkbox" data-pc ${O.cad ? "checked" : ""}> <span>Offrir le port quand un code promo sert</span></label>
+      <div class="ch"><label>Poids d'un tirage (g)<input data-pg inputmode="decimal" value="${String(O.g).replace(".", ",")}"></label><label>Emballage (g)<input data-pe inputmode="numeric" value="${O.emb}"></label></div>
+      <small>Tarifs La Poste 2027, envoi suivi le moins cher. Laisse une ligne vide pour ne pas t'en servir.</small>
+      ${O.gr.concat([["", ""]]).map(x => `<div class="ch" data-g><label>Jusqu'à (g)<input inputmode="numeric" value="${x[0]}"></label><label>Port (€)<input inputmode="decimal" value="${x[1] && e(x[1])}"></label></div>`).join("")}</div></details>` : ""}
     <button type="button" class="btn go" data-ok>Enregistrer</button><div class="row"><button type="button" class="btn" data-x>Fermer</button></div>`;
   relie(f); const ct = v => Math.round(parseFloat(String(v).replace(",", ".")) * 100), $ = k => f.querySelector(`[data-${k}]`);
   const lit = () => { const pu = ct($("pu").value), pal = []; let er = pu >= 1 && pu <= 10000 ? "" : "Indique le prix à l'unité.";
     f.querySelectorAll("[data-l]").forEach(d => { const [a, b] = [...d.querySelectorAll("input")].map(i => i.value.trim()); if(!a && !b) return; const n = +a, c = ct(b); if(!(Number.isInteger(n) && n > 1 && c >= 1)) er = er || "Un palier est incomplet."; pal.push([n, c]); });
-    pal.sort((x, y) => x[0] - y[0]); if(!er && pal.some((x, i) => x[1] >= (i ? pal[i - 1][1] : pu) || (i && x[0] === pal[i - 1][0]))) er = "Chaque palier doit coûter moins cher à l'unité que le précédent."; return { pu, pal, er }; };
-  const ap = () => { const r = lit(); $("ok").disabled = !!r.er; $("ap").innerHTML = r.er ? `<p class="er">${r.er}</p>` : `<div>${[1, 10, 20, 50, 100, 200].map(n => `${n} : <b>${eur(total(r, n))}</b>`).join(" · ")}</div><small>Un client ne paie jamais plus que le palier suivant.</small>`; };
+    pal.sort((x, y) => x[0] - y[0]); if(!er && pal.some((x, i) => x[1] >= (i ? pal[i - 1][1] : pu) || (i && x[0] === pal[i - 1][0]))) er = "Chaque palier doit coûter moins cher à l'unité que le précédent.";
+    if(!O) return { pu, pal, er }; const gr = [], q = { on: $("po").checked, main: $("pm").checked, cad: $("pc").checked, g: parseFloat($("pg").value.replace(",", ".")), emb: +$("pe").value, gr };
+    f.querySelectorAll("[data-g]").forEach(d => { const [a, b] = [...d.querySelectorAll("input")].map(i => i.value.trim()); if(!a && !b) return; if(!(Number.isInteger(+a) && +a > 0 && ct(b) >= 1)) er = er || "Une ligne du port est incomplète."; gr.push([+a, ct(b)]); });
+    gr.sort((x, y) => x[0] - y[0]); if(!er && !(q.g > 0 && q.g < 100 && Number.isInteger(q.emb) && q.emb >= 0)) er = "Vérifie le poids d'un tirage et de l'emballage.";
+    if(!er && (!gr.length || gr.some((x, i) => i && (x[0] === gr[i - 1][0] || x[1] < gr[i - 1][1])))) er = "Le port doit augmenter avec le poids."; return { pu, pal, er, port: q }; };
+  const ap = () => { const r = lit(); $("ok").disabled = !!r.er; $("ap").innerHTML = r.er ? `<p class="er">${r.er}</p>` : `<div>${[1, 10, 20, 50, 100, 200].map(n => `${n} : <b>${eur(total(r, n))}</b>`).join(" · ")}</div><small>Un client ne paie jamais plus que le palier suivant.</small>${r.port && r.port.on ? `<div>📮 ${[10, 20, 50, 100].map(n => `${n} : <b>${port(r.port, n) === null ? "trop lourd" : eur(port(r.port, n))}</b>`).join(" · ")}</div>` : ""}`; };
   f.oninput = ap; ap();
   $("ok").onclick = async b => { const r = lit(), on = $("on").checked; if(r.er) return; b = $("ok"); b.disabled = true; b.textContent = "…";
-    try{ prend(await A.boSend({ action: "tirprix", pu: r.pu, pal: r.pal, on })); b.textContent = on ? "✓ Enregistré, visible des clients" : "✓ Enregistré, caché aux clients"; }catch(x){ b.textContent = "Enregistrer"; alert("Impossible : " + A.boErr(x) + "."); } b.disabled = false; barre(); };
+    try{ prend(await A.boSend({ action: "tirprix", pu: r.pu, pal: r.pal, on, port: r.port })); b.textContent = on ? "✓ Enregistré, visible des clients" : "✓ Enregistré, caché aux clients"; }catch(x){ b.textContent = "Enregistrer"; alert("Impossible : " + A.boErr(x) + "."); } b.disabled = false; barre(); };
 }
 async function etape(c, st, b){
   if(st === "annulee" && !confirm(`Annuler la commande ${c.no} ? Les clients la verront annulée.`)) return;
