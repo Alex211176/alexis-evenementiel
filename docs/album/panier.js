@@ -1,0 +1,192 @@
+/* 🛒 Panier d'impression : les clients connectés choisissent leurs tirages, Alexis reçoit la commande et l'imprime sur la DNP.
+   Chargé après la galerie, à laquelle il parle par window.ALB. Côté service : actions tir* (apps-script/best-of/Code.gs).
+   Une seule liste par album, commune à tous les téléphones des clients. Le 4x6 est le seul format ouvert ; le 6x8 s'ajoutera
+   dans FORMATS et dans TIR_FORMATS côté service, avec le choix du cadrage. */
+(() => {
+const A = window.ALB; if(!A) return;
+const BO = A.BO, F = "4x6", EX = 10, R46 = 1.5;
+const T = { d: null, role: null, m: null, tour: 0, envoi: false };
+const esc = A.escD, s_ = n => n > 1 ? "s" : "", euros = c => (c / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+const cle = (id, bw) => id + (bw ? "|bw" : "");
+const client = () => BO.role === "couple", admin = () => BO.role === "admin";
+const nbL = l => l.reduce((a, x) => a + x.n, 0);
+const ETAT = { envoyee: "Envoyée", impression: "En cours d'impression", imprimee: "Imprimée", remise: "Remise", annulee: "Annulée" };
+
+/* la photo d'une ligne telle qu'elle est aujourd'hui (une retouche change son identifiant, pas son nom) */
+function photo(l){ const p = A.PH.get(l.id); if(p) return p; for(const q of A.PH.values()) if(q.name === l.nom && l.d && A.dossier(q.id) === l.d) return q; return null; }
+/* photos imprimables : JPEG ou PNG, ni négatif, ni bande photobooth (deux bandes par feuille, autre découpe) */
+function imprimable(p){
+  if(!p || A.isRawName(p.name) || !/^image\/(jpeg|png)$/i.test(p.mimeType || "") || String(p.id).startsWith("tmp-")) return false;
+  const [w, h] = A.dims(p); return !(w && h) || Math.max(w, h) / Math.min(w, h) <= 2.5;
+}
+/* effet du 4x6 sur la photo : le pilote remplit la feuille (3:2) ; un carré sort entier avec du blanc (impression.py) */
+function coupe(p){
+  const [w, h] = p ? A.dims(p) : [3, 2], r = Math.max(w, h) / Math.min(w, h); if(!isFinite(r)) return "";
+  if(r < 1.053) return "photo entière, bords blancs";
+  const c = Math.round((1 - Math.min(r, R46) / Math.max(r, R46)) * 100);
+  return c <= 2 ? "photo entière" : `bords coupés (${c} % ${r > R46 ? "de la longueur" : "de la largeur"})`;
+}
+
+/* ---------- état ---------- */
+function prend(j){ T.d = { conf: j.conf, panier: j.panier, cmd: j.cmd || [], offerts: j.offerts || 0, notif: j.notif, cle: j.cle, mac: j.mac }; }
+async function charge(){
+  const role = BO.role, tour = ++T.tour, j = await A.boCall({ action: "tirget", pw: BO.pw });
+  if(tour !== T.tour || role !== BO.role) return false; if(!j.ok) throw new Error(j.error); if(!ATT.size && !T.vol) prend(j); return true;
+}
+function sync(){   // appelé par la galerie à chaque changement de connexion ou de vue
+  if(T.role === BO.role) return; T.role = BO.role; T.tour++; T.d = null; ATT.clear(); ferme(); barre();
+  if(!BO.role) return;
+  charge().then(ok => { if(!ok) return; barre(); if(client() && T.d.conf.on) A.voirDansGrille(); lb(); if(location.hash === "#tirages" && !T.vu){ T.vu = true; ouvre(); } }).catch(e => console.warn("panier", e));   // service pas encore à jour : le panier reste caché
+}
+const ouvert = () => client() && !!T.d && T.d.conf.on;
+const ligne = (id, bw) => T.d.panier.l.find(x => x.id === id && !!x.bw === !!bw);
+const nb = (p, bw) => { const l = ouvert() && ligne(p.id, bw); return l ? l.n : 0; };
+const lb = () => { try{ if(TIR.lbUpd) TIR.lbUpd(); }catch(e){} };
+
+/* envoi en tâche de fond : l'écran change tout de suite, les gestes rapprochés partent ensemble */
+const ATT = new Map(); let minut = 0;
+function pose(L){   // L = [{ p, bw, n }] ou lignes existantes { l, n }
+  L.forEach(x => { const l0 = x.l || ligne(x.p.id, x.bw), id = x.l ? x.l.id : x.p.id, bw = x.l ? !!x.l.bw : !!x.bw;
+    if(l0) x.n ? l0.n = x.n : T.d.panier.l.splice(T.d.panier.l.indexOf(l0), 1);
+    else if(x.n) T.d.panier.l.push(Object.assign({ id, n: x.n, f: F, nom: x.p.name, d: A.dossier(id) }, bw ? { bw: true } : {}));
+    const l = ligne(id, bw); ATT.set(cle(id, bw), Object.assign({ id, bw, f: F, n: x.n }, l ? { nom: l.nom, d: l.d } : {})); });
+  maj(); clearTimeout(minut); minut = setTimeout(() => vide().catch(() => {}), 700);
+}
+async function vide(muet){
+  clearTimeout(minut); if(T.vol) await T.vol.catch(() => {}); if(!ATT.size && T.mot === undefined) return;
+  const l = [...ATT.values()], mot = T.mot; ATT.clear(); T.mot = undefined;
+  T.vol = A.boSend(Object.assign({ action: "tirput", l }, mot === undefined ? {} : { mot }));
+  try{ const j = await T.vol; T.vol = null; if(!ATT.size && T.mot === undefined && T.d){ prend(j); maj(); } }
+  catch(e){ T.vol = null; const f = l.length || mot !== undefined; try{ await charge(); }catch(x){} maj(); if(f && !muet) alert("Le panier n'a pas pu être enregistré (" + A.boErr(e) + "). Vérifiez-le avant de l'envoyer."); throw e; }
+}
+addEventListener("pagehide", () => { if((ATT.size || T.mot !== undefined) && BO.pw) vide().catch(() => {}); });
+
+/* ---------- boutons ---------- */
+const css = document.createElement("style"); css.textContent = `
+.tirb{position:absolute;right:6px;bottom:6px;min-width:38px;height:38px;padding:0 9px;border:0;border-radius:99px;background:rgba(0,0,0,.45);color:#fff;font:600 14px/1 Jost,system-ui;cursor:pointer;z-index:2}
+.tirb.on{background:#f2c14e;color:#111}
+#tirf{position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:45;border:0;border-radius:99px;min-height:48px;padding:0 18px;background:#1b1d1c;color:#fff;font:600 16px/1 Jost,system-ui;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#tirm{z-index:100001}#tirm form{width:min(560px,100%)}
+#tirm .tl{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+#tirm .tl img{width:64px;height:64px;object-fit:contain;background:rgba(128,128,128,.12);border-radius:6px;flex:none}
+#tirm .tl img.nb{filter:grayscale(1)}
+#tirm .tl>div{flex:1;min-width:0;font-size:15px}#tirm small{display:block;color:var(--soft);font-size:13px;line-height:1.35}
+#tirm .pm{display:flex;align-items:center;gap:4px}#tirm .pm b{min-width:24px;text-align:center}
+#tirm .pm button{width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:none;color:inherit;font:500 20px/1 system-ui;cursor:pointer}
+#tirm textarea{font:inherit;font-size:16px;width:100%;box-sizing:border-box;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:none;color:inherit;resize:vertical}
+#tirm .go{background:var(--ink);color:var(--bg);justify-content:center;min-height:50px;font-size:16px}#tirm .btn:disabled{opacity:.4;cursor:default}
+#tirm .cm{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px}#tirm .li{max-height:46vh;overflow:auto}`;
+document.head.appendChild(css);
+function bouton(p, bw){
+  if(!ouvert() || !imprimable(p)) return null;
+  const b = document.createElement("button"); b.type = "button"; b.className = "tirb";
+  b._maj = () => { const n = nb(p, bw); b.classList.toggle("on", !!n); b.textContent = "🛒" + (n ? " " + n : ""); b.title = n ? `${n} tirage${s_(n)} au panier : toucher pour changer` : "Ajouter au panier d'impression"; b.setAttribute("aria-label", b.title); };
+  b.onclick = e => { e.stopPropagation(); touche(p, bw); }; b._maj(); return b;
+}
+function touche(p, bw){ if(nb(p, bw)) return choix(p, bw); if(nbL(T.d.panier.l) >= T.d.conf.max) return alert(`Une commande contient ${T.d.conf.max} tirages au plus.`); pose([{ p, bw, n: 1 }]); }
+function barre(){
+  let b = document.getElementById("tirf"), t = "";
+  if(ouvert()){ const n = nbL(T.d.panier.l); t = n ? `🛒 ${n} tirage${s_(n)}` : "🛒 Mes tirages"; }
+  else if(admin() && T.d){ const n = T.d.cmd.filter(c => c.st === "envoyee").length, i = T.d.cmd.some(c => c.st === "impression"); t = n ? `🛒 ${n} commande${s_(n)}` : i ? "🖨 Commande en cours" : ""; }
+  if(!t){ if(b) b.remove(); } else { if(!b){ b = document.createElement("button"); b.id = "tirf"; b.type = "button"; b.onclick = ouvre; document.body.appendChild(b); } b.textContent = t; }
+  reglages();
+}
+function maj(){ barre(); document.querySelectorAll(".tirb").forEach(b => b._maj()); lb(); if(T.m) dessine(); }
+
+/* ---------- fenêtres ---------- */
+function fenetre(){ ferme(); const m = document.createElement("div"); m.className = "bom"; m.id = "tirm"; m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.innerHTML = "<form></form>"; m.firstChild.onsubmit = e => e.preventDefault();
+  ["click", "pointerdown", "pointerup", "touchstart", "mousedown", "wheel"].forEach(t => m.addEventListener(t, e => { e.stopPropagation(); if(t === "click" && e.target === m) ferme(); }));
+  document.body.appendChild(m); T.m = m; return m.firstChild; }
+function ferme(){ clearInterval(T.veille); if(T.m){ T.m.remove(); T.m = null; T.vue = null; } }
+document.addEventListener("keydown", e => { if(!T.m) return; e.stopPropagation(); if(e.key === "Escape") ferme(); }, true);
+const pm = (k, n) => `<div class="pm"><button type="button" data-m="${esc(k)}" aria-label="Un de moins">−</button><b>${n}</b><button type="button" data-p="${esc(k)}" aria-label="Un de plus">+</button></div>`;
+function change(l, d){ const n = l.n + d; if(d > 0 && (n > EX || nbL(T.d.panier.l) >= T.d.conf.max)) return alert(n > EX ? `${EX} exemplaires au plus par photo.` : `Une commande contient ${T.d.conf.max} tirages au plus.`); pose([{ l, n: Math.max(0, n) }]); }
+function relie(f){ const de = k => T.d.panier.l.find(x => cle(x.id, x.bw) === k);
+  f.querySelectorAll("[data-m],[data-p]").forEach(b => b.onclick = () => { const l = de(b.dataset.m || b.dataset.p); if(l) change(l, b.dataset.p ? 1 : -1); });
+  f.querySelectorAll("[data-x]").forEach(b => b.onclick = ferme); }
+function choix(p, bw){ const f = fenetre(); T.vue = () => { const l = ligne(p.id, bw); if(!l) return ferme();
+    f.innerHTML = `<h3>Mes tirages</h3><div class="tl"><img alt="" class="${bw ? "nb" : ""}" src="${esc(A.thumb(p.id, 300))}"><div>4x6 (10x15 cm)<small>${coupe(p)}</small></div>${pm(cle(p.id, bw), l.n)}</div><div class="row"><button type="button" class="btn" data-t>Voir le panier</button><button type="button" class="btn" data-x>Fermer</button></div>`;
+    relie(f); f.querySelector("[data-t]").onclick = ouvre; }; dessine(); }
+function dessine(){ if(!T.vue || !T.d) return; const li = T.m.querySelector(".li"), y = li ? li.scrollTop : 0; T.vue(); const l2 = T.m && T.m.querySelector(".li"); if(l2) l2.scrollTop = y; }
+function ouvre(){
+  const f = fenetre(); T.vue = () => admin() ? vueAlexis(f) : vueClient(f); dessine();
+  const relit = () => { if(!T.envoi) charge().then(() => { if(T.m && T.m.firstChild === f && !f.contains(document.activeElement && document.activeElement.closest("textarea"))) maj(); }).catch(() => {}); };
+  relit(); T.veille = setInterval(() => { if(T.d && T.d.cmd.some(c => c.st === "impression") && !document.hidden) relit(); }, 8000);
+}
+function rangee(l, droite, plus){ const p = photo(l); return `<div class="tl"><img alt="" loading="lazy" class="${l.bw ? "nb" : ""}" ${p ? `src="${esc(A.thumb(p.id, 300))}"` : ""}><div>4x6<small>${p ? coupe(p) : "photo retirée de l'album"}${l.bw ? " · noir et blanc" : ""}</small>${plus || ""}</div>${droite}</div>`; }
+function prixDe(n){ const c = T.d.conf, reste = T.d.offerts, tot = Math.max(0, n - reste) * c.prix; return { tot, txt: !c.prix ? "" : `<p>${reste ? `${reste} tirage${s_(reste)} offert${s_(reste)}, puis ` : ""}${euros(c.prix)} le tirage.${n ? ` <b>Total : ${euros(tot)}</b>` : ""}</p>` }; }
+
+function vueClient(f){
+  const L = T.d.panier.l, n = nbL(L), P = prixDe(n), ta = f.querySelector("textarea"), mot = ta ? ta.value : T.d.panier.mot;
+  const b = A.bestSet(), bo = b ? b.photos.filter(imprimable).map(p => ({ p, bw: BO.bw.has(p.id) && !A.CP.has(p.id), n: 1 })).filter(x => !ligne(x.p.id, x.bw)) : [], place = T.d.conf.max - n;
+  f.innerHTML = `<h3>Mes tirages</h3>
+    ${L.length ? `<div class="li">${L.map(l => rangee(l, pm(cle(l.id, l.bw), l.n))).join("")}</div>` : `<p>Touchez 🛒 sous une photo pour l'ajouter. Alexis imprime votre commande et vous la remet.</p>`}
+    ${bo.length ? `<button type="button" class="btn" data-bo ${bo.length > place ? "disabled" : ""}>＋ Tout le Best of (${bo.length} photo${s_(bo.length)})</button>${bo.length > place ? `<p>Le Best of dépasse la limite de ${T.d.conf.max} tirages par commande.</p>` : ""}` : ""}
+    ${L.length ? `<p>${n} tirage${s_(n)} 4x6 (10x15 cm)</p>${P.txt}<textarea rows="2" maxlength="600" placeholder="Un mot pour Alexis" aria-label="Un mot pour Alexis"></textarea><button type="button" class="btn go" data-go>Envoyer à Alexis</button>` : P.txt}
+    ${T.d.cmd.length ? `<b>Vos commandes</b>${T.d.cmd.slice().reverse().map(c => `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b><small>${c.nb} tirage${s_(c.nb)}${c.total ? " · " + euros(c.total) : ""} · ${date(c.le)}</small></div></div>`).join("")}` : ""}
+    <div class="row"><button type="button" class="btn" data-x>Fermer</button></div>`;
+  relie(f); const t2 = f.querySelector("textarea"); if(t2){ t2.value = mot; t2.onchange = () => { T.d.panier.mot = T.mot = t2.value; vide().catch(() => {}); }; }
+  const bb = f.querySelector("[data-bo]"); if(bb) bb.onclick = () => pose(bo);
+  const go = f.querySelector("[data-go]"); if(go) go.onclick = async () => {
+    const m = t2.value; if(!confirm(`Envoyer ${n} tirage${s_(n)} à Alexis${P.tot ? " pour " + euros(P.tot) : ""} ?`)) return;
+    go.disabled = true; go.textContent = "Envoi…"; T.envoi = true;
+    try{ await vide(true); prend(await A.boSend({ action: "tirenv", nb: n, total: P.tot, mot: m })); T.envoi = false; maj(); if(T.m) T.m.querySelector("h3").insertAdjacentHTML("afterend", '<p class="ok">✓ Votre commande est envoyée à Alexis.</p>'); }
+    catch(e){ T.envoi = false; const c = e.message === "panier changé"; try{ await charge(); }catch(x){} maj(); alert(c ? "Le panier a changé entre-temps, peut-être depuis un autre téléphone. Vérifiez-le puis renvoyez-le." : "La commande n'est peut-être pas partie (" + A.boErr(e) + "). Regardez la liste de vos commandes avant de la renvoyer."); } };
+}
+const date = le => { const m = /^(\d+)-(\d+)-(\d+) (\d+)h(\d+)/.exec(le || ""); return m ? `${m[3]}/${m[2]} à ${m[4]}h${m[5]}` : ""; };
+const macTxt = () => { const m = T.d.mac; return !m || m.s > 60 ? "⚠️ Le programme d'impression du Mac ne répond pas. Les tirages attendront qu'il soit ouvert." : esc(m.etat); };
+function vueAlexis(f){
+  const C = T.d.cmd.slice().reverse(), S = { ok: "✓ imprimée", file: "🖨 en file", absente: "⚠️ photo introuvable", annulee: "✕ retirée de la file" };
+  const ouvertes = new Set([...f.querySelectorAll("details[open]")].map(d => d.dataset.no));
+  f.innerHTML = `<h3>Commandes de tirages</h3>${C.length ? `<p>${macTxt()}</p>` : "<p>Aucune commande pour l'instant.</p>"}
+    ${C.map(c => { const ok = nbL(c.l.filter(l => l.s === "ok")), nbw = c.l.filter(l => l.bw).length;
+      return `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b>${c.st === "impression" ? ` ${ok}/${c.nb}` : ""}<small>${esc(c.par)} · ${date(c.le)} · ${c.nb} tirage${s_(c.nb)} 4x6${c.total ? " · " + euros(c.total) : ""}</small></div>
+      ${c.mot ? `<p>« ${esc(c.mot)} »</p>` : ""}
+      <details data-no="${c.no}" ${ouvertes.has(String(c.no)) ? "open" : ""}><summary>Voir les photos</summary><div class="li">${c.l.map(l => rangee(l, `<b>× ${l.n}</b>`, l.s ? `<small>${S[l.s]}</small>` : "")).join("")}</div></details>
+      ${nbw && c.st !== "annulee" ? `<small>${nbw} photo${s_(nbw)} en noir et blanc : la version N&amp;B sera créée dans l'album avant l'impression.</small>` : ""}
+      <div class="row" style="justify-content:flex-start">
+      ${c.st === "envoyee" || (c.st === "imprimee" && c.l.some(l => l.s !== "ok")) ? `<button type="button" class="btn" data-a="impression" data-no="${c.no}">🖨 ${c.l.some(l => l.s) ? "Reprendre l'impression" : "Imprimer les 4x6"}</button>` : ""}
+      ${c.st === "impression" ? `<button type="button" class="btn" data-a="envoyee" data-no="${c.no}">⏸ Arrêter</button>` : ""}
+      ${c.st === "imprimee" || (c.st === "envoyee" && c.l.every(l => l.s === "ok")) ? `<button type="button" class="btn" data-a="remise" data-no="${c.no}">✓ Remise</button>` : ""}
+      ${c.st === "envoyee" ? `<button type="button" class="btn" data-a="annulee" data-no="${c.no}">Annuler</button>` : ""}</div></div>`; }).join("")}
+    <div class="row"><button type="button" class="btn" data-x>Fermer</button></div>`;
+  relie(f); f.querySelectorAll("[data-a]").forEach(b => b.onclick = () => etape(T.d.cmd.find(c => c.no === +b.dataset.no), b.dataset.a, b));
+}
+async function etape(c, st, b){
+  if(st === "impression" && !confirm(`Imprimer la commande ${c.no} : ${nbL(c.l.filter(l => l.s !== "ok"))} tirage(s) 4x6 ?`)) return;
+  if(st === "annulee" && !confirm(`Annuler la commande ${c.no} ? Les clients la verront annulée.`)) return;
+  b.disabled = true; T.envoi = true;
+  try{
+    if(st === "impression"){ const L = c.l.filter(l => l.bw); for(let i = 0; i < L.length; i++){ b.textContent = `N&B ${i + 1}/${L.length}…`; prend(await A.boSend({ action: "tirfix", no: c.no, id: L[i].id, nid: await nbDe(L[i]) })); } b.textContent = "…"; }
+    prend(await A.boSend({ action: "tirst", no: c.no, st }));
+  }catch(e){ alert("Impossible (" + A.boErr(e) + ")."); try{ T.envoi = false; await charge(); }catch(x){} }
+  T.envoi = false; maj();
+}
+/* version N&B d'une photo couleur : celle de l'album, sinon créée avec le même rendu que la galerie */
+async function nbDe(l){
+  const p = photo(l); if(!p) throw new Error("photo introuvable : " + l.nom); if(A.CP.has(p.id) && A.KIND.get(p.id) === "c") return A.CP.get(p.id);
+  const r = await fetch(A.media(p.id)); if(!r.ok) throw new Error("téléchargement de " + p.name);
+  const blob = await A.toBW(await r.arrayBuffer()), data = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = ko; fr.readAsDataURL(blob); });
+  const j = await A.boSend({ action: "addbw", fileId: p.id, name: p.name, data }); if(!j.id) throw new Error("un N&B du même nom existe déjà : recharge la page"); return j.id;
+}
+
+/* ---------- réglages (Gérer l'album, Alexis) ---------- */
+function reglages(){
+  const c = document.getElementById("boTirC"); if(!c || !admin()) return; if(!T.d){ c.innerHTML = "<p>Indisponible pour l'instant.</p>"; return; }
+  if(c.contains(document.activeElement) && document.activeElement.matches("input[type=text]")) return;
+  const k = T.d.conf;
+  c.innerHTML = `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-c="on" ${k.on ? "checked" : ""}> Ouvrir le panier d'impression aux clients</label>
+    <div style="display:grid;gap:8px;margin-top:10px">${[["offerts", "Tirages offerts", k.offerts], ["prix", "Prix du 4x6 ensuite (€, 0 = aucun prix affiché)", (k.prix / 100).toFixed(2).replace(".", ",")], ["max", "Tirages par commande, au plus", k.max]].map(([n, t, v]) => `<label style="display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px">${t}<input type="text" inputmode="decimal" data-c="${n}" value="${v}" style="width:84px;flex:none;text-align:right"></label>`).join("")}</div>
+    <div class="row" style="justify-content:flex-start;margin-top:10px"><button type="button" class="btn" data-v>🛒 Voir les commandes (${T.d.cmd.length})</button><button type="button" class="btn" data-n>🔔 Me prévenir sur cet appareil</button></div><p data-s style="font-size:13px;margin:6px 0 0"></p>`;
+  const st = t => { const e = c.querySelector("[data-s]"); if(e) e.textContent = t; };
+  c.querySelectorAll("[data-c]").forEach(i => i.onchange = async () => { const n = i.dataset.c, v = i.type === "checkbox" ? i.checked : Number(i.value.replace(",", ".").replace(/[^\d.]/g, "")) * (n === "prix" ? 100 : 1);
+    if(i.type !== "checkbox" && (!isFinite(v) || !/\d/.test(i.value))){ st("Nombre invalide."); return; }
+    st("Enregistrement…"); try{ prend(await A.boSend({ action: "tirconf", set: { [n]: v } })); i.blur(); barre(); st("✓ Enregistré"); }catch(e){ if(i.type === "checkbox") i.checked = !v; st("Échec : " + A.boErr(e)); } });
+  c.querySelector("[data-v]").onclick = () => { document.getElementById("bom").hidden = true; ouvre(); };
+  c.querySelector("[data-n]").onclick = async () => {
+    if(/iP(hone|ad|od)/.test(navigator.userAgent) && !(matchMedia("(display-mode: standalone)").matches || navigator.standalone)) return st("Sur iPhone : ajoute d'abord l'album à l'écran d'accueil, ouvre-le depuis son icône, puis touche 🔔.");
+    st("…"); try{ if(!T.d.cle) throw new Error("clé OneSignal à enregistrer dans « Notifications du chat »"); await A.osTir(T.d.notif); try{ localStorage.setItem("tir_notif", "1"); }catch(e){} st("✓ Tu seras prévenu ici des commandes de tous tes albums."); }catch(e){ st("Impossible : " + (e.message || e)); } };
+}
+const TIR = window.TIR = { sync, bouton, ok: p => ouvert() && imprimable(p), nb, touche, lbUpd: null };
+sync();
+})();

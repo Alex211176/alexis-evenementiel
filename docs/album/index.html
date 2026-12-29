@@ -87,7 +87,7 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
   .pswp__top-bar .pswp__button:active{background:rgba(255,255,255,.22)!important}
   .pswp__top-bar .pswp__button span{font-size:20px!important;line-height:24px!important;height:24px;padding:0!important}
   .pswp__top-bar .pswp__button .lbl{display:none!important}
-  .pswp__top-bar .pswp__button--like span,.pswp__top-bar .pswp__button--com span{font-size:15px!important}
+  .pswp__top-bar .pswp__button--like span,.pswp__top-bar .pswp__button--com span,.pswp__top-bar .pswp__button--tir span{font-size:15px!important}
   .pswp__top-bar .pswp__button--close{order:-1}
   .pswp__top-bar .pswp__button--zoom,.pswp__top-bar .pswp__counter,.pswp__button--arrow,.pswp__top-bar .pswp__button--svs{display:none!important}
 }
@@ -269,6 +269,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" data-set="autoOpen"> Éditeur : appliquer ✨ Auto à l'ouverture d'une photo</label>
       <p id="boCfgSt" style="font-size:12px;margin:6px 0 0;opacity:.7"></p></div>
     </details>
+    <details class="sec" id="boTir"><summary>🛒 Tirages des clients <small style="opacity:.6">🔒 visible par toi seul</small></summary><div style="margin-top:10px" id="boTirC"></div></details>
     <details class="sec" id="boOs"><summary>🔔 Notifications du chat <small style="opacity:.6">🔒 visible par toi seul</small></summary><div style="margin-top:10px">
       <p style="font-size:13px;margin:0 0 8px;opacity:.8">Clé API REST OneSignal (valable pour tous les albums). Collée ici une seule fois : elle est gardée par le script, jamais réaffichée.</p>
       <div class="row" style="justify-content:stretch"><input id="boOsK" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Coller la clé" style="flex:1" aria-label="Clé API REST OneSignal"><button type="button" class="btn" id="boOsB">Enregistrer</button></div>
@@ -516,7 +517,7 @@ function chCloche(A){
     if(ios && !app){ alert("Sur iPhone, les notifications passent par l'icône de l'album :\n1. Touchez Partager ⎋ en bas de Safari\n2. « Sur l'écran d'accueil »\n3. Ouvrez l'album depuis cette icône, onglet Chat, puis 🔔."); return; }
     b.disabled = true; b.textContent = "…";
     try{ const O = await osCharger();
-      if(OS.on){ await O.User.removeTags(["chat", "cu"]); await O.User.PushSubscription.optOut(); OS.on = false; localStorage.removeItem("os_" + rootId); }
+      if(OS.on){ await O.User.removeTags(["chat", "cu"]); if(!store.get("tir_notif")) await O.User.PushSubscription.optOut(); OS.on = false; localStorage.removeItem("os_" + rootId); }
       else { if(!O.Notifications.isPushSupported()) throw new Error("ce navigateur ne gère pas les notifications");
         await O.Notifications.requestPermission(); if(!O.Notifications.permission) throw new Error("notifications refusées dans les réglages du téléphone");
         await O.User.PushSubscription.optIn(); await O.User.addTags({ chat: rootId, cu: CH.moi || "?" }); OS.on = true; localStorage.setItem("os_" + rootId, "1"); } }
@@ -760,6 +761,7 @@ function dessine(){
     if(BO.role) cell.appendChild(heartBtn(p.id));
     if(BO.role === "admin" && (s.guest || s.ecran) && s.ecr !== false && !apresEvt()) cell.appendChild(ecrBtn(p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
+    if(window.TIR && !SEL){ const t = TIR.bouton(p, s.best && BO.bw.has(p.id) && !CP.has(p.id)); if(t) cell.appendChild(t); }
     if(s.gedit){ const d = gedInfo(p), o = d.copieDe && PH.get(d.copieDe); b.style.position = "relative";
       if(o){ const m = document.createElement("img"); m.alt = ""; m.loading = "lazy"; m.title = "Photo d'origine"; setImg(m, o.id, 300);
         m.style.cssText = "position:absolute;left:6px;top:6px;width:28%;border:2px solid #fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none"; b.appendChild(m); }
@@ -1063,6 +1065,17 @@ async function openLb(i, list){
         ps.on("change", upd); CM.upd = upd; upd(); comLoad();
       }
     });
+    /* 🛒 panier d'impression : clients connectés, si Alexis l'a ouvert pour cet événement */
+    if(window.TIR) pswp.ui.registerElement({
+      name: "tir", order: 6, isButton: true, tagName: "button", title: "Ajouter au panier d'impression",
+      html: '<span style="font:500 15px/1 Jost,system-ui;color:#fff;white-space:nowrap"></span>',
+      onInit: (el, ps) => {
+        const cur = () => { const d = ps.currSlide && ps.currSlide.data, p = d && d.fid && PH.get(d.fid); return p && TIR.ok(p) ? { p, bw: !!d.bw && !CP.has(d.fid) } : null; };
+        const upd = () => { const c = cur(); el.style.display = c ? "" : "none"; if(!c) return; const n = TIR.nb(c.p, c.bw); el.firstChild.textContent = "🛒" + (n ? " " + n : ""); el.style.width = "auto"; el.style.padding = "0 10px"; };
+        el.addEventListener("click", e => { e.stopPropagation(); const c = cur(); if(c) TIR.touche(c.p, c.bw); });
+        ps.on("change", upd); TIR.lbUpd = upd; upd();
+      }
+    });
     /* 🖨 Imprimer : tout le monde si Alexis l'a ouvert sur la télécommande (« Depuis la galerie »), Alexis toujours.
        Le tirage part vers le Mac (ou la borne) relié à la DNP ; nombre fixe, ou au choix si Alexis l'a laissé libre. */
     pswp.ui.registerElement({
@@ -1220,7 +1233,7 @@ async function openLb(i, list){
     });
   });
   /* 🏷 légendes des icônes (téléphone) : un mot sous chaque bouton, qui suit l'état de la photo */
-  const LEG = { avap: el => /Revenir/.test(el.title) ? "Après" : "Avant", keep: "Garder", close: "Fermer", modele: "Modèle", fav: el => /Retirer/.test(el.title) ? "Best of ✓" : "Best of", mode: "N&B/Coul.", like: el => /Retirer/.test(el.title) ? "Favori ✓" : "Favori", com: "Avis", priv: el => /Masqué au public \(/.test(el.title) ? "Privée" : "Publique", del: "Supprimer", info: "Infos", cover: "Couverture", imp: "Imprimer", edit: "Retoucher", dl: "Télécharger", raw: "Original", zoom: "Zoom" };
+  const LEG = { avap: el => /Revenir/.test(el.title) ? "Après" : "Avant", keep: "Garder", close: "Fermer", modele: "Modèle", fav: el => /Retirer/.test(el.title) ? "Best of ✓" : "Best of", mode: "N&B/Coul.", like: el => /Retirer/.test(el.title) ? "Favori ✓" : "Favori", com: "Avis", tir: "Panier", priv: el => /Masqué au public \(/.test(el.title) ? "Privée" : "Publique", del: "Supprimer", info: "Infos", cover: "Couverture", imp: "Imprimer", edit: "Retoucher", dl: "Télécharger", raw: "Original", zoom: "Zoom" };
   const legendes = () => { const bar = pswp.element && pswp.element.querySelector(".pswp__top-bar"); if(!bar) return;
     bar.querySelectorAll(".pswp__button").forEach(el => { const k = Object.keys(LEG).find(n => el.classList.contains("pswp__button--" + n)); if(!k) return;
       const v = typeof LEG[k] === "function" ? LEG[k](el) : LEG[k]; if(el.dataset.l !== v) el.dataset.l = v; }); };
@@ -1538,7 +1551,7 @@ function vueSet(v){
   BO.role = v; try{ sessionStorage.setItem(vueKey(), v || "invite"); }catch(e){}
   $("bom").hidden = true; privApply(); rebuildBest(); boLabel(); vueBar(); render();
 }
-function boLabel(){ const b = $("bo"); b.classList.toggle("on", !!BO.role); b.textContent = BO.role ? "⚙ Gérer l'album" + (BO.pending ? " · enregistrement…" : "") : "🔑 Espace organisateurs"; }
+function boLabel(){ if(window.TIR) TIR.sync(); const b = $("bo"); b.classList.toggle("on", !!BO.role); b.textContent = BO.role ? "⚙ Gérer l'album" + (BO.pending ? " · enregistrement…" : "") : "🔑 Espace organisateurs"; }
 async function boLogin(pw, quiet){
   const j = await boCall({ action: "login", pw });
   if(!j.ok){ if(!quiet) $("boE").textContent = j.error === "pw" ? "Mot de passe incorrect." : "Connexion impossible pour le moment."; return false; }
@@ -1606,6 +1619,11 @@ window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, 
   /* négatif portant exactement le même nom que la photo (sinon l'éditeur se rabat sur l'heure de prise de vue) */
   /* 🎨 éditeur : photos de l'album qui peuvent servir de référence de style (images seulement), onglet affiché */
   styleSets: () => sets.filter(x => !x.video && !x.raw && !x.audio && !x.chat).map(x => ({ name: x.name, photos: x.photos.filter(p => p && /^image\//.test(p.mimeType || "") && !isRawName(p.name)) })).filter(x => x.photos.length),
+  /* 🛒 panier.js : N&B fabriquée au moment d'imprimer, dossier d'une photo, Best of affiché, notifications d'Alexis */
+  toBW: buf => toBW(buf), dossier: id => { const s = sets.concat(HIDDEN_SETS).find(x => !x.best && !x.chat && (x.photos || []).some(p => p.id === id)); return s ? s.id : ""; },
+  bestSet: () => sets.find(x => x.best), voirDansGrille: () => rerenderKeep(), escD: t => escD(t), osTir: async k => { const O = await osCharger();
+    if(!O.Notifications.isPushSupported()) throw new Error("ce navigateur ne gère pas les notifications"); await O.Notifications.requestPermission(); if(!O.Notifications.permission) throw new Error("notifications refusées dans les réglages du téléphone");
+    await O.User.PushSubscription.optIn(); await O.User.addTags({ tir: k }); },
   curSetName: () => sets[cur] ? sets[cur].name : "",
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || RAWREJ.get(b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
@@ -2587,5 +2605,6 @@ start();
 }
 </script>
 <script src="template.js?v=3"></script>
+<script src="panier.js?v=1"></script>
 </body>
 </html>

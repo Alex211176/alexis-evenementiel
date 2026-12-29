@@ -18,6 +18,11 @@ Il tourne avec le compte Google du photographe ; rien n'est stocké ailleurs que
 - Les clients se connectent avec leur mot de passe, cochent des cœurs, retrouvent l'onglet **Best of**,
   passent des photos en N&B/couleur et téléchargent la sélection en ZIP.
 
+## Panier d'impression
+« Gérer l'album » → **🛒 Tirages des clients** : ouvrir le panier, tirages offerts, prix, limite par commande.
+Les commandes sont dans `_apercus/_tirages.json` ; « Imprimer les 4x6 » les envoie par petits paquets au programme
+d'impression du Mac. Nouvelle propriété créée toute seule : `TIR_NOTIF` (étiquette des notifications d'Alexis).
+
 ## Mise à jour du script
 Après modification de `Code.gs` : **Déployer → Gérer les déploiements → ✎ → Version : Nouvelle version**
 (l'URL reste la même).

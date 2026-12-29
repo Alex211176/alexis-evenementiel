@@ -166,6 +166,7 @@ function handle_(req) {
 
   // lectures seules : sans verrou, pour pouvoir en servir plusieurs en parallèle
   if (req.action === 'espget') return espGet_(album, role);
+  if (req.action === 'tirget') return tirVue_(album, role, tirData_(album));   // 🛒 panier d'impression et commandes de tirages (clients connectés et Alexis)
   if (req.action === 'jeucat') return jeuCat_();
   if (req.action === 'musiques') {   // base musicale d'Alexis (export de sa bibliothèque Bingo Disco, chemins Dropbox) ; les clients ne voient que les Playlists 320 kbps
     const it = espFolder_().getFilesByName('musiques-12mois.json'); if (!it.hasNext()) return { ok: false, error: 'base absente' };
@@ -409,6 +410,14 @@ function handle_(req) {
       case 'ecrset':    // 📺 télécommande de l'écran : réglages, commandes, modération (valider / masquer une photo)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return { ok: true, ecr: ecrSet_(album, req) };
+      case 'tirput':    // 🛒 panier d'impression : ajouter, changer le nombre ou retirer des photos ; mot pour Alexis
+      case 'tirenv':    // 🛒 les clients envoient leur panier à Alexis
+        return tirClient_(album, role, req);
+      case 'tirconf':   // 🛒 réglages, impression et suivi des commandes (Alexis)
+      case 'tirfix':
+      case 'tirst':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        return tirAdmin_(album, req);
       case 'impget':    // 🖨 impression : réglage, file d'attente, derniers tirages, état du Mac (télécommande)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return impEtat_(album);
@@ -421,7 +430,7 @@ function handle_(req) {
           const r = impAdd_(album, id, Math.max(1, Math.min(10, +req.n || 1)), 'Alexis'); return r.ok ? impEtat_(album) : r; }
       case 'impannule': // retire un tirage pas encore imprimé (ou toute la file de l'album : tout = true)
         if (role !== 'admin') return { ok: false, error: 'admin' };
-        { const q = impQ_().filter(x => x.a !== album || (!req.tout && x.j !== String(req.j || ''))); impQSave_(q); return impEtat_(album); }
+        { const q = impQ_().filter(x => x.a !== album || (!req.tout && x.j !== String(req.j || ''))); impQSave_(q); tirPompe_(); return impEtat_(album); }
       case 'guestlink': // lien (et QR code) à donner aux invités pour qu'ils ajoutent leurs photos ; reset = nouveau lien, l'ancien ne marche plus
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { let k = props_().getProperty('gst_' + album);
@@ -1965,7 +1974,128 @@ function impFait_(req) {
   impQSave_(q.filter(y => y.j !== j));
   const h = impHist_(x.a); h.unshift({ j: x.j, id: x.id, n: x.n, who: x.who, le: x.le, fin: stamp_(), ok: !!req.ok, err: String(req.err || '').slice(0, 120) });
   props_().setProperty('imph_' + x.a, JSON.stringify(h.slice(0, 40)));
+  if (x.c) { try { tirFait_(x, !!req.ok); } catch (e) { console.warn('commande', e); } }
+  if (x.c || props_().getProperty('TIRQ')) { try { tirPompe_(); } catch (e) { console.warn('commande', e); } }
   return { ok: true };
+}
+/* ------------------------------------------------------------------ */
+/* 🛒 Panier d'impression des clients (tirages 4x6). _apercus/_tirages.json :
+   { conf: { on, offerts: tirages offerts, prix: centimes par tirage au-delà (0 = aucun prix affiché), max: tirages par commande },
+     panier: { l: [ligne], mot }, cmd: [{ no, le, par, l: [ligne], mot, nb, total, st }] }
+   ligne = { id, n: exemplaires, f: format, nom, d: dossier, bw: N&B demandée mais pas encore créée ; dans une commande, s: file | ok | absente | annulee, j: tirage en file }
+   st = envoyee | impression | imprimee | remise | annulee. Un seul panier par album, commun aux téléphones des clients.
+   TIRQ : albums dont une commande s'imprime. La commande entre dans la file IMPQ par petits paquets (TIR_PAQ) : une propriété du
+   script est limitée à 9 Ko, et les photos d'une soirée en cours n'attendent jamais plus de quelques tirages. */
+const TIR_FORMATS = ['4x6'], TIR_PAQ = 4, TIR_EX = 10, TIR_LIGNES = 400;
+function tirFile_(album, creer) { const it0 = DriveApp.getFolderById(album).getFoldersByName('_apercus'), fo = it0.hasNext() ? it0.next() : creer ? subFolder_(album, '_apercus') : null; if (!fo) return null;
+  const it = fo.getFilesByName('_tirages.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_tirages.json', '{}', 'application/json') : null; }
+/* un fichier illisible n'est jamais pris pour un fichier vide : l'erreur remonte, rien n'est écrasé */
+function tirData_(album) { const f = tirFile_(album, false), d = f ? JSON.parse(f.getBlob().getDataAsString() || '{}') : {};
+  return { conf: Object.assign({ on: false, offerts: 0, prix: 0, max: 100 }, d.conf || {}), panier: Object.assign({ l: [], mot: '' }, d.panier || {}), cmd: d.cmd || [] }; }
+function tirSave_(album, d) { tirFile_(album, true).setContent(JSON.stringify(d)); }
+const tirNb_ = l => l.reduce((a, x) => a + x.n, 0);
+function tirOfferts_(d) { return Math.max(0, d.conf.offerts - d.cmd.filter(c => c.st !== 'annulee').reduce((a, c) => a + c.nb, 0)); }   // tirages offerts encore disponibles pour l'événement
+function tirTotal_(d, nb) { return Math.max(0, nb - tirOfferts_(d)) * d.conf.prix; }
+function tirVue_(album, role, d) {
+  const out = { ok: true, conf: d.conf, panier: d.panier, cmd: d.cmd, offerts: tirOfferts_(d) };
+  if (role !== 'admin') return out;
+  let k = props_().getProperty('TIR_NOTIF'); if (!k) { k = Utilities.getUuid().replace(/-/g, '').slice(0, 16); props_().setProperty('TIR_NOTIF', k); }
+  out.notif = k; out.cle = !!props_().getProperty('ONESIGNAL_KEY');
+  let vu = null; try { vu = JSON.parse(CacheService.getScriptCache().get('imp_vu') || 'null'); } catch (e) {}
+  out.mac = vu ? { s: Math.round((Date.now() - vu.le) / 1000), etat: vu.etat } : null;
+  return out;
+}
+function tirClient_(album, role, req) {
+  const d = tirData_(album), P = d.panier;
+  if (!d.conf.on) return { ok: false, error: 'panier fermé' };
+  if ('mot' in req) P.mot = String(req.mot || '').trim().slice(0, 600);
+  if (req.action === 'tirput') {
+    (Array.isArray(req.l) ? req.l : []).slice(0, TIR_LIGNES).forEach(x => {
+      const id = String(x.id || ''), f = String(x.f || '4x6'), n = Math.max(0, Math.min(TIR_EX, Math.floor(+x.n || 0)));
+      if (!/^[\w-]{10,}$/.test(id) || TIR_FORMATS.indexOf(f) < 0) return;
+      const i = P.l.findIndex(y => y.id === id && y.f === f && !!y.bw === !!x.bw);
+      if (!n) { if (i >= 0) P.l.splice(i, 1); return; }
+      if (i >= 0) { P.l[i].n = n; return; }
+      if (P.l.length >= TIR_LIGNES) return;
+      const l = { id: id, n: n, f: f, nom: String(x.nom || '').slice(0, 200), d: /^[\w-]{10,}$/.test(String(x.d || '')) ? String(x.d) : '' }; if (x.bw) l.bw = true;
+      P.l.push(l); });
+    tirSave_(album, d); return tirVue_(album, role, d);
+  }
+  const nb = tirNb_(P.l), total = tirTotal_(d, nb);
+  if (!nb) return { ok: false, error: 'panier vide' };
+  if (nb > d.conf.max) return { ok: false, error: 'trop de tirages' };
+  if (nb !== Math.floor(+req.nb) || total !== Math.floor(+req.total)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'panier changé' });   // modifié entre-temps depuis un autre téléphone, ou prix changé : les clients revoient avant d'envoyer
+  const c = { no: d.cmd.reduce((a, x) => Math.max(a, x.no), 0) + 1, le: stamp_(), par: role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Clients'), l: P.l, mot: P.mot, nb: nb, total: total, st: 'envoyee' };
+  d.cmd.push(c); d.panier = { l: [], mot: '' }; tirSave_(album, d);
+  tirPush_(album, c);
+  return tirVue_(album, role, d);
+}
+function tirAdmin_(album, req) {
+  const d = tirData_(album);
+  if (req.action === 'tirconf') {
+    const s = req.set || {}, ent = (v, max) => Math.max(0, Math.min(max, Math.round(+v || 0)));
+    if ('on' in s) d.conf.on = !!s.on; if ('offerts' in s) d.conf.offerts = ent(s.offerts, 1000); if ('prix' in s) d.conf.prix = ent(s.prix, 10000); if ('max' in s) d.conf.max = Math.max(1, ent(s.max, 1000));
+    tirSave_(album, d); return tirVue_(album, 'admin', d);
+  }
+  const c = d.cmd.find(x => x.no === +req.no); if (!c) return { ok: false, error: 'commande' };
+  if (req.action === 'tirfix') {   // la version N&B demandée vient d'être créée : elle remplace la photo couleur dans la commande
+    const l = c.l.find(x => x.id === String(req.id || '') && x.bw), nid = String(req.nid || ''), f = /^[\w-]{10,}$/.test(nid) && inAlbum_(nid, album); if (!l || !f) return { ok: false, error: 'photo' };
+    const ps = f.getParents(); l.id = nid; l.nom = f.getName(); l.d = ps.hasNext() ? ps.next().getId() : ''; delete l.bw; tirSave_(album, d); return tirVue_(album, 'admin', d);
+  }
+  const st = String(req.st || '');
+  if (['envoyee', 'impression', 'remise', 'annulee'].indexOf(st) < 0) return { ok: false, error: 'état' };
+  if (st === 'impression') {
+    if (c.l.some(x => x.bw)) return { ok: false, error: 'N&B à créer' };
+    if (c.st === 'impression') return tirVue_(album, 'admin', d);
+    c.l.forEach(x => { if (x.s !== 'ok') { delete x.s; delete x.j; } });   // reprise : seulement ce qui n'est pas encore sorti
+  } else { const J = c.l.filter(x => x.s === 'file').map(x => x.j); if (J.length) impQSave_(impQ_().filter(x => J.indexOf(x.j) < 0)); c.l.forEach(x => { if (x.s === 'file') { delete x.s; delete x.j; } }); }
+  c.st = st; tirSave_(album, d);
+  if (st === 'impression') { const T = tirAlbums_(); if (T.indexOf(album) < 0) { T.push(album); props_().setProperty('TIRQ', JSON.stringify(T)); } }
+  tirPompe_(); return tirVue_(album, 'admin', tirData_(album));
+}
+function tirAlbums_() { try { return JSON.parse(props_().getProperty('TIRQ') || '[]'); } catch (e) { return []; } }
+/* la photo commandée telle qu'elle est aujourd'hui : retouchée depuis, l'ancien fichier est dans _historique et le nouveau porte le même nom dans le même dossier */
+function tirPhoto_(album, l) {
+  try { const f = DriveApp.getFileById(l.id), ps = f.getParents(); if (!f.isTrashed()) while (ps.hasNext()) { const p = ps.next(); if (!/^_/.test(p.getName()) && inAlbum_(l.id, album)) return l.id; } } catch (e) {}
+  try { if (!l.d || !l.nom) return ''; const fo = DriveApp.getFolderById(l.d), ps = fo.getParents(); let bon = l.d === album; while (!bon && ps.hasNext()) bon = ps.next().getId() === album; if (!bon) return '';
+    const it = fo.getFilesByName(l.nom); return it.hasNext() ? it.next().getId() : ''; } catch (e) { return ''; }
+}
+/* un tirage de commande est sorti (appelé sous verrou par impFait_) */
+function tirFait_(x, ok) {
+  const d = tirData_(x.a), c = d.cmd.find(y => y.no === x.c), l = c && c.l.find(y => y.j === x.j); if (!l) return;
+  l.s = ok ? 'ok' : 'absente'; delete l.j; tirSave_(x.a, d);
+}
+/* complète la file du Mac avec les commandes en cours d'impression (toujours sous verrou) */
+function tirPompe_() {
+  let T = tirAlbums_(); if (!T.length) return;
+  const q = impQ_(), n0 = q.length, reste = [];
+  T.forEach(album => {
+    let d; try { d = tirData_(album); } catch (e) { reste.push(album); return; }
+    let change = false;
+    d.cmd.filter(c => c.st === 'impression').forEach(c => {
+      c.l.forEach(l => {
+        if (l.s === 'file' && !q.some(x => x.j === l.j)) { l.s = impHist_(album).some(h => h.j === l.j && h.ok) ? 'ok' : 'annulee'; delete l.j; change = true; }   // déjà sorti, ou retiré de la file depuis la télécommande
+        if (l.s || q.length >= TIR_PAQ) return;
+        const id = tirPhoto_(album, l); change = true;
+        if (!id) { l.s = 'absente'; return; }
+        l.id = id; l.s = 'file'; l.j = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+        q.push({ j: l.j, a: album, id: id, n: l.n, who: 'Commande ' + c.no + ' (galerie)', le: stamp_(), c: c.no }); });
+      if (c.l.every(l => l.s && l.s !== 'file')) { c.st = 'imprimee'; change = true; } });
+    if (change) tirSave_(album, d);
+    if (d.cmd.some(c => c.st === 'impression')) reste.push(album);
+  });
+  if (q.length !== n0) impQSave_(q);
+  if (reste.length !== T.length) reste.length ? props_().setProperty('TIRQ', JSON.stringify(reste)) : props_().deleteProperty('TIRQ');
+}
+/* 🔔 nouvelle commande : notification aux appareils d'Alexis (étiquette « tir » = clé connue de lui seul) */
+function tirPush_(album, c) {
+  const app = props_().getProperty('ONESIGNAL_APP') || ONESIGNAL_APP_ID, key = props_().getProperty('ONESIGNAL_KEY'), k = props_().getProperty('TIR_NOTIF'); if (!app || !key || !k) return;
+  try {
+    let titre = ''; try { titre = DriveApp.getFolderById(album).getName().split('|')[0].trim().replace(/^\d{4}-\d{2}-\d{2}\s+/, ''); } catch (e) {}
+    UrlFetchApp.fetch('https://api.onesignal.com/notifications?c=push', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: 'Key ' + key },
+      payload: JSON.stringify({ app_id: app, filters: [{ field: 'tag', key: 'tir', relation: '=', value: k }], headings: { en: '🛒 ' + (titre || 'Commande de tirages') }, contents: { en: c.nb + ' tirage' + (c.nb > 1 ? 's' : '') + ' à imprimer' },
+        url: 'https://alexisevenementiel.fr/album/?g=' + encodeURIComponent(album) + '#tirages' }) });
+  } catch (e) { console.warn('push commande', e); }
 }
 /* photos photobooth d'un album, pour la copie locale sur le Mac */
 function impListe_(album) {
