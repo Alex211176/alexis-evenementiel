@@ -11,7 +11,7 @@ D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs') + '/'
 OUT = D + 'location-superbagneres/'
 MOIS = ['', 'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août',
         'Septembre', 'Octobre', 'Novembre', 'Décembre']
-NB_MOIS = 6
+NB_MOIS = 12
 
 
 def lire_ics(url):
@@ -103,7 +103,12 @@ h2{{margin:0 0 20px;font-size:32px}}
 .or{{background:#C2410C;color:#fff}}.or:hover{{color:#fff;background:#9A3412}}.wh{{background:#fff;color:#14213D}}
 .price{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}}
 .price .card p{{margin:0}}.big{{font-family:'Space Grotesk',sans-serif;font-size:40px;font-weight:700;line-height:1.1;margin:8px 0 4px!important}}
-.cals{{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}}
+.cals{{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;padding-bottom:6px;scrollbar-width:thin}}
+.cals .mo{{flex:0 0 calc((100% - 36px)/4);min-width:240px;box-sizing:border-box;scroll-snap-align:start}}
+.calnav{{display:flex;justify-content:flex-end;gap:8px;margin:-56px 0 16px}}
+.calnav button{{width:44px;height:44px;border-radius:10px;border:1px solid #CBD5E1;background:#fff;color:#14213D;font-size:24px;line-height:1;cursor:pointer}}
+.calnav button:disabled{{opacity:.35;cursor:default}}
+@media (max-width:700px){{.calnav{{margin:0 0 12px}}}}
 .mo{{background:#fff;border-radius:12px;padding:16px}}.mo h3{{margin:0 0 8px;font-size:18px}}
 .mo table{{width:100%;border-collapse:separate;border-spacing:3px;text-align:center;font-size:14px}}
 .mo th{{font-size:12px;color:#475569;font-weight:500}}
@@ -159,7 +164,8 @@ ul.l{{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:10px;fo
 
 <section class="w" id="dispos">
 <h2>Disponibilités</h2>
-<div class="cals">{cal}</div>
+<div class="calnav"><button type="button" id="calprev" aria-label="Mois précédents">‹</button><button type="button" id="calnext" aria-label="Mois suivants">›</button></div>
+<div class="cals" id="cals">{cal}</div>
 <div class="leg"><span><i style="background:#E3F4EA"></i>Libre</span><span><i style="background:#FDECC8"></i>En option</span><span><i style="background:#E5E7EB"></i>Réservé</span></div>
 <p style="margin:8px 0 0;font-size:14px;color:#475569">Calendrier synchronisé automatiquement avec mon agenda. Arrivée et départ à 12 h : le jour d&#39;un départ, le studio est de nouveau libre pour une arrivée. Une date vous intéresse ? Appelez-moi pour la confirmer.</p>
 </section>
@@ -248,6 +254,13 @@ ul.l{{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:10px;fo
 </div>
 </div>
 </section>
+<script>
+(function(){{var c=document.getElementById("cals"),p=document.getElementById("calprev"),n=document.getElementById("calnext");if(!c)return;
+function pas(){{var m=c.querySelector(".mo");return m?m.getBoundingClientRect().width+12:300;}}
+function maj(){{p.disabled=c.scrollLeft<=2;n.disabled=c.scrollLeft+c.clientWidth>=c.scrollWidth-2;}}
+p.onclick=function(){{c.scrollBy({{left:-pas(),behavior:"smooth"}});}};n.onclick=function(){{c.scrollBy({{left:pas(),behavior:"smooth"}});}};
+c.addEventListener("scroll",maj,{{passive:true}});window.addEventListener("resize",maj);maj();}})();
+</script>
 </body>
 </html>
 '''
