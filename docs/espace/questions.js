@@ -94,6 +94,7 @@ window.QUEST = (() => {
       { devis: 1, k: "acces_d", t: "t", l: "Distance à pied depuis le stationnement, et marches éventuelles", si: ["acces", ["Non, il faut porter le matériel"]] },
       { devis: 1, k: "elec", t: "r", l: "Y a-t-il des prises électriques à proximité ?", o: ["Oui", "Non", "Je ne sais pas"], si: ["lieu_type", ["Chez un particulier / en pleine nature"]] },
       { devis: 1, k: "abri", t: "r", l: "La soirée sera-t-elle à l'abri ?", o: ["Oui (intérieur, barnum, chapiteau)", "Non, en plein air", "Pas encore décidé"], si: ["lieu_type", ["Chez un particulier / en pleine nature"]] },
+      { devis: 1, k: "reseau", t: "r", l: "Y a-t-il du réseau sur place ?", a: "Regardez si un téléphone capte bien à l'intérieur, là où se tiendra la fête. Le photobooth, le partage de photos et les jeux sur téléphone en ont besoin.", o: ["Oui, la 4G/5G", "Oui, un wifi utilisable", "Oui, les deux", "Non, aucun réseau", "Je ne sais pas"], nodef: true },
       { devis: 1, k: "vh_deb", t: "h", l: "À quelle heure commence la fête (apéritif, vin d'honneur) ?", v2: "Heure de début du vin d'honneur", old: 41 },
       { k: "vh_fin", t: "h", l: "Fin du vin d'honneur / de l'apéritif", v2: "Heure de fin du vin d'honneur" },
       { k: "vh_lieu", t: "t", l: "Lieu du vin d'honneur / de l'apéritif (+ lien Maps)", v2: "Lieu du vin d'honneur (+ lien Maps)", old: 42 },

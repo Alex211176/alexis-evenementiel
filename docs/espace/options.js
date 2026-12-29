@@ -50,6 +50,13 @@ window.OPTIONS = (() => {
   const masquees = j => new Set([].concat(aMusique(j) ? REPRISES.musique : [], aAnimations(j) ? REPRISES.animations.concat(["", "contact", "devis", "relance"].includes(j.statut || "") ? [] : ANI_RESTE) : [], aPhotobooth(j) ? REPRISES.photobooth : [], aLivre(j) ? REPRISES.livre : []));
   const livrePris = j => ((j.fiche || {}).prestations || []).includes("Livre d'or audio") || (j.rep || {}).opt_livre === "Oui";
 
+  /* 📶 réseau du lieu (question « reseau ») : ce qui est prévu et a besoin d'Internet sur place ; alerte pour Alexis si le lieu n'en a pas, ou si on ne le sait pas encore */
+  const reseau = j => { const R = j.rep || {}, J = j.jeux || {}, C = J.choix || {}, v = String(R.reseau || "");
+    if(/^Oui/.test(v)) return null;
+    const L = [aPhotobooth(j) && "photobooth", C.bin === "oui" && (J.bin || {}).format === "num" && "binômes sur téléphone", C.defis === "oui" && "défis photo", C.missions === "oui" && "missions photo",
+      C.portrait === "oui" && "portrait-robot", C.revel === "oui" && "révélation photos", R.bingo === "Oui" && R.bingo_format === "Sur smartphone" && "Bingo Disco sur smartphone"].filter(Boolean), non = /^Non/.test(v);
+    return non || L.length ? { non, prevu: L } : null; };
+
   function view(E, j, k){
     const app = E.app, R = j.rep = j.rep || {}, admin = j.role === "admin", lock = !admin && j.verrou, dis = lock ? " disabled" : "";
     const tm = {}, pend = {}; let vu = "";
@@ -163,5 +170,5 @@ window.OPTIONS = (() => {
       draw(); return;
     }
   }
-  return { view, agesTitre, ages, stylesDefaut, styles, normPresta, aMusique, aAnimations, aPhotobooth, aLivre, masquees, PRIX_LIVRE };
+  return { view, agesTitre, ages, stylesDefaut, styles, reseau, normPresta, aMusique, aAnimations, aPhotobooth, aLivre, masquees, PRIX_LIVRE };
 })();

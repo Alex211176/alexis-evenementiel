@@ -102,17 +102,17 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
-<script src="questions.js?v=26"></script>
+<script src="questions.js?v=27"></script>
 <script src="secrets.js?v=1"></script>
 <script src="jeux.js?v=79"></script>
 <script src="/album/template.js?v=3"></script>
 <script src="liens.js?v=19"></script>
-<script src="deroule.js?v=18"></script>
+<script src="deroule.js?v=19"></script>
 <script src="musique.js?v=45"></script>
 <script src="disco.js?v=10"></script>
 <script src="generer.js?v=6"></script>
 <script src="reprise.js?v=2"></script>
-<script src="options.js?v=17"></script>
+<script src="options.js?v=18"></script>
 <script src="urgences.js?v=28"></script>
 <script>
 {
@@ -276,6 +276,8 @@ function showEspace(j, pw){
       <small style="display:block;color:var(--soft);margin:10px 0 6px">Envoyer au client son lien et son code :</small>
       <div class="row"><a class="btn sm" id="sms" href="sms:${esc((f.tel || "").replace(/[^\d+]/g, ""))}?&body=${encodeURIComponent(msgTxt)}">💬 SMS</a><a class="btn sm" href="mailto:${esc(f.email || "")}?subject=${encodeURIComponent("Votre espace · " + (f.titre || ""))}&body=${encodeURIComponent(msgTxt)}">✉️ E-mail</a><button class="btn sm" id="cp">Copier</button></div>
       <div id="admb" style="margin-top:8px"><small style="color:var(--soft)">Chargement…</small></div></details>` : ""}
+    ${(() => { const r = admin && !["perdu", "livre", "album"].includes(statut) && !(f.date && f.date < new Date().toISOString().slice(0, 10)) && OPTIONS.reseau(j); if(!r) return "";   /* 📶 à venir seulement */
+      return `<div class="card priv" id="resal" style="cursor:pointer"><b style="font-weight:500">📶 ${r.non ? "Pas de réseau sur place" : "Réseau du lieu à vérifier"}</b><small style="display:block;color:var(--soft)">${r.prevu.length ? "Prévu et a besoin d'Internet : " + esc(r.prevu.join(", ")) + "." : "Rien de prévu n'a besoin d'Internet pour l'instant."} Touche pour voir la réponse.</small></div>`; })()}
     ${URG.carte(j, admin)}
     <div class="card"><h2>Votre événement</h2>
       <div class="sec"><span class="ic">🖼</span><div class="t">Votre vitrine<small>${admin ? "Vide pour l'instant : « Bientôt vos photos »" : "Vos photos et vidéos y seront après la fête"}</small></div><a class="btn sm" href="${vitrine}" target="_blank" rel="noopener">Ouvrir</a></div>
@@ -310,6 +312,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
       if(m){ const x = SX[+m.dataset.sxm]; MUSIQUE.choisir({ app, G, pw, call, esc, toast, fdate }, "🔒 " + x.t, t => { (x.mus = x.mus || []).push(t); saveSx(); }); return; }
       if(md){ const [i, k] = md.dataset.sxmd.split(".").map(Number); SX[i].mus.splice(k, 1); saveSx(); return; }
       if(!b) return; e.preventDefault(); SX.splice(+b.dataset.sxd, 1); saveSx(); }; }
+  $("resal") && ($("resal").onclick = () => { j.statut = statut; quest(j, pw, "lie"); });
   $("qopen").onclick = () => { j.statut = statut; quest(j, pw); };
   $("qcli") && ($("qcli").onclick = () => { j.statut = statut; j._vueClient = true; quest(j, pw); });
   $("dropen") && ($("dropen").onclick = () => statut === "jourj" ? DEROULE.view(optE(), j) : MUSIQUE.view(optE(), j, "deroule"));   /* jour J : directement la check-list */
@@ -431,7 +434,7 @@ function quest(j, pw, secId){
   const admin = j.role === "admin", f = j.fiche || {}, rep = j.rep = j.rep || {}, TK = QTYPE(f.type), asCli = admin && j._vueClient, pre = (!admin || asCli) && AVANT.includes(j.statut || "");
   let secs = secsVue(asCli ? Object.assign({}, j, { role: "client" }) : j, TK);
   /* avant le devis : une seule page, courte, sans sommaire */
-  if(pre){ const all = secs.flatMap(sc => sc.q), ord = ["lieu_type", "nb_lieux", "lieux_detail", "acces", "acces_d", "elec", "abri", "salle_adr", "vh_deb", "fin", "ages", "ad_repas", "enfants", "enf4", "enf10", "ballons", "mstyles", "cer_presta"];
+  if(pre){ const all = secs.flatMap(sc => sc.q), ord = ["lieu_type", "nb_lieux", "lieux_detail", "acces", "acces_d", "elec", "abri", "reseau", "salle_adr", "vh_deb", "fin", "ages", "ad_repas", "enfants", "enf4", "enf10", "ballons", "mstyles", "cer_presta"];
     const opts = all.filter(q => OPTS[q.k]), rest = all.filter(q => !OPTS[q.k]).sort((a, b) => (ord.indexOf(a.k) + 1 || 99) - (ord.indexOf(b.k) + 1 || 99));
     const Q = rest.concat(opts.length ? [{ k: "_opts", t: "c", nodef: true, l: "Qu'est-ce qui vous tente ?", a: "Cochez ce qui vous intéresse : vous pourrez changer d'avis, rien n'est engagé.", o: opts.map(q => OPTS[q.k]) }] : []);
     secs = [{ id: "_devis", ic: "📝", t: "Pour votre devis", a: "Quelques questions, 2 minutes : c'est tout ce qu'il me faut pour un devis juste.", q: Q }]; secId = "_devis"; }
