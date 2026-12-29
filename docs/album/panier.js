@@ -151,8 +151,18 @@ function vueAlexis(f){
       ${c.st === "impression" ? `<button type="button" class="btn" data-a="envoyee" data-no="${c.no}">⏸ Arrêter</button>` : ""}
       ${c.st === "imprimee" || (c.st === "envoyee" && c.l.every(l => l.s === "ok")) ? `<button type="button" class="btn" data-a="remise" data-no="${c.no}">✓ Remise</button>` : ""}
       ${c.st === "envoyee" ? `<button type="button" class="btn" data-a="annulee" data-no="${c.no}">Annuler</button>` : ""}</div></div>`; }).join("")}
-    <div class="row"><button type="button" class="btn" data-x>Fermer</button></div>`;
+    <div class="row">${C.length || T.d.panier.l.length ? '<button type="button" class="btn" data-z>🗑 Tout remettre à zéro</button>' : ""}<button type="button" class="btn" data-x>Fermer</button></div>`;
+  const z = f.querySelector("[data-z]"); if(z) z.onclick = () => raz(z);
   relie(f); f.querySelectorAll("[data-a]").forEach(b => b.onclick = () => etape(T.d.cmd.find(c => c.no === +b.dataset.no), b.dataset.a, b));
+}
+/* 🗑 repartir à vide après un essai : commandes et panier en cours ; refusé côté service si quelque chose est arrivé depuis l'affichage */
+async function raz(b){
+  const nc = T.d.cmd.length, np = nbL(T.d.panier.l), quoi = [nc ? `${nc} commande${s_(nc)} (${[...new Set(T.d.cmd.map(c => c.par))].join(", ")})` : "", np ? `${np} tirage${s_(np)} encore au panier` : ""].filter(Boolean).join(" et ");
+  if(!confirm(`Effacer ${quoi} ? Les clients retrouveront un panier vide. C'est définitif ; les photos de l'album ne changent pas.`)) return;
+  b.disabled = true; T.envoi = true;
+  try{ prend(await A.boSend({ action: "tirraz", nc, np })); }
+  catch(e){ T.envoi = false; try{ await charge(); }catch(x){} alert(/changées/.test(e.message || e) ? "Une commande ou une photo vient d'arriver : rien n'a été effacé. Regarde la liste avant de recommencer." : "Impossible (" + A.boErr(e) + ")."); }
+  T.envoi = false; maj();
 }
 async function etape(c, st, b){
   if(st === "annulee" && !confirm(`Annuler la commande ${c.no} ? Les clients la verront annulée.`)) return;
