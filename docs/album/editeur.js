@@ -48,9 +48,9 @@ const flouTxt = k => k <= .001 ? "aucun" : "f/" + (8 * Math.pow(2, -3 * k)).toFi
 const visageOn = P => !!(P.visage && (P.visage.peau > .001 || P.visage.yeux > .001 || P.visage.dents > .001));
 let VSG = null; const vsg = () => VSG ? Promise.resolve(VSG) : import("./visage.js?v=" + ((A() && A().EDV) || "")).then(m => VSG = m);
 
-/* ◐ masques : P.masques = [{ t: sujet | fond | ciel | cercle | degrade | pinceau, inv, adj, … }] ; un réglage qui n'agit que dans une zone.
+/* ◐ masques : P.masques = [{ t: sujet | fond | ciel | cercle | degrade | pinceau | couleur, inv, adj, … }] ; un réglage qui n'agit que dans une zone.
    Les positions sont en 0-1 dans la photo d'origine (a = largeur / hauteur) et suivent donc le recadrage, la rotation et la perspective. */
-const MASQ = { sujet: ["Sujet", "◎"], fond: ["Arrière-plan", "▒"], ciel: ["Ciel", "☁︎"], cercle: ["Cercle", "◯"], degrade: ["Dégradé", "▤"], pinceau: ["Pinceau", "✎"] }, MAUTO = { sujet: 1, fond: 1, ciel: 1 };
+const MASQ = { sujet: ["Sujet", "◎"], fond: ["Arrière-plan", "▒"], ciel: ["Ciel", "☁︎"], cercle: ["Cercle", "◯"], degrade: ["Dégradé", "▤"], pinceau: ["Pinceau", "✎"], couleur: ["Baguette", "🪄"] }, MAUTO = { sujet: 1, fond: 1, ciel: 1 };
 const MADJ = ["expo", "hl", "sh", "con", "sat", "chaleur"], masqueOn = m => MADJ.some(k => Math.abs((m.adj || {})[k] || 0) > .001), masquesOn = P => (P.masques || []).some(masqueOn);
 const masquesCarte = (P, blanc) => (P.masques || []).some(m => m.t === "sujet" || m.t === "fond" || (m.t === "ciel" && blanc));
 
@@ -131,7 +131,13 @@ const lisCarte = (V, W, H) => { const kx = V.w / W, ky = V.h / H; return (x, y) 
    1) départ sur le ciel certain (distance nulle), relié au haut de l'image ; 2) sa couleur, lue sur place ; 3) les bords et les trouées des feuillages ne sont ajoutés que s'ils ont cette couleur. */
 const paleur = (r, g, b) => { const mx = Math.max(r, g, b), l = .2126 * r + .7152 * g + .0722 * b; return l < 135 ? 0 : smooth(135, 200, l) * (1 - smooth(.2, .38, (mx - Math.min(r, g, b)) / mx)); };
 const LOIN = .0035;
+let PALE = [];   /* zones déjà calculées : même image, mêmes réglages → rien à refaire quand on bouge les curseurs du ciel */
 function cielPale(img, V){
+  if(!V) return null; const a = img.data; let q = 7; for(let i = 0; i < a.length; i += 388) q = (Math.imul(q, 31) + a[i] + (a[i+1] << 8) + (a[i+2] << 16)) | 0;
+  const k = [img.width, img.height, V.k, V.min, q].join("|"), d = PALE.find(x => x.k === k); if(d) return d.z;
+  const z = cielPaleCalc(img, V); PALE = [{ k, z }, ...PALE].slice(0, 3); return z;
+}
+function cielPaleCalc(img, V){
   if(!V) return null; const W = img.width, H = img.height, a = img.data, q = Math.min(1, 400 / Math.max(W, H)), w = Math.max(2, Math.round(W * q)), h = Math.max(2, Math.round(H * q)), n = w * h, L = lisCarte(V, w, h);
   const P = new Uint8Array(n), D = new Float32Array(n), Z = new Uint8Array(n), F = [], s = Math.max(2, Math.round(Math.max(w, h) * .014)), R = [], G = [], B = [], T = [0, 1, 2, 3].map(() => new Float32Array(n)); let nb = 0, bas = 0, np = 0;
   const px = (x, y) => (Math.min(H - 1, ((y + .5) / h * H) | 0) * W + Math.min(W - 1, ((x + .5) / w * W) | 0)) * 4;
@@ -164,7 +170,43 @@ function cielPale(img, V){
   /* un point de plus, puis bord adouci */
   { const B = m.slice(); for(let y = 0, o = 0; y < hf; y++) for(let x = 0; x < wf; x++, o++) if(!B[o] && ((x && B[o-1]) || (x < wf - 1 && B[o+1]) || (y && B[o-wf]) || (y < hf - 1 && B[o+wf]))) m[o] = 1; }
   let t = 0; for(let y = 0; y < h; y++){ t += rang[y]; if(t >= nb * .97){ bas = y + 1; break; } }
-  return { w: wf, h: hf, m, bas: Math.max(.05, bas / h), c, loc, lim, gw: w, gh: h };
+  /* feuillages : jusqu'où descend le ciel vu entre les feuilles, puis où il est déjà bleu (les petits éclats restés blancs au milieu y seront repris) */
+  const { f, pres } = feuillage(img, V, w, h, L), mur = murs(img, D, w, h, c, pres), z = { w: wf, h: hf, m, bas: Math.max(.05, bas / h), c, loc, lim, gw: w, gh: h, f, mur, pers, plein: null }; z.basF = z.bas;
+  for(let y = Math.ceil(z.bas * h), vide = 0; y < Math.min(h * .62, (z.bas + .28) * h) && vide < 4; y++){ let k = 0; for(let x = 0; x < w; x++){ const j = y * w + x, i = px(x, y); if(f[j] > .28 && mur[j] < .2 && D[j] < pers * .8 && pareil(a[i], a[i+1], a[i+2], j) > .7) k++; } if(k > w * .012){ z.basF = (y + 1) / h; vide = 0; } else vide++; }
+  const S = new Float32Array(n), La = lisCarte(V, W, H); for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ const i = px(x, y), X = (i / 4) % W, Y = (i / 4 / W) | 0; S[y * w + x] = Math.max(partCiel(z, La, a, i, X, Y, W, H), trouee(z, La, a, i, X, Y, W, H)); }
+  moyenne(S, w, h, 4); z.plein = S; return z;
+}
+/* 🍃 où y a-t-il du feuillage ? part (0-1) de points jaunes, verts ou sombres autour de chaque endroit, personnes exclues : le blanc qu'on y voit est du ciel */
+function feuillage(img, V, w, h, L){
+  const W = img.width, H = img.height, a = img.data, n = w * h, F = new Float32Array(n), N = new Float32Array(n), r = Math.max(3, Math.round(Math.max(w, h) * .022)), pers = V.min * .8;
+  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ if(L(x, y) > pers) continue; const j = y * w + x; let f = 0;
+    for(let k = 0; k < 4; k++){ const i = (Math.min(H - 1, ((y + (k >> 1) / 2 + .25) / h * H) | 0) * W + Math.min(W - 1, ((x + (k & 1) / 2 + .25) / w * W) | 0)) * 4, R = a[i], G = a[i+1], B = a[i+2], mx = Math.max(R, G), t = mx - B;
+      if(B <= Math.min(R, G) && t > mx * .24 && G > R * .74) f++; }   /* du jaune doré au vert ; ni peau, ni brique */
+    F[j] = f / 4; N[j] = 1; }
+  const F2 = F.slice(), N2 = N.slice(), g = r * 2.4 | 0;   /* deux portées : la seconde remplit le cœur des grandes trouées */
+  for(let k = 0; k < 2; k++){ moyenne(F, w, h, r); moyenne(N, w, h, r); moyenne(F2, w, h, g); moyenne(N2, w, h, g); }
+  const f = new Float32Array(n); for(let j = 0; j < n; j++){ F[j] = N[j] > .05 ? F[j] / N[j] : 0; f[j] = Math.max(F[j], N2[j] > .05 ? F2[j] / N2[j] : 0); } return { f, pres: F };
+}
+/* murs et toits : un plan net, à distance presque constante, alors qu'un feuillage est irrégulier. Une trouée large et floue est plate aussi, mais elle a la couleur du ciel. Rend 0 (rien) à 1 (mur). */
+function murs(img, D, w, h, ciel, F){
+  const W = img.width, H = img.height, a = img.data, n = w * h, N = () => new Float32Array(n), X = N(), G = N(), g = N(), ext = (A, O, dx, r, s) => { for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ let v = -9; const q = dx ? x : y, t = dx ? w : h; for(let u = Math.max(0, q - r); u <= Math.min(t - 1, q + r); u++){ const z = s * A[dx ? y * w + u : u * w + x]; if(z > v) v = z; } O[y * w + x] = s * v; } };
+  ext(D, X, true, 4, 1); ext(X, G, false, 4, 1); ext(D, X, true, 4, -1); ext(X, g, false, 4, -1);
+  const k = N(), T = N(), Q = N(), c0 = ciel[0] - ciel[2]; for(let j = 0; j < n; j++) k[j] = D[j] > .02 && G[j] - g[j] < D[j] * .2 ? 1 : 0; const plat = k.slice();
+  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ const i = (Math.min(H - 1, ((y + .5) / h * H) | 0) * W + Math.min(W - 1, ((x + .5) / w * W) | 0)) * 4, l = (a[i] + a[i+1] + a[i+2]) / 3; if(l > 150){ const j = y * w + x; Q[j] = 1; T[j] = Math.min(60, Math.abs(a[i] - a[i+2] - c0)) + Math.max(0, (ciel[0] + ciel[1] + ciel[2]) / 3 - l) * .5; } }
+  moyenne(k, w, h, 4); moyenne(T, w, h, 4); moyenne(Q, w, h, 4);
+  const f = N(), o = N(); for(let j = 0; j < n; j++) if(plat[j] && k[j] > .5 && F[j] < .5 && (D[j] > .15 || Q[j] < .05 || T[j] / Q[j] > 14)) f[j] = D[j];
+  ext(f, X, true, 10, 1); ext(X, o, false, 10, 1); for(let j = 0; j < n; j++) o[j] = o[j] ? 1 - smooth(.25, .5, Math.abs(D[j] - o[j]) / o[j]) : 0, o[j] *= 1 - smooth(.42, .55, F[j]);
+  moyenne(o, w, h, 2); return o;
+}
+/* lecture adoucie dans une petite grille */
+const lisGrille = (A, z, x, y, W, H) => { const u = clamp((x + .5) / W * z.gw - .5, 0, z.gw - 1.001), v = clamp((y + .5) / H * z.gh - .5, 0, z.gh - 1.001), a = u | 0, b = v | 0, p = u - a, q = v - b, i = b * z.gw + a, w = z.gw; return (A[i] * (1 - p) + A[i+1] * p) * (1 - q) + (A[i+w] * (1 - p) + A[i+w+1] * p) * q; };
+/* part de ciel (0-1) dans un feuillage. Une feuille, jaune ou verte, renvoie très peu de bleu ; le ciel blanc beaucoup : le canal bleu dit donc combien de ciel se mélange à la feuille, même dans un fond flou.
+   Entouré de feuilles, pas plus bas que le ciel, jamais sur un mur ni sur une personne. */
+function trouee(z, L, a, i, x, y, W, H){
+  const B = a[i+2]; if(B < 105) return 0; const v = (y + .5) / H, b = 1 - smooth(z.basF, z.basF + .07, v); if(!b) return 0;
+  const m = clamp((B - 105) / Math.max(60, z.c[2] - 14 - 105), 0, 1), c = m * Math.sqrt(m) * smooth(125, 185, .2126 * a[i] + .7152 * a[i+1] + .0722 * B); if(c < .01) return 0;
+  const f = smooth(.08, .28, lisGrille(z.f, z, x, y, W, H)), t = f && c * b * f * (1 - lisGrille(z.mur, z, x, y, W, H)) * (1 - smooth(z.pers * .85, z.pers, L(x, y))); if(!z.plein || t > .95) return t;
+  const e = smooth(.35, .6, lisGrille(z.plein, z, x, y, W, H)); return e ? Math.max(t, e * b * proche(a[i], a[i+1], B, z.c[0], z.c[1], z.c[2])) : t;
 }
 /* moyenne glissante sur place */
 function moyenne(a, w, h, r){
@@ -186,9 +228,9 @@ function cielBlancAdjust(img, C, V){
   const cib = base ? rvb([base[0], base[1] * sb, base[2] * sb]) : z.c, dose = C.ref ? f : C.bleu > 0 ? C.bleu : 0;
   /* multiplication : les bords de feuilles et de cheveux gardent leur dessin ; l'horizon reste plus clair */
   const K = z.c.map((v, i) => clamp(cib[i], 4, 255) / Math.max(60, v)), W = img.width, H = img.height, a = img.data, L = lisCarte(V, W, H);
-  for(let y = 0, i = 0; y < H; y++){ const d = dose * (1 - .6 * smooth(.1, 1, y / H / z.bas));
-    for(let x = 0; x < W; x++, i += 4){ const k = partCiel(z, L, a, i, x, y, W, H); if(!k) continue;
-      for(let c = 0; c < 3; c++) a[i+c] *= 1 + ((1 + (K[c] - 1) * d) * g0 - 1) * k; } }
+  for(let y = 0, i = 0; y < H; y++){ const d = dose * (1 - .6 * smooth(.1, 1, y / H / (C.feuilles === 0 ? z.bas : z.basF)));
+    for(let x = 0; x < W; x++, i += 4){ const k = partCiel(z, L, a, i, x, y, W, H), t = k < 1 && C.feuilles !== 0 ? trouee(z, L, a, i, x, y, W, H) : 0; if(!k && !t) continue;
+      for(let c = 0; c < 3; c++){ const q = (1 + (K[c] - 1) * d) * g0 - 1; a[i+c] = t > k ? a[i+c] + q * t * Math.min(a[i+c] * 1.15, z.c[c]) : a[i+c] * (1 + q * k); } } }   /* trouée : le blanc du ciel est retiré, le bleu mis à sa place, la feuille reste */
   return img;
 }
 /* ◎ sujet en valeur : P.sujet = { k } ; les personnes un peu éclaircies, le reste assombri et légèrement désaturé */
@@ -237,6 +279,43 @@ function alphaCiel(img, V){
   for(let y = 0, i = 0, j = 0; y < H; y++){ const l = Math.min(Z.h - 1, ((y + .5) / H * Z.h) | 0) * Z.w; for(let x = 0; x < W; x++, i += 4, j++) if(p || Z.m[l + Math.min(Z.w - 1, ((x + .5) / W * Z.w) | 0)]) o[j] = 255 * (z ? bleuite(a[i], a[i+1], a[i+2]) : partCiel(p, L, a, i, x, y, W, H)); }
   return o;
 }
+/* 🪄 baguette : m.pts = points touchés ({ x, y, ef }), m.tol = précision 0-100, m.part = partout dans la photo.
+   m.z = zone trouvée (longueurs alternées vide / plein), m.c = couleurs touchées ; tous deux recalculés s'ils manquent. */
+const LINS = Float32Array.from({ length: 256 }, (_, i) => i <= 10 ? i / 3294.6 : Math.pow((i / 255 + .055) / 1.055, 2.4));
+function okl(r, g, b, o, j){ r = LINS[r]; g = LINS[g]; b = LINS[b]; const l = Math.cbrt(.4122 * r + .5363 * g + .0515 * b), m = Math.cbrt(.2119 * r + .6807 * g + .1074 * b), s = Math.cbrt(.0883 * r + .2817 * g + .63 * b);
+  o[j] = .2105 * l + .7936 * m - .0041 * s; o[j+1] = 1.978 * l - 2.4286 * m + .4506 * s; o[j+2] = .0259 * l + .7828 * m - .8087 * s; }
+/* écart à une couleur touchée : à l'ombre, une même matière garde sa teinte (a et b suivent la clarté) ; la clarté ne compte vraiment que pour les gris, blancs et noirs */
+const cible = C => { const l = Math.max(.05, C[0]), v = Math.hypot(C[1], C[2]) / l, w = .75 - .5 * smooth(.05, .2, v); return { l, a: C[1] / l, b: C[2] / l, w: w * w }; };
+const ecart2 = (T, o, j) => { const d = o[j] - T.l, e = o[j] * .7 + T.l * .3, a = o[j+1] - T.a * e, b = o[j+2] - T.b * e; return T.w * d * d + 2.2 * (a * a + b * b); };
+const ecartTol = t => .3 * Math.pow(.1, clamp(t == null ? 50 : t, 0, 100) / 100), grilleM = a => a >= 1 ? [640, Math.round(640 / a)] : [Math.round(640 * a), 640];
+const OKG = new WeakMap();
+function baguette(m, src){
+  const [w, h] = grilleM(m.a || 1.5), n = w * h; let G = OKG.get(src);
+  if(!G){ let c = src; while(c.width > w * 2){ const q = document.createElement("canvas"); q.width = Math.round(c.width / 2); q.height = Math.round(c.height / 2); q.getContext("2d").drawImage(c, 0, 0, q.width, q.height); c = q; }
+    const q = document.createElement("canvas"); q.width = w; q.height = h; const g = q.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data; G = new Float32Array(n * 3); for(let i = 0; i < n; i++) okl(d[i*4], d[i*4+1], d[i*4+2], G, i * 3);
+    const B = G.bord = new Float32Array(n); for(let y = 1; y < h - 1; y++) for(let x = 1; x < w - 1; x++){ const i = y * w + x; let e = 0; for(const [q, k] of [[1, 3], [w, w * 3]]){ const a = (i - q) * 3, b = (i + q) * 3; e = Math.max(e, .4 * Math.abs(G[a] - G[b]) + 1.5 * Math.hypot(G[a+1] - G[b+1], G[a+2] - G[b+2])); } B[i] = e * .5; }   /* contours nets : la zone s'y arrête */
+    OKG.set(src, G); }
+  const tt = ecartTol(m.tol), B = G.bord; let F = new Uint8Array(n); m.c = [];
+  m.pts.forEach(p => { const x = clamp(p.x * w | 0, 1, w - 2), y = clamp(p.y * h | 0, 1, h - 2), s = y * w + x, C = [0, 0, 0]; for(const k of [-w-1, -w, -w+1, -1, 0, 1, w-1, w, w+1]) for(let q = 0; q < 3; q++) C[q] += G[(s + k) * 3 + q] / 9;
+    const v = p.ef ? 0 : 1, T = cible(C), ok = i => { const q = tt - B[i]; return q > 0 && ecart2(T, G, i * 3) <= q * q; }; if(v) m.c.push(C.map(z => +z.toFixed(4)));
+    if(m.part){ for(let i = 0; i < n; i++) if(ok(i)) F[i] = v; return; }
+    const vu = new Uint8Array(n), P = new Int32Array(n); let k = 0; for(const j of [s, s-1, s+1, s-w, s+w]){ vu[j] = 1; P[k++] = j; }
+    while(k){ const i = P[--k], X = i % w; F[i] = v; if(X && !vu[i-1]){ vu[i-1] = 1; if(ok(i-1)) P[k++] = i-1; } if(X < w-1 && !vu[i+1]){ vu[i+1] = 1; if(ok(i+1)) P[k++] = i+1; } if(i >= w && !vu[i-w]){ vu[i-w] = 1; if(ok(i-w)) P[k++] = i-w; } if(i < n-w && !vu[i+w]){ vu[i+w] = 1; if(ok(i+w)) P[k++] = i+w; } } });
+  /* petits trous bouchés et points isolés retirés */
+  { const vu = new Uint8Array(n), P = new Int32Array(n); for(let i0 = 0; i0 < n; i0++) if(!vu[i0]){ const v = F[i0]; let a = 0, b = 0; P[b++] = i0; vu[i0] = 1; while(a < b){ const i = P[a++], X = i % w; for(const j of [X ? i-1 : -1, X < w-1 ? i+1 : -1, i-w, i+w]) if(j >= 0 && j < n && !vu[j] && F[j] === v){ vu[j] = 1; P[b++] = j; } } if(b < (v ? 6 : 40)) for(let q = 0; q < b; q++) F[P[q]] = 1 - v; } }
+  const L = []; let v = 0, k = 0; for(let i = 0; i < n; i++){ if(F[i] === v) k++; else { L.push(k.toString(36)); v = F[i]; k = 1; } } L.push(k.toString(36)); m.z = L.join(" ");
+  return m;
+}
+const baguettes = (P, src) => (P.masques || []).forEach(m => { if(m.t === "couleur" && m.pts.length && !m.z) baguette(m, src); });
+const sansZone = L => L ? L.map(m => { if(m.t !== "couleur") return m; const o = { ...m }; delete o.z; delete o.c; return o; }) : null;
+/* contour repris sur les vraies couleurs de l'image : l'intérieur reste plein, seul le bord est affiné */
+function zoneCouleur(img, P, m){
+  if(!m.z) return null; const W = img.width, H = img.height, a = img.data, L = lisCarte(masqueVue(P, m), W, H), o = new Uint8Array(W * H), t = Math.max(.045, ecartTol(m.tol)), t0 = t * .9, t1 = t * 1.45, C = (m.c || []).map(c => { const T = cible(c), v = Math.hypot(T.a, T.b); T.w *= 1 - .8 * smooth(.1, .25, v); return T; }), q = new Float32Array(3);
+  /* au bord d'une couleur vive, un liseré au soleil ou à l'ombre appartient encore à la matière : la clarté y compte très peu */
+  for(let y = 0, i = 0, j = 0; y < H; y++) for(let x = 0; x < W; x++, i += 4, j++){ const v = L(x, y); if(v < .08) continue; if(v > .97){ o[j] = 255; continue; }
+    okl(a[i], a[i+1], a[i+2], q, 0); let d = 9; for(const c of C) d = Math.min(d, ecart2(c, q, 0)); d = Math.sqrt(d); o[j] = 255 * Math.max(smooth(.8, .97, v), smooth(.08, .45, v) * (1 - smooth(t0, t1, d))); }
+  return o;
+}
 /* zone dessinée (cercle, dégradé, pinceau), calculée en petit dans la photo d'origine puis tournée et recadrée comme elle */
 const MCARTES = new Map();
 function masqueVue(P, m){
@@ -244,6 +323,8 @@ function masqueVue(P, m){
   const a = m.a || 1.5, w = a >= 1 ? 640 : Math.round(640 * a), h = a >= 1 ? Math.round(640 / a) : 640, F = new Float32Array(w * h);
   if(m.t === "cercle"){ const cx = m.x * w, cy = m.y * h, r = Math.max(2, m.r * w), e = m.e || 1, f = 1 - clamp(m.doux == null ? .6 : m.doux, .02, 1); for(let y = 0, i = 0; y < h; y++) for(let x = 0; x < w; x++, i++) F[i] = 1 - smooth(f, 1, Math.hypot(x - cx, (y - cy) / e) / r); }
   else if(m.t === "degrade"){ const x0 = m.x * w, y0 = m.y * h, dx = m.x2 * w - x0, dy = m.y2 * h - y0, l = dx * dx + dy * dy || 1; for(let y = 0, i = 0; y < h; y++) for(let x = 0; x < w; x++, i++) F[i] = 1 - smooth(0, 1, ((x - x0) * dx + (y - y0) * dy) / l); }
+  else if(m.t === "couleur"){ let i = 0, v = 0; (m.z || "").split(" ").forEach(k => { const e = i + parseInt(k || "0", 36); if(v) F.fill(1, i, e); i = e; v = 1 - v; });
+    const T = new Float32Array(F.length), R = 2; for(let n = 0; n < 2; n++){ for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ let q = 0; for(let d = -R; d <= R; d++) q += F[y * w + clamp(x + d, 0, w - 1)]; T[y * w + x] = q / 5; } for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ let q = 0; for(let d = -R; d <= R; d++) q += T[clamp(y + d, 0, h - 1) * w + x]; F[y * w + x] = q / 5; } } }
   else (m.traits || []).forEach(T => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"), r = Math.max(1, T.r * w), N = 6; const p = T.p;
     /* bord adouci : passages de plus en plus fins, le plus opaque gagne */
     for(let n = 0; n < N; n++){ const o = document.createElement("canvas"); o.width = w; o.height = h; const z = o.getContext("2d"), q = r * (1 - .6 * n / (N - 1)); z.strokeStyle = z.fillStyle = "#fff"; z.lineWidth = q * 2; z.lineCap = z.lineJoin = "round"; z.beginPath(); p.forEach((u, i) => i ? z.lineTo(u[0] * w, u[1] * h) : z.moveTo(u[0] * w, u[1] * h)); if(p.length > 1) z.stroke(); else { z.arc(p[0][0] * w, p[0][1] * h, q, 0, 7); z.fill(); }
@@ -254,23 +335,25 @@ function masqueVue(P, m){
   const V = { w: o.width, h: o.height, d }; MCARTES.set(k, V); while(MCARTES.size > 16) MCARTES.delete(MCARTES.keys().next().value); return V;
 }
 /* force 0-1 du masque en chaque point ; null si la zone n'existe pas sur cette photo */
-function masqueForce(P, m, W, H, ciel){
+function masqueForce(P, m, W, H, zone){
   let f = null;
-  if(m.t === "ciel") f = ciel && ((x, y) => ciel[y * W + x] / 255);
+  if(m.t === "ciel" || m.t === "couleur") f = zone && ((x, y) => zone[y * W + x] / 255);
   else if(m.t === "sujet" || m.t === "fond"){ const V = carteVue(P); if(V){ const L = lisCarte(V, W, H), m0 = V.min - Math.min(.2, V.min * .45), m1 = V.min - Math.min(.06, V.min * .15), s = m.t === "sujet"; f = (x, y) => { const v = smooth(m0, m1, L(x, y)); return s ? v : 1 - v; }; } }
   else if(m.t !== "pinceau" || (m.traits || []).length) f = lisCarte(masqueVue(P, m), W, H);
   return f && m.inv ? (x, y) => 1 - f(x, y) : f;
 }
-function masquesAdjust(img, P, ciel){
+function masquesAdjust(img, P, zones){
   const W = img.width, H = img.height, a = img.data;
-  P.masques.forEach(m => { if(!masqueOn(m)) return; const f = masqueForce(P, m, W, H, ciel); if(!f) return;
+  P.masques.forEach(m => { if(!masqueOn(m)) return; const f = masqueForce(P, m, W, H, zones && zones.get(m)); if(!f) return;
     const L = toneLUT(m.adj), c = m.adj.chaleur || 0, kr = 1 + c * .12, kb = 1 - c * .12, st = 1 + (m.adj.sat || 0);
     for(let y = 0, i = 0; y < H; y++) for(let x = 0; x < W; x++, i += 4){ const k = f(x, y); if(k < .004) continue; const r0 = a[i], g0 = a[i+1], b0 = a[i+2]; let r = L[r0] * kr, g = L[g0], b = L[b0] * kb; if(st !== 1){ const l = .2126 * r + .7152 * g + .0722 * b; r = l + (r - l) * st; g = l + (g - l) * st; b = l + (b - l) * st; }
       a[i] = r0 + (clamp(r, 0, 255) - r0) * k; a[i+1] = g0 + (clamp(g, 0, 255) - g0) * k; a[i+2] = b0 + (clamp(b, 0, 255) - b0) * k; } });
   return img;
 }
+const zoneLue = (img, P, m) => m.t === "ciel" ? alphaCiel(img, P.carte ? carteVue(P) : null) : m.t === "couleur" ? zoneCouleur(img, P, m) : null;
 function adjust(img, P){
-  const mc = (P.masques || []).some(m => m.t === "ciel" && masqueOn(m)) ? alphaCiel(img, P.carte ? carteVue(P) : null) : null;
+  /* zones lues sur les couleurs d'origine, avant tout réglage */
+  let mc = null; (P.masques || []).forEach(m => { if(!masqueOn(m) || (m.t !== "ciel" && m.t !== "couleur")) return; mc = mc || new Map(); mc.set(m, zoneLue(img, P, m)); });
   const e = effAdj(P), LT = P.lights || [], S = P.courbe && P.courbe.force > .001 ? P.courbe : null;
   if(!LT.length && !S && !Object.values(e).some(v => Math.abs(v) > .001)) return finition(img, P, mc);
   const L = toneLUT(e), a = img.data, w = img.width, h = img.height;
@@ -791,6 +874,21 @@ const STYK = "ed_styles";
 function getStyles(){ try{ const l = JSON.parse(localStorage.getItem(STYK) || "[]"); return Array.isArray(l) ? l.filter(x => x && x.nom && (x.st || x.courbe)) : []; }catch(e){ return []; } }
 function putStyle(o){ const l = getStyles().filter(x => x.nom !== o.nom); l.unshift(o); try{ localStorage.setItem(STYK, JSON.stringify(l.slice(0, 12))); }catch(e){} }
 function delStyle(nom){ try{ localStorage.setItem(STYK, JSON.stringify(getStyles().filter(x => x.nom !== nom))); }catch(e){} }
+/* « Avant » : retrouve dans l'image du négatif (n) le cadrage de la photo (p), même recadrée ; renvoie la partie correspondante, ou null si le cadrage n'est pas retrouvé */
+function caleSur(n, p){
+  const gris = (c, w, h, x = 0, y = 0, sw = c.width, sh = c.height) => { const t = document.createElement("canvas"); t.width = w; t.height = h; const g = t.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(c, x, y, sw, sh, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data, o = new Float32Array(w * h); for(let i = 0; i < o.length; i++) o[i] = Math.sqrt(.3 * d[i*4] + .59 * d[i*4+1] + .11 * d[i*4+2]); return o; };
+  const L = 72, q = L / Math.max(n.width, n.height), W = Math.round(n.width * q), H = Math.round(n.height * q), N = gris(n, W, H), r = p.width / p.height;
+  const pleine = Math.min(W, H * r), ressemble = (w, h, P, x, y) => { let a = 0, b = 0, c = 0, d = 0, e = 0; const k = w * h; for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){ const u = N[(y + j) * W + x + i], v = P[j * w + i]; a += u; b += v; c += u * u; d += v * v; e += u * v; } const s = (c - a * a / k) * (d - b * b / k); return s > 0 ? (e - a * b / k) / Math.sqrt(s) : 0; };
+  let m = { s: -1 }, vu = 0;
+  for(let w = Math.round(pleine); w >= pleine * .4 && w > 12; w--){ const h = Math.min(H, Math.round(w / r)); if(h < 10 || h === vu && w < pleine * .5) continue; vu = h; const P = gris(p, w, h); for(let y = 0; y + h <= H; y++) for(let x = 0; x + w <= W; x++){ const s = ressemble(w, h, P, x, y); if(s > m.s) m = { s, x, y, w, h }; } }
+  if(m.s < .75) return null;
+  if(Math.abs(r / (n.width / n.height) - 1) < .02 && m.w >= pleine - 1.5) return { x: 0, y: 0, w: 1, h: 1, s: m.s };
+  /* affinage : même recherche, plus fine, autour du résultat */
+  const Z = 4, q2 = q * Z, W2 = Math.round(n.width * q2), H2 = Math.round(n.height * q2), N2 = gris(n, W2, H2); let f = { s: -1 };
+  for(let w = Math.max(20, (m.w - 1) * Z); w <= Math.min(W2, (m.w + 1) * Z); w++){ const h = Math.round(w / r); if(h > H2) continue; const P = gris(p, w, h);
+    for(let y = Math.max(0, (m.y - 1) * Z); y <= Math.min(H2 - h, (m.y + 2) * Z); y++) for(let x = Math.max(0, (m.x - 1) * Z); x <= Math.min(W2 - w, (m.x + 2) * Z); x++){ let a = 0, b = 0, c = 0, d = 0, e = 0, k = 0; for(let j = 0; j < h; j += 3) for(let i = j % 2; i < w; i += 3){ const u = N2[(y + j) * W2 + x + i], v = P[j * w + i]; a += u; b += v; c += u * u; d += v * v; e += u * v; k++; } const t = (c - a * a / k) * (d - b * b / k), s = t > 0 ? (e - a * b / k) / Math.sqrt(t) : 0; if(s > f.s) f = { s, x, y, w, h }; } }
+  return f.s < .7 ? null : { x: f.x / W2, y: f.y / H2, w: f.w / W2, h: f.h / H2, s: f.s };
+}
 /* Photo (de l'album, de l'historique ou de l'appareil) réduite dans un canvas */
 async function srcCanvas(src, max){
   let blob = src.file;
@@ -830,6 +928,9 @@ const CSS = `
 #ed .stage{position:relative;overflow:hidden;touch-action:none;min-height:0}
 #ed .stage img.avant{position:absolute;inset:0;margin:auto;max-width:calc(100% - 8px);max-height:calc(100% - 8px);display:block;pointer-events:none}
 #ed .stage img.avant~.msg{place-items:end center;color:#fff;text-shadow:0 1px 4px #000,0 0 2px #000}
+#ed .row.mil>:first-child{margin-left:auto}#ed .row.mil>:last-child{margin-right:auto}   /* centré, sans couper le début quand ça déborde */
+#ed .rond{position:absolute;left:0;top:0;border-radius:50%;border:2px solid #fff;background:rgba(255,70,90,.28);box-shadow:0 0 0 1.5px rgba(0,0,0,.6),inset 0 0 0 1px rgba(0,0,0,.45);pointer-events:none;opacity:0;transition:opacity .3s;box-sizing:border-box;z-index:2}
+#ed .rond.on{opacity:1;transition:none}
 #ed .stage canvas{position:absolute;inset:0;margin:auto;max-width:calc(100% - 8px);max-height:calc(100% - 8px);display:block;-webkit-touch-callout:none;-webkit-user-select:none}
 #ed .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#ccc;pointer-events:none}
 #ed .tag{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:4px 10px;border-radius:6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;pointer-events:none}
@@ -916,7 +1017,7 @@ export async function openEditor(photo){
       <span class="sp"></span>
       <button class="pill ok" data-a="save" disabled>Enregistrer</button>
     </div>
-    <div class="stage"><canvas></canvas><div class="msg">Chargement de la photo en pleine définition…</div><div class="tag" hidden></div><span class="ver" title="Version de l'éditeur">v${A().EDV || ""}</span></div>
+    <div class="stage"><canvas></canvas><div class="msg">Chargement de la photo en pleine définition…</div><div class="tag" hidden></div><div class="rond" aria-hidden="true"></div><span class="ver" title="Version de l'éditeur">v${A().EDV || ""}</span></div>
     <div class="tools"></div>
     <div class="tabs"><button class="tab" data-t="rap" title="Actions rapides">⚡ Rapide</button><button class="tab on" data-t="adj">Ajuster</button><button class="tab" data-t="flt" title="Prédéfinis par thème">Filtres</button><button class="tab" data-t="crop">Recadrer</button><button class="tab" data-t="flou" title="Profondeur de champ : flouter l'arrière-plan">Profondeur</button></div>`;
   document.body.appendChild(root); document.body.style.overflow = "hidden";
@@ -934,7 +1035,7 @@ export async function openEditor(photo){
   root.addEventListener("scroll", e => { if(e.target.matches && e.target.matches(".row,.top")) bords(e.target); }, true);
   new MutationObserver(tousBords).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }); new ResizeObserver(tousBords).observe(root); tousBords();
   const dirty = () => geoChanged(ED.P) || adjChanged(ED.P) || isRaw() || flouOn(ED.P) || gommeOn(ED.P) || visageOn(ED.P);
-  const tryClose = () => { const mod = ED.openP ? JSON.stringify({ ...ED.P, carte: undefined, flou: flouOn(ED.P) ? ED.P.flou : undefined }) !== ED.openP : true; if(mod && dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
+  const tryClose = () => { const mod = ED.openP ? JSON.stringify({ ...ED.P, carte: undefined, masques: sansZone(ED.P.masques) || undefined, flou: flouOn(ED.P) ? ED.P.flou : undefined }) !== ED.openP : true; if(mod && dirty() && !confirm("Abandonner les modifications ?")) return; close(); };
 
   /* Négatif ouvert directement (onglet Négatifs) : l'aperçu intégré sert d'« Avant », la photo couleur du même nom (si elle existe) est la cible */
   const rawDirect = A().isRawName(photo.name), target = rawDirect ? A().colourFor(photo) : photo;
@@ -954,9 +1055,23 @@ export async function openEditor(photo){
   pvSrc.getContext("2d").drawImage(full.bmp, 0, 0, pvSrc.width, pvSrc.height);
   const jpgPv = pvSrc;                               /* « Avant » = la photo telle qu'elle est dans l'album */
   const rawFile = rawDirect ? photo : pickRaw(photo); let RAW = null, rawKey = "";
+  /* « Avant » (appui long) : toujours le négatif, quel que soit le nombre d'enregistrements ; sans négatif, la première version gardée ; sinon la photo ouverte */
+  const AV = { p: null, img: null, nom: "" }, moiA = ED;
+  const chercheAvant = () => AV.p || (AV.p = (async () => { const ALB = A(), inf = (ALB.gedInfo && ALB.gedInfo(photo)) || {}, conn = !!ALB.BO.role;
+    if(rawDirect) return;
+    const nu = async id => { const r = await ALB.rawPreview(id, true), b = await createImageBitmap(r.blob), c = document.createElement("canvas"); c.width = b.width; c.height = b.height; c.getContext("2d").drawImage(b, 0, 0); return c; };
+    const src = inf.copieDe && ALB.PH.get(inf.copieDe), neg = conn && ((src && ALB.rawFor && ALB.rawFor(src)) || rawFile);
+    if(neg) try{ const c = await nu(neg.id), k = caleSur(c, jpgPv); AV.brut = c;
+      if(k && (k.w < 1 || k.h < 1)){ const d = document.createElement("canvas"); d.width = Math.max(1, Math.round(k.w * c.width)); d.height = Math.max(1, Math.round(k.h * c.height)); d.getContext("2d").drawImage(c, k.x * c.width, k.y * c.height, k.w * c.width, k.h * c.height, 0, 0, d.width, d.height); AV.img = d; } else AV.img = c;
+      AV.nom = "Avant · négatif"; return; }catch(e){ console.warn("avant : négatif", e); }
+    if(src) try{ AV.img = await srcCanvas({ id: src.id }, 1600); AV.nom = "Avant · photo d'origine"; return; }catch(e){ console.warn("avant : origine", e); }
+    if(isAdmin && (inf.retouche || inf.precedent)) try{ const j = await ALB.boCall({ action: "history", pw: ALB.BO.pw, name: photo.name }), v = (j.entries || []).filter(x => x.histId).sort((a, b) => a.le < b.le ? -1 : 1)[0]; if(v){ AV.img = await srcCanvas({ id: v.histId, hist: true }, 1600); AV.nom = "Avant · première version"; } }catch(e){ console.warn("avant : historique", e); }
+  })().then(() => { AV.fini = true; if(ED === moiA && ED.cmp){ tag.textContent = AV.nom || "Avant · photo ouverte"; redraw(); } }));
+  const imgAvant = () => (isRaw() && AV.brut) || AV.img || jpgPv;
+  setTimeout(() => { if(ED === moiA) chercheAvant(); }, 1200);   /* prêt avant le premier appui */
   if(rawFile && A().BO.role) q('[data-a="raw"]').hidden = false;   /* invités : retouche du JPEG seulement */
   const isRaw = () => !!RAW;
-  const rawRebuild = () => { if(!RAW) return; const e = effAdj(ED.P), k = RAWK.map(x => e[x] || 0).join("|"); if(k === rawKey) return; rawKey = k; pvSrc = rawStage(RAW.pv.data, RAW.pv.w, RAW.pv.h, e); geoKey = ""; };
+  const rawRebuild = () => { if(!RAW) return; const e = effAdj(ED.P), k = RAWK.map(x => e[x] || 0).join("|"); if(k === rawKey) return; rawKey = k; (ED.P.masques || []).forEach(m => { if(m.t === "couleur") m.z = null; }); pvSrc = rawStage(RAW.pv.data, RAW.pv.w, RAW.pv.h, e); geoKey = ""; };
   msg.textContent = ""; requestAnimationFrame(() => requestAnimationFrame(finAvant));
 
   /* rendu de l'aperçu */
@@ -966,7 +1081,7 @@ export async function openEditor(photo){
   const netCache = () => { clearTimeout(netT); if(nt){ nt.remove(); nt.width = 0; nt = null; } };
   const netPlan = d => { clearTimeout(netT); if(!ED || !ED.zv) return; if(ED.zv.z < 1.15 || ED.tab === "crop") return netCache(); netT = setTimeout(netFaire, d || 200); };
   async function netFaire(){
-    if(ED !== moiZ || (PTS.size && !ED.cmp) || occupe || ED.trait || (isRaw() && !ED.cmp) || raf || ED.zv.z < 1.15 || ED.tab === "crop") return;
+    if(ED !== moiZ || (ED.cmp && imgAvant() !== jpgPv) || (PTS.size && !ED.cmp) || occupe || ED.trait || (isRaw() && !ED.cmp) || raf || ED.zv.z < 1.15 || ED.tab === "crop") return;
     if(!NET){ try{ NET = await import("./net.js?v=" + ((A() && A().EDV) || "")); }catch(e){ return; } return netPlan(1); }
     const P = ED.cmp ? fresh() : ED.P, V = ED.zv, SR = stage.getBoundingClientRect(), SW = SR.width, SH = SR.height, f = Math.min(1, (SW - 8) / cv.width, (SH - 8) / cv.height), w0 = cv.width * f, h0 = cv.height * f, L = (SW - w0) / 2, T = (SH - h0) / 2;
     const bord = (S, t, d, n, m) => { const a = (-S / 2 - t) / V.z + S / 2 - d, b = (S / 2 - t) / V.z + S / 2 - d, k = (b - a) * m; return [clamp((a - k) / n, 0, 1), clamp((b + k) / n, 0, 1)]; };   /* un peu plus que l'écran, pour pouvoir déplacer */
@@ -1056,15 +1171,15 @@ export async function openEditor(photo){
     }
     const q = ED.vif && !ED.cmp && msP > 22 ? Math.max(.4, Math.round(Math.sqrt(18 / msP) * 20) / 20) : 1, src = q < 1 ? geoVif(q) : geo, t0 = performance.now(), out = cropCanvas(src, P);
     const cw = Math.max(1, Math.round(P.crop.w * geo.width)), ch = Math.max(1, Math.round(P.crop.h * geo.height)); if(cv.width !== cw || cv.height !== ch){ cv.width = cw; cv.height = ch; }
-    if(ED.cmp){ cv.width = jpgPv.width; cv.height = jpgPv.height; g.drawImage(jpgPv, 0, 0); }
+    if(ED.cmp){ const a = imgAvant(); cv.width = a.width; cv.height = a.height; g.drawImage(a, 0, 0); }
     else { const tmp = out === src ? (() => { const c = document.createElement("canvas"); c.width = src.width; c.height = src.height; c.getContext("2d").drawImage(src, 0, 0); return c; })() : out;
-      const tg = tmp.getContext("2d"), d = tg.getImageData(0, 0, tmp.width, tmp.height), sm = ED.tab === "masque" && (P.masques || [])[ED.mq], mv = sm && (ED.mvoir || ED.mtire || !masqueOn(sm)), mc = mv && sm.t === "ciel" ? alphaCiel(d, P.carte ? carteVue(P) : null) : null; adjust(d, adjPart(P, isRaw()));
-      if(mv){ const f = masqueForce(P, sm, d.width, d.height, mc), a = d.data; if(f) for(let y = 0, i = 0; y < d.height; y++) for(let x = 0; x < d.width; x++, i += 4){ const k = f(x, y) * .55; a[i] += (255 - a[i]) * k; a[i+1] += (60 - a[i+1]) * k; a[i+2] += (80 - a[i+2]) * k; } }   /* zone montrée en rouge */
+      const tg = (baguettes(P, base(P)), tmp.getContext("2d")), d = tg.getImageData(0, 0, tmp.width, tmp.height), sm = ED.tab === "masque" && (P.masques || [])[ED.mq], mv = sm && (ED.mvoir || ED.mtire || !masqueOn(sm)), mc = mv ? zoneLue(d, P, sm) : null; adjust(d, adjPart(P, isRaw()));
+      if(mv){ const f = masqueForce(P, sm, d.width, d.height, mc), a = d.data, [zr, zg, zb] = (sm.c || []).some(c => c[1] > .05) ? [0, 170, 255] : [255, 60, 80]; if(f) for(let y = 0, i = 0; y < d.height; y++) for(let x = 0; x < d.width; x++, i += 4){ const k = f(x, y) * .55; a[i] += (zr - a[i]) * k; a[i+1] += (zg - a[i+1]) * k; a[i+2] += (zb - a[i+2]) * k; } }   /* zone montrée en rouge, ou en bleu sur une couleur rouge ou rose */
       if(q < 1){ tg.putImageData(d, 0, 0); g.imageSmoothingQuality = "high"; g.drawImage(tmp, 0, 0, cv.width, cv.height); } else { g.putImageData(d, 0, 0); msP = performance.now() - t0; } }
     if(ED.trait && !ED.cmp){ g.strokeStyle = g.fillStyle = "rgba(255,70,90,.5)"; g.lineCap = g.lineJoin = "round"; const T = ED.trait, X = p => [p.u * cv.width, p.v * cv.height], a = X(T[0]), q = T[0].ru * cv.width;
       if(T.length < 2){ g.beginPath(); g.arc(a[0], a[1], q, 0, 7); g.fill(); } else { g.lineWidth = q * 2; g.beginPath(); T.forEach((p, i) => { const z = X(p); i ? g.lineTo(z[0], z[1]) : g.moveTo(z[0], z[1]); }); g.stroke(); } }
   };
-  const redraw = () => { netCache(); if(!raf) raf = requestAnimationFrame(draw); updUI(); };
+  const redraw = () => { netCache(); if(!raf) raf = requestAnimationFrame(() => { if(ED) draw(); }); updUI(); };
 
   /* historique local (annuler / rétablir) */
   const snap = () => { ED.undo.push(clone(ED.P)); if(ED.undo.length > 80) ED.undo.shift(); ED.redo = []; };
@@ -1091,7 +1206,19 @@ export async function openEditor(photo){
       if(!tap){ der = 0; return; } if(n - der < 400 && Math.abs(t.clientX - dx) < 45){ der = 0; e.cancelable && e.preventDefault(); zero(); } else { der = n; dx = t.clientX; } });
     return li;
   };
+  /* ◯ grandeur réelle de la gomme ou du pinceau, montrée sur la photo : au milieu pendant le réglage et le zoom, sous le pointeur d'une souris ou d'un stylet */
+  const rond = root.querySelector(".rond"); let rondT = 0;
+  const pinceauOn = () => ED.tab === "gomme" ? !isRaw() && (ED.gTaille || 18) : ED.tab === "masque" && ((ED.P.masques || [])[ED.mq] || {}).t === "pinceau" && (ED.mTaille || 26);
+  const montreRond = (ms, e) => { clearTimeout(rondT); const R = pinceauOn(); if(!R){ rond.classList.remove("on"); return; } const b = stage.getBoundingClientRect(), x = e ? e.clientX - b.left : b.width / 2, y = e ? e.clientY - b.top : b.height / 2;
+    rond.style.width = rond.style.height = R * 2 + "px"; rond.style.transform = `translate(${x - R}px,${y - R}px)`; rond.classList.add("on"); if(ms) rondT = setTimeout(() => rond.classList.remove("on"), ms); };
+  const cacheRond = () => { clearTimeout(rondT); rond.classList.remove("on"); };
+  stage.addEventListener("pointermove", e => { if(e.pointerType !== "touch" && !e.buttons && pinceauOn()) montreRond(0, e); });
+  stage.addEventListener("pointerleave", e => { if(e.pointerType !== "touch") cacheRond(); });
+  /* régler la taille ne change pas la photo : pas d'étape d'annulation */
+  const tailleFin = () => { const u = ED.undo[ED.undo.length - 1]; if(u && JSON.stringify(u) === JSON.stringify(ED.P)) ED.undo.pop(); montreRond(1200); updUI(); };
+  const voirZone = on => { ED.mvoir = on; const b = [...tools.querySelectorAll(".chip")].find(x => x.textContent === "Voir la zone"); b && b.classList.toggle("on", on); };
   function buildTools(){
+    if(!pinceauOn()) cacheRond();
     tools.innerHTML = ""; root.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.t === ED.tab));
     tag.hidden = true;
     if(ED.tab === "adj"){
@@ -1105,7 +1232,7 @@ export async function openEditor(photo){
       if(k === "ciel"){
         const C = ED.P.ciel || { ref: null, force: 1, clair: 0, bleu: 0 }, mem = cielMem(), moi = ED;
         const met = o => { ED.P.ciel = { ...(ED.P.ciel || { ref: null, force: 1, clair: 0, bleu: 0 }), ...o }; };
-        const prend = (ref, nom) => { snap(); ED.P.ciel = { ref, nom, force: 1, clair: 0, bleu: 0 }; buildTools(); redraw(); };
+        const prend = (ref, nom) => { snap(); ED.P.ciel = { ref, nom, force: 1, clair: 0, bleu: 0, ...(C.feuilles === 0 ? { feuilles: 0 } : {}) }; buildTools(); redraw(); };
         const lig = (nom, s) => { s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: nom })); return s; };
         const pc = v => (v > 0 ? "+" : "") + v, puce = (t, on, f, ti) => el("button", { class: "chip" + (on ? " on" : ""), text: t, title: ti || t, on: { click: f } });
         const c0 = cropCanvas(geo, ED.P), petit = max => { const k0 = max / Math.max(c0.width, c0.height), t = document.createElement("canvas"); t.width = Math.round(c0.width * k0); t.height = Math.round(c0.height * k0); t.getContext("2d").drawImage(c0, 0, 0, t.width, t.height); return t; };
@@ -1131,6 +1258,7 @@ export async function openEditor(photo){
         const etat = bleu ? "Ciel bleu reconnu." : pale ? "Ciel blanc reconnu." : occupe ? "Recherche du ciel… (calcul sur votre appareil)" : ED.sansCarte ? "Ciel non recherché : calcul impossible." : "Pas de ciel trouvé sur cette photo.";
         tools.appendChild(el("div", { class: "row", style: "justify-content:center;font-size:12.5px;color:#999;gap:8px" }, [el("span", { text: etat }),
           ...(ED.sansCarte && !bleu ? [puce("Réessayer", false, () => preparer())] : []),
+          ...(pale && cielOn(ED.P) ? [puce("🍃 Feuillages", C.feuilles !== 0, () => { snap(); met({ feuilles: C.feuilles === 0 ? 1 : 0 }); buildTools(); redraw(); }, "Mettre aussi le ciel dans les trous des feuillages")] : []),
           ...(cielOn(ED.P) ? [puce("📋 Copier le ciel seul", false, () => { setClip({ ...fresh(), ratio0: ED.P.ratio0, ciel: ED.P.ciel }, photo.name); A().clipChanged && A().clipChanged(); flash("📋 Ciel copié"); }, "Copier uniquement le ciel, pour le coller sur une série")] : [])]));
       } else if(k === "style"){
         const S = ED.P.courbe;
@@ -1167,7 +1295,7 @@ export async function openEditor(photo){
       carte("sujet", "◎", "Sujet en valeur", sujetOn(P), () => { if(occupe) return; snap(); if(sujetOn(P)) delete ED.P.sujet; else { ED.P.sujet = { k: .5 }; ED.sansCarte = false; } buildTools(); redraw(); });
       carte("flou", "◍", "Flou d'arrière-plan", flouOn(P), () => { if(occupe) return; snap(); if(flouOn(P)) delete ED.P.flou; else { ED.P.flou = { k: .45, zone: .2, avant: false }; ED.sansCarte = false; if(CARTES[srcK()]) miseAuPoint(ED.P.flou); } buildTools(); redraw(); });
       carte("ciel", "☁︎", "Améliorer le ciel", cielOn(P), () => { ED.tab = "adj"; ED.tool = "ciel"; ED.sansCarte = false; buildTools(); });
-      carte("gomme", "⌫", "Gommer un objet", gommeOn(P), () => { if(!isRaw()) setTimeout(() => ED && visagesGomme(), 60); ED.tab = "gomme"; buildTools(); redraw(); });
+      carte("gomme", "⌫", "Gommer un objet", gommeOn(P), () => { if(!isRaw()) setTimeout(() => ED && visagesGomme(), 60); ED.tab = "gomme"; buildTools(); redraw(); montreRond(1500); });
       carte("portrait", "☺︎", ED.sansVisage ? "Portrait (aucun visage)" : "Portrait", visageOn(P), () => { ED.tab = "visage"; if(!visageOn(P)){ snap(); ED.P.visage = { peau: .35, yeux: .25, dents: .25 }; ED.sansVisage = false; } buildTools(); redraw(); });
       carte("masque", "◑", "Masques", masquesOn(P), () => { ED.tab = "masque"; buildTools(); redraw(); });
       carte("style", "🎨", "Reproduire un style", !!P.courbe, () => styleDlg());
@@ -1179,7 +1307,7 @@ export async function openEditor(photo){
     }
     else if(ED.tab === "gomme"){
       root.querySelector('.tab[data-t="rap"]').classList.add("on"); const n = (ED.P.gomme || []).length;
-      const s = slider(6, 50, 1, ED.gTaille || 18, v => String(v), v => { ED.gTaille = v; }, null, () => { ED.gTaille = 18; return 18; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); if(isRaw()) s.querySelector("input").disabled = true;
+      const s = slider(6, 50, 1, ED.gTaille || 18, v => String(v), v => { ED.gTaille = v; montreRond(0); }, tailleFin, () => { ED.gTaille = 18; return 18; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); if(isRaw()) s.querySelector("input").disabled = true;
       tools.append(s, el("p", { style: "margin:4px 22px 8px;color:#aaa;font-size:13px;line-height:1.4;text-align:center", text: isRaw() ? "La gomme travaille sur la photo développée : touchez RAW pour en sortir, ou enregistrez puis rouvrez la photo." : "Passez le doigt sur ce qui doit disparaître, ombre comprise. Deux doigts pour zoomer." }),
         el("div", { class: "row", style: "justify-content:center" }, [...(n ? [el("button", { class: "chip", text: "Tout remettre (" + n + ")", on: { click: () => { if(occupe) return; snap(); delete ED.P.gomme; buildTools(); redraw(); } } })] : []), el("button", { class: "chip on", text: "Terminé", on: { click: () => { ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); } } })]));
     }
@@ -1192,19 +1320,20 @@ export async function openEditor(photo){
     else if(ED.tab === "masque"){
       root.querySelector('.tab[data-t="rap"]').classList.add("on"); const L = ED.P.masques || []; if(ED.mq == null || !L[ED.mq]) ED.mq = L.length ? L.length - 1 : null; const m = L[ED.mq], puce = (t, on, f, ti) => el("button", { class: "chip" + (on ? " on" : ""), text: t, title: ti || t, on: { click: f } });
       const maj = f => { ED.P.masques = ED.P.masques.map((x, i) => i === ED.mq ? f({ ...x, adj: { ...x.adj } }) : x); }, a = pvSrc.width / pvSrc.height;
-      const plus = t => { snap(); const o = { t, adj: {}, a }; if(t === "cercle") Object.assign(o, { x: .5, y: .45, r: .22, e: 1, doux: .6 }); if(t === "degrade") Object.assign(o, { x: .5, y: 0, x2: .5, y2: .5 }); if(t === "pinceau") o.traits = [];
+      const plus = t => { snap(); const o = { t, adj: {}, a }; if(t === "cercle") Object.assign(o, { x: .5, y: .45, r: .22, e: 1, doux: .6 }); if(t === "degrade") Object.assign(o, { x: .5, y: 0, x2: .5, y2: .5 }); if(t === "pinceau") o.traits = []; if(t === "couleur") Object.assign(o, { pts: [], tol: 50 });
         if(t === "ciel"){ const d = cropCanvas(geo, ED.P), x = d.getContext("2d").getImageData(0, 0, d.width, d.height); ED.cielBlanc = !cielZone(x); } ED.sansCarte = false; ED.P.masques = [...(ED.P.masques || []), o]; ED.mq = ED.P.masques.length - 1; ED.mvoir = false; ED.mef = false; buildTools(); redraw(); };
       const r1 = el("div", { class: "row" }, [...L.map((x, i) => puce(MASQ[x.t][1] + " " + MASQ[x.t][0] + (L.filter(z => z.t === x.t).length > 1 ? " " + (L.slice(0, i + 1).filter(z => z.t === x.t).length) : ""), i === ED.mq, () => { ED.mq = i; buildTools(); redraw(); })), ...Object.entries(MASQ).filter(([t]) => !MAUTO[t] || !L.some(x => x.t === t)).map(([t, [n]]) => puce("＋ " + n, false, () => plus(t), "Ajouter un masque : " + n))]); tools.appendChild(r1);
       if(!m) tools.appendChild(el("p", { style: "margin:10px 22px;color:#aaa;font-size:13px;line-height:1.4;text-align:center", text: "Choisissez la zone à régler : le reste de la photo ne changera pas." }));
       else { const k = ED.mk || "expo", nk = ADJ.find(z => z[0] === k)[1];
         tools.appendChild(el("div", { class: "row" }, MADJ.map(z => puce(ADJ.find(q => q[0] === z)[1] + (Math.abs(m.adj[z] || 0) > .001 ? " •" : ""), z === k, () => { ED.mk = z; const x = tools.querySelectorAll(".row")[1].scrollLeft; buildTools(); tools.querySelectorAll(".row")[1].scrollLeft = x; }))));
-        const sl = slider(-100, 100, 1, Math.round((m.adj[k] || 0) * 100), v => (v > 0 ? "+" : "") + v, v => maj(x => { x.adj[k] = v / 100; return x; }), () => {}, () => { maj(x => { x.adj[k] = 0; return x; }); return 0; }); sl.querySelector("input").setAttribute("aria-label", nk); tools.appendChild(sl);
-        if(m.t === "pinceau"){ const s = slider(6, 60, 1, ED.mTaille || 26, v => String(v), v => { ED.mTaille = v; }, null, () => { ED.mTaille = 26; return 26; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); tools.appendChild(s); }
+        const sl = slider(-100, 100, 1, Math.round((m.adj[k] || 0) * 100), v => (v > 0 ? "+" : "") + v, v => { maj(x => { x.adj[k] = v / 100; return x; }); if(m.t === "couleur" && ED.mvoir) voirZone(false); }, () => {}, () => { maj(x => { x.adj[k] = 0; return x; }); return 0; }); sl.querySelector("input").setAttribute("aria-label", nk); tools.appendChild(sl);
+        if(m.t === "pinceau"){ const s = slider(6, 60, 1, ED.mTaille || 26, v => String(v), v => { ED.mTaille = v; montreRond(0); }, tailleFin, () => { ED.mTaille = 26; return 26; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); tools.appendChild(s); }
+        if(m.t === "couleur"){ const s = slider(0, 100, 1, m.tol, v => String(v), v => { maj(x => { x.tol = v; x.z = null; return x; }); voirZone(true); }, null, () => { maj(x => { x.tol = 50; x.z = null; return x; }); voirZone(true); return 50; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Précision" })); s.querySelector("input").setAttribute("aria-label", "Précision"); if(!m.pts.length) s.querySelector("input").disabled = true; tools.appendChild(s); }
         if(m.t === "cercle"){ const s = slider(0, 100, 1, Math.round(m.doux * 100), v => v + " %", v => maj(x => { x.doux = v / 100; return x; }), null, () => { maj(x => { x.doux = .6; return x; }); return 60; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Douceur" })); tools.appendChild(s); }
         const sansCiel = () => { const c = cropCanvas(geo, ED.P), q = Math.min(1, 500 / Math.max(c.width, c.height)), t = document.createElement("canvas"); t.width = Math.round(c.width * q); t.height = Math.round(c.height * q); const x = t.getContext("2d"); x.drawImage(c, 0, 0, t.width, t.height); return !alphaCiel(x.getImageData(0, 0, t.width, t.height), ED.P.carte ? carteVue(ED.P) : null); };
-        const aide = { cercle: "Glissez dans le cercle pour le déplacer, à l'extérieur pour l'agrandir.", degrade: "Tracez du côté à régler vers le côté à laisser.", pinceau: ED.mef ? "Passez le doigt sur ce qui doit sortir de la zone." : "Passez le doigt sur la zone à régler." }[m.t] || (m.t === "ciel" && (!ED.cielBlanc || CARTES[srcK()]) ? (sansCiel() ? "Pas de ciel trouvé sur cette photo." : "Zone recalculée sur chaque photo.") : !CARTES[srcK()] ? (ED.sansCarte ? "Calcul impossible : vérifiez la connexion." : "Calcul des distances sur votre appareil…") : "Zone recalculée sur chaque photo.");
+        const aide = { couleur: m.t !== "couleur" ? "" : !m.pts.length ? "Touchez sur la photo la couleur à délimiter." : ED.mef ? "Touchez ce qui doit sortir de la zone." : "Touchez une autre couleur pour l'ajouter. Précision plus haute = zone plus serrée.", cercle: "Glissez dans le cercle pour le déplacer, à l'extérieur pour l'agrandir.", degrade: "Tracez du côté à régler vers le côté à laisser.", pinceau: ED.mef ? "Passez le doigt sur ce qui doit sortir de la zone." : "Passez le doigt sur la zone à régler." }[m.t] || (m.t === "ciel" && (!ED.cielBlanc || CARTES[srcK()]) ? (sansCiel() ? "Pas de ciel trouvé sur cette photo." : "Zone recalculée sur chaque photo.") : !CARTES[srcK()] ? (ED.sansCarte ? "Calcul impossible : vérifiez la connexion." : "Calcul des distances sur votre appareil…") : "Zone recalculée sur chaque photo.");
         tools.appendChild(el("p", { style: "margin:2px 18px 4px;color:#888;font-size:12px;text-align:center", text: aide }));
-        tools.appendChild(el("div", { class: "row", style: "justify-content:center" }, [...(m.t === "pinceau" ? [puce(ED.mef ? "Effacer ✓" : "Effacer", ED.mef, () => { ED.mef = !ED.mef; buildTools(); }, "Retirer des morceaux de la zone")] : []), puce("Voir la zone", !!ED.mvoir, () => { ED.mvoir = !ED.mvoir; buildTools(); redraw(); }), puce("Inverser", !!m.inv, () => { snap(); maj(x => { x.inv = !x.inv; return x; }); buildTools(); redraw(); }), puce("Supprimer", false, () => { snap(); ED.P.masques = ED.P.masques.filter((_, i) => i !== ED.mq); ED.mq = null; buildTools(); redraw(); }), puce("Terminé", false, () => { ED.tab = "rap"; ED.mvoir = false; ED.resetZoom(); buildTools(); redraw(); })])); }
+        tools.appendChild(el("div", { class: "row mil" }, [...(m.t === "pinceau" ? [puce(ED.mef ? "Effacer ✓" : "Effacer", ED.mef, () => { ED.mef = !ED.mef; buildTools(); }, "Retirer des morceaux de la zone")] : []), ...(m.t === "couleur" ? [puce("Retirer", ED.mef, () => { ED.mef = !ED.mef; buildTools(); }, "Les prochains appuis retirent de la zone"), puce("Partout", !!m.part, () => { snap(); maj(x => { x.part = !x.part; x.z = null; return x; }); ED.mvoir = true; buildTools(); redraw(); }, "Prendre cette couleur dans toute la photo, pas seulement d'un seul tenant")] : []), puce("Voir la zone", !!ED.mvoir, () => { ED.mvoir = !ED.mvoir; buildTools(); redraw(); }), puce("Inverser", !!m.inv, () => { snap(); maj(x => { x.inv = !x.inv; return x; }); buildTools(); redraw(); }), puce("Supprimer", false, () => { snap(); ED.P.masques = ED.P.masques.filter((_, i) => i !== ED.mq); ED.mq = null; buildTools(); redraw(); }), puce("Terminé", false, () => { ED.tab = "rap"; ED.mvoir = false; ED.resetZoom(); buildTools(); redraw(); })])); }
       if(!m) tools.appendChild(el("div", { class: "row", style: "justify-content:center" }, [puce("Terminé", true, () => { ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); })]));
       requestAnimationFrame(() => { const on = r1.querySelector(".on"); on && on.scrollIntoView({ inline: "center", block: "nearest" }); });
     }
@@ -1224,9 +1353,9 @@ export async function openEditor(photo){
     }
     else {
       const asp = el("div", { class: "row" });
-      ASPECTS.forEach(([id, n]) => asp.appendChild(el("button", { class: "chip" + (ED.P.aspect === id ? " on" : ""), on: { click: () => { snap(); ED.P.aspect = id; fitAspect(); buildTools(); redraw(); } } }, [document.createTextNode(n.toUpperCase())])));
+      ASPECTS.forEach(([id, n]) => asp.appendChild(el("button", { class: "chip" + (ED.P.aspect === id ? " on" : ""), on: { click: () => { snap(); if(id === "original" || ED.P.aspect === "libre" || ED.P.aspect === "original") ED.P.portrait = debout(); ED.P.aspect = id; fitAspect(); buildTools(); redraw(); } } }, [document.createTextNode(n.toUpperCase())])));
       const acts = el("div", { class: "row", style: "justify-content:center;gap:9px" }, [
-        el("button", { class: "ic", title: "Pivoter de 90°", "aria-label": "Pivoter de 90°", text: "⟲", on: { click: () => { snap(); ED.P.rot = (ED.P.rot + 3) % 4; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; fitAspect(); redraw(); } } }),
+        el("button", { class: "ic", title: "Pivoter de 90°", "aria-label": "Pivoter de 90°", text: "⟲", on: { click: () => { snap(); ED.P.rot = (ED.P.rot + 3) % 4; ED.P.portrait = !ED.P.portrait; ED.P.crop = { x: 0, y: 0, w: 1, h: 1 }; fitAspect(); redraw(); } } }),
         el("button", { class: "ic", title: "Miroir", "aria-label": "Miroir", text: "⇋", on: { click: () => { snap(); ED.P.flip = !ED.P.flip; ED.P.rot = (4 - ED.P.rot) % 4; ED.P.angle = -ED.P.angle; ED.P.ph = -(ED.P.ph || 0); const c = ED.P.crop; c.x = 1 - c.x - c.w; redraw(); } } }),
         el("button", { class: "pill", style: "white-space:nowrap;padding:0 12px;height:38px;font-size:14px", text: "✨ Droit", title: "Redresser automatiquement : horizon et murs", on: { click: () => { const R = redresse(drawGeo(base(ED.P), { ...ED.P, angle: 0, pv: 0, ph: 0 }, 1)); if(!R || (Math.abs(R.angle - ED.P.angle) < .15 && Math.abs(R.pv - (ED.P.pv || 0)) < .03)){ flash(R || geoChanged({ ...ED.P, crop: { x: 0, y: 0, w: 1, h: 1 }, rot: 0, flip: false }) ? "Rien à redresser de plus" : "Déjà droite, ou pas assez de lignes sûres : utilisez le curseur Redresser"); return; } snap(); Object.assign(ED.P, { angle: R.angle, pv: R.pv, ph: 0 }); buildTools(); redraw(); flash("Redressée : " + R.angle.toFixed(1).replace(".", ",") + "°" + (R.pv ? ", verticales corrigées" : "")); } } }),
         el("button", { class: "ic", title: "Orientation du cadre (portrait / paysage)", "aria-label": "Orientation du cadre", text: "▯▭", style: "font-size:13px", on: { click: () => { snap(); ED.P.portrait = !ED.P.portrait; fitAspect(); redraw(); } } }),
@@ -1239,12 +1368,15 @@ export async function openEditor(photo){
     updUI();
   }
   /* rapport largeur/hauteur visé, en pixels */
+  /* photo affichée debout ? Un format choisi part dans le même sens qu'elle ; ▯▭ le retourne ensuite si on veut */
+  const debout = () => { const [w, h] = frameSize(pvSrc.width, pvSrc.height, ED.P); return h > w; };
   const targetRatio = () => { const a = ASPECTS.find(x => x[0] === ED.P.aspect); let r = a && a[2]; if(ED.P.aspect === "original") r = Math.max(ED.P.ratio0, 1 / ED.P.ratio0); if(!r) return 0; const land = !ED.P.portrait; return land ? r : 1 / r; };
   function fitAspect(){
     const r = targetRatio(); if(!r || !geo){ if(geo) geoKey = ""; return; }
     if(gkey(ED.P) !== geoKey){ geo = drawGeo(vue(ED.P), ED.P, 1); geoKey = gkey(ED.P); }
     const c = ED.P.crop, FW = geo.width, FH = geo.height;
     let w = c.w * FW, h = c.h * FH, cx = (c.x + c.w / 2) * FW, cy = (c.y + c.h / 2) * FH;
+    if(c.w > .999 || c.h > .999){ w = FW; h = FH; }   /* cadre encore bord à bord : on repart de la photo entière, sinon il rétrécit à chaque changement de format */
     if(w / h > r) w = h * r; else h = w / r;
     if(w > FW){ w = FW; h = w / r; } if(h > FH){ h = FH; w = h * r; }
     const x = clamp(cx - w / 2, 0, FW - w), y = clamp(cy - h / 2, 0, FH - h);
@@ -1290,6 +1422,7 @@ export async function openEditor(photo){
     if(PTS.size === 1){ moved = false; dep = { x: e.clientX, y: e.clientY, le: e.timeStamp, haut: ED.undo[ED.undo.length - 1], seul: true };
       if(attente && !presAppui(dep)) attente.go(); }
     else if(dep) dep.seul = false;
+    if(PTS.size === 1) cacheRond();
     if(PTS.size === 2){   /* deux doigts : pincer */
       clearTimeout(ED.lp); if(ED.cmp){ ED.cmp = false; tag.hidden = true; }
       drag = null; ED.Vfix = null; if(ED.trait && !occupe){ ED.trait = null; redraw(); } if(ED.mtire){ ED.P = ED.mtire.avant; ED.mtire = null; redraw(); }
@@ -1298,11 +1431,11 @@ export async function openEditor(photo){
     }
     if(PTS.size > 2) return;
     if(ED.tab === "gomme"){ if(occupe || isRaw()) return; const p = pointGomme(e); if(p){ ED.trait = [p]; redraw(); } return; }
-    if(ED.tab === "masque" && (ED.P.masques || [])[ED.mq] && !MAUTO[ED.P.masques[ED.mq].t]){ const m = ED.P.masques[ED.mq], p = versPhoto(e); if(!p) return; const a = pvSrc.width / pvSrc.height; ED.mtire = { p, m0: clone(m), avant: clone(ED.P), dedans: m.t === "cercle" && Math.hypot(p[0] - m.x, (p[1] - m.y) / a) < m.r * .75 };
+    if(ED.tab === "masque" && (ED.P.masques || [])[ED.mq] && !MAUTO[ED.P.masques[ED.mq].t] && ED.P.masques[ED.mq].t !== "couleur"){ const m = ED.P.masques[ED.mq], p = versPhoto(e); if(!p) return; const a = pvSrc.width / pvSrc.height; ED.mtire = { p, m0: clone(m), avant: clone(ED.P), dedans: m.t === "cercle" && Math.hypot(p[0] - m.x, (p[1] - m.y) / a) < m.r * .75 };
       if(m.t === "pinceau"){ const g = pointGomme(e, ED.mTaille || 26); if(!g){ ED.mtire = null; return; } ED.mtire.r = g.r; masqueTire(e); } return; }
     if(ED.tab !== "crop"){
       drag = ED.zv.z > 1.001 ? { pan: true, sx: e.clientX, sy: e.clientY, z0: { ...ED.zv } } : null;
-      clearTimeout(ED.lp); ED.lp = setTimeout(() => { if(moved || presAppui(dep)) return; ED.cmp = true; tag.hidden = false; tag.textContent = "Avant"; redraw(); }, 260);
+      clearTimeout(ED.lp); ED.lp = setTimeout(() => { if(moved || presAppui(dep)) return; ED.cmp = true; chercheAvant(); tag.hidden = false; tag.textContent = AV.fini ? AV.nom || "Avant · photo ouverte" : "Avant · chargement…"; redraw(); }, 260);
       return;
     }
     const V = viewRect(), [u, v, b] = toGeo(e, V), c = ED.P.crop, tol = 28 / b.width * V.w, tolY = 28 / b.height * V.h;
@@ -1325,7 +1458,7 @@ export async function openEditor(photo){
         const big = Math.max(w, h); if(big > 1){ w /= big; h /= big; } if(Math.min(w, h) < .05){ const k = .05 / Math.min(w, h); w *= k; h *= k; }
         ED.P.crop = fitCrop({ x: cx - w / 2, y: cy - h / 2, w, h }); redraw();
       } else {
-        ED.zv = zoomSous(pinch.z0, clamp(pinch.z0.z * s, .8, ZMAX), pinch.m0, m); applyZoom();   /* la photo suit les doigts ; remise en place au lâcher */
+        ED.zv = zoomSous(pinch.z0, clamp(pinch.z0.z * s, .8, ZMAX), pinch.m0, m); applyZoom(); montreRond(1200);   /* la photo suit les doigts ; remise en place au lâcher */
       }
       return;
     }
@@ -1366,6 +1499,8 @@ export async function openEditor(photo){
     }
     appui = bref ? d : null;
     if(ED.tab === "gomme"){ if(ED.trait && !occupe){ const go = () => { if(ED.trait && ED.tab === "gomme" && !occupe) gommer(ED.trait.map(({ x, y, r }) => ({ x, y, r }))); else if(!occupe){ ED.trait = null; redraw(); } }; if(e.type !== "pointerup"){ ED.trait = null; redraw(); } else if(bref) retenir(go); else go(); } return; }
+    if(ED.tab === "masque" && !ED.cmp && bref && !occupe && ((ED.P.masques || [])[ED.mq] || {}).t === "couleur"){ const pt = versPhoto(e), n = ED.mq; if(pt) retenir(() => { const m = (ED.P.masques || [])[n]; if(ED.tab !== "masque" || ED.mq !== n || !m || m.t !== "couleur" || (ED.mef && !m.pts.length)) return; snap();
+      ED.P.masques = ED.P.masques.map((x, i) => i === n ? { ...x, z: null, pts: [...x.pts, { x: +pt[0].toFixed(4), y: +pt[1].toFixed(4), ...(ED.mef ? { ef: 1 } : {}) }] } : x); ED.mvoir = true; buildTools(); redraw(); }); }
     if(ED.tab === "flou" && !ED.cmp && bref && CARTES[srcK()]){ const pt = versPhoto(e); if(pt) retenir(() => { if(ED.tab !== "flou" || !ED.P.flou) return; snap(); ED.P.flou = { ...ED.P.flou }; if(ED.P.flou.k <= .001) ED.P.flou.k = .45; const s0 = { ...ED.P.flou }; miseAuPoint(s0); miseAuPoint(ED.P.flou, pt); ED.P.flou.avant = ED.P.flou.avant || ED.P.flou.max < s0.min - .08;   /* mise au point derrière les sujets : ils deviennent flous */ buildTools(); redraw(); flash("Mise au point ici", 1200); }); }
     if(ED.mtire){ const t = ED.mtire; ED.mtire = null; if(e.type !== "pointerup") ED.P = t.avant; else if(JSON.stringify(t.avant.masques) !== JSON.stringify(ED.P.masques)){ ED.undo.push(t.avant); if(ED.undo.length > 80) ED.undo.shift(); ED.redo = []; } redraw(); return; }
     if(ED.cmp){ ED.cmp = false; tag.textContent = "Après"; redraw(); setTimeout(() => { if(!ED || !ED.cmp) tag.hidden = true; }, 700); }
@@ -1451,7 +1586,7 @@ export async function openEditor(photo){
             const P0 = clone(P), bmp = full.bmp, buf = full.buf, rawSrc = RAW && RAW.file, net = avecFlou(P0);
             const G = { ...fresh(), rot: P.rot, flip: P.flip, angle: P.angle, pv: P.pv || 0, ph: P.ph || 0, crop: clone(P.crop), aspect: P.aspect };
             ALB.startSave({ photo, mode, who, ops: opsText(P0) + (rawSrc ? " — depuis le négatif " + rawSrc.name : ""), preview, twinId: withTwin ? twin : "",
-              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null, pv: P0.pv || 0, ph: P0.ph || 0, masques: P0.masques || null, visage: P0.visage || null } } : null,
+              recette: rawSrc ? { v: 1, raw: rawSrc.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null, pv: P0.pv || 0, ph: P0.ph || 0, masques: sansZone(P0.masques), visage: P0.visage || null } } : null,
               makeFull: async () => {
                 let c;
                 if(rawSrc){   /* négatif : décodage pleine définition (demi-définition si la mémoire manque) */
@@ -1519,7 +1654,7 @@ export async function openEditor(photo){
             const preview = { blob: await new Promise(r => pc.toBlob(r, "image/jpeg", .9)), w: pc.width, h: pc.height };
             const P0 = clone(P);
             ALB.startSave({ photo, mode: "create", name, who, ops: opsText(P0) + " — depuis le négatif " + photo.name, preview,
-              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null, pv: P0.pv || 0, ph: P0.ph || 0, masques: P0.masques || null, visage: P0.visage || null } },
+              recette: { v: 1, raw: photo.id, auto: !!ED.autoOn, P: { adj: P0.adj, filtre: P0.filtre, filtreF: P0.filtreF, rot: P0.rot, flip: P0.flip, angle: P0.angle, crop: P0.crop, aspect: P0.aspect, lights: P0.lights || [], courbe: P0.courbe || null, flou: P0.flou || null, ciel: P0.ciel || null, sujet: P0.sujet || null, pv: P0.pv || 0, ph: P0.ph || 0, masques: sansZone(P0.masques), visage: P0.visage || null } },
               makeFull: async () => {
                 const rb = await fetchBuf(photo.id);
                 let dd; try{ dd = await decodeRaw(rb.slice(0), false); }catch(err){ console.warn("RAW pleine définition impossible, demi-définition", err); dd = await decodeRaw(rb, true); }
@@ -1675,7 +1810,7 @@ export async function openEditor(photo){
   }
   /* réglage d'Alexis : ✨ Auto appliqué d'office (le bouton l'annule) ; un invité ouvre toujours la photo telle quelle */
   else if(A().BO.role && ((A().BO.settings) || { autoOpen: true }).autoOpen !== false){ try{ auto(); }catch(e){ console.warn("auto", e); } }
-  ED.openP = JSON.stringify({ ...ED.P, carte: undefined, flou: flouOn(ED.P) ? ED.P.flou : undefined });
+  ED.openP = JSON.stringify({ ...ED.P, carte: undefined, masques: sansZone(ED.P.masques) || undefined, flou: flouOn(ED.P) ? ED.P.flou : undefined });
 }
 
 /* ---------- 📋 copier / coller les réglages sur une sélection ---------- */

@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Animations de mariage et de soirée dans le Tarn (81) — Alexis Événementiel</title>
-<meta name="description" content="Jeux interactifs projetés sur grand écran pour impliquer vos invités : Le Jeu des 12 mois, le Jeu des binômes, Bingo Disco, blind test, karaoké… Animations originales de mariage et de soirée par DJ Alexis, à Albi, Castres, Toulouse et dans tout le Tarn.">
-<meta name="keywords" content="animation mariage Tarn, animation mariage 81, DJ mariage Albi, DJ mariage Castres, DJ mariage Toulouse, jeu interactif mariage, animation originale soirée de mariage, bingo musical mariage">
+<meta name="description" content="Jeu des 12 mois, Jeu des binômes, Bingo Disco, révélation photos, défis et missions photo, livre d'or, photobooth : des animations originales de mariage, d'anniversaire et de soirée par DJ Alexis, à Albi, Castres, Toulouse et dans tout le Tarn.">
+<meta name="keywords" content="animation mariage Tarn, animation mariage 81, DJ mariage Albi, DJ mariage Castres, DJ mariage Toulouse, jeu interactif mariage, animation originale soirée de mariage, bingo musical mariage, défis photo mariage, révélation photos soirée, livre d'or audio, photobooth Tarn, animation anniversaire Tarn">
 <link rel="canonical" href="https://alexisevenementiel.fr/animations.html">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Les animations d'Alexis Événementiel">
-<meta property="og:description" content="Des jeux interactifs sur grand écran pour faire participer tous vos invités, du vin d'honneur à la fin de soirée.">
+<meta property="og:description" content="Jeux sur grand écran, défis photo sur téléphone, surprises préparées par vos proches, photobooth : de quoi faire participer tous vos invités, de l'apéritif à la fin de soirée.">
 <meta property="og:url" content="https://alexisevenementiel.fr/animations.html">
 <meta property="og:locale" content="fr_FR">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -47,7 +47,7 @@
 
     /* Vedette : Le Jeu des 12 mois */
     .vedette { display:grid; grid-template-columns:1.2fr .8fr; gap:0; border:1px solid var(--or-sombre); border-radius:8px; overflow:hidden; text-decoration:none; color:inherit; transition:border-color .3s, transform .3s; }
-    .vedette:hover { border-color:var(--or); transform:translateY(-3px); }
+    a.vedette:hover { border-color:var(--or); transform:translateY(-3px); }
     .vedette .txt { padding:44px 42px; background:var(--noir-3); }
     .vedette .visuel { background: radial-gradient(circle at 50% 50%, rgba(201,165,92,0.18), transparent 65%), var(--noir-2); display:grid; place-items:center; padding:30px; }
     .vedette .visuel svg { width:100%; max-width:260px; }
@@ -74,6 +74,25 @@
     .titre-bloc .num { font-family:'Cormorant Garamond',serif; font-size:0.95rem; color:var(--or); letter-spacing:0.3em; font-style:italic; }
     .titre-bloc h2 { font-size:clamp(1.9rem,4vw,2.8rem); margin-top:8px; }
 
+    /* Sommaire */
+    .sommaire { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-top:34px; }
+    .sommaire a { border:1px solid rgba(201,165,92,.4); color:var(--or-clair); border-radius:99px; padding:10px 20px; font-size:.9rem; text-decoration:none; transition:background .3s, color .3s; }
+    .sommaire a:hover { background:var(--or); color:var(--noir); }
+    section[id] { scroll-margin-top:70px; }
+    section.alt { background:var(--noir-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+    .titre-bloc p { color:var(--gris-clair); max-width:640px; margin:14px auto 0; }
+    .grille.duo { grid-template-columns:repeat(auto-fit, minmax(300px,1fr)); }
+    .grille.quatre { grid-template-columns:repeat(2, 1fr); }
+    .note { color:var(--gris-clair); font-size:.9rem; text-align:center; margin-top:28px; }
+
+    /* Révélation photos : un écran dont les photos se dévoilent */
+    .mur { width:100%; max-width:340px; display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px; border:1px solid var(--or-sombre); border-radius:8px; background:var(--noir); }
+    .mur div { aspect-ratio:4/3; overflow:hidden; border-radius:4px; }
+    .mur i { display:block; width:100%; height:100%; background-size:cover; background-position:center; filter:blur(12px); transform:scale(1.25); animation:devoile 9s ease-in-out infinite; }
+    .mur div:nth-child(2) i { animation-delay:.25s; } .mur div:nth-child(3) i { animation-delay:.5s; } .mur div:nth-child(4) i { animation-delay:.75s; }
+    @keyframes devoile { 0%,35% { filter:blur(12px); transform:scale(1.25); } 48%,88% { filter:none; transform:none; } 100% { filter:blur(12px); transform:scale(1.25); } }
+    @media (prefers-reduced-motion: reduce) { .mur i { animation:none; } .mur div:nth-child(-n+2) i { filter:none; transform:none; } }
+
     .cta { text-align: center; padding: 90px 0; background: radial-gradient(ellipse 60% 80% at 50% 50%, rgba(201,165,92,0.10), transparent 60%), var(--noir-2); }
     .cta h2 { font-size: clamp(2rem, 5vw, 3.2rem); margin-bottom: 22px; }
     .cta p { color: var(--gris-clair); max-width: 520px; margin: 0 auto 34px; }
@@ -90,8 +109,8 @@
     footer p { color: var(--gris); font-size: 0.9rem; margin-bottom: 6px; }
     footer a { color: var(--or-clair); text-decoration: none; }
 
-    @media (max-width: 900px) { .nav-links { display: none; } .vedette { grid-template-columns:1fr; } .vedette .visuel { order:-1; padding:24px; } .vedette .visuel svg { max-width:180px; } }
-    @media (max-width: 520px) { .wrap { padding:0 18px; } .vedette .txt { padding:30px 24px; } .grille { grid-template-columns:1fr; } .btn { padding:14px 24px; } }
+    @media (max-width: 900px) { .nav-links { display: none; } .vedette { grid-template-columns:1fr; } .vedette .visuel { order:-1; padding:24px; } .vedette .visuel svg { max-width:180px; } section { padding:60px 0; } }
+    @media (max-width: 520px) { .wrap { padding:0 18px; } .vedette .txt { padding:30px 24px; } .grille, .grille.quatre, .grille.duo { grid-template-columns:1fr; } .btn { padding:14px 24px; } }
 </style>
 </head>
 <body>
@@ -113,12 +132,24 @@
     <div class="wrap">
         <div class="eyebrow">Animations</div>
         <h1>Des jeux qui <span class="italic">rassemblent</span> vos invités</h1>
-        <p>Parce qu'une belle soirée, c'est aussi des fous rires partagés : des animations interactives projetées sur grand écran, préparées à votre image, pour faire participer toutes les générations.</p>
+        <p>Parce qu'une belle soirée, c'est aussi des fous rires partagés : des animations sur grand écran, sur le téléphone de vos invités ou au micro, préparées à votre image, pour faire participer toutes les générations.</p>
+        <div class="sommaire">
+            <a href="#jeux">Les grands jeux</a>
+            <a href="#photos">Photos et téléphones</a>
+            <a href="#surprises">Surprises des proches</a>
+            <a href="#photobooth">Photobooth</a>
+            <a href="#enfants">Pour les enfants</a>
+        </div>
     </div>
 </header>
 
-<section>
+<section id="jeux">
     <div class="wrap">
+        <div class="titre-bloc">
+            <div class="num">01</div>
+            <h2>Les grands <span class="italic">jeux</span></h2>
+            <p>Toute la salle joue en même temps, de l'apéritif à la soirée.</p>
+        </div>
         <a class="vedette" href="jeu-des-12-mois.html">
             <div class="txt">
                 <span class="badge badge-or">Nouveauté</span>
@@ -137,7 +168,7 @@
             </div>
         </a>
 
-        <div class="grille">
+        <div class="grille quatre">
             <a class="anim" href="bingo-disco.html">
                 <div class="ic">♫</div>
                 <h3>Bingo Disco</h3>
@@ -163,6 +194,156 @@
                 <p>Les paroles s'affichent à l'écran en rythme, le micro passe de main en main : de quoi révéler les talents cachés de vos invités.</p>
                 <span class="lien">Un format Bingo Disco →</span>
             </a>
+        </div>
+    </div>
+</section>
+
+<section id="photos" class="alt">
+    <div class="wrap">
+        <div class="titre-bloc">
+            <div class="num">02</div>
+            <h2>Vos invités, leurs <span class="italic">téléphones</span>, votre écran</h2>
+            <p>Un QR code à scanner, aucune application à installer : chacun participe depuis son téléphone et le résultat s'affiche sur grand écran.</p>
+        </div>
+        <div class="vedette">
+            <div class="txt">
+                <span class="badge badge-or">Nouveauté</span>
+                <h2>La révélation <span class="italic">photos</span></h2>
+                <p>Pendant la fête, vos invités prennent leurs photos depuis leur téléphone. Elles restent floutées jusqu'au bout du suspense. À l'heure que vous avez choisie, elles se dévoilent toutes d'un coup sur l'écran, devant la salle réunie.</p>
+                <div class="pastilles"><span>Heure au choix</span><span>Nombre de photos réglable</span><span>L'album s'ouvre ensuite</span></div>
+            </div>
+            <div class="visuel" aria-hidden="true">
+                <div class="mur">
+                    <div><i style="background-image:url('photos/hero-danse.jpg')"></i></div>
+                    <div><i style="background-image:url('photos/danse-rose.jpg')"></i></div>
+                    <div><i style="background-image:url('photos/ronde.jpg')"></i></div>
+                    <div><i style="background-image:url('photos/couple-cave.jpg')"></i></div>
+                </div>
+            </div>
+        </div>
+        <div class="grille">
+            <div class="anim">
+                <div class="ic" aria-hidden="true">📸</div>
+                <span><span class="badge badge-or">Nouveauté</span></span>
+                <h3>Défis photo</h3>
+                <p>Une photo modèle à reproduire entre complices, avec les moyens du bord. Tout le monde vote pour les meilleures, et l'on peut désigner un gagnant.</p>
+            </div>
+            <div class="anim">
+                <div class="ic" aria-hidden="true">🎯</div>
+                <span><span class="badge badge-or">Nouveauté</span></span>
+                <h3>Missions photo</h3>
+                <p>« Trinquer avec la table voisine », « trois générations sur la même photo »… Les tables s'affrontent, ou chacun joue pour soi, et le classement passe à l'écran.</p>
+            </div>
+            <div class="anim">
+                <div class="ic" aria-hidden="true">🎨</div>
+                <span><span class="badge badge-or">Nouveauté</span></span>
+                <h3>Portrait-robot</h3>
+                <p>Coiffure, yeux, barbe, lunettes : vos invités composent de mémoire le portrait des personnes fêtées. Les résultats défilent à l'écran, puis on révèle la vraie photo.</p>
+            </div>
+            <a class="anim" href="catalogue.html#telephone-livre-dor">
+                <div class="ic" aria-hidden="true">✉</div>
+                <h3>Livre d'or</h3>
+                <p>Un mot écrit, un message vocal ou une vidéo, laissé depuis son téléphone et conservé dans l'album. Le téléphone vintage à combiné est aussi disponible en option.</p>
+                <span class="lien">Voir le téléphone vintage →</span>
+            </a>
+            <div class="anim">
+                <div class="ic" aria-hidden="true">▷</div>
+                <h3>L'écran en direct</h3>
+                <p>Les photos envoyées par vos invités et leurs petits mots s'affichent sur l'écran au fil de la soirée.</p>
+            </div>
+            <div class="anim">
+                <div class="ic" aria-hidden="true">💬</div>
+                <h3>L'album et le chat</h3>
+                <p>Le même lien réunit les photos de la fête et une discussion entre invités, qui continue après l'événement.</p>
+            </div>
+        </div>
+        <p class="note">Ces animations demandent un réseau 4G/5G ou wifi sur le lieu de l'événement.</p>
+    </div>
+</section>
+
+<section id="surprises">
+    <div class="wrap">
+        <div class="titre-bloc">
+            <div class="num">03</div>
+            <h2>Les surprises de <span class="italic">vos proches</span></h2>
+            <p>Un ami prépare le jeu avec moi, en secret. Les personnes fêtées découvrent tout le jour J.</p>
+        </div>
+        <div class="grille duo">
+            <div class="anim">
+                <div class="ic" aria-hidden="true">👟</div>
+                <h3>Il ou elle ?</h3>
+                <p>Dos à dos, une chaussure de chacun en main, le couple répond aux questions préparées par ses proches. Qui a fait le premier pas ? Qui ronfle le plus ? Les secrets sortent et la salle rit.</p>
+            </div>
+            <div class="anim">
+                <div class="ic" aria-hidden="true">🕵️</div>
+                <h3>Le jeu des différences</h3>
+                <p>Je lis une phrase, les invités concernés se lèvent, et les personnes fêtées doivent deviner ce qu'ils ont en commun. Des points communs drôles ou touchants, choisis par quelqu'un qui vous connaît bien.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section id="photobooth" class="alt">
+    <div class="wrap">
+        <div class="titre-bloc">
+            <div class="num">04</div>
+            <h2>Le <span class="italic">photobooth</span></h2>
+            <p>Des photos dans un cadre à vos prénoms et à votre date, imprimées sur place selon la formule choisie.</p>
+        </div>
+        <div class="grille">
+            <a class="anim" href="catalogue.html#photobooth">
+                <div class="ic" aria-hidden="true">❏</div>
+                <h3>Photobooth</h3>
+                <p>La borne photo complète sur trépied, avec fond et accessoires, et le volume d'impressions que vous souhaitez.</p>
+                <span class="lien">Voir les formules →</span>
+            </a>
+            <a class="anim" href="photobooth-ia.html">
+                <div class="ic" aria-hidden="true">✦</div>
+                <h3>Photobooth IA</h3>
+                <p>Une simple photo, et vos invités se retrouvent dans un stade, sur une piste disco ou en personnages de dessin animé.</p>
+                <span class="lien">Découvrir l'option →</span>
+            </a>
+            <a class="anim" href="catalogue.html#mobile-booth">
+                <div class="ic" aria-hidden="true">➜</div>
+                <h3>Mobile Booth</h3>
+                <p>La borne itinérante qui vient à la rencontre de vos invités, idéale à l'apéritif et au vin d'honneur.</p>
+                <span class="lien">Voir la formule →</span>
+            </a>
+            <a class="anim" href="lunettes-3d.html">
+                <div class="ic" aria-hidden="true">👓</div>
+                <h3>Lunettes 3D</h3>
+                <p>Des montures imprimées en 3D à vos prénoms, à votre date ou à votre thème, qui circulent de photo en photo.</p>
+                <span class="lien">Voir les lunettes →</span>
+            </a>
+            <a class="anim" href="templates-photobooth.html">
+                <div class="ic" aria-hidden="true">▦</div>
+                <h3>Plus de 850 cadres</h3>
+                <p>Mariage, anniversaire, fêtes : choisissez le modèle qui vous ressemble, je le personnalise pour vous.</p>
+                <span class="lien">Parcourir les modèles →</span>
+            </a>
+        </div>
+    </div>
+</section>
+
+<section id="enfants">
+    <div class="wrap">
+        <div class="titre-bloc">
+            <div class="num">05</div>
+            <h2>Pour les <span class="italic">enfants</span></h2>
+            <p>Leur fête à eux, pendant que les adultes profitent de la leur.</p>
+        </div>
+        <div class="grille duo">
+            <a class="anim" href="kids-booth.html">
+                <div class="ic" aria-hidden="true">🧒</div>
+                <h3>Kids Booth</h3>
+                <p>Un photobooth à leur hauteur, avec des accessoires rigolos : ils posent, déclenchent et s'amusent en toute autonomie.</p>
+                <span class="lien">Découvrir le Kids Booth →</span>
+            </a>
+            <div class="anim">
+                <div class="ic" aria-hidden="true">🎈</div>
+                <h3>Jeux et sculpture sur ballons</h3>
+                <p>Des jeux adaptés à leur âge et des ballons sculptés, au moment de la fête qui vous convient le mieux.</p>
+            </div>
         </div>
     </div>
 </section>

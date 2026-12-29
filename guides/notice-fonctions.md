@@ -1,6 +1,6 @@
 # Notice complète de la galerie et de l'éditeur
 
-Tenue à jour à chaque version publiée. **Version en ligne : 44 (28/12/2026).**
+Tenue à jour à chaque version publiée. **Version en ligne : 50 (28/12/2026).**
 Le numéro est affiché en petit : en haut à gauche de la photo dans l'éditeur, et tout en bas de l'album.
 Album déjà ouvert : recharger la page pour avoir la dernière version.
 
@@ -17,9 +17,9 @@ Album déjà ouvert : recharger la page pour avoir la dernière version.
 
 Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauche de l'album.
 
-**Dossiers Drive fermés depuis le 28/12** : « Négatifs » des trois albums qui en ont un (Céline et Virgile, Mathilde et Romain, Sophie et Lilian), et « _historique » de Céline et Virgile. Un visiteur n'en voit que le nom, même avec le lien Drive. Par la page, Alexis et les clients connectés gardent les négatifs ; seul Alexis garde les anciennes versions. Ouvrir un négatif dans l'éditeur demande 15 à 25 secondes de chargement.
+**Dossiers Drive fermés depuis le 28/12** : « Négatifs » des trois albums qui en ont un (Céline et Virgile, Mathilde et Romain, Sophie et Lilian), et « _historique » des 16 albums existants. Un visiteur n'en voit que le nom, même avec le lien Drive. Par la page, Alexis et les clients connectés gardent les négatifs ; seul Alexis garde les anciennes versions. Ouvrir un négatif dans l'éditeur demande 15 à 25 secondes de chargement.
 
-**Encore lisibles par lien Drive** : les dossiers « _historique » des autres albums. Un futur dossier « Négatifs » sera à fermer lui aussi : dans Drive, Partager > roue dentée > « Limiter l'accès ».
+**Futurs albums** : leur dossier « _historique » est fermé automatiquement dès sa création (script version 137). Un futur dossier « Négatifs » sera à fermer lui aussi : dans Drive, Partager > roue dentée > « Limiter l'accès ».
 
 ## 2. La galerie
 
@@ -31,7 +31,7 @@ Alexis peut vérifier avec **Vue : Alexis / Clients / Invités**, en bas à gauc
 - **Coller sur des photos…** : en bas, une fois des réglages copiés (partie 5).
 
 **Photo en grand.** iPhone : boutons en grille sous la photo. Mac : barre en haut.
-Selon la personne : N&B/Couleur, Retoucher, Best of, Favori, Avis (commentaires), Imprimer, Couverture, Publique/Privée, Supprimer (récupérable), Infos, Original (le négatif), Télécharger. « Modèle » n'apparaît que sur un défi photo, « Avant » et « Garder » que sur une retouche d'invité.
+Selon la personne : N&B/Couleur, Retoucher, Best of, Favori, Avis (commentaires), Imprimer, Couverture, Publique/Privée, Supprimer (récupérable), Infos, Original (le négatif), Télécharger. « Modèle » n'apparaît que sur un défi photo, « Garder » que sur une retouche d'invité. **Avant** montre le négatif à la place de la photo (Alexis, si le négatif existe) ; sur une retouche d'invité, la photo d'origine. Un second appui revient à l'après.
 
 **Retouche par un invité** (si elle est ouverte dans ⚙ Gérer l'album) : bouton **Modifier**, puis Enregistrer et son nom. La retouche part toujours **en copie** dans « Retouches des invités » ; la photo d'origine ne change jamais. Chaque invité ne voit que ses propres retouches ; Alexis et les clients les voient toutes et peuvent les garder. Sur iPhone, la copie est limitée à 16 millions de points. Si la connexion coupe, l'album propose de réessayer sans refaire la retouche, tant que la page reste ouverte.
 
@@ -63,6 +63,8 @@ Alexis choisit si ✨ Auto s'applique à l'ouverture : **Gérer l'album > Régla
 | Remettre un curseur au neutre | deux appuis dessus | double clic |
 | Annuler | ↶ | Cmd + Z |
 
+**Avant / après** : l'avant est toujours le négatif, même après plusieurs enregistrements, et il suit le cadrage si la photo a été recadrée. Sans négatif, Alexis voit la première version gardée ; à défaut, la photo telle qu'à l'ouverture. Ce qui est affiché est écrit sur la photo. L'avant est l'image que l'appareil a intégrée au négatif (1600 points) : elle reste moins nette au zoom.
+
 Un bord estompé signale d'autres boutons : faire glisser la rangée.
 
 ## 4. L'éditeur : les outils
@@ -73,13 +75,15 @@ Couleur et lumière · Sujet en valeur · Flou d'arrière-plan · Améliorer le 
 **Ajuster**
 Ciel · Exposition · Éclat · Hautes lumières · Ombres · Contraste · Luminosité · Point noir · Saturation · Vibrance · Chaleur · Teinte · Netteté · Vignette.
 
-- **Ciel** : curseur de bleu et ciels tout prêts ; « Autre photo » reprend le ciel d'une autre image. Depuis la v31, un ciel pâle s'arrête aux toits et aux murs.
-  *Limites* : liserés pâles possibles au bord d'un toit avec un bleu très fort ; petits trous blancs dans le feuillage ; volets bleus touchant le haut d'une photo sans ciel parfois pris pour du ciel.
+- **Ciel** : curseur de bleu et ciels tout prêts ; « Autre photo » reprend le ciel d'une autre image. Depuis la v31, un ciel pâle s'arrête aux toits et aux murs. Depuis la v47, le bleu remplit aussi les trous des feuillages ; le bouton **Feuillages** coupe cet effet. Il est aussi repris par « Copier le ciel seul » et le collage sur une série.
+  *Limites* : liserés pâles possibles au bord d'un toit avec un bleu très fort ; dans les feuillages très flous, quelques points clairs restent blancs ; si aucun vrai morceau de ciel n'est visible, rien n'est coloré ; volets bleus touchant le haut d'une photo sans ciel parfois pris pour du ciel.
 
 **Filtres**
 Essentiels · Mariage · Subtil · HDR · Chaud et froid · Cinéma · Vintage · Saisons · Soirée · Noir et blanc · Les vôtres. L'Intensité apparaît une fois un filtre choisi.
 
 **Recadrer**
+Les formats prennent le sens de la photo affichée, debout ou couchée ; **▯▭** retourne le cadre. **Original** redonne les proportions de la photo.
+
 Formats, rotation, miroir, **✨ Droit**, Redresser, Verticales, Horizontales.
 *Limites* : depuis la v34, ✨ Droit ne touche à rien quand plusieurs inclinaisons sont possibles (utilisez alors Redresser) ; il peut encore se tromper sur un gros plan, une foule ou une photo volontairement penchée ; une forte correction rogne les bords.
 
@@ -94,6 +98,8 @@ Ouvrir l'onglet ne change rien (v32) : le flou commence quand on bouge **Ouvertu
 - Les curseurs du portrait restent les plus lents.
 
 **Gommer un objet**
+
+Quand on règle la **Taille**, un cercle montre sur la photo la grandeur exacte du trait (aussi pour le pinceau des masques). Il garde la même grandeur à l'écran quand on zoome : zoomer rend donc la gomme plus fine sur la photo.
 Passer le doigt sur l'objet, ombre comprise. **Tout remettre**, **Terminé**.
 *Limites* : moyen contre une personne, meilleur mais imparfait sur un mur de pierres, impossible sur un négatif.
 
@@ -103,7 +109,14 @@ Depuis la v44, les visages tournés sont reconnus aussi ; un vrai profil ne reç
 *Limites* : quelques visages très flous, cachés ou de dos restent ignorés ; « aucun visage » ne se sait qu'après la recherche.
 
 **Masques**
-Sujet, Arrière-plan, Ciel (automatiques) · Cercle, Dégradé, Pinceau (dessinés). **Voir la zone**, **Inverser**, plusieurs masques possibles.
+Sujet, Arrière-plan, Ciel (automatiques) · Cercle, Dégradé, Pinceau (dessinés) · 🪄 Baguette (couleur touchée). **Voir la zone**, **Inverser**, plusieurs masques possibles.
+
+**🪄 Baguette** : toucher une couleur délimite toute la zone de cette couleur, montrée en rouge (en bleu si la couleur touchée est rouge ou rose).
+- **Précision** : haute = couleur plus exacte, zone plus serrée ; basse = zone plus large. Départ à 50, double appui pour y revenir.
+- Toucher une autre couleur l'ajoute. **Retirer** : les appuis suivants enlèvent de la zone.
+- **Partout** : prend cette couleur dans toute la photo, et plus seulement d'un seul tenant.
+- Les plis et les ombres d'un même tissu sont en partie suivis ; le bord est repris sur la photo en pleine définition.
+- *Limites* : une couleur proche qui touche la zone peut être prise avec (peau et costume rose, par exemple) : monter la précision ou **Retirer**. Un liseré en plein soleil peut demander un appui de plus. Non copiable d'une photo à l'autre.
 
 ## 5. Mêmes réglages sur plusieurs photos
 
@@ -111,7 +124,7 @@ Sujet, Arrière-plan, Ciel (automatiques) · Cercle, Dégradé, Pinceau (dessin�
 2. Fermer l'éditeur, puis **Coller sur des photos…** en bas de la galerie. Ce bouton n'existe que si des réglages sont copiés, et pas dans le Best of.
 3. Choisir les photos, **Coller**, regarder l'aperçu, puis **Remplacer** ou **Enregistrer des copies**.
 
-- Jamais copiés : la gomme et les masques dessinés.
+- Jamais copiés : la gomme, les masques dessinés et la baguette.
 - Photos déjà retouchées : laissées de côté par défaut.
 - Coupure : **Reprendre le collage**, dans les 24 h, même appareil.
 - Retour : **Annuler le dernier collage**, dans les 24 h, même appareil.
@@ -122,13 +135,19 @@ L'ancienne version de chaque photo remplacée ou supprimée est gardée. Alexis 
 
 ## 7. Limites générales
 
-- Les versions 28 à 44 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
+- Les versions 28 à 50 ont été essayées dans les moteurs de Chrome et de Safari au format iPhone, pas sur un vrai iPhone.
 - Négatif zoomé : l'aperçu n'est pas encore net.
 
 ## 8. Ce qui change à chaque version
 
 | Version | Changements |
 |---|---|
+| 50 | Recadrer : « Original » et les autres formats prennent le sens de la photo (debout ou couchée) |
+| 49 | Masques : 🪄 Baguette, une zone de même couleur délimitée d'un appui, avec réglage de la précision |
+| 48 | Gomme et pinceau : un cercle montre la vraie taille sur la photo pendant le réglage et le zoom |
+| 47 | Ciel blanc : le bleu remplit aussi les trous des feuillages, bouton « Feuillages » |
+| 46 | Avant / après : toujours par rapport au négatif ; bouton Avant en plein écran pour Alexis |
+| 45 | Onglet Négatifs : aperçus réservés chargés par petits paquets simultanés |
 | 44 | Portrait : visages tournés et de profil. Sur 40 photos d'essai, 147 visages repérés sur 163, contre 91 avant |
 | 43 | Anciennes versions servies à Alexis seul, même quand leur dossier Drive est fermé |
 | 42 | Négatif réservé chargé en quatre morceaux à la fois, avec progression |

@@ -575,7 +575,7 @@ function renderAct(g){
   if(!g) return; acLoad();
   const isImg = p => p && /^image\//.test(p.mimeType || "") ;
   const pub = p => { if(!p) return false; try{ return !JSON.parse(p.description || "{}").prive; }catch(e){ return true; } };
-  const all = AC.list ? AC.list.concat(acUploads()).filter(e => BO.role || pub(PH.get(e.id))).sort((a, b) => b.t - a.t) : null;
+  const all = AC.list ? AC.list.concat(acUploads()).filter(e => (BO.role || pub(PH.get(e.id))) && (BO.role === "admin" || !(e.r === "admin" || /^alexis$/i.test(String(e.par || "").trim())))).sort((a, b) => b.t - a.t) : null;
   const qui = all ? [...new Set(all.map(e => e.par).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")) : [];
   const L = (all || []).filter(e => (!AC.f || acCat(e) === AC.f) && (!AC.qui || e.par === AC.qui));
   const vis = L.slice(0, AC.n), photos = [], idx = new Map();
@@ -1158,9 +1158,16 @@ async function openLb(i, list){
       html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/><path d="M3 19 12 10" opacity=".5"/></svg>',
       onInit: (el, ps) => {
         let im = null, apres = "", tag = null;
-        const off = () => { if(im){ im.src = apres; im = null; } if(tag){ tag.remove(); tag = null; } el.title = "Voir la photo d'origine (avant retouche)"; el.setAttribute("aria-pressed", "false"); };
-        const upd = () => { off(); el.style.display = gedOf(ps) && gedInfo(gedOf(ps)).copieDe ? "" : "none"; };
-        el.addEventListener("click", e => { e.stopPropagation(); if(im) return off();
+        const off = () => { if(im){ if(/^blob:/.test(im.src) && im.src !== apres) URL.revokeObjectURL(im.src); im.style.objectFit = ""; im.src = apres; im = null; } if(tag){ tag.remove(); tag = null; } el.title = "Voir la photo d'origine (avant retouche)"; el.setAttribute("aria-pressed", "false"); };
+        /* Alexis : « Avant » sur toutes les photos dont on a le négatif */
+        const nega = () => { const p = BO.role === "admin" && ps.currSlide && PH.get(ps.currSlide.data.fid); return p && !isRawName(p.name) && /^image\//.test(p.mimeType || "") ? ALB.rawFor(p) : null; };
+        const marque = t => { tag = document.createElement("div"); tag.textContent = t; tag.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);bottom:24px;z-index:10;background:rgba(0,0,0,.7);color:#fff;border-radius:99px;padding:6px 14px;font:600 13px Jost,system-ui;letter-spacing:.06em;pointer-events:none"; ps.element.appendChild(tag); };
+        const copie = () => { const p = gedOf(ps); return p && gedInfo(p).copieDe; };
+        const upd = () => { off(); el.style.display = copie() || nega() ? "" : "none"; };
+        el.addEventListener("click", async e => { e.stopPropagation(); if(im || tag) return off();
+          const n = !copie() && nega(); if(n){ const s = ps.currSlide, x = s && s.content && s.content.element; if(!x || x.tagName !== "IMG") return; marque("Négatif : chargement…"); const t = tag;
+            try{ const r = await rawPreview(n.id, true); if(tag !== t || ps.currSlide !== s) return; im = x; apres = x.src; x.removeAttribute("srcset"); x.style.objectFit = "contain"; x.src = URL.createObjectURL(r.blob); t.textContent = "AVANT · négatif"; el.title = "Revenir à la retouche (après)"; el.setAttribute("aria-pressed", "true"); }
+            catch(err){ console.warn("avant", err); if(tag === t) t.textContent = "Négatif indisponible"; } return; }
           const p = gedOf(ps), o = p && gedInfo(p).copieDe, c = ps.currSlide && ps.currSlide.content, x = c && c.element; if(!o || !x || x.tagName !== "IMG") return;
           im = x; apres = x.src; x.removeAttribute("srcset"); x.onerror = () => { x.onerror = null; x.src = thumb2(o, 2560); }; x.src = thumb(o, 2560);
           tag = document.createElement("div"); tag.textContent = "AVANT · photo d'origine";
@@ -1588,7 +1595,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "44";
+const EDV = "50";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -1677,7 +1684,7 @@ async function orientedJpeg(jpeg, ori, maxSide, q){
 const RAWQ = { n: 0, q: [] };
 /* aperçu enregistré dans _apercus mais tiré de la vignette 160 px (ancien défaut) */
 const THQ = []; let thT = 0;
-function thCall(tid){ return new Promise((res, rej) => { THQ.push({ tid, res, rej }); if(!thT) thT = setTimeout(() => { thT = 0; while(THQ.length){ const g = THQ.splice(0, 8);
+function thCall(tid){ return new Promise((res, rej) => { THQ.push({ tid, res, rej }); if(!thT) thT = setTimeout(() => { thT = 0; while(THQ.length){ const g = THQ.splice(0, 3);
   boCall({ action: "rawth", pw: BO.pw, ids: g.map(x => x.tid) }).then(j => { if(!j.ok) throw new Error(j.error); g.forEach(x => { const it = (j.items || []).find(y => y.id === x.tid); if(!it || it.error) return x.rej(new Error(it ? it.error : "absent")); const b = atob(it.b64), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); x.res(u); }); }).catch(e => g.forEach(x => x.rej(e))); } }, 60); }); }
 const SMALLTH = new Set(), thSmall = id => SMALLTH.has(id);
 /* aperçu flou : vignette 160 px enregistrée dans Drive, ou gardée en cache local par l'ancienne version */
@@ -1702,7 +1709,7 @@ async function rawPreview(id, big){
 }
 function rawLazy(img, p, box){
   const go = async () => {
-    if(RAWQ.n >= 3){ RAWQ.q.push(go); return; } RAWQ.n++;
+    if(RAWQ.n >= (BO.pw && RAWPT.has(p.id) ? 12 : 3)){ RAWQ.q.push(go); return; }   /* aperçus réservés : quatre petits paquets à la fois */ RAWQ.n++;
     try{ const r = await rawPreview(p.id, false); const u = URL.createObjectURL(r.blob);
       RAWBLOB.set(p.id, Object.assign(RAWBLOB.get(p.id) || {}, { s: u, w: r.w, h: r.h })); img.onload = () => img.classList.add("on"); img.src = u; box.style.aspectRatio = r.w + " / " + r.h; box.classList.add("ok"); p.gsrc = u; }
     catch(e){ console.warn("aperçu", p.name, e.message); }
@@ -2013,7 +2020,7 @@ async function toggleLike(id){
   const on = !LK.mine.has(id); on ? LK.mine.add(id) : LK.mine.delete(id); LK.counts[id] = Math.max(0, (LK.counts[id] || 0) + (on ? 1 : -1));
   document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd());
   /* envoi en arrière-plan : la navigation n'attend pas le serveur */
-  boCall({ action: "like", name: LK.name, id, on }).then(j => { if(j.ok){ LK.counts[id] = j.count; document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd()); } }).catch(() => {});
+  boCall({ action: "like", name: LK.name, id, on, pw: BO.real === "admin" ? BO.pw : "" }).then(j => { if(j.ok){ LK.counts[id] = j.count; document.querySelectorAll('.lk[data-id="' + id + '"]').forEach(b => b._upd && b._upd()); } }).catch(() => {});
   const had = sets.some(x => x.mine), wasMine = sets[cur] && sets[cur].mine; rebuildMine();
   if(wasMine || had !== sets.some(x => x.mine)) renderTabsOnly();
   else { const m = sets.find(x => x.mine), t = [...document.querySelectorAll(".tab")].find(x => /^Mes favoris/.test(x.textContent)); if(m && t) t.textContent = "Mes favoris (" + m.photos.length + ")"; }
@@ -2037,7 +2044,7 @@ async function comOpen(id, upd){
   d.querySelector("form").onsubmit = async e => { e.preventDefault(); const t = ta.value.trim(); if(!t) return ta.focus();
     if(!LK.name){ LK.name = await askName(); if(!LK.name) return; }
     const b = d.querySelector("[type=submit]"); b.disabled = true;
-    try{ const j = await boCall({ action: "com", id, name: LK.name, txt: t }); if(!j.ok) throw new Error(j.error); ta.value = ""; draw(j.list); }catch(err){ alert("Envoi impossible (" + err.message + ")"); } finally{ b.disabled = false; } };
+    try{ const j = await boCall({ action: "com", id, name: LK.name, txt: t, pw: BO.real === "admin" ? BO.pw : "" }); if(!j.ok) throw new Error(j.error); ta.value = ""; draw(j.list); }catch(err){ alert("Envoi impossible (" + err.message + ")"); } finally{ b.disabled = false; } };
   document.body.appendChild(d);
   try{ const j = await boCall({ action: "comget", id }); if(j.ok) draw(j.list); }catch(e){ L.innerHTML = '<p style="opacity:.6">Commentaires indisponibles.</p>'; }
 }
