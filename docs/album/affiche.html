@@ -76,7 +76,7 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
 <div id="prev"></div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <script src="/court.js?v=1"></script>
-<script src="/album/carte-qr.js?v=1"></script>
+<script src="/album/carte-qr.js?v=2"></script>
 <script>
 /* 🖨 Affiche, chevalet, cartes ou tirage 10×15 (imprimante DNP) avec le QR code du lien invités.
    Mode tables (&tb=Rose|Lilas|3…) : une carte par table, avec le QR propre à cette table (missions photo par table).
@@ -92,7 +92,7 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
     a5: "Papier A5, marges aucune, échelle 100 %.", a4: "Papier A4, marges aucune, échelle 100 %.", chev: "A4 à plier en deux dans la largeur : la face du haut est retournée pour se lire des deux côtés.", mini: "A4 à découper en 4 cartes A6 (traits pointillés)." };
   const THM = [...(modeT ? [] : [["pur", "Blanc"]]), ["blanc", "🤍 Ivoire"], ["or", "✨ Noir & or"], ["nuit", "🌙 Nuit"], ["fete", "🎉 Fête"]];
   const cle = (modeT ? "affiche_tb_" : "affiche2_") + P.get("g");
-  const S = { f: modeT ? "dnp" : "a5", t: modeT ? "blanc" : "pur", k: modeT ? "Missions photo" : CARTEQR.TEXTE.replace("\n", " "), ti: (modeT ? P.get("p") || P.get("t") : P.get("t") || P.get("p")) || "Notre fête", d: date, m: "📸 Scannez-moi !",
+  const S = { f: modeT ? "dnp" : "a5", t: modeT ? "blanc" : "pur", k: modeT ? "Missions photo" : "", ti: (modeT ? P.get("p") || P.get("t") : P.get("t") || P.get("p")) || "Notre fête", d: date, m: "📸 Scannez-moi !",
     s: "Envoyez vos photos et relevez les missions avec votre table : le classement passe sur l'écran !" };
   try{ Object.assign(S, JSON.parse(localStorage.getItem(cle) || "{}")); }catch(e){}
   if(!FMT.some(x => x[0] === S.f)) S.f = "dnp";
@@ -101,7 +101,12 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
   else { $("lK").firstChild.textContent = "Texte au-dessus du QR"; $("lT").firstChild.textContent = "Nom de l'événement"; $("lM").hidden = $("lS").hidden = true; }
   let lien = base;   // affiche des invités : lien court dès qu'il arrive (QR plus simple, le même que sur les cartes)
   const court = modeT || !P.get("k") ? Promise.resolve() : COURT(base).then(c => { if(c.qr !== base){ lien = c.qr; draw(); } });
-  const texte = () => S.k === CARTEQR.TEXTE.replace("\n", " ") ? CARTEQR.TEXTE : S.k;   // texte d'origine : coupé au même endroit que sur la carte
+  /* texte d'origine (« Votre journée… » ou « Votre soirée… » selon la fiche), sauf s'il a été réécrit à la main */
+  const plat = t => t.replace("\n", " "), origine = () => CARTEQR.TEXTES.find(t => plat(t) === S.k);
+  const texte = () => origine() || S.k;   // coupé au même endroit que sur la carte
+  const nomE = P.get("t") || P.get("p") || "", mettre = m => { if(!S.k || origine()){ S.k = plat(CARTEQR.texte(m)); $("iK").value = S.k; } };
+  if(!modeT) mettre(CARTEQR.mot(P.get("g"), nomE));
+  const fiche = modeT || !P.get("g") ? Promise.resolve() : CARTEQR.moment(P.get("g"), "", nomE).then(m => { mettre(m); draw(); });
   const qrSvg = u => { const q = qrcode(0, "M"); q.addData(u); q.make(); return q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); };
   /* tailles (mm et pt) selon le support : z = facteur d'échelle */
   const Z = { dnp: 1, a5: 1.35, a4: 1.9, chev: 1.25, mini: .95 };
@@ -132,7 +137,7 @@ label{display:block;font-size:13px;color:#555;margin-top:8px}
   /* 📄 PDF aux dimensions exactes du papier (l'aperçu d'impression de l'iPhone force l'A4) : chaque page est photographiée à 300 dpi puis posée sur une page PDF à la bonne taille */
   const load = u => new Promise((ok, ko) => { const s = document.createElement("script"); s.src = u; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
   async function pdf(){ const st = $("pdfst"), pv = $("prev"); st.style.display = "block"; st.textContent = "Préparation du PDF…";
-    try{ await court; if(!window.html2canvas) await load("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"); if(!window.jspdf) await load("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
+    try{ await court; await fiche; if(!window.html2canvas) await load("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"); if(!window.jspdf) await load("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
       try{ await document.fonts.ready; }catch(e){}
       const [w, h] = S.f === "dnp" ? [101.6, 152.4] : S.f === "a5" ? [148, 210] : [210, 297], zoom = pv.style.zoom; pv.style.zoom = 1;
       const pages = [...pv.querySelectorAll(".pg")], doc = new jspdf.jsPDF({ unit: "mm", format: [w, h], orientation: "portrait" });

@@ -2351,8 +2351,9 @@ function boInit(){
       if(!window.qrcode) await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
       if(!window.COURT) await new Promise(ok => { const sc = document.createElement("script"); sc.src = "/court.js?v=1"; sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
       const c = window.COURT ? await COURT(u) : { qr: u, texte: u }; $("boGsL").textContent = c.texte; BO.gstUrl = c.url || u; $("boGsL").href = BO.gstUrl;   // lien court : QR plus simple, plus lisible
-      if(!window.CARTEQR) await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "/album/carte-qr.js?v=1"; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
-      $("boGsQr").innerHTML = CARTEQR.html(CARTEQR.svg(c.qr, c.qr !== u), CARTEQR.pied($("title").textContent, $("date").textContent));   // la même carte partout
+      if(!window.CARTEQR) await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "/album/carte-qr.js?v=2"; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+      const T0 = $("title").textContent, carte = m => { if(BO.gstFull === u) $("boGsQr").innerHTML = CARTEQR.html(CARTEQR.svg(c.qr, c.qr !== u), CARTEQR.pied(T0, $("date").textContent), CARTEQR.texte(m)); };   // la même carte partout
+      carte(CARTEQR.mot(rootId, T0)); CARTEQR.moment(rootId, BO.pw, T0).then(carte);   // journée ou soirée, selon la fiche
       $("boGsSh").hidden = !navigator.share; st.textContent = reset ? "Nouveau lien prêt : l'ancien ne fonctionne plus." : "";
     }catch(e){ st.textContent = "Impossible d'obtenir le lien (" + (e.message || e) + "). Pense à déployer la nouvelle version du script."; } };
   /* code événement + créneau ; par défaut : jour de l'événement de 12 h au lendemain 8 h */

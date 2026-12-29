@@ -112,7 +112,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
 <div id="rva" hidden></div><div id="rvr" hidden></div><div id="rvm" hidden></div>
 <div id="aide">F : plein écran · ← → : défiler · Espace : pause · S : son des vidéos · C : classement · P : podium · Q : QR code · M : changer de mode · V deux fois : révéler les photos</div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script src="/album/carte-qr.js?v=1"></script>
+<script src="/album/carte-qr.js?v=2"></script>
 <script>
 /* 📺 Écran en direct : tout ce que les invités envoient (photos, vidéos, défis photo, missions photo, messages, photobooth), les nouveautés d'abord.
    Piloté depuis le téléphone d'Alexis (album/telecommande.html) : mode d'affichage, thème, modération, partie de la fête, pause, suivant,
@@ -141,16 +141,17 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   const montre = x => (E.src || {})[cat(x)] !== false;
   const MODES = ["plein", "polaroid", "mosaique", "pellicule"];
   /* QR invités : la carte commune (carte-qr.js), avec le lien court (QR moins dense, lisible de loin), le nom et la date de l'événement (gardés pour le hors ligne) */
-  { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), NK = "diapo:nom:" + album; let bas = "", lien = u;
+  { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), NK = "diapo:nom:" + album; let bas = "", lien = u, mot = "";
     try{ bas = localStorage.getItem(NK) || ""; }catch(e){}
     const carte = () => { if(typeof qrcode === "undefined" || !window.CARTEQR) return;   // hors ligne sans copie de la bibliothèque : pas de QR, mais le diaporama tourne
-      $("qr").innerHTML = CARTEQR.html(CARTEQR.svg(lien, lien !== u), bas);
+      $("qr").innerHTML = CARTEQR.html(CARTEQR.svg(lien, lien !== u), bas, CARTEQR.texte(mot || CARTEQR.mot(album, bas)));
       const m = document.querySelector("#mos .mqr"); if(m) m.innerHTML = $("qr").innerHTML; };
     carte();   // lien long tout de suite, remplacé par le lien court dès qu'il arrive
     fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(album)}?fields=name&key=${KEY}`).then(r => r.json()).then(j => { if(!j.name) return;
       let [t, d] = j.name.split("|").map(s => s.trim()); const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})\s+(.+)$/);
       if(iso && !d){ t = iso[4]; d = new Date(+iso[1], +iso[2] - 1, +iso[3]).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }); }
-      bas = CARTEQR.pied(t, d); try{ localStorage.setItem(NK, bas); }catch(e){} carte(); }).catch(() => {});
+      bas = CARTEQR.pied(t, d); try{ localStorage.setItem(NK, bas); }catch(e){} carte();
+      return CARTEQR.moment(album, "", t).then(m => { mot = m; carte(); }); }).catch(() => {});   // journée ou soirée, selon la fiche
     const sc = document.createElement("script"); sc.src = "/court.js?v=1";
     sc.onload = async () => { const c = await COURT(u); if(c.qr !== u){ lien = c.qr; carte(); } }; document.head.appendChild(sc); }
   /* réglages de l'écran (venus de la télécommande) */

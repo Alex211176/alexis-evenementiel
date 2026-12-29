@@ -156,10 +156,12 @@ function loadQr(){ return new Promise((ok, ko) => { if(window.qrcode) return ok(
 async function ecran(){
   document.body.className = "ecran"; const n = await names(); document.title = "Les photos · " + n.title;
   await loadQr(); if(!window.COURT) await new Promise(ok => { const sc = document.createElement("script"); sc.src = "/court.js?v=1"; sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
-  if(!window.CARTEQR) await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "/album/carte-qr.js?v=1"; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+  if(!window.CARTEQR) await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "/album/carte-qr.js?v=2"; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
   const c = window.COURT ? await COURT(link) : { qr: link };
-  $("m").outerHTML = `<div class="scr"><div class="c">${CARTEQR.html(CARTEQR.svg(c.qr, c.qr !== link), CARTEQR.pied(n.title, n.date))}</div>${P.get("c") ? `<p class="who">Code de l'événement : <b style="font-style:normal;letter-spacing:.12em;color:#ecebe8">${esc(P.get("c"))}</b></p>` : ""}</div>
+  $("m").outerHTML = `<div class="scr"><div class="c" id="cqr"></div>${P.get("c") ? `<p class="who">Code de l'événement : <b style="font-style:normal;letter-spacing:.12em;color:#ecebe8">${esc(P.get("c"))}</b></p>` : ""}</div>
     <button class="fsb" id="fs">Plein écran</button>`;
+  const carte = m => { $("cqr").innerHTML = CARTEQR.html(CARTEQR.svg(c.qr, c.qr !== link), CARTEQR.pied(n.title, n.date), CARTEQR.texte(m)); };
+  carte(CARTEQR.mot(album, n.title)); CARTEQR.moment(album, "", n.title).then(carte);   // journée ou soirée, selon la fiche
   $("fs").onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); };
   document.addEventListener("fullscreenchange", () => { $("fs").hidden = !!document.fullscreenElement; });
   try{ navigator.wakeLock && navigator.wakeLock.request("screen"); }catch(e){}
