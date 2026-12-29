@@ -82,15 +82,15 @@ for _ in range(NB_MOIS):
     if m == 13:
         an, m = an + 1, 1
 
-desc="Studio 4 personnes skis aux pieds à Luchon-Superbagnères : balcon plein ouest face aux Pyrénées, matériel de ski prêté gracieusement selon disponibilité. Dès 30 € la nuit, en direct avec le propriétaire."
+desc="Studio 4 personnes skis aux pieds à Luchon-Superbagnères : balcon plein ouest face aux Pyrénées, matériel de ski prêté gracieusement selon disponibilité. De 30 à 60 € la nuit selon la saison, en direct avec le propriétaire."
 html=f'''<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Location studio skis aux pieds à Superbagnères — dès 30 €/nuit</title>
+<title>Location studio skis aux pieds à Superbagnères — 30 à 60 €/nuit</title>
 <meta name="description" content="{desc}">
-<meta property="og:title" content="Studio skis aux pieds à Superbagnères — dès 30 €/nuit">
+<meta property="og:title" content="Studio skis aux pieds à Superbagnères — 30 à 60 €/nuit">
 <meta property="og:description" content="{desc}">
 <meta property="og:image" content="https://alexisevenementiel.fr/location-superbagneres/img/domaine.jpg">
 <meta property="og:type" content="website">
@@ -140,10 +140,11 @@ ul.l{{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:10px;fo
 <p style="margin:16px 0 0;font-size:18px;max-width:560px">Studio pour 4 personnes avec balcon plein ouest, casier à skis avec accès direct aux pistes et matériel de ski prêté gracieusement, selon disponibilité.</p>
 </div>
 <div style="flex:0 1 300px;background:#fff;border-radius:16px;padding:24px;box-sizing:border-box">
-<p style="margin:0;font-size:14px;color:#475569">À partir de</p>
-<p style="margin:4px 0 0;font-family:'Space Grotesk',sans-serif;font-size:44px;font-weight:700;line-height:1.1">30 € <span style="font-size:20px;font-weight:500">/ nuit</span></p>
+<p style="margin:0;font-size:14px;color:#475569">Selon la saison</p>
+<p style="margin:4px 0 0;font-family:'Space Grotesk',sans-serif;font-size:40px;font-weight:700;line-height:1.1">30 à 60 € <span style="font-size:20px;font-weight:500">/ nuit</span></p>
+<p style="margin:6px 0 0;font-size:14px;color:#14213D">30 € l&#39;été · 40 € en intersaison · 60 € en saison de ski</p>
 <p style="margin:4px 0 16px;font-size:14px;color:#475569">En direct avec le propriétaire · sans frais de service</p>
-<a href="#dispos" class="btn or" style="display:block;text-align:center">Voir les disponibilités</a>
+<a href="#estimer" class="btn or" style="display:block;text-align:center">Estimer mon séjour</a>
 </div>
 </div>
 </header>
