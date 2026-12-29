@@ -3,7 +3,7 @@
 
 L'adresse secrète iCal de l'agenda est lue dans la variable d'environnement SUPERBAGNERES_ICS
 (secret GitHub). Seules les dates des séjours (événements « journée entière ») sont publiées :
-aucun nom, numéro ni description ne sort de l'agenda. Un titre contenant « ? » = option.
+aucun nom, numéro ni description ne sort de l'agenda. Un titre qui se termine par « ? » = option (réservé, en attente de confirmation).
 """
 import calendar, datetime as dt, os, re, sys, urllib.request
 
@@ -38,7 +38,8 @@ def sejours(ics):
             continue  # créneaux horaires (rappels, appels…) ignorés
         a = dt.datetime.strptime(ds[1], '%Y%m%d').date()
         b = dt.datetime.strptime(de[1][:8], '%Y%m%d').date()
-        res.append((a, b, '?' in champs.get('SUMMARY', ('', ''))[1]))
+        titre = champs.get('SUMMARY', ('', ''))[1].replace('\\', '').strip()
+        res.append((a, b, titre.endswith('?')))
     return res
 
 
