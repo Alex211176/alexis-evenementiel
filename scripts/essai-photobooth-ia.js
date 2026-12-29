@@ -11,12 +11,13 @@ assert(gs.includes("/* >>> ia-moteur */\n" + moteur + "\n/* <<< ia-moteur */"), 
 const iter = L => { let i = 0; return { hasNext: () => i < L.length, next: () => L[i++] }; };
 const dossier = nom => { const D = { nom, d: [], f: [], getFoldersByName: n => iter(D.d.filter(x => x.nom === n)), createFolder: n => { const x = dossier(n); D.d.push(x); return x; }, getFilesByName: n => iter(D.f.filter(x => x.nom === n)),
   createFile: (n, t) => { const F = { nom: n, t, getBlob: () => ({ getDataAsString: () => F.t }), setContent: v => { F.t = v; }, getParents: () => iter([D]), makeCopy: (m, ou) => ou.createFile(m, F.t) }; D.f.push(F); return F; } }; return D; };
-const racine = dossier("Photos"), album = dossier("album"), ALB = "ALBUM_ESSAI_01"; let demandes = [], reponse = null, cle = "x";
+const racine = dossier("Photos"), album = dossier("album"), ALB = "ALBUM_ESSAI_01"; let demandes = [], reponse = null, cle = "x"; const props = {}, cache = {};
 const ctx = vm.createContext({ console, DriveApp: { getFolderById: id => id === ALB ? album : racine }, LockService: { getScriptLock: () => ({ waitLock(){}, releaseLock(){} }) },
-  PropertiesService: { getScriptProperties: () => ({ getProperty: k => k === "GEMINI_KEY" ? cle : null }) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => k === "GEMINI_KEY" ? cle : k in props ? props[k] : null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
+  CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
   UrlFetchApp: { fetch: (u, o) => { demandes.push({ u, b: JSON.parse(o.payload) }); const r = reponse(demandes.length); return { getResponseCode: () => r.code, getContentText: () => JSON.stringify(r.j) }; } } });
-vm.runInContext(gs, ctx);
-const appel = q => q.action === "iaget" ? { ok: true, cle: !!cle, bib: ctx.iaBib_(), conf: ctx.iaConf_(ALB) } : q.action === "iaset" ? ctx.iaConfPut_(ALB, q.conf) : q.action === "iabib" ? ctx.iaBibPut_(q.prompts) : q.action === "iaessai" ? ctx.iaEssai_(ALB, q) : { ok: false, error: "action" };
+vm.runInContext(gs, ctx); ctx.pbOn_ = () => true;
+const appel = q => q.action === "iaget" ? { ok: true, cle: !!cle, bib: ctx.iaBib_(), conf: ctx.iaConf_(ALB) } : q.action === "iaset" ? ctx.iaConfPut_(ALB, q.conf) : q.action === "iabib" ? ctx.iaBibPut_(q.prompts) : q.action === "iaessai" ? ctx.iaEssai_(ALB, q) : q.action === "iaetat" ? ctx.iaEtat_(ALB) : q.action === "iaon" ? ctx.iaActive_(ALB, q.on) : q.action === "iapb" ? ctx.iaInvite_(ALB, q) : { ok: false, error: "action" };
 const photo = fs.readFileSync(PHOTO).toString("base64"), bonne = () => ({ code: 200, j: { steps: [{ type: "user_input", content: [{ type: "image", data: "NON" }] }, { type: "model_output", content: [{ type: "image", mime_type: "image/jpeg", data: photo }] }] } });
 
 /* 1. le serveur */
@@ -27,6 +28,15 @@ reponse = bonne; let x = ess({ picks: { FOND: "1758569c" } }); assert(x.ok && x.
 demandes = []; reponse = n => n === 1 ? { code: 400, j: { error: { message: "PROHIBITED_CONTENT" } } } : bonne(); x = ess(); assert(x.ok && x.repli && x.n === 2); assert(/Pixar/.test(demandes[0].b.input[0].text) && !/Pixar/.test(demandes[1].b.input[0].text));
 assert(/maximum/.test(ess().error)); appel({ action: "iaset", conf: { themes: ["pixar"], max: 50 } }); assert.equal(appel({ action: "iaget" }).conf.n, 2);
 reponse = () => ({ code: 429, j: { error: { message: "quota" } } }); x = ess(); assert(!x.ok && x.genre === "quota" && x.n === 2); reponse = () => { throw new Error("Timeout"); }; x = ess(); assert(!x.ok && x.n === 2);
+/* interrupteur : fermé par défaut, jamais sans thème ; les invités n'ont que les thèmes cochés, les options ouvertes, et jamais les textes */
+const inv = o => ess(Object.assign({ action: "iapb" }, o)); reponse = bonne; demandes = [];
+assert.equal(appel({ action: "iaetat" }).on, false); assert.equal(ctx.iaPub_(ALB), null); assert.equal(inv().genre, "off");
+appel({ action: "iaset", conf: { themes: [], max: 4 } }); assert(!appel({ action: "iaon", on: true }).ok); appel({ action: "iaset", conf: { themes: ["pixar"], ouv: ["FOND"], max: 4, champs: {} } });
+assert(appel({ action: "iaon", on: true }).on); let pub = ctx.iaPub_(ALB); assert.deepEqual([...pub.themes].map(t => t.id), ["pixar"]); assert.deepEqual(Object.keys(pub.opts), ["FOND"]); assert(!/text|\[\[/.test(JSON.stringify(pub)));
+assert.equal(inv({ theme: "annees80" }).genre, "off"); assert.equal(demandes.length, 0); x = inv({ picks: { FOND: "1758569c" }, champs: { "Couleur du néon": "INTRUS" } }); assert(x.ok && !("n" in x)); assert(/néon/i.test(demandes[0].b.input[0].text) && !/INTRUS/.test(demandes[0].b.input[0].text));
+assert(inv().ok); assert.equal(ctx.iaPub_(ALB), null, "maximum atteint : plus proposé"); assert.equal(inv().genre, "max"); appel({ action: "iaset", conf: { themes: ["pixar"], max: 50 } }); assert(ctx.iaPub_(ALB));
+reponse = () => ({ code: 403, j: { error: { message: "clé SECRETE" } } }); x = inv(); assert(!x.ok && x.error === "IA"); assert.equal(appel({ action: "iaon", on: false }).on, false); assert.equal(ctx.iaPub_(ALB), null); assert.equal(inv().genre, "off");
+console.log("✓ interrupteur : fermé par défaut, thèmes et options filtrés, maximum, coupure immédiate");
 console.log("✓ serveur : import, réglages, essai, repli, maximum, erreurs non comptées");
 
 /* 2. la fenêtre, sur un iPhone simulé */
@@ -34,10 +44,10 @@ console.log("✓ serveur : import, réglages, essai, repli, maximum, erreurs non
   const { chromium, devices } = require("playwright"), css = lis("docs/espace/index.html").match(/<style>[\s\S]*?<\/style>/g).join("");
   const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split("?")[0]);
     if(u === "/api"){ let b = ""; q.on("data", d => b += d); q.on("end", () => setTimeout(() => r.end(JSON.stringify(appel(JSON.parse(b)))), 150)); return; }
-    if(u === "/essai"){ r.setHeader("content-type", "text/html; charset=utf-8"); return r.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">${css}<main id="app"></main><script src="/espace/ia-moteur.js"></script><script src="/espace/ia.js"></script><script>
+    if(u === "/essai"){ r.setHeader("content-type", "text/html; charset=utf-8"); return r.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">${css}<main id="app"></main><script src="/ia/vignettes.js"></script><script src="/espace/ia-moteur.js"></script><script src="/espace/ia.js"></script><script>
       const E = { G: "${ALB}", pw: "x", esc: s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]), toast: t => (window.T = window.T || []).push(t), call: b => fetch("/api", { method: "POST", body: JSON.stringify(b) }).then(r => r.json()) };
-      PBIAREG.ouvrir(E, { fiche: { titre: "Soirée d'essai" } });</script>`); }
-    const f = path.join(R, "docs", path.normalize(u)); fs.existsSync(f) && fs.statSync(f).isFile() ? r.end(fs.readFileSync(f)) : (r.statusCode = 404, r.end()); });
+      const J = { fiche: { titre: "Soirée d'essai" } }; if(location.search){ app.innerHTML = '<div class="card priv"><h2>✨ Photobooth IA</h2><div id="c"></div></div>'; PBIAREG.carte(E, J, document.getElementById("c")); } else PBIAREG.ouvrir(E, J);</script>`); }
+    const f = path.join(R, "docs", path.normalize(u)); /\.js$/.test(f) && r.setHeader("content-type", "text/javascript"); fs.existsSync(f) && fs.statSync(f).isFile() ? r.end(fs.readFileSync(f)) : (r.statusCode = 404, r.end()); });
   await new Promise(ok => srv.listen(0, ok)); const nav = await chromium.launch(), err = [];
   try{
     racine.d.length = 0; album.d.length = 0; reponse = bonne; demandes = [];
@@ -53,6 +63,29 @@ console.log("✓ serveur : import, réglages, essai, repli, maximum, erreurs non
     assert(await p.evaluate(() => document.querySelector("dialog").scrollWidth <= document.querySelector("dialog").clientWidth), "déborde");
     await p.locator('#iaC').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SORTIE, "ia-2-options.png") }); await p.locator("#iaRs").scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SORTIE, "ia-3-essai.png") });
     await p.fill("#iaM", "60"); await p.click("#iaX"); await p.waitForTimeout(500); assert.equal(appel({ action: "iaget" }).conf.max, 60, "fermer juste après un réglage doit l'enregistrer");
+    /* 3. l'interrupteur sur la carte */
+    await p.goto(`http://localhost:${srv.address().port}/essai?carte`); await p.waitForFunction(() => /Désactivé/.test(document.querySelector("#iaOn").textContent)); await p.click("#iaOn");
+    await p.waitForFunction(() => (window.T || []).length); assert.equal(ctx.iaEtat_(ALB).on, true); assert.equal(await p.getAttribute("#iaOn", "aria-checked"), "true"); await p.screenshot({ path: path.join(SORTIE, "ia-4-interrupteur.png") });
+    await p.click("#iaOn"); await p.waitForFunction(() => T.length > 1); assert.equal(ctx.iaEtat_(ALB).on, false); console.log("✓ carte : activer, désactiver");
+    /* 4. le photobooth des invités (vraie page envoi.html, fausse caméra) */
+    const nav2 = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] }); try{
+      for(const cases of [1, 3]){ appel({ action: "iaset", conf: { themes: ["pixar", "annees80", "salsa"].filter(i => P.some(q => q.id === i)), ouv: ["FOND"], max: 80 } }); appel({ action: "iaon", on: true }); demandes = []; reponse = bonne; const envois = [];
+        const cx = await nav2.newContext({ ...devices["iPhone 13"], defaultBrowserType: undefined, permissions: ["camera"] }), g = await cx.newPage(); g.on("pageerror", e => err.push(e.message));
+        const slots = cases === 1 ? [[.05, .05, .9, .75]] : [0, 1, 2].map(i => [.05, .03 + i * .31, .9, .29]);
+        await cx.route(u => !/^http:\/\/localhost/.test(u.href), async rt => { const q = rt.request(); if(q.method() !== "POST" || !q.postData()) return rt.abort(); const b = JSON.parse(q.postData()); let j;
+          if(b.action === "guestcheck") j = { ok: true, roles: [], defis: [], tpl: [{ id: "CADRE_ESSAI_1", slots, w: 600, h: 900 }], ia: ctx.iaPub_(ALB) }; else if(b.action === "tplget") j = { ok: true, mime: "image/jpeg", data: photo };
+          else if(b.action === "iapb"){ await new Promise(k => setTimeout(k, 600)); j = appel(b); } else if(b.action === "guestput"){ envois.push(b); j = { ok: true, id: "ENVOI" + envois.length, name: b.name }; } else j = { ok: false, error: "x" };
+          rt.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(j) }).catch(() => {}); });
+        const url = `http://localhost:${srv.address().port}/album/envoi.html?g=${ALB}&k=abcdef&pb=1&delai=1`, prise = async () => { for(let i = 0; i < cases; i++){ await g.waitForSelector("#pbGo:not([disabled])"); await g.click("#pbGo"); await g.waitForTimeout(3300); } await g.waitForSelector("#pbRe"); };
+        await g.goto(url); await prise(); await g.click("#pbIA"); await g.waitForSelector(".iag"); assert.equal(await g.locator(".iag button").count(), ctx.iaPub_(ALB).themes.length);
+        assert(await g.evaluate(() => document.querySelector("#pbm").scrollWidth <= innerWidth), "déborde"); if(cases === 1){ await g.waitForTimeout(400); await g.screenshot({ path: path.join(SORTIE, "ia-5-invite.png") }); }
+        await g.click('[data-t="pixar"]'); await g.waitForSelector("#iaS"); await g.waitForFunction(() => { const b = document.querySelector("#pbIA"); return b && /Autre/.test(b.textContent); }); assert.equal(demandes.length, cases);
+        if(cases === 1) await g.screenshot({ path: path.join(SORTIE, "ia-6-resultat.png") });
+        await g.waitForSelector("#pbGo", { timeout: 9000 }); await g.waitForTimeout(1500); assert.equal(envois.filter(e => e.pb).length, 1, "un seul montage envoyé"); assert.equal(envois.filter(e => !e.pb).length, cases, "prises d'origine gardées");
+        if(cases === 1){ /* refus de l'IA → photo normale */ reponse = () => ({ code: 429, j: { error: { message: "quota" } } }); await prise(); await g.click("#pbIA"); await g.click('[data-t="pixar"]'); await g.waitForSelector("#iaR"); await g.click("#iaN"); await g.waitForSelector("#pbGo", { timeout: 9000 }); await g.waitForTimeout(1500); assert.equal(envois.filter(e => e.pb).length, 2);
+          /* coupée par Alexis pendant la soirée */ appel({ action: "iaon", on: false }); await prise(); await g.click("#pbIA"); await g.click('[data-t="pixar"]'); await g.waitForFunction(() => /plus disponible/.test(document.querySelector("#pbB").textContent)); await g.click("#iaN"); await g.waitForSelector("#pbRe"); assert.equal(await g.locator("#pbIA").count(), 0);
+          await g.goto(url); await prise(); assert.equal(await g.locator("#pbIA").count(), 0, "désactivée : aucun bouton"); }
+        await cx.close(); } } finally { await nav2.close(); } console.log("✓ invités : bouton, thèmes, image dans le cadre (1 et 3 cases), échec, coupure, désactivée");
     assert.deepEqual(err, []); console.log("✓ fenêtre : import, thèmes, options, textes, essai, enregistrement à la fermeture");
   } finally { await nav.close(); srv.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

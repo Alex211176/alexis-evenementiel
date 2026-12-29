@@ -1,8 +1,7 @@
-/* ✨ Photobooth IA (Alexis seul) : réglages d'un événement et essai sur une photo. PBIAREG.ouvrir(E, j).
-   Rien n'est encore proposé aux invités : cette fenêtre prépare seulement les réglages (actions iaget, iaset, iabib, iaessai). */
+/* ✨ Photobooth IA (Alexis seul) : réglages d'un événement et essai sur une photo. PBIAREG.ouvrir(E, j, fin).
+   PBIAREG.carte(E, j, el) : l'interrupteur de l'événement (désactivé par défaut) et le bouton des réglages, dans la page Photobooth. */
 window.PBIAREG = (() => {
-  /* vignettes avant / après du site : thème de la borne → dossier de /ia/themes */
-  const VIG = {"c22fa32c":"avatar","16553606":"foot","05676671":"halloween","ff304dfe":"mariage","superheros":"super-heros","annees80":"disco","pixar":"cartoon","aquarelle":"aquarelle-artistique","5edc84a1":"tango-argentin","c5c4fe0d":"salsa","71e336a8":"danse-de-rue-hip-hop","36050c93":"princesse-feerique","d39d5ee2":"pirates","bd1f12b0":"dresseur-de-monstres","paris_romantique":"paris-romantique","fusion_fr_mx":"fusion-franco-mexicaine","fiesta_mexicaine":"fiesta-mexicaine","9bdc8e94":"foot-espagne"};
+  const VIG = window.PBIAVIG || {};
   const CLES = ["FOND", "EXPRESSIONS", "AGE", "RENDU", "CADRAGE"], RATIOS = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9"], PRIX = .034;
   const euro = n => (n * PRIX).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " $";
   async function reduit(f){ const u = URL.createObjectURL(f), im = new Image(); im.src = u; await im.decode();
@@ -10,18 +9,33 @@ window.PBIAREG = (() => {
     c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); const r = c.width / c.height, v = x => { const [a, b] = x.split(":"); return a / b; };
     return { url: c.toDataURL("image/jpeg", .9), ratio: RATIOS.reduce((a, b) => Math.abs(Math.log(v(b) / r)) < Math.abs(Math.log(v(a) / r)) ? b : a) }; }
 
-  async function ouvrir(E, j){
+  function carte(E, j, el){
+    const A = b => E.call(Object.assign({ album: E.G, pw: E.pw }, b)).then(r => { if(!r.ok) throw new Error(r.error); return r; }); let e = null, err = "", occ = false;
+    el.innerHTML = `<style>.iaSw{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.iaSw:disabled{cursor:default;opacity:.6}.iaSw i{flex:none;width:58px;height:34px;border-radius:99px;background:var(--line);position:relative;transition:background .2s}.iaSw i::after{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}.iaSw[aria-checked=true] i{background:#2f9e5b}.iaSw[aria-checked=true] i::after{transform:translateX(24px)}.iaSw b{font-weight:500;display:block}.iaSw small{color:var(--soft);display:block}</style>
+      <button type="button" class="iaSw" id="iaOn" role="switch" aria-checked="false" disabled><i aria-hidden="true"></i><span><b></b><small></small></span></button><p id="iaEr" role="alert" style="margin:0 0 10px;color:var(--warn);font-size:14px" hidden></p><button class="btn" id="opia">Régler et essayer</button>`;
+    const q = s => el.querySelector(s), b = q("#iaOn"), draw = () => { const manque = !e ? "" : !e.cle ? "La clé IA manque (Jeux › Invités › 🔑 Clé IA)." : !e.themes ? "Coche d'abord au moins un thème dans les réglages." : !e.pb ? "Le photobooth n'est pas prévu sur cet événement." : "";
+      b.setAttribute("aria-checked", !!(e && e.on)); b.disabled = occ || !e || (!e.on && !!manque);
+      b.querySelector("b").textContent = !e ? (err ? "État indisponible" : "Chargement…") : e.on ? "Activé" : "Désactivé";
+      b.querySelector("small").textContent = !e ? "" : manque || (e.on ? (e.n >= e.max ? "Maximum atteint : les invités ne le voient plus. Augmente-le dans les réglages." : `Les invités voient « ✨ Avec l'IA » après chaque photo · ${e.n} image${e.n > 1 ? "s" : ""} sur ${e.max}`) : "Les invités ne voient rien. À réserver aux soirées d'adultes (règle de Google : 18 ans et plus).");
+      q("#iaEr").hidden = !err; q("#iaEr").textContent = err; };
+    const lire = () => A({ action: "iaetat" }).then(r => { e = r; err = ""; }, x => { err = "L'état de l'IA n'a pas pu être lu (" + x.message + ")."; }).then(draw);
+    b.onclick = async () => { const on = !e.on; occ = true; err = ""; e = Object.assign({}, e, { on }); draw();
+      try{ e = await A({ action: "iaon", on }); E.toast(e.on ? "✨ IA activée pour cet événement" : "IA désactivée"); }catch(x){ e.on = !on; err = (on ? "Pas activé (" : "Pas désactivé (") + x.message + ")."; } occ = false; draw(); };
+    q("#opia").onclick = () => ouvrir(E, j, lire); draw(); lire();
+  }
+
+  async function ouvrir(E, j, fin){
     const d = document.createElement("dialog"), esc = E.esc, q = s => d.querySelector(s), A = b => E.call(Object.assign({ album: E.G, pw: E.pw }, b)).then(r => { if(!r.ok) throw new Error(r.error); return r; });
     d.setAttribute("aria-labelledby", "iaT"); d.style.cssText = "border:0;padding:0;background:none;color:var(--ink);width:min(680px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto";
     d.innerHTML = `<style>.iaG{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}.iaG label{display:block;border:2px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;background:var(--card);position:relative}
       .iaG label.on{border-color:var(--acc)}.iaG input{position:absolute;top:8px;left:8px;width:22px;height:22px;accent-color:var(--acc)}.iaG img,.iaG i{display:block;width:100%;aspect-ratio:8/5;object-fit:cover;background:var(--line)}.iaG span{display:block;padding:7px 9px;font-size:14px}
       .iaH{font-size:18px;margin:22px 0 4px}.iaP{margin:0 0 10px;font-size:14px;color:var(--soft)}.iaR{display:grid;grid-template-columns:1fr 1fr;gap:8px}.iaR figure{margin:0}.iaR img{width:100%;border-radius:10px;display:block}.iaR figcaption{font-size:13px;color:var(--soft);margin-top:4px}</style>
-      <div class="card priv" style="margin:0"><h2 id="iaT" style="margin-bottom:2px">✨ Photobooth IA</h2><small style="display:block;color:var(--soft)">${esc((j.fiche || {}).titre || "")} · en préparation : les invités ne voient encore rien. <span class="saved" id="iaSv" role="status"></span></small>
+      <div class="card priv" style="margin:0"><h2 id="iaT" style="margin-bottom:2px">✨ Photobooth IA</h2><small style="display:block;color:var(--soft)">${esc((j.fiche || {}).titre || "")} · <span class="saved" id="iaSv" role="status"></span></small>
       <div id="iaB"><p class="iaP" style="margin-top:14px">Chargement…</p></div><button class="btn" id="iaX" style="width:100%;margin-top:18px">Fermer</button></div>`;
     document.body.appendChild(d); let tm = 0, C, B, cle, envoi = Promise.resolve();
     const part = () => { clearTimeout(tm); tm = 0; const c = JSON.parse(JSON.stringify(C)); envoi = envoi.then(() => A({ action: "iaset", conf: c })).then(() => { if(q("#iaSv")) q("#iaSv").textContent = "✓ enregistré"; }, e => { if(q("#iaSv")) q("#iaSv").textContent = ""; E.toast("Réglage non enregistré (" + e.message + ")"); }); };
     const garde = () => { q("#iaSv").textContent = "…"; clearTimeout(tm); tm = setTimeout(part, 700); };
-    d.addEventListener("close", () => { if(tm) part(); d.remove(); }); q("#iaX").onclick = () => d.close(); d.showModal();
+    d.addEventListener("close", () => { if(tm) part(); d.remove(); if(fin) envoi.then(fin); }); q("#iaX").onclick = () => d.close(); d.showModal();
     try{ const r = await A({ action: "iaget" }); C = r.conf; B = r.bib; cle = r.cle; }catch(e){ if(q("#iaB")) q("#iaB").innerHTML = `<p style="color:var(--warn);margin:14px 0 0">Réglages indisponibles (${esc(e.message)}).</p>`; return; }
     if(!q("#iaB")) return;
     const S = { theme: "", picks: {}, photo: null };   // essai en cours
@@ -76,5 +90,5 @@ window.PBIAREG = (() => {
     }
     page();
   }
-  return { ouvrir };
+  return { ouvrir, carte };
 })();

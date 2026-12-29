@@ -617,13 +617,14 @@ async function form(){
       if(!!f.rev !== !!avant.rev && !$("pbm")){ location.reload(); return; } if(f.rev && RV.d){ rvRecu(f.rev); rvDraw(); }   // ✨ révélation activée ou retirée depuis la dernière visite
       /* 🖼 fonds photobooth changés depuis la dernière visite (réimport, case corrigée) : on prend aussitôt les nouveaux */
       const sig = L => JSON.stringify((L || []).map(t => [t.id, t.slots]));
-      window.IMP = f.imp || null;
+      window.IMP = f.imp || null; window.IA = f.ia || null;
       if(!FINI && !$("pbm") && JSON.stringify(f.binomes || null) !== JSON.stringify(avant.binomes || null)){ if(f.binomes) binome(f.binomes); else if($("bnx")) $("bnx").remove(); }   // 🎭 papier ↔ numérique changé depuis la dernière visite
       if(sig(f.tpl) !== sig(window.TPLG)){ window.TPLG = f.tpl || []; TPLIMG.clear(); if($("pbm") && !PB.busy){ PB.t = null; pbChoix(); } } }
       else if(f.error === "lien"){ store.set(CK, ""); location.reload(); } }); }
   else { chk = await chkP; garde(chk); }
   window.TPLG = (chk && chk.tpl) || [];   // 🖼 fonds photobooth de l'événement
   window.IMP = (chk && chk.imp) || null;   // 🖨 impression : null (pas d'impression), { mode: auto | demande, nb, libre, max }
+  window.IA = (chk && chk.ia) || null;   // ✨ photobooth IA : null (désactivée) ou { themes, opts }
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou à Alexis, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
   if(P.get("livre") === "1"){ livreSeul(chk, n); return; }   // 💌 QR du livre d'or : seulement le livre d'or
   FINI = apres(n.date);
@@ -1223,17 +1224,22 @@ async function pbPrise(t){
 }
 /* écran 3 : le résultat, 3 secondes seulement, puis retour direct en live (photo validée et envoyée en douce).
    « Refaire » pendant ces 3 s : la photo est jetée ; « Enregistrer dans la galerie » : on la partage, puis retour en live. */
-function pbFin(t, fond){
+/* ia : images transformées par l'IA, à la place des prises dans le cadre (les prises d'origine restent dans shots, pour l'onglet des originaux) */
+function pbFin(t, fond, ia){
   pbStop();
-  const c = TPL.composer(t, fond, PB.shots), u = c.toDataURL("image/jpeg", .9);
+  const c = TPL.composer(t, fond, ia || PB.shots), avecIA = !PB.bin && window.PBIAI && PBIAI.possible(), u = c.toDataURL("image/jpeg", .9);
   if(Date.now() - NET.le > 8000) netSonde();
   PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
-    ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button><button type="button" class="b" id="pbSv">📥 Enregistrer dans la galerie</button>`)}</div><p class="msg" id="pbM"></p>`;
+    ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${ia ? "✨ Autre thème" : "✨ Avec l'IA"}</button>` : ""}<button type="button" class="b" id="pbSv">📥 Enregistrer dans la galerie</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
-  PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, pbDelai() * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
+  const delai = pbDelai() + (avecIA ? 4 : 0);   // ✨ le temps de voir le bouton de l'IA, ou l'image transformée
+  PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
   $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
-  pbImp(t);
+  if(avecIA) $("pbIA").onclick = () => { clearTimeout(PB.idle);   // PB.attente reste la photo affichée : si l'invité part ou abandonne, c'est elle qui est envoyée
+    PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, call, esc, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
+      fini: L => { PB.attente = null; pbFin(t, fond, L); }, normal: () => { if(PB.attente) pbFin(t, fond, ia); else pbSuite(t); } }); };
+  pbImp(t, delai);
   $("pbSv").onclick = async () => { clearTimeout(PB.idle); const le = PB.attente ? PB.attente.le : Date.now(), bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + le + ".jpg", { type: "image/jpeg" });
     pbValide(); let garde = true;
     try{ if(navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else { const a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); } }catch(e){ garde = false; }
@@ -1366,11 +1372,11 @@ function pbHist(t, i0){
    sinon 5 s en impression auto, 7 s à la demande, 3 s sans impression */
 const pbDelai = () => { const v = +P.get("delai") || +store.get("pbdelai_" + album); if(v >= 1) return Math.min(60, v); const I = pbImpr(); return !I ? 3 : I.mode === "auto" && !I.libre ? 5 : I.mode === "auto" ? 8 : 7; };
 if(+P.get("delai") >= 1) store.set("pbdelai_" + album, String(+P.get("delai")));
-function pbImp(t){
+function pbImp(t, delai){
   const I = pbImpr(); if(!I || !$("pbRe")) return;
   if(I.mode === "auto" && !I.libre){ const st = document.querySelector("#pbm .st"); if(!st) return;
     st.insertAdjacentHTML("beforeend", `<div id="pbAu" style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:99px;padding:10px 20px;font-size:18px;max-width:92%;width:max-content;text-align:center"></div>`);
-    let n = pbDelai(); const tic = () => { const e = $("pbAu"); if(!e) return; e.textContent = "🖨 Impression dans " + n + " s · ↺ Refaire pour recommencer"; if(n-- > 1) setTimeout(tic, 1000); }; tic(); return; }
+    let n = delai; const tic = () => { const e = $("pbAu"); if(!e) return; e.textContent = "🖨 Impression dans " + n + " s · ↺ Refaire pour recommencer"; if(n-- > 1) setTimeout(tic, 1000); }; tic(); return; }
   const bar = $("pbSv").parentNode, b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbIm"; b.textContent = I.mode === "auto" ? "🖨 Combien ?" : "🖨 Imprimer"; bar.insertBefore(b, $("pbSv"));
   if(I.mode === "auto") $("pbM").textContent = "🖨 Votre photo s'imprime (" + I.nb + ")";
   const go = n => { clearTimeout(PB.idle); if(PB.attente) PB.attente.imp = n;
@@ -1388,7 +1394,7 @@ function pbFonds(T){ const sig = L => JSON.stringify((L || []).map(t => [t.id, t
   if(PB.busy || PB.rec || PB.attente || PB.shots.length) return;   // on réessaie à la minute suivante
   window.TPLG = T; T.forEach(t => tplImage(t).catch(() => {}));
   if(!PB.t || !T.some(t => t.id === PB.t.id && JSON.stringify(t.slots) === JSON.stringify(PB.t.slots))){ PB.t = null; pbChoix(); } else if(document.querySelector("#pbB .ch")) pbChoix(); }
-setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
+setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; window.IA = f.ia || null; if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
 /* la photo acceptée rejoint la file d'envoi (invisible pour l'invité) */
 function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.conv++;
   const tk = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1515,5 +1521,7 @@ else if(P.get("ecran")) ecran(); else form();
 }
 </script>
 <script src="template.js?v=3"></script>
+<script src="/ia/vignettes.js?v=1"></script>
+<script src="photobooth-ia.js?v=1"></script>
 </body>
 </html>
