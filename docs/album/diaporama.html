@@ -193,7 +193,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     splOn = true; pre(x).then(bon => { if(!bon){ splOn = false; return splash(); }
     if(prioOn || rvOcc() || !$("clt").hidden){ SPL.unshift(x); splOn = false; return setTimeout(splash, 4000); }   // ⭐ priorité lancée entre-temps : la nouveauté attend   // pas chargée : on ne la montre pas à moitié
     const el = $("spl"), dur = SPL.length ? 4500 : 6500;
-    el.innerHTML = `<div class="t">✨ Nouveau${x.v ? "lle vidéo" : ""} !</div><img src="${th(x.id, W)}" alt="" onerror="this.style.visibility='hidden'"><div class="w">${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who || "")}</div>`;
+    el.innerHTML = `<div class="t">✨ Nouveau${x.v ? "lle vidéo" : ""} !</div><img src="${th(x.id, W)}" alt="" onerror="this.style.visibility='hidden'"><div class="w">${binL(x) ? esc(binL(x)) : (libelle[x.k] ? libelle[x.k] + " · " : "") + esc(x.who || "")}</div>`;
     el.hidden = false; setTimeout(() => { el.hidden = true; splOn = false; setTimeout(splash, 400); }, dur); }); }
   /* 📡 hors ligne : la dernière liste reçue est gardée sur l'ordinateur ; si Internet coupe, l'écran continue avec les photos déjà chargées
      (même après un rechargement de la page), sans message d'erreur, et reprend les nouvelles photos dès que le réseau revient */
@@ -264,7 +264,10 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   function finPrio(){ if(!prioOn) return false; prioOn = false; prioFin = 0; demarrer(); return true; }
   function demarrer(){ clearTimeout(tmr); cur = null; qrVu(); $("mos").hidden = E.mode !== "mosaique"; $("pel").hidden = E.mode !== "pellicule"; $("s").hidden = E.mode === "mosaique" || E.mode === "pellicule";
     $("s").innerHTML = ""; $("bar").hidden = true; if(E.mode === "mosaique") return mosaique(true); if(E.mode === "pellicule") return pellicule(true); suivant(); }
-  function legende(x){ const tag = (x.nouveau ? '<span class="tag new">Nouveau</span>' : "") + (libelle[x.k] ? `<span class="tag">${libelle[x.k]}</span>` : "");
+  /* 🎭 binômes : le nom du groupe célèbre à la place de l'expéditeur */
+  const binL = x => x.k === "binome" ? "🎭 Jeu des binômes" + (x.t ? " : " + x.t : "") : "";
+  function legende(x){ if(binL(x)){ $("t").innerHTML = (x.nouveau ? '<span class="tag new">Nouveau</span>' : "") + esc(binL(x)); $("w").textContent = ""; $("cm").textContent = x.com ? "💬 « " + x.com.t + " » — " + x.com.n + (x.com.nb > 1 ? " (+" + (x.com.nb - 1) + ")" : "") : ""; $("bar").hidden = false; return; }
+    const tag = (x.nouveau ? '<span class="tag new">Nouveau</span>' : "") + (libelle[x.k] ? `<span class="tag">${libelle[x.k]}</span>` : "");
     $("t").innerHTML = tag + esc(x.t); $("w").textContent = [x.who ? (x.k === "message" ? "de " : "par ") + x.who : "", x.table ? (/^\d+$/.test(x.table) ? "table " : "") + x.table : ""].filter(Boolean).join(" · ");
     $("cm").textContent = x.com ? "💬 « " + x.com.t + " » — " + x.com.n + (x.com.nb > 1 ? " (+" + (x.com.nb - 1) + ")" : "") : ""; $("bar").hidden = !(tag || x.who || x.com) || !!x.txt; }
   function montrer(x){
@@ -278,7 +281,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
       tmr = setTimeout(fini, 90000);   // une vidéo : jusqu'à sa fin (le chrono repart quand elle est chargée)
     } else { el = new Image(); el.src = th(x.id, W); el.onerror = () => { const o = PRE.get(x.id + "@" + W); if(o){ o.st = "ko"; o.t = Date.now(); } clearTimeout(tmr); tmr = setTimeout(fini, 300); }; tmr = setTimeout(fini, x.rvd && RVD ? RVD.duree * 1000 : dur); }
     if(E.mode === "polaroid"){ const f = document.createElement("figure"); f.className = "pol"; f.style.setProperty("--r", (Math.random() * 6 - 3).toFixed(1) + "deg"); f.style.margin = 0; f.appendChild(el);
-      const c = document.createElement("figcaption"); c.textContent = [x.who, x.t].filter(Boolean).join(" · "); f.appendChild(c); s.appendChild(f); $("bar").hidden = true; }
+      const c = document.createElement("figcaption"); c.textContent = binL(x) || [x.who, x.t].filter(Boolean).join(" · "); f.appendChild(c); s.appendChild(f); $("bar").hidden = true; }
     else { s.appendChild(el); legende(x); }
     x.nouveau = 0;
   }
@@ -310,7 +313,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
       if(x) box.children[mosK++ % n].innerHTML = tuile(x); }   // pas encore chargée : la case attend le tour suivant
     if(!pause) tmr = setTimeout(prochain, 3500); }
   const qrVu = () => { $("qr").hidden = !E.qr || E.mode === "mosaique"; };   // en mosaïque, le QR a sa propre case
-  const tuile = x => x ? `<img src="${th(x.id, 900)}" alt="">${x.who ? `<span>${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who)}</span>` : ""}` : "";
+  const tuile = x => x ? `<img src="${th(x.id, 900)}" alt="">${binL(x) ? `<span>${esc(binL(x))}</span>` : x.who ? `<span>${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who)}</span>` : ""}` : "";
   /* pellicule : bande qui défile en continu (les 30 plus récentes, en double pour boucler) */
   let pelSig = "";
   function pellicule(init){ const ph = L.filter(x => !x.txt).slice(0, 30), sig = ph.map(x => x.id).join(); if(!init && sig === pelSig) return; pelSig = sig;

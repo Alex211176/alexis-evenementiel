@@ -110,7 +110,7 @@ function handle_(req) {
   if (/^rv(etat|put|sync|cle|cmd|liste|img)$/.test(req.action)) return rv_(album, req);   // ✨ révélation photos
   if (req.action === 'binget' && req.k && CacheService.getScriptCache().get('gk_' + album) === String(req.k)) return binInvite_(album, req);   // 🎭 relu souvent par tous les téléphones : clé vérifiée en mémoire
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair' || req.action === 'tplget' || req.action === 'chatget' || req.action === 'chatpost' || req.action === 'chatdel' || req.action === 'chatreac' || req.action === 'binget' || req.action === 'binjoin' || req.action === 'bintrouve') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair' || req.action === 'tplget' || req.action === 'chatget' || req.action === 'chatpost' || req.action === 'chatdel' || req.action === 'chatreac' || req.action === 'binget' || req.action === 'binjoin' || req.action === 'bintrouve' || req.action === 'binscan' || req.action === 'binnom') {
     const k = props_().getProperty('gst_' + album);
     /* recherche par selfie depuis la vitrine (sans clé) : permise pour tout album publié (dossier « Photos »), comme les cœurs */
     const vitrine = !req.k && /^face(find|fb|erase|add)$/.test(req.action) && (() => { try { const pa = DriveApp.getFolderById(album).getParents(); return pa.hasNext() && pa.next().getName() === 'Photos'; } catch (e) { return false; } })();
@@ -118,7 +118,7 @@ function handle_(req) {
     const livreSeul = !!k && !!req.k && String(req.k) === livreKey_(album, k);
     if (livreSeul && !(/^guest(check|audio|msg)$/.test(req.action) || (req.action === 'guestvid' && req.msg === true))) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
     if (!vitrine && !livreSeul && (!k || k !== String(req.k || ''))) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
-    if (/^bin(get|join|trouve)$/.test(req.action)) { CacheService.getScriptCache().put('gk_' + album, k, 600); return binInvite_(album, req); }   // 🎭 binômes tout numérique
+    if (/^bin(get|join|trouve|scan|nom)$/.test(req.action)) { CacheService.getScriptCache().put('gk_' + album, k, 600); return binInvite_(album, req); }   // 🎭 binômes tout numérique
     if (req.action === 'defires') return defiRes_(album);
     if (req.action === 'misres') return misRes_(album);
     if (req.action === 'gstlist') return gstVue_(album, gstList_(album));
@@ -1673,7 +1673,9 @@ function binConf_(album) {
    La carte (même dessin que le papier) s'affiche sur le téléphone de l'invité ; les personnages sont distribués au fil des arrivées.
    Groupes figés à l'ouverture : _apercus/_binomes.json { t, titre, sep, g: [{ id, cat, nom, pub, m, k: 1 = enfants, r: 1 = réserve }] }.
    Joueurs : propriété bn_<album> (rapide, tout le monde rejoint en même temps) { v, t, e: 'o' ouvert | 'c' complet, n: [adultes, enfants attendus],
-   p: [[u, i, g, m, k, f]] dans l'ordre d'arrivée : téléphone (haché), n° de carte sur ce téléphone, groupe, personnage, enfant, trouvé }. u = 'A' : Alexis. */
+   p: [[u, i, g, m, k, f]] dans l'ordre d'arrivée : téléphone (haché), n° de carte sur ce téléphone, groupe, personnage, enfant, trouvé }. u = 'A' : Alexis.
+   trouvé : 0 non, 1 groupe réuni, 2 et plus : numéro commun à ceux qui se sont déjà scannés dans un groupe de 3 ou plus.
+   Prénoms (facultatifs, montrés à Alexis seulement) : propriété bnn_<album> { "téléphone.carte": "Léa" }. */
 const BIN_MAX = 300;
 /* ligne « Univers — Perso 1 / Perso 2 » (univers facultatif) */
 function binDuo_(x) {
@@ -1712,7 +1714,7 @@ function binTire_(S, G, u, i, k) {
 function binJumeau_(S, G, x) {
   const L = []; S.p.forEach((y, r) => { if (y !== x && y[2] !== x[2] && !L.some(o => o.g === y[2])) { const D = binDans_(S, y[2]); if (D.length > 1) L.push({ g: y[2], D: D }); } });
   if (!L.length) return false;
-  const note = o => (o.D.some(y => y[0] === x[0]) ? 100 : 0) + (o.D.every(y => y[4] !== x[4]) ? 50 : 0) + (o.D.some(y => y[5]) ? 20 : 0) + (binLibres_(S, G, o.g).length ? 0 : 5) + o.D.length;
+  const note = o => (o.D.some(y => y[0] === x[0]) ? 100 : 0) + (o.D.every(y => y[4] !== x[4]) ? 50 : 0) + (o.D.some(y => y[5] === 1) ? 20 : 0) + (binLibres_(S, G, o.g).length ? 0 : 5) + o.D.length;
   const o = L.reduce((a, b) => note(b) <= note(a) ? b : a), lib = binLibres_(S, G, o.g);
   x[2] = o.g; x[3] = lib.length ? lib[0] : o.D[o.D.length - 1][3]; x[5] = 0; return true;
 }
@@ -1726,24 +1728,52 @@ function binClore_(S, G) {
   }
   binSeuls_(S).forEach(x => { if (binDans_(S, x[2]).length > 1) return; const h = [1, 0].map(a => S.p.find(y => y[2] !== x[2] && !y[5] && y[0] !== x[0] && (!a || y[4] === x[4]) && binDans_(S, y[2]).length > 1 && binLibres_(S, G, y[2]).length)).find(Boolean); if (h) va(x, h); });
   const L = binSeuls_(S); if (L.length > 1) va(L[1], L[0]);   // il ne reste que des cartes du même téléphone
+  binReunis_(S, G);
   return binSeuls_(S)[0] || null;
 }
 /* un retardataire, une fois la distribution complète : jamais seul */
 function binRetard_(S, G, u, i, k) {
   const x = [u, i, -1, 0, k, 0], seul = binSeuls_(S).find(y => y[0] !== 'A'), A = S.p.find(y => y[0] === 'A');
   if (seul) { x[2] = seul[2]; x[3] = binLibres_(S, G, seul[2])[0]; }
-  else if (A && !A[5]) { x[2] = A[2]; x[3] = A[3]; S.p.splice(S.p.indexOf(A), 1); }   // Alexis lui laisse sa place
+  else if (A && A[5] !== 1) { x[2] = A[2]; x[3] = A[3]; S.p.splice(S.p.indexOf(A), 1); }   // Alexis lui laisse sa place
   else if (binJumeau_(S, G, x)) { S.p.push(x); return x; }
   else { x[2] = Math.max(0, G.findIndex((g, n) => !!g.k === !!k && !binDans_(S, n).length)); x[3] = 0; }
   S.p.push(x); return x;
 }
 /* Alexis joue avec la personne seule, ou la personne seule rejoint un autre groupe */
 function binAvecAlexis_(S, G) { const x = binSeuls_(S).find(y => y[0] !== 'A'); if (!x || S.p.some(y => y[0] === 'A')) return false; S.p.push(['A', 0, x[2], binLibres_(S, G, x[2])[0], x[4], 0]); return true; }
+/* un scan relie deux joueurs (et les autres cartes de leurs téléphones, qui sont au même endroit) ; le groupe est réuni quand tout le monde est relié */
+function binLie_(S, G, x, y) {
+  const D = binDans_(S, x[2]), M = D.filter(z => z[0] === x[0] || z[0] === y[0] || (z[5] && (z[5] === x[5] || z[5] === y[5])));
+  const n = M.some(z => z[5] === 1) ? 1 : Math.max.apply(null, [1].concat(D.map(z => z[5]))) + 1;
+  M.forEach(z => { z[5] = n; }); binReunis_(S, G);
+}
+/* tant que la distribution est ouverte, on attend aussi les personnages pas encore arrivés ; ensuite, seulement les joueurs présents */
+function binReunis_(S, G) {
+  const g = {}; S.p.forEach(x => { (g[x[2]] = g[x[2]] || []).push(x); });
+  Object.keys(g).forEach(i => { const D = g[i]; if (D.length > 1 && D[0][5] > 1 && D.every(x => x[5] === D[0][5]) && (S.e === 'c' || !binLibres_(S, G, +i).length)) D.forEach(x => { x[5] = 1; }); });
+}
+/* sous la photo, sur l'écran : « Laurel et Hardy », « Les Beatles », « Luke Skywalker et Dark Vador (Star Wars) » */
+function binLab_(g, la) {   // la : personnages vraiment joués, une fois la distribution complète
+  const m = /^(.*) - (Duo|Trio|Quatuor|\d+ personnages)$/.exec(g.nom); if (!m) return g.nom;
+  const L = la && la.length > 1 ? la : g.m, t = L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1]; if (t.length > 70) return m[1];
+  return g.m.some(p => p.toLowerCase().indexOf(m[1].toLowerCase()) >= 0) ? t : t + ' (' + m[1] + ')';
+}
+/* code de la carte (dans son QR) : il change avec le personnage */
+function binCode_(album, S, x) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, ['bin', album, S.t, x[0], x[1], x[2], x[3]].join('|')).slice(0, 5).map(b => EVT_ABC[(b & 255) % EVT_ABC.length]).join(''); }
+/* scan : le code lu est cherché dans les groupes de ce téléphone. ok = relié, deja = déjà relié, moi = sa propre carte, autre = pas son binôme */
+function binScan_(album, S, G, u, i, code) {
+  const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-5), L = S.p.filter(x => x[0] === u).sort((a, b) => (b[1] === i) - (a[1] === i)); if (!L.length) return { s: 'carte' };
+  for (const x of L) { const y = binDans_(S, x[2]).find(z => z !== x && binCode_(album, S, z) === c); if (y) { if (x[5] && x[5] === y[5]) return { s: 'deja', i: x[1] }; binLie_(S, G, x, y); return { s: 'ok', i: x[1] }; } }
+  return { s: L.some(x => binCode_(album, S, x) === c) ? 'moi' : 'autre' };
+}
 /* ce que montre une carte. Pendant la distribution : tous les partenaires, comme sur le papier ; ensuite, seulement ceux qui jouent vraiment. */
-function binCarte_(S, G, x) {
+function binCarte_(S, G, x, album) {
   const g = G[x[2]], D = binDans_(S, x[2]).filter(y => y !== x), nb = i => D.filter(y => y[3] === i).length, tous = S.e !== 'c' || !D.length, a = [];
   g.m.forEach((p, i) => { if (i === x[3]) { if (nb(i)) a.push('ton double ' + p); } else if (tous || nb(i)) a.push(p + (nb(i) > 1 ? ' (×' + nb(i) + ')' : '')); });
-  return { i: x[1], id: g.id, cat: g.cat, nom: g.nom, pub: g.pub, p: g.m[x[3]], a: a, na: tous ? a.length : D.length, f: x[5] ? 1 : 0, ok: binLibres_(S, G, x[2]).length ? 0 : 1 };
+  return { i: x[1], id: g.id, cat: g.cat, nom: g.nom, pub: g.pub, p: g.m[x[3]], a: a, na: tous ? a.length : D.length, f: x[5] === 1 ? 1 : 0, ok: binLibres_(S, G, x[2]).length ? 0 : 1,
+    c: album ? binCode_(album, S, x) : '', lab: binLab_(g, S.e === 'c' && g.m.filter((p, n) => n === x[3] || nb(n))), mt: S.e && D.length && D.every(y => y[0] === x[0]) && (S.e === 'c' || !binLibres_(S, G, x[2]).length) ? 1 : 0,   // mt : tout le groupe est sur ce téléphone
+    mq: x[5] > 1 ? g.m.filter((p, n) => n !== x[3] && !D.some(y => y[3] === n && y[5] === x[5]) && (S.e !== 'c' || nb(n))) : [] };   // mq : ceux qui restent à trouver
 }
 /* --- lecture / écriture --- */
 function binEtat_(album) { const c = CacheService.getScriptCache(), k = 'bn_' + album; let t = c.get(k); if (!t) { t = props_().getProperty(k) || '{"v":0,"e":"","p":[]}'; c.put(k, t, 21600); } return JSON.parse(t); }
@@ -1755,8 +1785,14 @@ function binJeu_(album, S) {   // les groupes figés à l'ouverture
   const t = it.next().getBlob().getDataAsString(); try { c.put(k, t, 21600); } catch (e) {} return JSON.parse(t);
 }
 const binTel_ = (album, sec) => chatU_(album, sec).slice(0, 8);
-function binVue_(album, S, B, u) { return { ok: true, e: S.e || '', t: S.t || '', titre: B.titre || '', cartes: S.p.filter(x => x[0] === u).sort((a, b) => a[1] - b[1]).map(x => binCarte_(S, B.g, x)) }; }
-/* invités : binget (ma carte), binjoin (recevoir une carte), bintrouve (on s'est trouvés) */
+function binVue_(album, S, B, u) { return { ok: true, e: S.e || '', t: S.t || '', titre: B.titre || '', l: B.l || '', cartes: S.p.filter(x => x[0] === u).sort((a, b) => a[1] - b[1]).map(x => binCarte_(S, B.g, x, album)) }; }
+/* prénoms : jamais renvoyés aux invités */
+function binNoms_(album) { const c = CacheService.getScriptCache(), k = 'bnn_' + album; let t = c.get(k); if (!t) { t = props_().getProperty(k) || '{}'; c.put(k, t, 21600); } return JSON.parse(t); }
+function binNomme_(album, u, i, nom) {
+  const N = u ? binNoms_(album) : {}, k = u + '.' + i, n = String(nom || '').replace(/[<>\s]+/g, ' ').trim().slice(0, 24).trim(); if (u) { if ((N[k] || '') === n) return; if (n) N[k] = n; else delete N[k]; }
+  const t = JSON.stringify(N); try { props_().setProperty('bnn_' + album, t); CacheService.getScriptCache().put('bnn_' + album, t, 21600); } catch (e) { console.warn('prénoms', e); }   // un prénom de trop ne bloque jamais le jeu
+}
+/* invités : binget (ma carte), binjoin (recevoir une carte), binscan (je scanne mon binôme), bintrouve (tout le groupe est sur ce téléphone), binnom (prénom) */
 function binInvite_(album, req) {
   const u = binTel_(album, req.sec); if (!u) return { ok: false, error: 'appareil' };
   if (req.action === 'binget') { const S = binEtat_(album); return binVue_(album, S, S.p.some(x => x[0] === u) ? binJeu_(album, S) : { g: [] }, u); }
@@ -1766,40 +1802,45 @@ function binInvite_(album, req) {
     const S = binEtat_(album), B = binJeu_(album, S); if (!S.e) return { ok: false, error: 'ferme' };
     const i = Math.max(0, Math.min(5, Math.floor(+req.i || 0))), x = S.p.find(y => y[0] === u && y[1] === i);
     if (req.action === 'binjoin' && !x) { if (S.p.length >= BIN_MAX) return { ok: false, error: 'complet' }; binTire_(S, B.g, u, i, B.sep && req.enf ? 1 : 0); binSauve_(album, S); }
-    if (req.action === 'bintrouve' && x && !x[5]) { binDans_(S, x[2]).forEach(y => { y[5] = 1; }); binSauve_(album, S); }
+    if ((req.action === 'binjoin' && req.n) || (req.action === 'binnom' && x)) binNomme_(album, u, i, req.n);
+    if (req.action === 'bintrouve') { if (!x || !binCarte_(S, B.g, x).mt) return { ok: false, error: 'scan' }; if (x[5] !== 1) { binDans_(S, x[2]).forEach(y => { y[5] = 1; }); binSauve_(album, S); } }
+    if (req.action === 'binscan') { const r = binScan_(album, S, B.g, u, i, req.c); if (r.s === 'ok') binSauve_(album, S); return Object.assign(binVue_(album, S, B, u), { scan: r }); }
     return binVue_(album, S, B, u);
   } finally { lk.releaseLock(); }
 }
-/* Alexis (télécommande) : op = ouvrir / clore / alexis / sansmoi / rouvrir / retirer / trouve / zero ; sans op : lecture */
+/* Alexis (télécommande) : op = ouvrir / clore / alexis / sansmoi / rouvrir / retirer / trouve / scan / zero ; sans op : lecture */
 function binAdm_(album, req) {
   const conf = binConf_(album), op = String(req.op || ''); if (!conf || !conf.num) return { ok: true, num: false };
-  if (!op) { const S = binEtat_(album); return binAdmVue_(S, binJeu_(album, S)); }
+  if (!op) { const S = binEtat_(album); return binAdmVue_(S, binJeu_(album, S), album); }
+  const kg = op === 'ouvrir' && props_().getProperty('gst_' + album), lien = kg ? short_('https://alexisevenementiel.fr/album/envoi.html?g=' + encodeURIComponent(album) + '&k=' + encodeURIComponent(kg)).id || '' : '';   // le QR d'une carte ouvre aussi la page invités (avant le verrou : short_ prend le sien)
   const lk = LockService.getScriptLock(); lk.waitLock(20000);
   try {
-    let S = binEtat_(album), B = binJeu_(album, S); const G = B.g;
-    if (op === 'ouvrir') { if (S.e) return binAdmVue_(S, B);
-      const J = ((espData_(album) || {}).jeux || {}).bin || {}, t = Date.now().toString(36); B = { t: t, titre: String(J.titre || '').trim(), sep: !!J.sep, g: binGroupes_(J, jeuCat_().bin || []) };
+    let S = binEtat_(album), B = binJeu_(album, S), sc = null; const G = B.g;
+    if (op === 'ouvrir') { if (S.e) return binAdmVue_(S, B, album);
+      const J = ((espData_(album) || {}).jeux || {}).bin || {}, t = Date.now().toString(36); B = { t: t, titre: String(J.titre || '').trim(), sep: !!J.sep, l: lien, g: binGroupes_(J, jeuCat_().bin || []) };
       if (!B.g.length) return { ok: false, error: 'aucun groupe choisi sur la fiche' };
       const fo = subFolder_(album, '_apercus'), it = fo.getFilesByName('_binomes.json'), txt = JSON.stringify(B); if (it.hasNext()) it.next().setContent(txt); else fo.createFile('_binomes.json', txt, 'application/json');
-      S = { v: S.v || 0, t: t, e: 'o', n: [+J.adultes || 0, +J.enfants || 0], p: [] }; }
-    else if (op === 'zero') { S = { v: S.v || 0, e: '', p: [] }; B = { g: [] }; }
+      S = { v: S.v || 0, t: t, e: 'o', n: [+J.adultes || 0, +J.enfants || 0], p: [] }; binNomme_(album); }
+    else if (op === 'zero') { S = { v: S.v || 0, e: '', p: [] }; B = { g: [] }; binNomme_(album); }
     else if (!S.e) return { ok: false, error: 'pas encore ouvert' };
     else if (op === 'clore') binClore_(S, G);
     else if (op === 'rouvrir') S.e = 'o';
     else if (op === 'alexis') { if (S.e !== 'c' || !binAvecAlexis_(S, G)) return { ok: false, error: 'personne n\'est seul' }; }
     else if (op === 'sansmoi') { const x = binSeuls_(S).find(y => y[0] !== 'A'); if (x && !binJumeau_(S, G, x)) return { ok: false, error: 'aucun groupe à rejoindre' }; }
-    else if (op === 'retirer') S.p = S.p.filter(x => !(x[0] === String(req.u) && x[1] === +req.i));
+    else if (op === 'retirer') { S.p = S.p.filter(x => !(x[0] === String(req.u) && x[1] === +req.i)); binSeuls_(S).forEach(x => { x[5] = 0; }); }   // son partenaire redevient à trouver
+    else if (op === 'scan') sc = binScan_(album, S, G, 'A', 0, req.c);
     else if (op === 'trouve') S.p.forEach(x => { if (x[2] === +req.g) x[5] = req.on ? 1 : 0; });
     else return { ok: false, error: 'action' };
-    binSauve_(album, S); return binAdmVue_(S, B);
+    if (S.e === 'c') binReunis_(S, G);
+    binSauve_(album, S); return Object.assign(binAdmVue_(S, B, album), sc ? { scan: sc } : {});
   } finally { lk.releaseLock(); }
 }
-function binAdmVue_(S, B) {
-  const G = B.g, vus = S.p.map(x => x[2]).filter((g, i, L) => L.indexOf(g) === i), copie = JSON.parse(JSON.stringify(S)); let sim = null;
+function binAdmVue_(S, B, album) {
+  const G = B.g, N = S.p.length ? binNoms_(album) : {}, vus = S.p.map(x => x[2]).filter((g, i, L) => L.indexOf(g) === i), copie = JSON.parse(JSON.stringify(S)); let sim = null;
   if (S.e === 'o') { const av = S.p.map(x => x[2] + '.' + x[3]), seul = binClore_(copie, G); sim = { seul: seul ? G[seul[2]].m[seul[3]] : '', ch: copie.p.filter((x, i) => av[i] !== x[2] + '.' + x[3]).length }; }
   const seul = S.e === 'c' ? binSeuls_(S)[0] : null, A = S.p.find(x => x[0] === 'A');
-  return { ok: true, num: true, e: S.e || '', titre: B.titre || '', n: S.n || [0, 0], nb: S.p.length, sim: sim, seul: seul ? { p: G[seul[2]].m[seul[3]], moi: seul[0] === 'A' } : null, moi: A ? binCarte_(S, G, A) : null,
-    groupes: vus.map(g => ({ g: g, nom: G[g].nom, k: G[g].k || 0, f: binDans_(S, g).some(x => x[5]) ? 1 : 0, j: binDans_(S, g).map(x => ({ u: x[0], i: x[1], p: G[g].m[x[3]] })), man: binLibres_(S, G, g).map(i => G[g].m[i]) })) };
+  return { ok: true, num: true, e: S.e || '', titre: B.titre || '', n: S.n || [0, 0], nb: S.p.length, sim: sim, seul: seul ? { p: G[seul[2]].m[seul[3]], moi: seul[0] === 'A' } : null, moi: A ? binCarte_(S, G, A, album) : null, l: B.l || '',
+    groupes: vus.map(g => ({ g: g, nom: G[g].nom, k: G[g].k || 0, f: binDans_(S, g).some(x => x[5] === 1) ? 1 : 0, j: binDans_(S, g).map(x => ({ u: x[0], i: x[1], p: G[g].m[x[3]], n: N[x[0] + '.' + x[1]] || '', o: x[1] ? N[x[0] + '.0'] || '' : '', l: x[5] })), man: binLibres_(S, G, g).map(i => G[g].m[i]) })) };
 }
 /* 🖼 photobooth prévu sur la fiche de l'événement (sans espace client : toujours permis) */
 function pbOn_(album) {   // « oui » gardé 2 min : la fiche n'est pas relue dans Drive à chaque photo
