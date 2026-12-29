@@ -39,6 +39,9 @@ const adjChanged = P => P.filtre || Object.values(P.adj).some(v => Math.abs(v) >
 /* ⌫ gomme (gomme.js) : P.gomme = [clés] ; les morceaux réparés sont gardés ici, posés sur la photo avant tout autre réglage (JPEG seulement) */
 const gommeOn = P => !!(P.gomme && P.gomme.length), MORCEAUX = new Map(), morceaux = P => (P.gomme || []).map(k => MORCEAUX.get(k)).filter(Boolean);
 let GOM = null; const gom = () => GOM ? Promise.resolve(GOM) : import("./gomme.js?v=" + ((A() && A().EDV) || "")).then(m => GOM = m);
+/* détection d'objet et remplissage par IA (gomme-ia.js) ; un GROUPE = les variantes d'un même effacement : { keys, noms, base, zone, trait } */
+let GIA = null; const gia = () => GIA ? Promise.resolve(GIA) : import("./gomme-ia.js?v=" + ((A() && A().EDV) || "")).then(m => GIA = m); const GROUPES = new Map();
+const gomPref = (k, v) => { try{ if(v === undefined) return localStorage.getItem("ed_gomme_" + k) !== "non"; localStorage.setItem("ed_gomme_" + k, v ? "oui" : "non"); }catch(e){ return true; } };
 /* ◍ profondeur de champ (profondeur.js) : P.flou = { k, zone, avant, min, max, src, pt } ; calculée sur la photo avant recadrage et réglages */
 const flouOn = P => !!(P.flou && P.flou.k > .001);
 let PDC = null; const pdc = () => PDC ? Promise.resolve(PDC) : import("./profondeur.js?v=" + ((A() && A().EDV) || "")).then(m => PDC = m);
@@ -1026,7 +1029,7 @@ export async function openEditor(photo){
   if(isAdmin) q('[data-a="hist"]').hidden = false;
 
   ED = { P: fresh(), undo: [], redo: [], tab: "adj", tool: "expo", photo, cmp: false };
-  const close = () => { MORCEAUX.clear(); root.remove(); document.body.style.overflow = ""; removeEventListener("keydown", onKey); ED = null; };
+  const close = () => { MORCEAUX.clear(); GROUPES.clear(); if(GIA) GIA.ferme(); root.remove(); document.body.style.overflow = ""; removeEventListener("keydown", onKey); ED = null; };
   const onKey = e => { if(e.key === "Escape" && !q(".dlg")) tryClose(); if((e.metaKey || e.ctrlKey) && e.key === "z"){ e.preventDefault(); e.shiftKey ? redo() : undo(); } };
   addEventListener("keydown", onKey);
   /* rangées qui défilent : le bord s'estompe du côté où il reste des boutons */
@@ -1115,14 +1118,30 @@ export async function openEditor(photo){
   }
   /* pour la gomme, une seule recherche par photo, lancée dès l'ouverture de l'outil */
   const visagesGomme = () => ED.visG || (ED.visG = findFaces(jpgPv).catch(() => []));
-  /* un trait de gomme : réparation calculée sur la photo pleine définition */
+  /* un trait de gomme : l'objet est détecté, puis effacé sur la photo pleine définition. La première proposition s'affiche dès qu'elle est prête, les autres se calculent en tâche de fond.
+     affiner = "plus" / "moins" : le trait modifie la zone du dernier effacement, qui est refait. */
+  const groupe = () => { const k = (ED.P.gomme || []).slice(-1)[0]; return k && GROUPES.get(k); };
+  const enPlace = G => !!(ED && G.keys.some(k => (ED.P.gomme || []).slice(-1)[0] === k));
   async function gommer(trait){
-    if(occupe) return; occupe = "gomme"; const moi = ED, st = t => { if(ED === moi){ tag.hidden = false; tag.textContent = t; } }; updUI(); redraw();
-    try{ st("Effacement…"); const m = await gom(), F = await Promise.race([visagesGomme(), new Promise(z => setTimeout(() => z([]), 8000))]), r = await m.efface(full.bmp, trait, morceaux(ED.P), st, F.map(f => ({ x: f.x0 - f.w * .08, y: f.y0 - f.h * .15, w: f.w * 1.16, h: f.h * 1.2 }))); if(ED !== moi) return;
-      const k = "g" + Date.now(); MORCEAUX.set(k, r); snap(); ED.P.gomme = [...(ED.P.gomme || []), k]; tag.hidden = true; }
+    if(occupe) return; occupe = "gomme"; const moi = ED, st = t => { if(ED === moi && occupe === "gomme"){ tag.hidden = false; tag.textContent = t; } }, avecIA = gomPref("ia"), W = full.bmp.width, H = full.bmp.height, vieux = ED.gAff && groupe(); updUI(); redraw(); let suite = null, mot = "";
+    try{ st("Effacement…"); const m = await gom(), I = avecIA || gomPref("objet") || vieux ? await gia().catch(() => null) : null, base = vieux ? vieux.base : (ED.P.gomme || []).slice(), M = base.map(k => MORCEAUX.get(k)).filter(Boolean);
+      const F = await Promise.race([visagesGomme(), new Promise(z => setTimeout(() => z([]), 8000))]), V = F.map(f => ({ x: f.x0 - f.w * .08, y: f.y0 - f.h * .15, w: f.w * 1.16, h: f.h * 1.2 })); let zone = null;
+      if(vieux && I){ zone = I.retouche(vieux.zone || I.retouche(null, vieux.trait, false, W, H, m.peins), trait, ED.gAff === "moins", W, H, m.peins); if(!zone){ mot = "Il ne resterait rien à effacer"; return; } }
+      else if(I && gomPref("objet")){ st("Recherche de l'objet…"); await new Promise(z => setTimeout(z, 30)); try{ zone = await I.objet(full.bmp, trait, (g, w, h) => m.pose(g, w, h, M), m.peins, m.boucle); }catch(e){ console.warn("détection", e); } }
+      if(ED !== moi) return; if(zone){ ED.trait = null; ED.gZone = zone; redraw(); }
+      const p = m.prepare(full.bmp, trait, M, V, zone), noms = avecIA && I ? await I.moteurs() : [], plan = [];
+      if(noms.length){ plan.push(["IA", s => p.ia("migan", I.devine("migan", s))]); if(noms.includes("lama")) plan.push(["IA douce", s => p.ia("lama", I.devine("lama", s))]); plan.push(["IA + matière", s => p.mixte("migan", I.devine("migan", s), s)]); }
+      plan.push([noms.length ? "Matière voisine" : "", s => p.matiere(s)]);
+      let r = null; while(!r){ const [nom, f] = plan[0]; try{ r = await f(st); r.nom = nom; plan.shift(); }catch(e){ if(plan.length === 1) throw e; console.warn(nom, e); plan.splice(0, plan.length - 1); mot = "IA indisponible : effacement simple"; } }
+      if(ED !== moi) return; const G = { keys: [], noms: [], base, zone, trait, reste: plan.length }, pose = r => { const k = "g" + Date.now() + G.keys.length; MORCEAUX.set(k, r); GROUPES.set(k, G); G.keys.push(k); G.noms.push(r.nom); return k; };
+      snap(); ED.P.gomme = [...base, pose(r)]; ED.gAff = null; tag.hidden = true;
+      suite = async () => { for(const [nom, f] of plan){ if(ED !== moi || !enPlace(G)) break; try{ const r = await f(null); r.nom = nom; if(ED !== moi) return; pose(r); }catch(e){ console.warn(nom, e); } G.reste--; if(ED.tab === "gomme" && !occupe && !ED.trait && enPlace(G)) buildTools(); }
+        G.reste = 0; if(ED === moi && ED.tab === "gomme" && !occupe && !ED.trait) buildTools(); }; }
     catch(e){ console.error(e); if(ED === moi){ tag.hidden = true; alert("L'objet n'a pas pu être effacé (" + (e.message || e) + "). Réessayez."); } }
-    finally{ occupe = ""; if(ED === moi){ ED.trait = null; geoKey = ""; buildTools(); redraw(); } }
+    finally{ occupe = ""; if(ED === moi){ tag.hidden = true; ED.trait = ED.gZone = null; geoKey = ""; buildTools(); redraw(); if(mot) flash(mot); if(suite) setTimeout(suite, 60); } }
   }
+  /* autre proposition pour le dernier effacement : sans étape d'annulation, « Annuler » rend l'objet */
+  function variante(d){ const G = groupe(); if(!G || occupe) return; const i = G.keys.indexOf(ED.P.gomme.slice(-1)[0]), n = G.keys.length; ED.P.gomme = [...G.base, G.keys[(i + d + n) % n]]; geoKey = ""; buildTools(); redraw(); }
   function miseAuPoint(F, pt){   /* sans point choisi : tous les visages restent nets */
     const c = CARTES[srcK()]; F.src = srcK(); F.pt = pt || null;
     const Z = pt ? [{ x0: pt[0] - .012, x1: pt[0] + .012, y0: pt[1] - .012, y1: pt[1] + .012 }] : c.vis.length ? c.vis : [{ x0: .4, x1: .6, y0: .4, y1: .7 }];
@@ -1176,6 +1195,7 @@ export async function openEditor(photo){
       const tg = (baguettes(P, base(P)), tmp.getContext("2d")), d = tg.getImageData(0, 0, tmp.width, tmp.height), sm = ED.tab === "masque" && (P.masques || [])[ED.mq], mv = sm && (ED.mvoir || ED.mtire || !masqueOn(sm)), mc = mv ? zoneLue(d, P, sm) : null; adjust(d, adjPart(P, isRaw()));
       if(mv){ const f = masqueForce(P, sm, d.width, d.height, mc), a = d.data, [zr, zg, zb] = (sm.c || []).some(c => c[1] > .05) ? [0, 170, 255] : [255, 60, 80]; if(f) for(let y = 0, i = 0; y < d.height; y++) for(let x = 0; x < d.width; x++, i += 4){ const k = f(x, y) * .55; a[i] += (zr - a[i]) * k; a[i+1] += (zg - a[i+1]) * k; a[i+2] += (zb - a[i+2]) * k; } }   /* zone montrée en rouge, ou en bleu sur une couleur rouge ou rose */
       if(q < 1){ tg.putImageData(d, 0, 0); g.imageSmoothingQuality = "high"; g.drawImage(tmp, 0, 0, cv.width, cv.height); } else { g.putImageData(d, 0, 0); msP = performance.now() - t0; } }
+    if(ED.gZone && !ED.cmp){ const z = ED.gZone, m = document.createElement("canvas"), y = m.getContext("2d"); m.width = pvSrc.width; m.height = pvSrc.height; y.drawImage(z.c, z.x * m.width, z.y * m.height, z.w * m.width, z.h * m.height); y.globalCompositeOperation = "source-in"; y.fillStyle = "rgba(255,70,90,.55)"; y.fillRect(0, 0, m.width, m.height); g.drawImage(cropCanvas(drawGeo(m, P, 1), P), 0, 0, cv.width, cv.height); }   /* objet détecté */
     if(ED.trait && !ED.cmp){ g.strokeStyle = g.fillStyle = "rgba(255,70,90,.5)"; g.lineCap = g.lineJoin = "round"; const T = ED.trait, X = p => [p.u * cv.width, p.v * cv.height], a = X(T[0]), q = T[0].ru * cv.width;
       if(T.length < 2){ g.beginPath(); g.arc(a[0], a[1], q, 0, 7); g.fill(); } else { g.lineWidth = q * 2; g.beginPath(); T.forEach((p, i) => { const z = X(p); i ? g.lineTo(z[0], z[1]) : g.moveTo(z[0], z[1]); }); g.stroke(); } }
   };
@@ -1308,8 +1328,14 @@ export async function openEditor(photo){
     else if(ED.tab === "gomme"){
       root.querySelector('.tab[data-t="rap"]').classList.add("on"); const n = (ED.P.gomme || []).length;
       const s = slider(6, 50, 1, ED.gTaille || 18, v => String(v), v => { ED.gTaille = v; montreRond(0); }, tailleFin, () => { ED.gTaille = 18; return 18; }); s.prepend(el("span", { style: "flex:0 0 74px;font-size:13px;color:#bbb", text: "Taille" })); if(isRaw()) s.querySelector("input").disabled = true;
-      tools.append(s, el("p", { style: "margin:4px 22px 8px;color:#aaa;font-size:13px;line-height:1.4;text-align:center", text: isRaw() ? "La gomme travaille sur la photo développée : touchez RAW pour en sortir, ou enregistrez puis rouvrez la photo." : "Passez le doigt sur ce qui doit disparaître, ombre comprise. Deux doigts pour zoomer." }),
-        el("div", { class: "row", style: "justify-content:center" }, [...(n ? [el("button", { class: "chip", text: "Tout remettre (" + n + ")", on: { click: () => { if(occupe) return; snap(); delete ED.P.gomme; buildTools(); redraw(); } } })] : []), el("button", { class: "chip on", text: "Terminé", on: { click: () => { ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); } } })]));
+      const G = !isRaw() && groupe(), nv = G ? G.keys.length : 0, iv = G ? G.keys.indexOf(ED.P.gomme[n - 1]) : 0, puce = (t, on, f, ti) => el("button", { class: "chip" + (on ? " on" : ""), "aria-pressed": String(!!on), text: t, title: ti || t, on: { click: f } }); if(!G) ED.gAff = null;
+      const bascule = (k, t, ti) => puce(t + (gomPref(k) ? " ✓" : ""), gomPref(k), () => { if(occupe) return; gomPref(k, !gomPref(k)); buildTools(); }, ti), aff = (k, t, ti) => puce(t, ED.gAff === k, () => { if(occupe) return; ED.gAff = ED.gAff === k ? null : k; buildTools(); }, ti);
+      const fl = (t, d, ti) => el("button", { class: "chip", style: "min-width:46px;font-size:20px;line-height:1", text: t, title: ti, "aria-label": ti, ...(nv < 2 ? { disabled: "" } : {}), on: { click: () => variante(d) } });
+      if(!isRaw()) tools.append(s, el("div", { class: "row mil" }, [bascule("objet", "Détecter l'objet", "Le trait est ajusté à la forme de l'objet"), bascule("ia", "IA", "L'IA imagine ce qu'il y a derrière ; la photo ne quitte pas l'appareil")]));
+      else tools.append(s);
+      if(G && (nv > 1 || G.reste)) tools.append(el("div", { class: "row mil gvar" }, [fl("‹", -1, "Proposition précédente"), el("span", { style: "flex:0 0 auto;min-width:150px;text-align:center;font-size:13px;color:#ddd", "aria-live": "polite", text: (iv + 1) + "/" + (nv + G.reste) + " · " + (G.noms[iv] || "Matière voisine") + (G.reste ? " …" : "") }), fl("›", 1, "Proposition suivante")]));
+      tools.append(el("p", { style: "margin:4px 22px 8px;color:#aaa;font-size:13px;line-height:1.4;text-align:center", text: isRaw() ? "La gomme travaille sur la photo développée : touchez RAW pour en sortir, ou enregistrez puis rouvrez la photo." : ED.gAff === "plus" ? "Passez le doigt sur ce qu'il faut effacer en plus (une ombre, un bord)." : ED.gAff === "moins" ? "Passez le doigt sur ce qui doit revenir." : G ? "Passez à un autre objet, ou affinez celui-ci." : "Coloriez ou entourez ce qui doit disparaître. Deux doigts pour zoomer." }),
+        el("div", { class: "row mil", style: "gap:3px;padding:4px 4px" }, [...(G ? [aff("plus", "＋ Ajouter", "Effacer un peu plus"), aff("moins", "－ Retirer", "Effacer un peu moins")] : []), ...(n ? [el("button", { class: "chip", text: "Tout remettre", title: "Remettre " + (n > 1 ? "les " + n + " objets effacés" : "l'objet effacé"), on: { click: () => { if(occupe) return; snap(); delete ED.P.gomme; buildTools(); redraw(); } } })] : []), el("button", { class: "chip on", text: "Terminé", on: { click: () => { ED.gAff = null; ED.tab = "rap"; ED.resetZoom(); buildTools(); redraw(); } } })]));
     }
     else if(ED.tab === "visage"){
       root.querySelector('.tab[data-t="rap"]').classList.add("on"); const F = VISG[srcK()], V = ED.P.visage || { peau: 0, yeux: 0, dents: 0 }, def = { peau: 35, yeux: 25, dents: 25 };
