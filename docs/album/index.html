@@ -1777,6 +1777,10 @@ function delNow(fid, twin, ps){
         alert("Suppression impossible (" + boErr(e) + "). L'élément est remis en place."); });
   };
 }
+/* « Titre (web).mp4 » = version allégée d'une vidéo, créée pour la lecture sur téléphone (videos-web.sh) ; même titre que l'original une fois « (web) » retiré.
+   normalize : un nom accentué écrit par le Mac et le même écrit par Drive ne sont pas codés pareil */
+const WEB_RX = /[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i, sansExt = n => n.normalize("NFC").replace(/\.[^.]+$/, "");
+const isWebName = n => WEB_RX.test(sansExt(n)), webBase = n => sansExt(n).replace(WEB_RX, "").trim().toLowerCase();
 /* ---- 🧹 Doublons ---- */
 const DH = (() => { try{ return JSON.parse(localStorage.getItem("dh2_" + rootId) || "{}"); }catch(e){ return {}; } })();
 async function dhash(id){   // signature visuelle 256 bits : centre de l'image (sans les bords, ex. cadre du photobooth), réduit à 17×16 en gris, chaque point comparé à son voisin
@@ -1800,19 +1804,24 @@ async function dupPanel(){
   d.querySelector("#dpX").onclick = close; d.addEventListener("click", e => { if(e.target === d) close(); });
   try{
     const j = await boCall({ action: "dupscan", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
-    const base = n => n.replace(/\.[^.]+$/, "").replace(/[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i, "").trim().toLowerCase();
-    const fs = j.files.filter(f => /^(image|video)\//.test(f.mime) && !isRawName(f.name));
+    const tous = j.files.filter(f => /^(image|video)\//.test(f.mime) && !isRawName(f.name));
+    /* une vidéo et sa version légère « (web) » du même dossier = une seule vidéo : la légère n'est ni comparée ni proposée, elle suit son original s'il est supprimé.
+       Une légère sans original reste comparée ; si deux originaux portent le même titre, elle n'est rattachée à aucun (elle sert encore à celui qui reste). */
+    const cle = f => f.folder + "/" + webBase(f.name), orig = new Map(), LEG = new Map();
+    const estVid = f => f.mime.startsWith("video/");
+    tous.forEach(f => { if(estVid(f) && !isWebName(f.name)) orig.set(cle(f), (orig.get(cle(f)) || []).concat(f)); });
+    const fs = tous.filter(f => { const o = estVid(f) && isWebName(f.name) && orig.get(cle(f)); if(!o) return true; if(o.length === 1) LEG.set(o[0].id, f.id); return false; });
     /* 1. copies identiques */
     const par = new Map(fs.map(f => [f.id, f.id])), find = x => { while(par.get(x) !== x){ par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
     const kind = new Map(), join = (a, b, k) => { const ra = find(a.id), rb = find(b.id); if(ra !== rb) par.set(ra, rb); kind.set(find(a.id), (kind.get(ra) === "=" || kind.get(rb) === "=" || k === "=") ? "=" : "≈"); };
     const byMd5 = new Map(); fs.forEach(f => { let md = ""; try{ md = (JSON.parse(f.desc || "{}") || {}).md5o || ""; }catch(e){} [f.md5, md].filter(Boolean).forEach(h => { if(byMd5.has(h)) join(f, byMd5.get(h), "="); else byMd5.set(h, f); }); });
-    /* 2. presque identiques : signature visuelle (vignettes), en gardant les versions couleur / N&B et « web » des vidéos à part */
+    /* 2. presque identiques : signature visuelle (vignettes), en gardant les versions couleur / N&B à part */
     const todo = fs.filter(f => !DH[f.id]); let k = 0;
     await Promise.all([...Array(8)].map(async () => { while(k < todo.length){ const f = todo[k++]; st(`Comparaison des images… ${k}/${todo.length}`); try{ await dhash(f.id); }catch(e){} } }));
     const sig = fs.filter(f => DH[f.id]);
     for(let a = 0; a < sig.length; a++) for(let b = a + 1; b < sig.length; b++){ const x = sig[a], y = sig[b];
       const vx = x.mime.startsWith("video/"), vy = y.mime.startsWith("video/"); if(vx !== vy) continue;
-      if(base(x.name) === base(y.name) && x.folder !== y.folder) continue;   // même photo en couleur et en N&B, ou vidéo et sa version « web »
+      if(webBase(x.name) === webBase(y.name) && x.folder !== y.folder) continue;   // même photo en couleur et en N&B, ou vidéo et sa version « web »
       const h = ham(DH[x.id], DH[y.id]);
       if(vx ? (h <= 20 && Math.abs(x.dur - y.dur) <= 1500) : h <= 16) join(x, y, "≈"); }   // testé : copie recompressée ≤ 6, photos différentes (même rafale) ≥ 32
     const groups = new Map(); fs.forEach(f => { const r = find(f.id); if(!groups.has(r)) groups.set(r, []); groups.get(r).push(f); });
@@ -1826,9 +1835,9 @@ async function dupPanel(){
       g.v.forEach((f, i) => { let who = ""; try{ who = (JSON.parse(f.desc || "{}") || {}).invite || ""; }catch(e){}
         const c = document.createElement("div"); c.style.cssText = "flex:0 0 150px;font-size:12px";
         c.innerHTML = `<a href="${big(f.id)}" target="_blank" rel="noopener"><img alt="" style="width:150px;height:150px;object-fit:cover;border-radius:8px;${i ? "" : "outline:2px solid #2f6b46"}" src="${thumb(f.id, 300)}"></a>
-          <div style="margin:4px 0">${i ? "" : "⭐ à garder<br>"}${f.folder || "Album"}${who ? " · " + who : ""}<br>${f.w ? f.w + "×" + f.h + " · " : ""}${mo(f.size)}${f.dur ? " · " + hms(f.dur) : ""}</div>`;
+          <div style="margin:4px 0">${i ? "" : "⭐ à garder<br>"}${f.folder || "Album"}${who ? " · " + who : ""}<br>${f.w ? f.w + "×" + f.h + " · " : ""}${mo(f.size)}${f.dur ? " · " + hms(f.dur) : ""}${LEG.has(f.id) ? "<br>+ sa version légère (téléphone)" : ""}</div>`;
         const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = "🗑 Supprimer"; b.style.cssText = "min-height:32px;padding:0 10px;font-size:12px";
-        b.onclick = () => { if(PH.has(f.id)) delNow(f.id, CP.get(f.id) || ""); else boSend({ action: "delete", fileId: f.id }).catch(e => alert("Suppression impossible (" + boErr(e) + ")."));
+        b.onclick = () => { const tw = LEG.get(f.id) || CP.get(f.id) || ""; if(PH.has(f.id)) delNow(f.id, tw); else boSend({ action: "delete", fileId: f.id, twinId: LEG.get(f.id) || "" }).catch(e => alert("Suppression impossible (" + boErr(e) + ")."));
           c.style.opacity = .35; b.disabled = true; b.textContent = "Supprimée"; };
         c.appendChild(b); row.lastElementChild.appendChild(c); });
       L.appendChild(row); });
@@ -2546,10 +2555,8 @@ async function start(){
         sets.push({ id: f.id, name: /^(audio|sons?|messages?|livre d.or)$/i.test(nm) ? "Livre d'or audio" : nm, photos: au, audio: true, loFile: lo ? lo.id : "" }); }
       else if(vi.length && vi.length >= ph.length && !/^vos\s+photos$/i.test(f.name.trim())){
         /* « Titre (web).mp4 » = version allégée pour la lecture en ligne (téléphones) ; l'original reste au téléchargement */
-        const isWeb = n => /[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i.test(n.replace(/\.[^.]+$/,""));
-        const base = n => n.replace(/\.[^.]+$/,"").replace(/[\s_-]*\(?\b(web|mobile)\b\)?\s*$/i,"").trim().toLowerCase();
-        const webs = vi.filter(v => isWeb(v.name)), orig = vi.filter(v => !isWeb(v.name));
-        orig.forEach(v => { v.web = webs.find(w => base(w.name) === base(v.name)) || null; });
+        const webs = vi.filter(v => isWebName(v.name)), orig = vi.filter(v => !isWebName(v.name));
+        orig.forEach(v => { v.web = webs.find(w => webBase(w.name) === webBase(v.name)) || null; });
         webs.filter(w => !orig.some(v => v.web === w)).forEach(w => orig.push(w));
         sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
       else if(f.name.trim() === GED_NAME){ if(ph.length) sets.push({ id: f.id, name: GED_NAME, photos: ph, gedit: true }); }   /* ✎ retouches des invités (copies) */
