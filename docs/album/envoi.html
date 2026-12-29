@@ -1146,7 +1146,17 @@ function pbMode(id){
     #pbm #pbRec{order:2} #pbm #pbRec.on{background:#e3342f;border-color:#fff}
     #pbm .rec{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);color:#fff;border-radius:99px;padding:6px 14px;font-size:16px;pointer-events:none}
     #pbm .en{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:1;display:flex;align-items:center;gap:10px;min-height:48px;padding:0 18px;border-radius:99px;background:rgba(0,0,0,.72);color:#fff;font-size:16px;white-space:nowrap;cursor:pointer} #pbm .en[hidden]{display:none}
-    #pbm .en input{width:24px;height:24px;margin:0;accent-color:#e3342f}
+    #pbm .en input{width:24px;height:24px;margin:0;accent-color:#e3342f} #pbm .en .ct{display:none}
+    /* 📱 paysage : la case rejoint la colonne des boutons (jamais sur le cadre) ; sa place reste réservée pendant le décompte, rien ne bouge */
+    #pbm .bar .en{position:static;margin:0;transform:none;order:1;width:100%;box-sizing:border-box;min-height:38px;padding:0 4px;gap:6px;justify-content:center;font-size:14px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25)}
+    #pbm .bar .en input{width:18px;height:18px;flex:none} #pbm .bar .en .lg{display:none} #pbm .bar .en .ct{display:inline} #pbm .bar .en[hidden]{display:flex;visibility:hidden}
+    /* téléphone en paysage (peu de hauteur, surtout dans Safari) : colonne resserrée, ⇄ et Quitter sur la même ligne, tout reste visible sans défiler */
+    @media (orientation:landscape) and (max-height:430px){
+      #pbm .bar{display:grid;grid-template-columns:34px 1fr;gap:4px;align-content:center;align-content:safe center;justify-items:center}
+      #pbm .bar>*{grid-column:1/-1} #pbm .bar .b,#pbm .bar .en{min-height:clamp(29px,9.5vh,38px);padding:0 4px}
+      #pbm .bar #pbCt{grid-column:1} #pbm .bar .b[data-q]{grid-column:2;font-size:13px;padding:0 2px;white-space:nowrap} #pbm.verrou .bar #pbCt{grid-column:1/-1}
+      #pbm .bar .go{width:clamp(54px,18vh,72px);height:clamp(54px,18vh,72px);font-size:24px;border-width:4px;margin:2px 0} #pbm .bar .dn{padding:2px} #pbm .bar .dn img{height:30px}
+    }
     #pbm .vu{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(17,17,17,.94)}
     #pbm .vu canvas{flex:0 1 auto;min-height:0;max-width:100%;border-radius:10px;object-fit:contain} #pbm .vu p{margin:0;font-size:18px;text-align:center} #pbm .vu div{display:flex;gap:12px;flex:none}
     #pbm .vu .b{min-height:54px;font-size:18px;padding:8px 20px}
@@ -1196,7 +1206,7 @@ const pbBar = (html) => `<div class="bar">${html}<button type="button" class="b 
 /* écran 2 : on se voit en direct dans la case du cadre ; un toucher = décompte 3-2-1 puis photo (autant que de cases) */
 async function pbPrise(t){
   pbValide(); pbStop(); PB.t = t; PB.shots = [];
-  $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div><label class="en" id="pbEn" hidden><input type="checkbox" id="pbEnC"> Enchaîner les ${t.slots.length} poses</label></div>
+  $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div><label class="en" id="pbEn" hidden><input type="checkbox" id="pbEnC"><span class="lg">Enchaîner les ${t.slots.length} poses</span><span class="ct">Enchaîner</span></label></div>
     ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button><button type="button" class="b" id="pbBk">🖼 Cadres</button><button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
   $("pbLa").onclick = () => { if(!PB.busy) pbHist(t); }; pbDern();
   $("pbRec").onclick = () => { if(PB.rec) pbRecStop(); else if(!PB.busy) pbRecGo(); };
@@ -1227,6 +1237,7 @@ async function pbPrise(t){
     fi.onchange = async () => { const f = fi.files[0]; fi.value = ""; if(!f) return; PB.shots.push(await imgDe(f)); if(ph() >= n) pbFin(t, fond); else $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n; };
     $("pbGo").onclick = () => fi.click(); return; }
   const attend = ms => new Promise(ok => setTimeout(ok, ms)), libre = () => { PB.busy = false; $("pbGo").disabled = false; $("pbEn").hidden = n < 2; info(); };
+  if(n > 1){ const mq = matchMedia("(orientation:landscape)"), en = $("pbEn"), st = $("pbS"), ba = document.querySelector("#pbB .bar"), range = () => { if(!c.isConnected) return mq.removeEventListener("change", range); (mq.matches ? ba : st).appendChild(en); }; mq.addEventListener("change", range); range(); }
   $("pbEnC").checked = pbAuto(); $("pbEnC").onchange = e => { pbAutoSet(e.target.checked); info(); };
   libre();
   $("pbGo").onclick = async () => { if(PB.busy) return; PB.busy = true; $("pbGo").disabled = true; $("pbEn").hidden = true;
