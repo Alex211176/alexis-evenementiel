@@ -248,7 +248,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
     </details>
     <details class="sec" id="boCou"><summary>💌 Courrier aux clients <small style="opacity:.6">🔒 visible par toi seul</small></summary></details>
     <details class="sec" id="boOng"><summary>🗂 Onglets : écran et visages <small style="opacity:.6">🔒 visible par toi seul</small></summary><div style="margin-top:10px">
-      <p style="font-size:13px;margin:0 0 8px;opacity:.8">Pour chaque onglet : 📺 ses photos passent sur l'écran en direct, 🙂 elles sont analysées pour la recherche par visage (invités, Photos oubliées). « Photobooth (originaux) » (les prises brutes, avant le montage) est décoché par défaut.</p>
+      <p style="font-size:13px;margin:0 0 8px;opacity:.8">Pour chaque onglet : 📺 ses photos passent sur l'écran en direct, 🙂 elles sont analysées pour la recherche par visage (invités, Photos oubliées). « Photobooth (originaux) » (les prises brutes, avant le montage) et « Photobooth IA » (les images de l'IA sans le cadre) sont décochés par défaut.</p>
       <div id="boOngL"></div><div id="boOngMv"></div><p id="boOngSt" style="font-size:13px;margin:6px 0 0"></p></div></details>
     <details class="sec"><summary>📲 Photos des invités et QR codes</summary><div id="boGs" hidden style="margin-top:10px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px;text-align:center"><b>Photos des invités</b><p style="font-size:13px;margin:4px 0 10px;opacity:.75">Les invités scannent ce code (ou ouvrent le lien) et ajoutent leurs photos, sans mot de passe. Elles apparaissent dans l'onglet « Vos photos », qui reste caché tant que personne n'a rien envoyé.</p><div class="gscap" style="background:radial-gradient(circle at 50% 20%,#2d2416,#0f0c07 75%);color:#f3e4bd;border-radius:14px;padding:18px 14px 14px;margin:0 auto;max-width:340px">
       <div style="font:400 27px/1.1 'Cormorant Garamond',Georgia,serif;margin:6px 0 12px;color:#fff;text-wrap:balance">📸 Retrouvez toutes les photos&nbsp;!</div>
@@ -1248,10 +1248,10 @@ async function openLb(i, list){
 
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
 /* 📸 « Photobooth (originaux) » : prises brutes du photobooth ; options d'un onglet dans la description de son dossier (« visages=0 ecran=1 ») */
-const PBO_RX = /^photobooth\s*\(originaux\)$/i;
-function tabOpt(name, desc){ const pbo = PBO_RX.test(String(name || "").trim()), v = String(desc || "").match(/visages\s*=\s*([01])/i), e = String(desc || "").match(/[ée]cran\s*=\s*([01])/i);
+const PBO_RX = /^photobooth\s*\(originaux\)$/i, PBI_RX = /^photobooth\s+ia$/i;   // ✨ versions IA seules, sans le cadre
+function tabOpt(name, desc){ const n = String(name || "").trim(), pbo = PBO_RX.test(n) || PBI_RX.test(n), v = String(desc || "").match(/visages\s*=\s*([01])/i), e = String(desc || "").match(/[ée]cran\s*=\s*([01])/i);
   return { vis: v ? v[1] === "1" : !pbo, ecr: e ? e[1] === "1" : !pbo }; }
-const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.pbo ? 1.82 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : x.act ? 2.35 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.pbia ? 1.81 : x.pbo ? 1.82 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : x.act ? 2.35 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
 /* ★ Best of (clients et Alexis) ; ♥ = cœurs des visiteurs, à part */
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
@@ -2583,6 +2583,7 @@ async function start(){
         sets.push({id:f.id, name:label(f.name), photos:orig, video:true}); }
       else if(f.name.trim() === GED_NAME){ if(ph.length) sets.push({ id: f.id, name: GED_NAME, photos: ph, gedit: true }); }   /* ✎ retouches des invités (copies) */
       else if(PBO_RX.test(f.name.trim())){ if(ph.length) sets.push({ id: f.id, name: "Photobooth (originaux)", photos: ph, pbo: true }); }   /* 📸 prises brutes du photobooth (avant le montage) */
+      else if(PBI_RX.test(f.name.trim())){ if(ph.length) sets.push({ id: f.id, name: "Photobooth IA", photos: ph, pbia: true }); }   /* ✨ images de l'IA seules */
       else if(/^vos\s+photos$/i.test(f.name.trim())){ if(ph.length) sets.push({id:f.id, name:"Vos photos", photos:ph, guest:true}); if(vi.length) sets.push({id:f.id, name:"Vos vidéos", photos:vi, video:true, guest:true}); }   /* envois des invités : onglet visible seulement s'il y a des photos */
       else sets.push({id:f.id, name:label(f.name), photos:ph, defis:/^d[ée]fis\s+photo/i.test(f.name.trim()), portraits:/^portraits/i.test(f.name.trim()), ecran:/^(d[ée]fis\s+photo|missions\s+photo|bin[oô]mes|portraits|messages\s+des\s+invit|photobooth)/i.test(f.name.trim())}); }
     const isRaw = n => /n[ée]gatif|raw|cr[23w]?\b/i.test(n);

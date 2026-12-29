@@ -356,8 +356,8 @@ async function photosAlbum(){
       const j = await (await fetch(u)).json(); out = out.concat(j.files || []); tok = j.nextPageToken || ""; }while(tok); return out; };
   const img = f => (f.mimeType || "").startsWith("image/") && !/couverture|cover/i.test(f.name);
   const root = await ls(album); let ph = root.filter(img);
-  /* onglets exclus de la recherche (réglage « 🗂 Onglets » d'Alexis ; « Photobooth (originaux) » exclu par défaut) */
-  const visOk = f => { const v = String(f.description || "").match(/visages\s*=\s*([01])/i); return v ? v[1] === "1" : !/^photobooth\s*\(originaux\)$/i.test(f.name.trim()); };
+  /* onglets exclus de la recherche (réglage « 🗂 Onglets » d'Alexis ; « Photobooth (originaux) » et « Photobooth IA » exclus par défaut) */
+  const visOk = f => { const v = String(f.description || "").match(/visages\s*=\s*([01])/i); return v ? v[1] === "1" : !/^photobooth\s*(\(originaux\)|ia)$/i.test(f.name.trim()); };
   for(const f of root.filter(f => f.mimeType === "application/vnd.google-apps.folder" && visOk(f) && !f.name.startsWith("_") && !/^best\s*of$/i.test(f.name.trim()) && !/n(oir)?\s*&?\s*b|n[ée]gatif|raw|vid[ée]o|audio|sons?\b|livre d.or/i.test(f.name)))
     ph = ph.concat((await ls(f.id)).filter(img));
   return ph;
@@ -1272,7 +1272,7 @@ function pbFin(t, fond, ia){
   pbStop();
   const c = TPL.composer(t, fond, ia ? ia.imgs : PB.shots), avecIA = !PB.bin && window.PBIAI && PBIAI.possible(), u = c.toDataURL("image/jpeg", .9);
   if(Date.now() - NET.le > 8000) netSonde();
-  PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
+  PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin, ias: ia ? ia.etat.V.filter(v => v.ia) : [] }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
     ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${!ia ? "✨ Avec l'IA" : t.slots.length > 1 ? "✨ Modifier" : "✨ Autre version"}</button>` : ""}<button type="button" class="b" id="pbSv">📥 Enregistrer dans la galerie</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
@@ -1280,7 +1280,7 @@ function pbFin(t, fond, ia){
   PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
   $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
   if(avecIA) $("pbIA").onclick = () => { clearTimeout(PB.idle);   // PB.attente reste la photo affichée : si l'invité part ou abandonne, c'est elle qui est envoyée
-    PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, etat: ia && ia.etat, call, esc, montage: L => TPL.composer(t, fond, L), maj: x => { if(PB.attente) PB.attente.c = x; if(PB.der) PB.der.c = x; }, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
+    PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, etat: ia && ia.etat, call, esc, montage: L => TPL.composer(t, fond, L), maj: (x, V) => { if(PB.attente){ PB.attente.c = x; PB.attente.ias = V; } if(PB.der) PB.der.c = x; }, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
       fini: (imgs, etat) => { PB.attente = null; pbFin(t, fond, { imgs, etat }); }, normal: () => { if(PB.attente) pbFin(t, fond, ia); else pbSuite(t); } }); };
   pbImp(t, delai);
   $("pbSv").onclick = async () => { clearTimeout(PB.idle); const le = PB.attente ? PB.attente.le : Date.now(), bl = await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)), f = new File([bl], "photobooth-" + le + ".jpg", { type: "image/jpeg" });
@@ -1446,7 +1446,7 @@ function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.
   (async () => { const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
     const who = a.bin ? binWho() : pbWho();   // 🖨 le montage part tout de suite (écran + impression) ; les prises brutes suivent, dans un 2e envoi
     try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "" } }); outRun();
-      await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
+      await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le, ias: (a.ias || []).map(v => ({ t: v.nom, m: (v.img.src.match(/^data:([^;]+)/) || [])[1] || "image/jpeg", d: v.img.src.split(",")[1] })) } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
 addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul
    dès que la connexion revient, ou à la prochaine ouverture de la page (même le lendemain). Repli en mémoire si IndexedDB est indisponible. */
@@ -1478,7 +1478,9 @@ async function outPas(it){
       if(j && j.id && x.tk) PBID[x.tk] = j.id; x.fait = 1; x.c = ""; }
     else if(x.shots.length){ const j = await outPost(it, { action: "guestput", who: x.who, name: "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, mont: x.prem ? 0 : 1, data: x.shots[0] });
       if(j === null) x.shots = []; else { x.prem = 1; x.shots.shift(); } }
-    if(x.shots.length){ await outSet(it); return false; } }
+    else if((x.ias || []).length){ const y = x.ias[0], j = await outPost(it, { action: "guestput", who: x.who, name: "ia-" + le + "-" + x.ias.length + (/png/.test(y.m) ? ".png" : ".jpg"), mime: y.m, pbsrc: 1, mont: 1, pbia: 1, iaT: y.t, data: y.d });   // ✨ onglet « Photobooth IA »
+      if(j === null) x.ias = []; else x.ias.shift(); }
+    if(x.shots.length || (x.ias || []).length){ await outSet(it); return false; } }
   await outDel(it); return true; }
 async function outRun(){
   if(OUT.busy){ OUT.re = true; return; }   // une photo validée pendant un envoi est prise juste après, sans attendre le prochain tour
@@ -1565,6 +1567,6 @@ else if(P.get("ecran")) ecran(); else form();
 </script>
 <script src="template.js?v=3"></script>
 <script src="/ia/vignettes.js?v=1"></script>
-<script src="photobooth-ia.js?v=2"></script>
+<script src="photobooth-ia.js?v=3"></script>
 </body>
 </html>

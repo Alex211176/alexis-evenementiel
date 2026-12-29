@@ -34,7 +34,7 @@ window.PBIAI = (() => {
     return { url: c.toDataURL("image/jpeg", .9), ratio: RATIOS.reduce((a, b) => Math.abs(Math.log(val(b) / r)) < Math.abs(Math.log(val(a) / r)) ? b : a) };
   }
   const possible = () => !!(window.IA && IA.themes && IA.themes.length);
-  /* o : { boite, slots, shots, fond (image du cadre), etat (retour sur un montage déjà fait), call, esc, montage(images) → canvas, maj(canvas), fini(images, etat), normal(), veille(secondes, fn) }
+  /* o : { boite, slots, shots, fond (image du cadre), etat (retour sur un montage déjà fait), call, esc, montage(images) → canvas, maj(canvas, versions IA), fini(images, etat), normal(), veille(secondes, fn) }
      etat : { V: toutes les images disponibles (prises d'origine puis versions IA), cases: l'image posée dans chaque case, sel: la case choisie } */
   function ouvrir(o){
     css(); const as = document.getElementById("pbA"); if(as) as.remove();
@@ -94,7 +94,7 @@ window.PBIAI = (() => {
       const F = $(".iaf"), Z = $(".iac"), S = $(".iav"); let cv = null, sup = 0;
       const v = () => o.veille(90, () => { if(moi === vivant) fini(); });
       const taille = () => { const k = Math.min(Z.clientWidth / W, Z.clientHeight / H); F.style.width = Math.floor(W * k) + "px"; F.style.height = Math.floor(H * k) + "px"; };
-      const dessine = () => { cv = o.montage(images()); o.maj(cv); F.innerHTML = ""; F.appendChild(cv);
+      const dessine = () => { cv = o.montage(images()); o.maj(cv, E.V.filter(x => x.ia)); F.innerHTML = ""; F.appendChild(cv);
         o.slots.forEach((z, k) => { const b = document.createElement("button"), x = vue(E.cases[k]); b.type = "button"; b.dataset.z = k; b.style.cssText = `left:${z[0] * 100}%;top:${z[1] * 100}%;width:${z[2] * 100}%;height:${z[3] * 100}%`;
           b.setAttribute("aria-pressed", E.sel === k); b.setAttribute("aria-label", `Case ${k + 1} : ${x.ia ? "Photo " + (x.src + 1) + ", " : ""}${x.nom}`); F.appendChild(b); });
         S.innerHTML = E.V.slice().sort((a, b) => a.src - b.src).map(x => `<button type="button" data-v="${x.id}" aria-pressed="${E.cases[E.sel] === x.id}" class="${E.cases.includes(x.id) ? "pose" : ""}"><img src="${vig(x)}" alt="" draggable="false"><span>${x.ia ? "✨ " : "📸 "}${esc(x.nom)}</span></button>`).join("");
