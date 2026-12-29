@@ -6,7 +6,7 @@
 const A = window.ALB; if(!A) return;
 const BO = A.BO, F = "4x6", EX = 10, R46 = 1.5;
 const T = { d: null, role: null, m: null, tour: 0, envoi: false };
-const esc = A.escD, s_ = n => n > 1 ? "s" : "", euros = c => (c / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+const esc = A.escD, s_ = n => n > 1 ? "s" : "";
 const cle = (id, bw) => id + (bw ? "|bw" : "");
 const client = () => BO.role === "couple", admin = () => BO.role === "admin";
 const nbL = l => l.reduce((a, x) => a + x.n, 0);
@@ -28,7 +28,7 @@ function coupe(p){
 }
 
 /* ---------- état ---------- */
-function prend(j){ T.d = { conf: j.conf, panier: j.panier, cmd: j.cmd || [], offerts: j.offerts || 0, notif: j.notif, cle: j.cle, mac: j.mac }; }
+function prend(j){ T.d = { conf: j.conf, panier: j.panier, cmd: j.cmd || [], max: j.max || 500, notif: j.notif, cle: j.cle, mac: j.mac }; }
 async function charge(){
   const role = BO.role, tour = ++T.tour, j = await A.boCall({ action: "tirget", pw: BO.pw });
   if(tour !== T.tour || role !== BO.role) return false; if(!j.ok) throw new Error(j.error); if(!ATT.size && !T.vol) prend(j); return true;
@@ -83,7 +83,7 @@ function bouton(p, bw){
   b._maj = () => { const n = nb(p, bw); b.classList.toggle("on", !!n); b.textContent = "🛒" + (n ? " " + n : ""); b.title = n ? `${n} tirage${s_(n)} au panier : toucher pour changer` : "Ajouter au panier d'impression"; b.setAttribute("aria-label", b.title); };
   b.onclick = e => { e.stopPropagation(); touche(p, bw); }; b._maj(); return b;
 }
-function touche(p, bw){ if(nb(p, bw)) return choix(p, bw); if(nbL(T.d.panier.l) >= T.d.conf.max) return alert(`Une commande contient ${T.d.conf.max} tirages au plus.`); pose([{ p, bw, n: 1 }]); }
+function touche(p, bw){ if(nb(p, bw)) return choix(p, bw); if(nbL(T.d.panier.l) >= T.d.max) return alert(`Une commande contient ${T.d.max} tirages au plus.`); pose([{ p, bw, n: 1 }]); }
 function barre(){
   let b = document.getElementById("tirf"), t = "";
   if(ouvert()){ const n = nbL(T.d.panier.l); t = n ? `🛒 ${n} tirage${s_(n)}` : "🛒 Mes tirages"; }
@@ -100,7 +100,7 @@ function fenetre(){ ferme(); const m = document.createElement("div"); m.classNam
 function ferme(){ clearInterval(T.veille); if(T.m){ T.m.remove(); T.m = null; T.vue = null; } }
 document.addEventListener("keydown", e => { if(!T.m) return; e.stopPropagation(); if(e.key === "Escape") ferme(); }, true);
 const pm = (k, n) => `<div class="pm"><button type="button" data-m="${esc(k)}" aria-label="Un de moins">−</button><b>${n}</b><button type="button" data-p="${esc(k)}" aria-label="Un de plus">+</button></div>`;
-function change(l, d){ const n = l.n + d; if(d > 0 && (n > EX || nbL(T.d.panier.l) >= T.d.conf.max)) return alert(n > EX ? `${EX} exemplaires au plus par photo.` : `Une commande contient ${T.d.conf.max} tirages au plus.`); pose([{ l, n: Math.max(0, n) }]); }
+function change(l, d){ const n = l.n + d; if(d > 0 && (n > EX || nbL(T.d.panier.l) >= T.d.max)) return alert(n > EX ? `${EX} exemplaires au plus par photo.` : `Une commande contient ${T.d.max} tirages au plus.`); pose([{ l, n: Math.max(0, n) }]); }
 function relie(f){ const de = k => T.d.panier.l.find(x => cle(x.id, x.bw) === k);
   f.querySelectorAll("[data-m],[data-p]").forEach(b => b.onclick = () => { const l = de(b.dataset.m || b.dataset.p); if(l) change(l, b.dataset.p ? 1 : -1); });
   f.querySelectorAll("[data-x]").forEach(b => b.onclick = ferme); }
@@ -114,23 +114,22 @@ function ouvre(){
   relit(); T.veille = setInterval(() => { if(T.d && T.d.cmd.some(c => c.st === "impression") && !document.hidden) relit(); }, 8000);
 }
 function rangee(l, droite, plus){ const p = photo(l); return `<div class="tl"><img alt="" loading="lazy" class="${l.bw ? "nb" : ""}" ${p ? `src="${esc(A.thumb(p.id, 300))}"` : ""}><div>4x6<small>${p ? coupe(p) : "photo retirée de l'album"}${l.bw ? " · noir et blanc" : ""}</small>${plus || ""}</div>${droite}</div>`; }
-function prixDe(n){ const c = T.d.conf, reste = T.d.offerts, tot = Math.max(0, n - reste) * c.prix; return { tot, txt: !c.prix ? "" : `<p>${reste ? `${reste} tirage${s_(reste)} offert${s_(reste)}, puis ` : ""}${euros(c.prix)} le tirage.${n ? ` <b>Total : ${euros(tot)}</b>` : ""}</p>` }; }
 
 function vueClient(f){
-  const L = T.d.panier.l, n = nbL(L), P = prixDe(n), ta = f.querySelector("textarea"), mot = ta ? ta.value : T.d.panier.mot;
-  const b = A.bestSet(), bo = b ? b.photos.filter(imprimable).map(p => ({ p, bw: BO.bw.has(p.id) && !A.CP.has(p.id), n: 1 })).filter(x => !ligne(x.p.id, x.bw)) : [], place = T.d.conf.max - n;
+  const L = T.d.panier.l, n = nbL(L), ta = f.querySelector("textarea"), mot = ta ? ta.value : T.d.panier.mot;
+  const b = A.bestSet(), bo = b ? b.photos.filter(imprimable).map(p => ({ p, bw: BO.bw.has(p.id) && !A.CP.has(p.id), n: 1 })).filter(x => !ligne(x.p.id, x.bw)) : [], place = T.d.max - n;
   f.innerHTML = `<h3>Mes tirages</h3>
     ${L.length ? `<div class="li">${L.map(l => rangee(l, pm(cle(l.id, l.bw), l.n))).join("")}</div>` : `<p>Touchez 🛒 sous une photo pour l'ajouter. Alexis imprime votre commande et vous la remet.</p>`}
-    ${bo.length ? `<button type="button" class="btn" data-bo ${bo.length > place ? "disabled" : ""}>＋ Tout le Best of (${bo.length} photo${s_(bo.length)})</button>${bo.length > place ? `<p>Le Best of dépasse la limite de ${T.d.conf.max} tirages par commande.</p>` : ""}` : ""}
-    ${L.length ? `<p>${n} tirage${s_(n)} 4x6 (10x15 cm)</p>${P.txt}<textarea rows="2" maxlength="600" placeholder="Un mot pour Alexis" aria-label="Un mot pour Alexis"></textarea><button type="button" class="btn go" data-go>Envoyer à Alexis</button>` : P.txt}
-    ${T.d.cmd.length ? `<b>Vos commandes</b>${T.d.cmd.slice().reverse().map(c => `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b><small>${c.nb} tirage${s_(c.nb)}${c.total ? " · " + euros(c.total) : ""} · ${date(c.le)}</small></div></div>`).join("")}` : ""}
+    ${bo.length ? `<button type="button" class="btn" data-bo ${bo.length > place ? "disabled" : ""}>＋ Tout le Best of (${bo.length} photo${s_(bo.length)})</button>${bo.length > place ? `<p>Le Best of dépasse la limite de ${T.d.max} tirages par commande.</p>` : ""}` : ""}
+    ${L.length ? `<p>${n} tirage${s_(n)} 4x6 (10x15 cm)</p><textarea rows="2" maxlength="600" placeholder="Un mot pour Alexis" aria-label="Un mot pour Alexis"></textarea><button type="button" class="btn go" data-go>Envoyer à Alexis</button>` : ""}
+    ${T.d.cmd.length ? `<b>Vos commandes</b>${T.d.cmd.slice().reverse().map(c => `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b><small>${c.nb} tirage${s_(c.nb)} · ${date(c.le)}</small></div></div>`).join("")}` : ""}
     <div class="row"><button type="button" class="btn" data-x>Fermer</button></div>`;
   relie(f); const t2 = f.querySelector("textarea"); if(t2){ t2.value = mot; t2.onchange = () => { T.d.panier.mot = T.mot = t2.value; vide().catch(() => {}); }; }
   const bb = f.querySelector("[data-bo]"); if(bb) bb.onclick = () => pose(bo);
   const go = f.querySelector("[data-go]"); if(go) go.onclick = async () => {
-    const m = t2.value; if(!confirm(`Envoyer ${n} tirage${s_(n)} à Alexis${P.tot ? " pour " + euros(P.tot) : ""} ?`)) return;
+    const m = t2.value; if(!confirm(`Envoyer ${n} tirage${s_(n)} à Alexis ?`)) return;
     go.disabled = true; go.textContent = "Envoi…"; T.envoi = true;
-    try{ await vide(true); prend(await A.boSend({ action: "tirenv", nb: n, total: P.tot, mot: m })); T.envoi = false; maj(); if(T.m) T.m.querySelector("h3").insertAdjacentHTML("afterend", '<p class="ok">✓ Votre commande est envoyée à Alexis.</p>'); }
+    try{ await vide(true); prend(await A.boSend({ action: "tirenv", nb: n, mot: m })); T.envoi = false; maj(); if(T.m) T.m.querySelector("h3").insertAdjacentHTML("afterend", '<p class="ok">✓ Votre commande est envoyée à Alexis.</p>'); }
     catch(e){ T.envoi = false; const c = e.message === "panier changé"; try{ await charge(); }catch(x){} maj(); alert(c ? "Le panier a changé entre-temps, peut-être depuis un autre téléphone. Vérifiez-le puis renvoyez-le." : "La commande n'est peut-être pas partie (" + A.boErr(e) + "). Regardez la liste de vos commandes avant de la renvoyer."); } };
 }
 const date = le => { const m = /^(\d+)-(\d+)-(\d+) (\d+)h(\d+)/.exec(le || ""); return m ? `${m[3]}/${m[2]} à ${m[4]}h${m[5]}` : ""; };
@@ -140,12 +139,12 @@ function vueAlexis(f){
   const ouvertes = new Set([...f.querySelectorAll("details[open]")].map(d => d.dataset.no));
   f.innerHTML = `<h3>Commandes de tirages</h3>${C.length ? `<p>${macTxt()}</p>` : "<p>Aucune commande pour l'instant.</p>"}
     ${C.map(c => { const ok = nbL(c.l.filter(l => l.s === "ok")), nbw = c.l.filter(l => l.bw).length;
-      return `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b>${c.st === "impression" ? ` ${ok}/${c.nb}` : ""}<small>${esc(c.par)} · ${date(c.le)} · ${c.nb} tirage${s_(c.nb)} 4x6${c.total ? " · " + euros(c.total) : ""}</small></div>
+      return `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b>${c.st === "impression" ? ` ${ok}/${c.nb}` : ""}<small>${esc(c.par)} · ${date(c.le)} · ${c.nb} tirage${s_(c.nb)} 4x6</small></div>
       ${c.mot ? `<p>« ${esc(c.mot)} »</p>` : ""}
       <details data-no="${c.no}" ${ouvertes.has(String(c.no)) ? "open" : ""}><summary>Voir les photos</summary><div class="li">${c.l.map(l => rangee(l, `<b>× ${l.n}</b>`, l.s ? `<small>${S[l.s]}</small>` : "")).join("")}</div></details>
       ${nbw && c.st !== "annulee" ? `<small>${nbw} photo${s_(nbw)} en noir et blanc : la version N&amp;B sera créée dans l'album avant l'impression.</small>` : ""}
       <div class="row" style="justify-content:flex-start">
-      ${c.st === "envoyee" || (c.st === "imprimee" && c.l.some(l => l.s !== "ok")) ? `<button type="button" class="btn" data-a="impression" data-no="${c.no}">🖨 ${c.l.some(l => l.s) ? "Reprendre l'impression" : "Imprimer les 4x6"}</button>` : ""}
+      ${c.st === "envoyee" || (c.st === "imprimee" && c.l.some(l => l.s !== "ok")) ? `<button type="button" class="btn go" data-a="impression" data-no="${c.no}">🖨 ${c.l.some(l => l.s) ? "Reprendre l'impression" : `Imprimer toute la commande (${c.nb})`}</button>` : ""}
       ${c.st === "impression" ? `<button type="button" class="btn" data-a="envoyee" data-no="${c.no}">⏸ Arrêter</button>` : ""}
       ${c.st === "imprimee" || (c.st === "envoyee" && c.l.every(l => l.s === "ok")) ? `<button type="button" class="btn" data-a="remise" data-no="${c.no}">✓ Remise</button>` : ""}
       ${c.st === "envoyee" ? `<button type="button" class="btn" data-a="annulee" data-no="${c.no}">Annuler</button>` : ""}</div></div>`; }).join("")}
@@ -153,7 +152,6 @@ function vueAlexis(f){
   relie(f); f.querySelectorAll("[data-a]").forEach(b => b.onclick = () => etape(T.d.cmd.find(c => c.no === +b.dataset.no), b.dataset.a, b));
 }
 async function etape(c, st, b){
-  if(st === "impression" && !confirm(`Imprimer la commande ${c.no} : ${nbL(c.l.filter(l => l.s !== "ok"))} tirage(s) 4x6 ?`)) return;
   if(st === "annulee" && !confirm(`Annuler la commande ${c.no} ? Les clients la verront annulée.`)) return;
   b.disabled = true; T.envoi = true;
   try{
@@ -173,15 +171,11 @@ async function nbDe(l){
 /* ---------- réglages (Gérer l'album, Alexis) ---------- */
 function reglages(){
   const c = document.getElementById("boTirC"); if(!c || !admin()) return; if(!T.d){ c.innerHTML = "<p>Indisponible pour l'instant.</p>"; return; }
-  if(c.contains(document.activeElement) && document.activeElement.matches("input[type=text]")) return;
-  const k = T.d.conf;
-  c.innerHTML = `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-c="on" ${k.on ? "checked" : ""}> Ouvrir le panier d'impression aux clients</label>
-    <div style="display:grid;gap:8px;margin-top:10px">${[["offerts", "Tirages offerts", k.offerts], ["prix", "Prix du 4x6 ensuite (€, 0 = aucun prix affiché)", (k.prix / 100).toFixed(2).replace(".", ",")], ["max", "Tirages par commande, au plus", k.max]].map(([n, t, v]) => `<label style="display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px">${t}<input type="text" inputmode="decimal" data-c="${n}" value="${v}" style="width:84px;flex:none;text-align:right"></label>`).join("")}</div>
+  c.innerHTML = `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-c ${T.d.conf.on ? "checked" : ""}> Ouvrir le panier d'impression aux clients</label>
     <div class="row" style="justify-content:flex-start;margin-top:10px"><button type="button" class="btn" data-v>🛒 Voir les commandes (${T.d.cmd.length})</button><button type="button" class="btn" data-n>🔔 Me prévenir sur cet appareil</button></div><p data-s style="font-size:13px;margin:6px 0 0"></p>`;
   const st = t => { const e = c.querySelector("[data-s]"); if(e) e.textContent = t; };
-  c.querySelectorAll("[data-c]").forEach(i => i.onchange = async () => { const n = i.dataset.c, v = i.type === "checkbox" ? i.checked : Number(i.value.replace(",", ".").replace(/[^\d.]/g, "")) * (n === "prix" ? 100 : 1);
-    if(i.type !== "checkbox" && (!isFinite(v) || !/\d/.test(i.value))){ st("Nombre invalide."); return; }
-    st("Enregistrement…"); try{ prend(await A.boSend({ action: "tirconf", set: { [n]: v } })); i.blur(); barre(); st("✓ Enregistré"); }catch(e){ if(i.type === "checkbox") i.checked = !v; st("Échec : " + A.boErr(e)); } });
+  c.querySelector("[data-c]").onchange = async e => { const i = e.target, on = i.checked;
+    st("Enregistrement…"); try{ prend(await A.boSend({ action: "tirconf", set: { on } })); barre(); c.querySelector("[data-s]").textContent = on ? "✓ Les clients connectés voient le panier." : "✓ Panier fermé."; }catch(e){ i.checked = !on; st("Échec : " + A.boErr(e)); } };
   c.querySelector("[data-v]").onclick = () => { document.getElementById("bom").hidden = true; ouvre(); };
   c.querySelector("[data-n]").onclick = async () => {
     if(/iP(hone|ad|od)/.test(navigator.userAgent) && !(matchMedia("(display-mode: standalone)").matches || navigator.standalone)) return st("Sur iPhone : ajoute d'abord l'album à l'écran d'accueil, ouvre-le depuis son icône, puis touche 🔔.");

@@ -1980,24 +1980,22 @@ function impFait_(req) {
 }
 /* ------------------------------------------------------------------ */
 /* 🛒 Panier d'impression des clients (tirages 4x6). _apercus/_tirages.json :
-   { conf: { on, offerts: tirages offerts, prix: centimes par tirage au-delà (0 = aucun prix affiché), max: tirages par commande },
-     panier: { l: [ligne], mot }, cmd: [{ no, le, par, l: [ligne], mot, nb, total, st }] }
+   { conf: { on: panier ouvert aux clients },
+     panier: { l: [ligne], mot }, cmd: [{ no, le, par, l: [ligne], mot, nb, st }] }
    ligne = { id, n: exemplaires, f: format, nom, d: dossier, bw: N&B demandée mais pas encore créée ; dans une commande, s: file | ok | absente | annulee, j: tirage en file }
    st = envoyee | impression | imprimee | remise | annulee. Un seul panier par album, commun aux téléphones des clients.
    TIRQ : albums dont une commande s'imprime. La commande entre dans la file IMPQ par petits paquets (TIR_PAQ) : une propriété du
    script est limitée à 9 Ko, et les photos d'une soirée en cours n'attendent jamais plus de quelques tirages. */
-const TIR_FORMATS = ['4x6'], TIR_PAQ = 4, TIR_EX = 10, TIR_LIGNES = 400;
+const TIR_FORMATS = ['4x6'], TIR_PAQ = 4, TIR_EX = 10, TIR_LIGNES = 400, TIR_MAX = 500;
 function tirFile_(album, creer) { const it0 = DriveApp.getFolderById(album).getFoldersByName('_apercus'), fo = it0.hasNext() ? it0.next() : creer ? subFolder_(album, '_apercus') : null; if (!fo) return null;
   const it = fo.getFilesByName('_tirages.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_tirages.json', '{}', 'application/json') : null; }
 /* un fichier illisible n'est jamais pris pour un fichier vide : l'erreur remonte, rien n'est écrasé */
 function tirData_(album) { const f = tirFile_(album, false), d = f ? JSON.parse(f.getBlob().getDataAsString() || '{}') : {};
-  return { conf: Object.assign({ on: false, offerts: 0, prix: 0, max: 100 }, d.conf || {}), panier: Object.assign({ l: [], mot: '' }, d.panier || {}), cmd: d.cmd || [] }; }
+  return { conf: { on: !!(d.conf || {}).on }, panier: Object.assign({ l: [], mot: '' }, d.panier || {}), cmd: d.cmd || [] }; }
 function tirSave_(album, d) { tirFile_(album, true).setContent(JSON.stringify(d)); }
 const tirNb_ = l => l.reduce((a, x) => a + x.n, 0);
-function tirOfferts_(d) { return Math.max(0, d.conf.offerts - d.cmd.filter(c => c.st !== 'annulee').reduce((a, c) => a + c.nb, 0)); }   // tirages offerts encore disponibles pour l'événement
-function tirTotal_(d, nb) { return Math.max(0, nb - tirOfferts_(d)) * d.conf.prix; }
 function tirVue_(album, role, d) {
-  const out = { ok: true, conf: d.conf, panier: d.panier, cmd: d.cmd, offerts: tirOfferts_(d) };
+  const out = { ok: true, conf: d.conf, max: TIR_MAX, panier: d.panier, cmd: d.cmd };
   if (role !== 'admin') return out;
   let k = props_().getProperty('TIR_NOTIF'); if (!k) { k = Utilities.getUuid().replace(/-/g, '').slice(0, 16); props_().setProperty('TIR_NOTIF', k); }
   out.notif = k; out.cle = !!props_().getProperty('ONESIGNAL_KEY');
@@ -2021,11 +2019,11 @@ function tirClient_(album, role, req) {
       P.l.push(l); });
     tirSave_(album, d); return tirVue_(album, role, d);
   }
-  const nb = tirNb_(P.l), total = tirTotal_(d, nb);
+  const nb = tirNb_(P.l);
   if (!nb) return { ok: false, error: 'panier vide' };
-  if (nb > d.conf.max) return { ok: false, error: 'trop de tirages' };
-  if (nb !== Math.floor(+req.nb) || total !== Math.floor(+req.total)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'panier changé' });   // modifié entre-temps depuis un autre téléphone, ou prix changé : les clients revoient avant d'envoyer
-  const c = { no: d.cmd.reduce((a, x) => Math.max(a, x.no), 0) + 1, le: stamp_(), par: role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Clients'), l: P.l, mot: P.mot, nb: nb, total: total, st: 'envoyee' };
+  if (nb > TIR_MAX) return { ok: false, error: 'trop de tirages' };
+  if (nb !== Math.floor(+req.nb)) return Object.assign(tirVue_(album, role, d), { ok: false, error: 'panier changé' });   // modifié entre-temps depuis un autre téléphone : les clients revoient avant d'envoyer
+  const c = { no: d.cmd.reduce((a, x) => Math.max(a, x.no), 0) + 1, le: stamp_(), par: role === 'admin' ? 'Alexis' : (String(req.who || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Clients'), l: P.l, mot: P.mot, nb: nb, st: 'envoyee' };
   d.cmd.push(c); d.panier = { l: [], mot: '' }; tirSave_(album, d);
   tirPush_(album, c);
   return tirVue_(album, role, d);
@@ -2033,8 +2031,7 @@ function tirClient_(album, role, req) {
 function tirAdmin_(album, req) {
   const d = tirData_(album);
   if (req.action === 'tirconf') {
-    const s = req.set || {}, ent = (v, max) => Math.max(0, Math.min(max, Math.round(+v || 0)));
-    if ('on' in s) d.conf.on = !!s.on; if ('offerts' in s) d.conf.offerts = ent(s.offerts, 1000); if ('prix' in s) d.conf.prix = ent(s.prix, 10000); if ('max' in s) d.conf.max = Math.max(1, ent(s.max, 1000));
+    if ('on' in (req.set || {})) d.conf.on = !!req.set.on;
     tirSave_(album, d); return tirVue_(album, 'admin', d);
   }
   const c = d.cmd.find(x => x.no === +req.no); if (!c) return { ok: false, error: 'commande' };

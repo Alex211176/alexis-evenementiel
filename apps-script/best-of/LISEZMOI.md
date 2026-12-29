@@ -19,7 +19,7 @@ Il tourne avec le compte Google du photographe ; rien n'est stocké ailleurs que
   passent des photos en N&B/couleur et téléchargent la sélection en ZIP.
 
 ## Panier d'impression
-« Gérer l'album » → **🛒 Tirages des clients** : ouvrir le panier, tirages offerts, prix, limite par commande.
+« Gérer l'album » → **🛒 Tirages des clients** : ouvrir ou fermer le panier, voir les commandes.
 Les commandes sont dans `_apercus/_tirages.json` ; « Imprimer les 4x6 » les envoie par petits paquets au programme
 d'impression du Mac. Nouvelle propriété créée toute seule : `TIR_NOTIF` (étiquette des notifications d'Alexis).
 
