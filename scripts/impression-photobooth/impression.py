@@ -10,6 +10,7 @@ Il garde aussi une copie locale de toutes les photos photobooth des albums où l
 Lancement : double-clic sur « Impression photobooth.command » (ou python3 impression.py).
 Options : --config (refaire le réglage), --essai photo.jpg (imprimer un fichier local pour tester),
           --bord (avec --essai : tirage avec 5 mm de blanc autour, comme l'option de la galerie),
+          --luminosite 20 (tirages plus clairs, de 0 à 50, seulement sur le papier ; sans nombre : menu),
           --retourner (tirages tête en bas : la photo est tournée de 180°, réglage gardé ; --retourner non pour annuler).
 Python 3 seul, aucune bibliothèque à installer.
 """
@@ -22,6 +23,7 @@ CONF = Path.home() / ".impression-photobooth.json"
 LOCAL = Path.home() / "Pictures" / "Photobooth"
 JOURNAL = LOCAL / ".tirages-faits.json"   # tirages déjà imprimés : jamais deux fois, même si la réponse « fait » s'est perdue
 PAUSE, SYNC = 1.5, 60
+LUMIERE = 20 if sys.platform == "darwin" else 0   # tirages plus clairs que l'écran, +20 comme sur la borne ; le Raspberry a déjà son propre réglage dans CUPS
 
 
 def dit(msg):
@@ -151,7 +153,7 @@ def regler(force=False):
     imp = L[int(ch) - 1] if ch.isdigit() and 1 <= int(ch) <= len(L) else "auto"
     fmt = format_10x15(D[0] if imp == "auto" and D else imp)
     opts = (["PageSize=" + fmt] if fmt else []) + ["fit-to-page"]
-    c = {"pw": pw, "imprimante": imp, "options": c.get("options", opts) if not force else opts, "retourner": c.get("retourner", False)}
+    c = {"pw": pw, "imprimante": imp, "options": c.get("options", opts) if not force else opts, "retourner": c.get("retourner", False), "luminosite": c.get("luminosite", LUMIERE)}
     ecrire_json(CONF, c); os.chmod(CONF, 0o600)
     print(f"\nC'est réglé : {imp}. (Réglages gardés dans {CONF})\n")
     return c
@@ -253,7 +255,63 @@ def en_jpeg(fichier):
     return t if t.exists() else fichier
 
 
+# CoreImage, fourni avec macOS : éclaircit les tons moyens sans toucher au noir ni au blanc
+ECLAIRCIR = """ObjC.import('CoreImage'); ObjC.import('AppKit');
+function run(a) {
+  const im = $.CIImage.imageWithContentsOfURLOptions($.NSURL.fileURLWithPath(a[0]), $({ CIImageApplyOrientationProperty: true, kCIImageApplyOrientationProperty: true }));
+  const f = $.CIFilter.filterWithName('CIGammaAdjust'); f.setDefaults;
+  f.setValueForKey(im, 'inputImage'); f.setValueForKey($(1 / parseFloat(a[2])), 'inputPower');
+  const cs = $.NSColorSpace.sRGBColorSpace.CGColorSpace;
+  const d = $.CIContext.context.JPEGRepresentationOfImageColorSpaceOptions(f.valueForKey('outputImage'), cs, $({ kCGImageDestinationLossyCompressionQuality: 0.95 }));
+  if (!d.writeToFileAtomically(a[1], true)) throw new Error('écriture');
+}"""
+
+
+def luminosite():
+    """Le réglage du moment, relu à chaque tirage : le changer ne demande pas de relancer le programme."""
+    try:
+        return max(0, min(50, int(lire_json(CONF, {}).get("luminosite", LUMIERE))))
+    except (TypeError, ValueError):
+        return LUMIERE
+
+
+def eclaircir(fichier, n):
+    """Copie plus claire, pour le papier seulement (l'original n'est jamais modifié). En cas de souci, la photo part telle quelle."""
+    import shutil
+    if not n:
+        return fichier
+    t, g = Path(tempfile.gettempdir()) / f"clair-{n}-{Path(fichier).stem[:80]}.jpg", f"{1 + n / 100:.2f}"
+    t.unlink(missing_ok=True)
+    cmd = ["osascript", "-l", "JavaScript", "-e", ECLAIRCIR, str(Path(fichier).resolve()), str(t), g] if shutil.which("osascript") \
+        else ["convert", str(fichier) + "[0]", "-auto-orient", "-gamma", g, "-quality", "95", str(t)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        if t.exists() and taille_jpeg(t.read_bytes()):
+            return t
+        dit(f"⚠️ luminosité non appliquée ({r.stderr.strip()[:120]})")
+    except Exception as e:
+        dit(f"⚠️ luminosité non appliquée ({e})")
+    return fichier
+
+
+def menu_luminosite():
+    c = lire_json(CONF, {})
+    if not c.get("pw"):
+        sys.exit("Lance d'abord « Impression photobooth.command » une fois.")
+    print(f"\nLuminosité des tirages : +{luminosite()}   (0 = comme l'écran, 20 = conseillé, 50 = maximum)")
+    print("Seul le papier change : la galerie et l'écran gardent les photos telles quelles.\n")
+    ch = input("Nouvelle valeur de 0 à 50 (Entrée = ne rien changer) : ").strip().lstrip("+")
+    if ch.isdigit():
+        c["luminosite"] = min(50, int(ch)); ecrire_json(CONF, c); os.chmod(CONF, 0o600)
+    print(f"\nC'est réglé : +{luminosite()}, dès le prochain tirage.")
+    f = input("\nPour un essai papier, glisse une photo ici puis Entrée (Entrée seule = terminer) : ").strip()
+    if f:
+        import shlex
+        print(imprimer(c, shlex.split(f)[0], 1))
+
+
 def imprimer(c, fichier, n, q=None, bord=False):
+    fichier = eclaircir(fichier, luminosite())
     if c.get("retourner"):   # sur la borne Raspberry, la DS620 sortait le 10x15 tête en bas : on tourne la photo de 180°
         t = Path(str(fichier) + ".180.jpg")
         import shutil
@@ -463,6 +521,14 @@ def boucle(c):
 
 
 if __name__ == "__main__":
+    if "--luminosite" in sys.argv:
+        v = sys.argv[sys.argv.index("--luminosite") + 1:][:1]
+        if v and v[0].lstrip("+").isdigit() and CONF.exists():
+            c = lire_json(CONF, {}); c["luminosite"] = min(50, int(v[0].lstrip("+"))); ecrire_json(CONF, c); os.chmod(CONF, 0o600)
+            print(f"Luminosité des tirages : +{luminosite()}")
+        else:
+            menu_luminosite()
+        sys.exit(0)
     CONFIG = regler(force="--config" in sys.argv)
     if "--retourner" in sys.argv:
         i = sys.argv.index("--retourner"); CONFIG["retourner"] = not (len(sys.argv) > i + 1 and sys.argv[i + 1] == "non")

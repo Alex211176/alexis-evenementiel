@@ -42,6 +42,11 @@ Option de la commande, cochée par les clients ou par Alexis : 5 mm de blanc aut
 Sans Internet : dans le photobooth de l'iPhone, « 📥 Garder » → AirDrop vers le Mac, puis glisser la photo dans « À imprimer ».
 Quand Internet revient, l'iPhone envoie tout seul les photos en attente (page ouverte) ; celles déjà sorties par le dossier ne sont pas réimprimées.
 
+## Luminosité des tirages
+Le papier sort plus sombre que l'écran : chaque tirage est éclairci (+20 au départ sur le Mac), sans toucher à la photo d'origine.
+Pour changer : double-clic sur **Luminosité des tirages.command**, valeur de 0 à 50, essai papier possible. Pris en compte dès le tirage suivant.
+Sur le Raspberry, 0 au départ : la file CUPS a déjà sa propre correction.
+
 ## Options
 - `python3 impression.py --config` : refaire le réglage (autre imprimante, nouveau mot de passe).
 - `python3 impression.py --essai photo.jpg` : imprimer un fichier du Mac.
