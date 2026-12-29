@@ -165,7 +165,7 @@ ul.l{{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:10px;fo
 
 <section class="w">
 <h2>Le plus : du matériel prêté gracieusement</h2>
-<p style="margin:0 0 20px;font-size:17px;max-width:760px">Selon disponibilité et contre bons soins, je prête gracieusement le matériel de la famille, du tout-petit à l&#39;adulte. De quoi éviter un passage au magasin de location et alléger le budget du séjour.</p>
+<p style="margin:0 0 20px;font-size:17px;max-width:760px">Selon disponibilité et contre bons soins, je prête gracieusement le matériel de la famille, du tout-petit à l&#39;adulte : pratique pour compléter votre équipement, essayer la luge avec les enfants ou partir en balade sur la neige.</p>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
 <div class="card"><p style="margin:0;font-weight:600;font-size:18px">Skis</p><p style="margin:4px 0 0;color:#475569">9 paires de 67 à 170 cm, des premiers pas (dès 3 ans) à l&#39;adulte</p></div>
 <div class="card"><p style="margin:0;font-weight:600;font-size:18px">Chaussures de ski</p><p style="margin:4px 0 0;color:#475569">Du 24 au 44, enfants et adultes</p></div>
