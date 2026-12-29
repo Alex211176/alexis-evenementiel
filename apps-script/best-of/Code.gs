@@ -416,6 +416,7 @@ function handle_(req) {
       case 'tirconf':   // 🛒 réglages, impression et suivi des commandes (Alexis)
       case 'tirfix':
       case 'tirst':
+      case 'tirraz':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return tirAdmin_(album, req);
       case 'impget':    // 🖨 impression : réglage, file d'attente, derniers tirages, état du Mac (télécommande)
@@ -2033,6 +2034,11 @@ function tirAdmin_(album, req) {
   if (req.action === 'tirconf') {
     if ('on' in (req.set || {})) d.conf.on = !!req.set.on;
     tirSave_(album, d); return tirVue_(album, 'admin', d);
+  }
+  if (req.action === 'tirraz') {   // tout remettre à vide (commandes d'essai) ; refusé si une commande ou une photo est arrivée depuis l'affichage chez Alexis
+    if (d.cmd.length !== Math.floor(+req.nc) || tirNb_(d.panier.l) !== Math.floor(+req.np)) return Object.assign(tirVue_(album, 'admin', d), { ok: false, error: 'commandes changées' });
+    impQSave_(impQ_().filter(x => !(x.a === album && x.c)));
+    d.cmd = []; d.panier = { l: [], mot: '' }; tirSave_(album, d); tirPompe_(); return tirVue_(album, 'admin', d);
   }
   const c = d.cmd.find(x => x.no === +req.no); if (!c) return { ok: false, error: 'commande' };
   if (req.action === 'tirfix') {   // la version N&B demandée vient d'être créée : elle remplace la photo couleur dans la commande
