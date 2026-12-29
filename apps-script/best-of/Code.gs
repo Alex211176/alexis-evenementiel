@@ -117,7 +117,7 @@ function handle_(req) {
   if (/^rv(etat|put|sync|cle|cmd|liste|img)$/.test(req.action)) return rv_(album, req);   // ✨ révélation photos
   if (req.action === 'binget' && req.k && CacheService.getScriptCache().get('gk_' + album) === String(req.k)) return binInvite_(album, req);   // 🎭 relu souvent par tous les téléphones : clé vérifiée en mémoire
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
-  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair' || req.action === 'tplget' || req.action === 'chatget' || req.action === 'chatpost' || req.action === 'chatdel' || req.action === 'chatreac' || req.action === 'binget' || req.action === 'binjoin' || req.action === 'bintrouve' || req.action === 'binscan' || req.action === 'binnom') {
+  if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair' || req.action === 'tplget' || req.action === 'chatget' || req.action === 'chatpost' || req.action === 'chatdel' || req.action === 'chatreac' || req.action === 'binget' || req.action === 'binjoin' || req.action === 'bintrouve' || req.action === 'binscan' || req.action === 'binnom' || req.action === 'iapb') {
     const k = props_().getProperty('gst_' + album);
     /* recherche par selfie depuis la vitrine (sans clé) : permise pour tout album publié (dossier « Photos »), comme les cœurs */
     const vitrine = !req.k && /^face(find|fb|erase|add)$/.test(req.action) && (() => { try { const pa = DriveApp.getFolderById(album).getParents(); return pa.hasNext() && pa.next().getName() === 'Photos'; } catch (e) { return false; } })();
@@ -134,9 +134,10 @@ function handle_(req) {
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, roles: rolesFiche_(album), defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album) : null, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, roles: rolesFiche_(album), defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album) : null, ia: iaPub_(album), accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
+    if (req.action === 'iapb') return iaInvite_(album, req);   // ✨ photobooth IA : refusé tant qu'Alexis ne l'a pas activé pour cet événement
     if (req.action === 'guestaudio') return guestAudio_(album, req);
     if (req.action === 'guestdup') return { ok: true, dup: dupCheck_(album, req.h || []) };
     if (req.action === 'facefind') return faceFind_(album, req);
@@ -389,10 +390,14 @@ function handle_(req) {
       case 'iaset':
       case 'iabib':
       case 'iaessai':
+      case 'iaetat':    // interrupteur de l'IA pour cet événement (fermé par défaut)
+      case 'iaon':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         if (req.action === 'iaset') return iaConfPut_(album, req.conf);
         if (req.action === 'iabib') return iaBibPut_(req.prompts);
         if (req.action === 'iaessai') return iaEssai_(album, req);
+        if (req.action === 'iaetat') return iaEtat_(album);
+        if (req.action === 'iaon') return iaActive_(album, req.on === true);
         return { ok: true, cle: !!props_().getProperty('GEMINI_KEY'), bib: iaBib_(), conf: iaConf_(album) };
       case 'tplput':  // 🖼 template photobooth (fond LumaBooth) : image + zones photo détectées sur la page
         if (role !== 'admin') return { ok: false, error: 'admin' };
@@ -3509,9 +3514,9 @@ function iaConfNet_(c) { c = c || {};
   return { themes: (Array.isArray(c.themes) ? c.themes : []).map(String).filter(x => /^[\w-]{1,60}$/.test(x)).slice(0, 100), ouv: (Array.isArray(c.ouv) ? c.ouv : []).filter(k => IA_CLES.indexOf(k) >= 0),
     champs: iaPaires_(c.champs, 200), max: Math.max(0, Math.min(2000, Math.round(+c.max || 0))) }; }
 function iaConf_(album) { const f = iaConfFile_(album, false); let c = {}; try { c = f ? JSON.parse(f.getBlob().getDataAsString()) : {}; } catch (e) {} return Object.assign(iaConfNet_(Object.assign({ max: 150 }, c)), { n: +c.n || 0 }); }
-function iaConfPut_(album, c) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { const n = iaConf_(album).n, d = Object.assign(iaConfNet_(c), { n: n }); iaConfFile_(album, true).setContent(JSON.stringify(d)); return { ok: true, conf: d }; } finally { lk.releaseLock(); } }
+function iaConfPut_(album, c) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { const n = iaConf_(album).n, d = Object.assign(iaConfNet_(c), { n: n }); iaConfFile_(album, true).setContent(JSON.stringify(d)); iaOubli_(album); return { ok: true, conf: d }; } finally { lk.releaseLock(); } }
 /* compteur d'images de l'événement : réservé AVANT l'appel payant (jamais dépassé, même à plusieurs), rendu si l'image n'est pas faite */
-function iaCompte_(album, d) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { const c = iaConf_(album); if (d > 0 && c.n >= c.max) return false; c.n = Math.max(0, c.n + d); iaConfFile_(album, true).setContent(JSON.stringify(c)); return true; } finally { lk.releaseLock(); } }
+function iaCompte_(album, d) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { const c = iaConf_(album); if (d > 0 && c.n >= c.max) return false; c.n = Math.max(0, c.n + d); iaConfFile_(album, true).setContent(JSON.stringify(c)); if (c.n >= c.max || c.n - d >= c.max) iaOubli_(album); return true; } finally { lk.releaseLock(); } }
 /* une photo + une consigne → une image. Rien n'est gardé chez Google pour une relecture (store:false). genre : contenu (refus), quota, cle, reseau, autre */
 function iaImage_(consigne, b64, mime, ratio) {
   const key = props_().getProperty('GEMINI_KEY'); if (!key) return { ok: false, genre: 'cle', error: 'clé IA à ajouter' };
@@ -3526,11 +3531,39 @@ function iaImage_(consigne, b64, mime, ratio) {
   if (!im && j.output_image && j.output_image.data) im = j.output_image;
   return im ? { ok: true, data: im.data, mime: im.mime_type || 'image/jpeg' } : { ok: false, genre: 'contenu', error: "l'IA n'a pas rendu d'image" };
 }
-function iaEssai_(album, req) {
+/* interrupteur par événement : propriété ia_on_<album>. Ce que les invités reçoivent (iaPub_) est gardé 2 min en mémoire, oublié à chaque changement */
+function iaOn_(album) { return props_().getProperty('ia_on_' + album) === '1'; }
+function iaOubli_(album) { CacheService.getScriptCache().remove('iap_' + album); }
+function iaEtat_(album) { const c = iaConf_(album); return { ok: true, on: iaOn_(album), n: c.n, max: c.max, themes: c.themes.length, cle: !!props_().getProperty('GEMINI_KEY'), pb: pbOn_(album) }; }
+function iaActive_(album, on) {
+  if (on) { const e = iaEtat_(album); if (!e.cle) return { ok: false, error: 'la clé IA manque' }; if (!e.themes) return { ok: false, error: 'coche au moins un thème' }; if (!e.pb) return { ok: false, error: "le photobooth n'est pas prévu sur cet événement" };
+    props_().setProperty('ia_on_' + album, '1'); }
+  else props_().deleteProperty('ia_on_' + album);
+  iaOubli_(album); return iaEtat_(album);
+}
+/* pour la page des invités : null si l'IA est désactivée, incomplète ou épuisée ; jamais les textes envoyés à l'IA */
+function iaPub_(album) {
+  if (!iaOn_(album)) return null;
+  try { const k = CacheService.getScriptCache(), m = k.get('iap_' + album); if (m) return JSON.parse(m);
+    let o = null; const c = iaConf_(album);
+    if (props_().getProperty('GEMINI_KEY') && pbOn_(album) && c.n < c.max) { const B = iaBib_(), T = PBIA.themes(B).filter(t => c.themes.indexOf(t.id) >= 0), L = PBIA.options(B), opts = {};
+      c.ouv.forEach(x => { if (L[x]) opts[x] = { nom: PBIA.CLES[x], l: L[x].map(p => ({ id: p.id, name: p.name, emoji: p.emoji })) }; });
+      if (T.length) o = { themes: T.map(t => ({ id: t.id, name: t.name })), opts: opts }; }
+    k.put('iap_' + album, JSON.stringify(o), 120); return o; } catch (e) { console.warn('ia', e); return null; }
+}
+/* photo d'un invité : seulement un thème coché et les options ouvertes par Alexis ; ses textes à lui, jamais ceux du téléphone */
+function iaInvite_(album, req) {
+  if (!iaOn_(album) || !pbOn_(album)) return { ok: false, genre: 'off', error: 'IA désactivée' };
+  const c = iaConf_(album); if (c.themes.indexOf(String(req.theme || '')) < 0) return { ok: false, genre: 'off', error: 'thème' };
+  const x = iaEssai_(album, Object.assign({}, req, { champs: c.champs }), c.ouv);
+  if (x.ok) return { ok: true, data: x.data, mime: x.mime };
+  console.warn('ia invité', x.genre, x.error); return { ok: false, genre: x.genre || 'autre', error: 'IA' };
+}
+function iaEssai_(album, req, ouvertes) {
   const mime = String(req.mime || ''), b64 = String(req.data || ''); if (!/^image\/(jpeg|png|webp)$/.test(mime) || !b64 || b64.length > 8e6) return { ok: false, error: 'photo' };
   const B = iaBib_(), t = PBIA.themes(B).find(p => p.id === String(req.theme || '')); if (!t) return { ok: false, error: 'thème inconnu' };
-  const ratio = IA_RATIOS.indexOf(req.ratio) >= 0 ? req.ratio : '1:1', sur = PBIA.surcharges(B, iaPaires_(req.picks, 60), null), ch = iaPaires_(req.champs, 200);
-  if (!iaCompte_(album, 1)) return { ok: false, error: "nombre maximum d'images atteint" };
+  const ratio = IA_RATIOS.indexOf(req.ratio) >= 0 ? req.ratio : '1:1', sur = PBIA.surcharges(B, iaPaires_(req.picks, 60), ouvertes || null), ch = iaPaires_(req.champs, 200);
+  if (!iaCompte_(album, 1)) return { ok: false, genre: 'max', error: "nombre maximum d'images atteint" };
   let x; try { x = iaImage_(PBIA.composer(t.text, sur, ch, false), b64, mime, ratio);
     if (!x.ok && x.genre === 'contenu' && PBIA.aRepli(t.text)) x = Object.assign(iaImage_(PBIA.composer(t.text, sur, ch, true), b64, mime, ratio), { repli: true }); }
   catch (e) { x = { ok: false, error: String(e.message || e).slice(0, 200) }; }
