@@ -234,6 +234,7 @@ window.JEUX = (() => {
     const byId = Object.fromEntries(L.map(d => [d.id, d.t]));
     const sv = saver(E, j, "defis", (a, b) => [a.mode !== b.mode ? "mode : " + b.mode : "", diff(a.on, b.on, id => byId[id] || id), diff(a.off, b.off, id => "écarté " + (byId[id] || id))].filter(Boolean).join(" · "));
     const th = id => "https://lh3.googleusercontent.com/d/" + encodeURIComponent(id) + "=w300";
+    const nb = d => { const N = window.DEFINB, x = N && N.de(d); return x ? `<small style="display:block;color:var(--soft)">👥 ${N.texte(d)}${x.non ? "<br>hors photobooth : " + x.non : ""}</small>` : ""; };
     const MODES = [["tous", "Tous les défis"], ["garder", "Seulement ceux que je coche"], ["exclure", "Tous, sauf ceux que j'écarte"]];
     const draw = () => { const ex = J.mode === "exclure", L2 = J.mode === "garder" ? J.on : J.off;
       app.innerHTML = `<button class="btn sm" id="jxback">← Jeux</button><h1 style="margin-top:14px">📸 Défis photo</h1>
@@ -242,7 +243,7 @@ window.JEUX = (() => {
       <div class="jx-cnt" id="jxcnt"></div>
       ${L.length ? `<div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px">${L.map(d => { const c = L2.includes(d.id), gris = (ex && c) || (J.mode === "garder" && !c && J.on.length);
         return `<label style="cursor:pointer;display:block"><img src="${th(d.id)}" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--line);${gris ? "opacity:.35;filter:grayscale(1)" : ""}">
-        <span style="display:flex;gap:6px;align-items:flex-start;margin-top:5px;font-size:13.5px;line-height:1.3">${J.mode === "tous" ? "" : `<input type="checkbox" value="${E.esc(d.id)}"${c ? " checked" : ""}${dis} style="width:18px;height:18px;min-height:0;margin:1px 0 0;flex:none;accent-color:${ex ? "var(--warn)" : "var(--acc)"}">`}${ex && c ? "<s>" + E.esc(d.t) + "</s>" : E.esc(d.t)}</span></label>`; }).join("")}</div></div>`
+        <span style="display:flex;gap:6px;align-items:flex-start;margin-top:5px;font-size:13.5px;line-height:1.3">${J.mode === "tous" ? "" : `<input type="checkbox" value="${E.esc(d.id)}"${c ? " checked" : ""}${dis} style="width:18px;height:18px;min-height:0;margin:1px 0 0;flex:none;accent-color:${ex ? "var(--warn)" : "var(--acc)"}">`}${ex && c ? "<s>" + E.esc(d.t) + "</s>" : E.esc(d.t)}</span>${nb(d)}</label>`; }).join("")}</div></div>`
         : `<div class="card"><p class="sub" style="margin:0">La liste des défis arrive bientôt.</p></div>`}`;
       const n = J.mode === "garder" ? (J.on.length || L.length) : J.mode === "exclure" ? L.length - J.off.length : L.length;
       document.getElementById("jxcnt").innerHTML = `<span><b>${n}</b> défi${n > 1 ? "s" : ""} proposé${n > 1 ? "s" : ""} à vos invités${J.mode === "garder" ? (J.on.length ? " : ceux que vous avez cochés" : " (cochez ceux que vous voulez)") : J.mode === "exclure" ? (J.off.length ? ` : ${J.off.length} écarté${J.off.length > 1 ? "s" : ""}` : " (cochez ceux à écarter)") : ""}</span>`;

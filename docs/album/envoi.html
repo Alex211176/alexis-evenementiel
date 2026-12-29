@@ -116,6 +116,8 @@ body.ecran{background:#111312;color:#ecebe8;height:100svh;overflow:hidden}
 </head>
 <body>
 <main id="m"><p class="brand">Alexis Événementiel 81</p><h1 id="ti">Vos photos</h1><p class="date" id="da"></p><p class="lead" id="ld">Chargement…</p></main>
+<script src="defis-nb.js?v=1"></script>
+<script src="defis-booth.js?v=1"></script>
 <script>
 {
 const CONFIG = {
@@ -612,7 +614,7 @@ async function form(){
       if(!!f.rev !== !!avant.rev && !$("pbm")){ location.reload(); return; } if(f.rev && RV.d){ rvRecu(f.rev); rvDraw(); }   // ✨ révélation activée ou retirée depuis la dernière visite
       /* 🖼 fonds photobooth changés depuis la dernière visite (réimport, case corrigée) : on prend aussitôt les nouveaux */
       const sig = L => JSON.stringify((L || []).map(t => [t.id, t.slots]));
-      window.IMP = f.imp || null; window.IA = f.ia || null;
+      window.IMP = f.imp || null; window.IA = f.ia || null; PBDEFI.liste(f.defis);
       if(!FINI && !$("pbm") && JSON.stringify(f.binomes || null) !== JSON.stringify(avant.binomes || null)){ if(f.binomes) binome(f.binomes); else if($("bnx")) $("bnx").remove(); }   // 🎭 papier ↔ numérique changé depuis la dernière visite
       if(sig(f.tpl) !== sig(window.TPLG)){ window.TPLG = f.tpl || []; TPLIMG.clear(); if($("pbm") && !PB.busy){ PB.t = null; pbChoix(); } } }
       else if(f.error === "lien"){ store.set(CK, ""); location.reload(); } }); }
@@ -620,6 +622,7 @@ async function form(){
   window.TPLG = (chk && chk.tpl) || [];   // 🖼 fonds photobooth de l'événement
   window.IMP = (chk && chk.imp) || null;   // 🖨 impression : null (pas d'impression), { mode: auto | demande, nb, libre, max }
   window.IA = (chk && chk.ia) || null;   // ✨ photobooth IA : null (désactivée) ou { themes, opts }
+  PBDEFI.liste(chk && chk.defis);   // 🎯 défis de l'événement que le photobooth peut proposer (aucun si les clients n'en veulent pas)
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou à Alexis, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
   if(P.get("livre") === "1"){ livreSeul(chk, n); return; }   // 💌 QR du livre d'or : seulement le livre d'or
   FINI = apres(n.date);
@@ -666,7 +669,7 @@ function defis(L){
   const box = document.createElement("section"); box.className = "moi"; box.id = "dfx"; $("m").appendChild(box);
   box.innerHTML = `<h2>📸 Défis photo</h2><p>Choisissez un défi, montrez le modèle à vos complices, reproduisez la photo et envoyez-la. Votez ♥ pour vos préférées !</p>
     <button class="btn" type="button" id="dfRnd" style="margin-top:14px">🎲 Défi surprise</button>
-    <div class="dfg">${L.map((d, i) => `<button type="button" data-d="${esc(d.id)}"${i > 8 && L.length > 12 ? " hidden" : ""}><img loading="lazy" src="${th(d.id, 400)}" alt=""><small>${esc(d.t)}</small></button>`).join("")}</div>${L.length > 12 ? `<button class="btn alt" type="button" id="dfPlus">Voir les ${L.length} défis</button>` : ""}
+    <div class="dfg">${L.map((d, i) => `<button type="button" data-d="${esc(d.id)}"${i > 8 && L.length > 12 ? " hidden" : ""}><img loading="lazy" src="${th(d.id, 400)}" alt=""><small>${esc(DEFINB.titre(d))}${DEFINB.texte(d) ? `<br><span style="color:var(--soft)">👥 ${DEFINB.texte(d)}</span>` : ""}</small></button>`).join("")}</div>${L.length > 12 ? `<button class="btn alt" type="button" id="dfPlus">Voir les ${L.length} défis</button>` : ""}
     <h2 style="margin-top:28px;font-size:24px">🏆 Les défis relevés</h2>
     <label class="ck"><input type="checkbox" id="dfM" checked> Afficher le modèle dans un coin</label><div id="dfRes"><p class="note">Chargement…</p></div>`;
   const byId = Object.fromEntries(L.map(d => [d.id, d]));
@@ -678,7 +681,7 @@ function defis(L){
   function ouvrir(d){
     const ov = document.createElement("div"); ov.className = "dfov"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
     const close = () => { ov.remove(); document.body.style.overflow = ""; };
-    const draw = d => { ov.innerHTML = `<button class="x" aria-label="Fermer">✕</button><img src="${th(d.id, 1600)}" alt=""><div class="bar"><h3>${esc(d.t)}</h3><p style="margin:0;font-size:13px;opacity:.75">Montrez ce modèle à vos complices, puis reproduisez-le !</p>
+    const draw = d => { ov.innerHTML = `<button class="x" aria-label="Fermer">✕</button><img src="${th(d.id, 1600)}" alt=""><div class="bar"><h3>${esc(DEFINB.titre(d))}</h3>${DEFINB.texte(d) ? `<p style="margin:0;font-size:15px">👥 ${DEFINB.texte(d)}</p>` : ""}<p style="margin:0;font-size:13px;opacity:.75">Montrez ce modèle à vos complices, puis reproduisez-le !</p>
       <div class="row"><button class="btn" type="button" id="dfGo">📸 Relever le défi</button><button class="btn alt" type="button" id="dfAu" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)">🎲 Un autre</button></div>
       <input type="file" id="dfF" accept="image/*" capture="environment" hidden><p id="dfSt" style="margin:0;font-size:14px"></p></div>`;
       ov.querySelector(".x").onclick = close;
@@ -1078,7 +1081,7 @@ function pbAstuce(){
   a.onclick = () => a.remove(); $("pbm").appendChild(a); setTimeout(() => a.remove(), 15000);
 }
 function pbCamOff(){ pbRecStop(); if(PB.stream){ PB.stream.getTracks().forEach(t => t.stop()); PB.stream = null; } }
-function pbStop(){ PB.ecr = null; PB.tour++; PB.busy = false;   /* arrête aussi un décompte ou un enchaînement en cours */
+function pbStop(){ PBDEFI.oublie(); PB.ecr = null; PB.tour++; PB.busy = false;   /* arrête aussi un décompte ou un enchaînement en cours */
   cancelAnimationFrame(PB.raf); clearTimeout(PB.idle); pbRecStop(); }
 function pbExit(){ pbValide(); pbStop(); pbCamOff(); PB.bin = false; store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
 const pbWho = () => (($("who") && $("who").value.trim()) || store.get("invite_nom") || "Photobooth");
@@ -1087,6 +1090,7 @@ document.addEventListener("visibilitychange", () => { if(document.hidden){ pbCam
 function pbMode(id){
   const T = (window.TPLG || []).filter(t => t.slots && t.slots.length); if(!T.length){ store.set(PBK, ""); return; }
   T.forEach(t => tplImage(t).catch(() => {}));   // cadres en pleine taille chargés tout de suite
+  if(!PB.bin) setTimeout(PBDEFI.prepare, 1500);   // 🎯 détecteur de visages prêt avant la première demande
   pbCam().catch(() => {});                       // la caméra s'allume pendant le choix du cadre
   if(!document.getElementById("pbcss")) document.head.insertAdjacentHTML("beforeend", `<style id="pbcss">
     #pbm{position:fixed;inset:0;z-index:9999;background:#0d0e0e;color:#f1efea;display:flex;flex-direction:column;font:300 17px/1.4 Jost,system-ui,sans-serif}
@@ -1178,7 +1182,7 @@ function pbPlein(){ const d = document.documentElement, f = d.requestFullscreen 
 const pbCote = () => { const o = $("pbm"), g = !o.classList.contains("gauche"); o.classList.toggle("gauche", g); store.set("pb_cote", g ? "g" : "d"); };
 /* écran 1 : le choix du cadre (on y revient après chaque série) */
 function pbChoix(){
-  pbValide(); pbStop(); PB.shots = [];
+  pbValide(); pbStop(); PB.shots = []; PB.defi = null;
   const T = (window.TPLG || []).filter(t => t.slots && t.slots.length), pays = innerWidth > innerHeight;
   if(T.length === 1){ pbPrise(T[0]); return; }
   $("pbB").innerHTML = `<div class="chq"><button type="button" class="b" data-q>✕ Quitter</button></div><div class="ch">${T.map(t => `<button type="button" data-t="${esc(t.id)}"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w900" alt="Cadre"></button>`).join("")}</div>`;
@@ -1202,7 +1206,7 @@ const pbBar = (html) => `<div class="bar">${html}<button type="button" class="b 
 async function pbPrise(t){
   pbValide(); pbStop(); PB.t = t; PB.shots = [];
   $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div><label class="en" id="pbEn" hidden><input type="checkbox" id="pbEnC"><span class="lg">Enchaîner les ${t.slots.length} poses</span><span class="ct">Enchaîner</span></label></div>
-    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button><button type="button" class="b" id="pbBk">🖼 Cadres</button><button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
+    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button>${!PB.bin && PBDEFI.possible() ? `<button type="button" class="b" id="pbDf" aria-label="Défi photo" hidden>🎯<span> Défi</span></button>` : ""}<button type="button" class="b" id="pbBk">🖼 Cadres</button><button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
   $("pbLa").onclick = () => { if(!PB.busy) pbHist(t); }; pbDern();
   $("pbRec").onclick = () => { if(PB.rec) pbRecStop(); else if(!PB.busy) pbRecGo(); };
   $("pbBk").onclick = pbChoix; $("pbCt").onclick = pbCote; $("pbSw").onclick = () => { PB.front = !PB.front; pbCamOff(); pbPrise(t); };
@@ -1234,17 +1238,25 @@ async function pbPrise(t){
   const attend = ms => new Promise(ok => setTimeout(ok, ms)), libre = () => { PB.busy = false; $("pbGo").disabled = false; $("pbEn").hidden = n < 2; info(); };
   if(n > 1){ const mq = matchMedia("(orientation:landscape)"), en = $("pbEn"), st = $("pbS"), ba = document.querySelector("#pbB .bar"), range = () => { if(!c.isConnected) return mq.removeEventListener("change", range); (mq.matches ? ba : st).appendChild(en); }; mq.addEventListener("change", range); range(); }
   $("pbEnC").checked = pbAuto(); $("pbEnC").onchange = e => { pbAutoSet(e.target.checked); info(); };
-  libre();
-  $("pbGo").onclick = async () => { if(PB.busy) return; PB.busy = true; $("pbGo").disabled = true; $("pbEn").hidden = true;
+  /* 🎯 défi : il porte sur la première pose ; le modèle reste dans un coin jusqu'à la photo */
+  const puce = () => PBDEFI.modele($("pbS"), ph() ? null : PB.defi, () => { PB.defi = null; });
+  const defi = (nb, d) => { if(PB.busy || PB.rec || ph()) return; PBDEFI.ouvrir({ image: () => vid.videoWidth ? vid : null, z: t.slots[0], W, H, n: nb, d, choisi: x => { if(!c.isConnected || PB.busy) return; PB.defi = x; puce(); $("pbGo").click(); } }); };
+  if($("pbDf")){ $("pbDf").hidden = false; $("pbDf").onclick = () => defi(); }
+  if(PB.defi && Date.now() - (PB.defiLe || 0) > 90000) PB.defi = null;   // défi laissé par le groupe précédent
+  libre(); puce();
+  const apres = PB.vus; PB.vus = null;   // la photo que l'on vient de valider : combien étaient-ils ?
+  if(apres && $("pbDf")) apres.then(nb => { if(nb && c.isConnected && !PB.busy && !PB.defi && !$("dfP")) PBDEFI.suggere($("pbS"), nb, esc, defi); });
+  $("pbGo").onclick = async () => { if(PB.busy) return; PB.busy = true; $("pbGo").disabled = true; $("pbEn").hidden = true; PB.defiLe = Date.now(); const sg = $("pbS").querySelector(".dfs"); if(sg) sg.remove();
     const tour = PB.tour, parti = () => PB.tour !== tour || !c.isConnected, auto = n > 1 && pbAuto();   // parti : l'invité a touché Cadres, Caméra, Quitter…
     do{
       netSonde();   // 📶 réponse connue avant la fin de l'écran du résultat
       if(auto) $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n;
-      for(const s of ["3", "2", "1"]){ $("pbD").textContent = s; await attend(900); if(parti()) return; } $("pbD").textContent = "";
+      puce(); const D = PB.defi && !ph() ? 10 : 3;   // 🎯 défi : 10 secondes pour prendre la pose
+      for(let s = D; s; s--){ $("pbD").textContent = s; await attend(900); if(parti()) return; } $("pbD").textContent = "";
       if(document.hidden) return;   // téléphone mis en veille : on repart de zéro au retour (visibilitychange)
       const f = document.createElement("canvas"); f.width = vid.videoWidth; f.height = vid.videoHeight; f.getContext("2d").drawImage(vid, 0, 0);   // la photo enregistrée n'est pas en miroir (comme un vrai photobooth)
       $("pbF").style.transition = "none"; $("pbF").style.opacity = 1; requestAnimationFrame(() => { const e = $("pbF"); if(e){ e.style.transition = ""; e.style.opacity = 0; } });
-      PB.shots.push(f);
+      PB.shots.push(f); puce();
       if(auto){ await attend(350); if(parti()) return; const garde = await pbVoir(t, f, W, H, ph(), n, parti); if(parti()) return; if(!garde) PB.shots.pop(); }
     } while(auto && ph() < n);
     if(ph() < n) return libre();
@@ -1267,13 +1279,15 @@ function pbFin(t, fond, ia){
   pbStop();
   const c = TPL.composer(t, fond, ia ? ia.imgs : PB.shots), avecIA = !PB.bin && window.PBIAI && PBIAI.possible(), u = c.toDataURL("image/jpeg", .9);
   if(Date.now() - NET.le > 8000) netSonde();
-  PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin, ias: ia ? ia.etat.V.filter(v => v.ia) : [] }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
+  PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin, ias: ia ? ia.etat.V.filter(v => v.ia) : [], defi: PB.defi }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
     ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${!ia ? "✨ Avec l'IA" : t.slots.length > 1 ? "✨ Modifier" : "✨ Autre version"}</button>` : ""}<button type="button" class="b" id="pbSv">📥 Enregistrer dans la galerie</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
+  /* 🎯 combien sont-ils sur la photo ? compté pendant qu'ils la regardent, pour leur proposer un défi au retour en direct (pas juste après un défi) */
+  PB.vus = !PB.bin && !PB.defi && PBDEFI.possible() ? PBDEFI.limite(PBDEFI.compter(PB.shots[0], t.slots[0], fond.naturalWidth || fond.width, fond.naturalHeight || fond.height), 15000) : null;
   const delai = pbDelai() + (avecIA ? 4 : 0);   // ✨ le temps de voir le bouton de l'IA, ou l'image transformée
   PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
-  $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
+  $("pbRe").onclick = () => { PB.attente = null; PB.vus = null; pbPrise(t); };
   if(avecIA) $("pbIA").onclick = () => { clearTimeout(PB.idle);   // PB.attente reste la photo affichée : si l'invité part ou abandonne, c'est elle qui est envoyée
     PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, etat: ia && ia.etat, call, esc, montage: L => TPL.composer(t, fond, L), maj: (x, V) => { if(PB.attente){ PB.attente.c = x; PB.attente.ias = V; } if(PB.der) PB.der.c = x; }, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
       fini: (imgs, etat) => { PB.attente = null; pbFin(t, fond, { imgs, etat }); }, normal: () => { if(PB.attente) pbFin(t, fond, ia); else pbSuite(t); } }); };
@@ -1432,16 +1446,16 @@ function pbFonds(T){ const sig = L => JSON.stringify((L || []).map(t => [t.id, t
   if(PB.busy || PB.rec || PB.attente || PB.shots.length) return;   // on réessaie à la minute suivante
   window.TPLG = T; T.forEach(t => tplImage(t).catch(() => {}));
   if(!PB.t || !T.some(t => t.id === PB.t.id && JSON.stringify(t.slots) === JSON.stringify(PB.t.slots))){ PB.t = null; pbChoix(); } else if(document.querySelector("#pbB .ch")) pbChoix(); }
-setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; window.IA = f.ia || null; if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
+setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; window.IA = f.ia || null; PBDEFI.liste(f.defis); if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
 /* la photo acceptée rejoint la file d'envoi (invisible pour l'invité) */
-function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.conv++;
+function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.conv++; PB.defi = null;
   const tk = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   try{ const k = 260 / Math.max(a.c.width, a.c.height), m = document.createElement("canvas"); m.width = Math.round(a.c.width * k); m.height = Math.round(a.c.height * k); m.getContext("2d").drawImage(a.c, 0, 0, m.width, m.height);
     PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: a.le }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
   (async () => { const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
     const who = a.bin ? binWho() : pbWho();   // 🖨 le montage part tout de suite (écran + impression) ; les prises brutes suivent, dans un 2e envoi
     try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "" } }); outRun();
-      await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le, ias: (a.ias || []).map(v => ({ t: v.nom, m: (v.img.src.match(/^data:([^;]+)/) || [])[1] || "image/jpeg", d: v.img.src.split(",")[1] })) } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
+      await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le, defi: a.defi ? { id: a.defi.id, t: a.defi.t } : null, ias: (a.ias || []).map(v => ({ t: v.nom, m: (v.img.src.match(/^data:([^;]+)/) || [])[1] || "image/jpeg", d: v.img.src.split(",")[1] })) } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
 addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul
    dès que la connexion revient, ou à la prochaine ouverture de la page (même le lendemain). Repli en mémoire si IndexedDB est indisponible. */
@@ -1471,7 +1485,8 @@ async function outPas(it){
   else if(it.pb){ const x = it.pb, le = x.le || it.le;   // noms fixes : un envoi arrivé mais dont la réponse s'est perdue n'est pas enregistré (ni imprimé) deux fois
     if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", ...(x.bin ? { binome: x.binN || "" } : { pb: 1, orig: x.orig || "" }), imp: x.imp || 0, data: x.c });
       if(j && j.id && x.tk) PBID[x.tk] = j.id; x.fait = 1; x.c = ""; }
-    else if(x.shots.length){ const j = await outPost(it, { action: "guestput", who: x.who, name: "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, mont: x.prem ? 0 : 1, data: x.shots[0] });
+    else if(x.shots.length){ const j = await outPost(it, x.defi && !x.prem ? { action: "guestput", who: x.who, name: "defi-" + le + ".jpg", mime: "image/jpeg", defi: x.defi.id, defiT: x.defi.t, data: x.shots[0] }   // 🎯 la pose du défi rejoint « Les défis relevés » (votes ♥) au lieu des originaux
+        : { action: "guestput", who: x.who, name: "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, mont: x.prem ? 0 : 1, data: x.shots[0] });
       if(j === null) x.shots = []; else { x.prem = 1; x.shots.shift(); } }
     else if((x.ias || []).length){ const y = x.ias[0], j = await outPost(it, { action: "guestput", who: x.who, name: "ia-" + le + "-" + x.ias.length + (/png/.test(y.m) ? ".png" : ".jpg"), mime: y.m, pbsrc: 1, mont: 1, pbia: 1, iaT: y.t, data: y.d });   // ✨ onglet « Photobooth IA »
       if(j === null) x.ias = []; else x.ias.shift(); }
