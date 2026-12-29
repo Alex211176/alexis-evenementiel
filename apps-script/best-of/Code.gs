@@ -87,9 +87,10 @@ function handle_(req) {
     const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return impFait_(req); } finally { lk.releaseLock(); }
   }
   /* Espace clients : tableau de bord et création d'un événement (Alexis seulement, sans album précis) */
-  if (req.action === 'evlist' || req.action === 'evcreate' || req.action === 'evdelete' || req.action === 'defiadd' || req.action === 'defiimport' || req.action === 'defiren') {
+  if (req.action === 'evlist' || req.action === 'evav' || req.action === 'evcreate' || req.action === 'evdelete' || req.action === 'defiadd' || req.action === 'defiimport' || req.action === 'defiren') {
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
     if (req.action === 'evlist') return evList_();
+    if (req.action === 'evav') return evAv_(String(req.album || ''), String(req.av || ''));
     if (req.action === 'defiimport') return defiImport_(String(req.url || ''));
     if (req.action === 'defiren') {   // renommer un modèle (le nom = le titre du défi)
       const f = DriveApp.getFileById(String(req.id || '')); if (f.getParents().next().getId() !== defiFolder_().getId()) return { ok: false, error: 'hors défis' };
@@ -1420,12 +1421,23 @@ function espClean_(k, v) {
   if (k === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : '';
   return String(v == null ? '' : v).slice(0, k === 'notes' ? 5000 : 300);
 }
+/* Statut d'un événement (À venir, En cours, Terminé), distinct du suivi du devis : calculé d'après la date dans l'espace.
+   Seul un choix d'Alexis est gardé ici : EV_AV = { idAlbum: 'c' (en cours) ou 't' (terminé) } ; rien = statut d'après la date */
+function evAvs_() { try { return JSON.parse(props_().getProperty('EV_AV') || '{}'); } catch (e) { return {}; } }
+function evAv_(album, av) {
+  if (!/^[\w-]{10,}$/.test(album) || ['', 'c', 't'].indexOf(av) < 0) return { ok: false, error: 'statut' };
+  const lk = LockService.getScriptLock(); lk.waitLock(20000);
+  try { const m = evAvs_(); if (av) m[album] = av; else delete m[album]; props_().setProperty('EV_AV', JSON.stringify(m)); } finally { lk.releaseLock(); }
+  return { ok: true, av: av };
+}
 function evList_() {
+  const av = evAvs_();
   let idx = {}; try { idx = JSON.parse(props_().getProperty('ESPACE_IDX') || '{}'); } catch (e) {}
   const out = [], it = DriveApp.getFolderById(PHOTOS_ID).getFolders();
   while (it.hasNext()) { const f = it.next(), n = f.getName(); if (/^_/.test(n)) continue;
     const m = n.match(/^(\d{4}-\d{2}-\d{2})\s+(.+)$/), x = idx[f.getId()];
     out.push(x ? Object.assign({ id: f.getId(), fiche: true }, x) : { id: f.getId(), fiche: false, t: m ? m[2] : n, d: m ? m[1] : '', s: 'album' }); }
+  out.forEach(e => { e.av = av[e.id] || ''; });
   out.sort((a, b) => String(b.d).localeCompare(String(a.d)));
   return { ok: true, events: out };
 }
@@ -1462,7 +1474,7 @@ function evDelete_(album) {
   const j = espFile_(album, false); if (j) j.setTrashed(true);
   let idx = {}; try { idx = JSON.parse(props_().getProperty('ESPACE_IDX') || '{}'); } catch (e) {}
   delete idx[album]; props_().setProperty('ESPACE_IDX', JSON.stringify(idx));
-  props_().deleteProperty('pw_' + album);
+  props_().deleteProperty('pw_' + album); evAv_(album, '');
   return { ok: true };
 }
 function urgNet_(u) { const net = {}; Object.keys(u || {}).forEach(k => { const n = parseInt(u[k], 10); if (/^[a-z0-9:_]{1,24}$/i.test(k) && n >= 0 && n <= 3) net[k] = n; }); return net; }
@@ -1481,7 +1493,7 @@ function espGet_(album, role) {
   try { out.ogm = !!ogmFile_(album); } catch (e) { out.ogm = false; }   // 🎙 message d'accueil du livre d'or déjà enregistré   // ⭐ urgences (général, puis propre à cet événement)
   out.prog = {}; Object.keys(d.prog || {}).forEach(v => { if (role === 'admin' || v !== 'tout') out.prog[v] = d.prog[v].tok; });   // jetons des pages partagées (sans la version complète pour le client)
   out.rep = d.rep || {}; out.rouvert = !!d.rouvert; out.limite = espLimite_(d); out.verrou = espVerrou_(d);
-  if (role === 'admin') { out.secret = d.secret || []; out.hist = (d.hist || []).slice(-600); out.code = props_().getProperty('pw_' + album) || ''; }
+  if (role === 'admin') { out.av = evAvs_()[album] || ''; out.secret = d.secret || []; out.hist = (d.hist || []).slice(-600); out.code = props_().getProperty('pw_' + album) || ''; }
   return out;
 }
 function espPut_(album, role, champs, who) {

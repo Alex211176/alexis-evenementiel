@@ -56,6 +56,10 @@ input::-webkit-date-and-time-value{text-align:left}
 .filt .chip{flex:none}
 .steps{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
 .steps button{flex:none;font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--soft);border-radius:999px;padding:6px 11px;cursor:pointer}
+.avs button.cur{background:var(--acc);border-color:var(--acc)}.stl{font-size:12px;color:var(--soft);margin:6px 0 0}
+.avb{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 11px;white-space:nowrap;cursor:pointer}
+.grp{font-size:13px;color:var(--soft);padding:12px 14px 4px;letter-spacing:.04em}
+.avm{position:absolute;z-index:50;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:6px;display:flex;flex-direction:column;gap:4px;min-width:170px}
 .steps button.done{color:var(--ink)}
 .steps button.cur{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .steps button.perdu.cur{background:var(--warn);border-color:var(--warn)}
@@ -131,6 +135,13 @@ const TYPES = ["Mariage", "Anniversaire", "Baptême", "Fête d'entreprise", "Com
 const PRIX = {};   // les prix se verront dans le devis
 const PRESTA = ["DJ", "Animation", "Photographie", "Photobooth", "Captation 360°", "Vidéoprojecteur et écran géant", "Éclairage", "Livre d'or audio"];
 const STATUTS = [["contact", "Contact"], ["devis", "Devis envoyé"], ["relance", "Relance"], ["accepte", "Accepté"], ["acompte", "Acompte reçu"], ["preparation", "En préparation"], ["jourj", "Jour J"], ["livre", "Album livré"], ["perdu", "Perdu"]];
+/* statut de l'événement (Alexis seul), à part du suivi du devis : en cours dès le jour J et jusqu'à ce qu'Alexis le termine lui-même ; j.av / e.av = son choix ("c", "t"), vide = d'après la date */
+const AV = { avenir: "🗓 À venir", cours: "🟠 En cours", termine: "✅ Terminé" };
+const jourLocal = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const avAuto = d => d && d <= jourLocal() ? "cours" : "avenir", avDe = (d, av) => av === "t" ? "termine" : av === "c" ? "cours" : avAuto(d);
+const avCode = (d, v) => v === avAuto(d) ? "" : v === "termine" ? "t" : "c";
+const avChoix = d => Object.keys(AV).filter(k => k !== "avenir" || avAuto(d) === "avenir");   // une date passée ne peut plus être « à venir » (reporté : changer la date)
+const avSave = (pw, album, av) => call({ action: "evav", pw, album, av }).then(r => { if(!r.ok) throw new Error(r.error); });
 const SL = Object.fromEntries(STATUTS); SL.album = "Album";
 const CHAMP = { type: "Type", date: "Date", titre: "Nom de l'événement", prenoms: "Prénoms", tel: "Téléphone", email: "E-mail", lieu: "Lieu", invites: "Invités", prestations: "Prestations", notes: "Notes", playlist: "Playlist", statut: "Statut" };
 QUEST.forEach(sec => sec.q.forEach(q => CHAMP["q." + q.k] = sec.t + " › " + q.l)); CHAMP.rouvert = "Questionnaire"; CHAMP["jeu.bin"] = "Jeu des binômes"; CHAMP["jeu.m12"] = "Jeu des 12 mois"; CHAMP["jeu.defis"] = "Défis photo"; CHAMP["jeu.inv"] = "Liste des invités"; CHAMP["jeu.choix"] = "Jeux souhaités"; CHAMP.complice = "Animation confiée à";
@@ -171,27 +182,38 @@ async function dashboard(){
   catch(e){ app.innerHTML = '<p class="sub">Connexion impossible pour le moment. Réessayez.</p>'; }
 }
 function showDash(evs){ $("ecran").hidden = true;
-  $("out").hidden = false; let filt = "actifs";
-  const today = new Date().toISOString().slice(0, 10);
+  $("out").hidden = false; let filt = "actifs", suivi = "";
+  const avE = e => avDe(e.d, e.av);
   const draw = () => {
-    const passes = store.get("esp_passes") === "1", passe = e => (e.d && e.d < today) || e.s === "livre";   // case « Voir aussi les événements passés »
-    const ok = e => passes || !passe(e);
-    const sel = evs.filter(e => ok(e) && (filt === "tous" ? true : filt === "actifs" ? e.s !== "perdu" : e.s === filt));
-    /* tri par date : du plus proche au plus lointain (ou l'inverse) ; les événements sans date à la fin */
+    /* un événement n'est jamais masqué par sa date : il reste affiché tant qu'Alexis ne l'a pas terminé */
+    const dans = (e, k) => k === "tous" ? true : k === "perdu" ? e.s === "perdu" : e.s !== "perdu" && (k === "actifs" ? avE(e) !== "termine" : avE(e) === k);
     const asc = (store.get("esp_tri") || "asc") === "asc";
-    sel.sort((a, b) => (!a.d) - (!b.d) || (asc ? String(a.d).localeCompare(b.d) : String(b.d).localeCompare(a.d)));
-    const n = k => evs.filter(e => e.s === k && ok(e)).length;
+    /* tri : du plus proche au plus lointain d'aujourd'hui (ou l'inverse), donc le plus récent d'abord pour ce qui est passé ; sans date à la fin */
+    const tri = (L, passe) => L.sort((a, b) => (!a.d) - (!b.d) || (asc !== passe ? String(a.d).localeCompare(b.d) : String(b.d).localeCompare(a.d)));
+    const n = k => evs.filter(e => dans(e, k)).length, sel = evs.filter(e => dans(e, filt) && (!suivi || e.s === suivi));
+    const ligne = e => { const dt = e.d ? new Date(e.d + "T12:00") : null, av = avE(e);
+      return `<a class="ev" href="?g=${encodeURIComponent(e.id)}"><div class="d">${dt ? `<b>${dt.getDate()}</b>${dt.toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}` : "—"}</div>
+          <div class="t"><b>${esc(e.t)}</b><small>${esc([e.type, e.fiche ? (av === "avenir" ? SL[e.s] || e.s : "") : "album sans fiche"].filter(Boolean).join(" · "))}</small></div>${e.sx ? `<span class="st" style="background:var(--warnbg);color:var(--warn)" title="Notes secrètes à faire">🔒 ${e.sx}</span>` : ""}${e.s === "perdu" ? '<span class="st perdu">Perdu</span>' : `<button type="button" class="avb" data-av="${esc(e.id)}" title="Changer le statut">${AV[av]} ▾</button>`}</a>`; };
+    const groupes = [["cours", "🟠 En cours"], ["avenir", "🗓 À venir"], ["termine", "✅ Terminés"], ["perdu", "Perdus"]]
+      .map(([k, l]) => [l, tri(sel.filter(e => dans(e, k)), k !== "avenir")]).filter(x => x[1].length);
     app.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h1>Mes événements</h1><button class="btn pri" id="nv">＋ Nouveau client</button></div>
       <div class="row" style="justify-content:flex-end;margin:-2px 0 8px;gap:6px;flex-wrap:wrap"><button class="btn sm" id="pbu" title="Un seul lien pour l'iPad : il ouvre le photobooth de l'événement en cours">📸 Photobooth iPad</button><button class="btn sm" id="urgg" title="Ce que les clients doivent remplir en premier">⭐ Urgences</button><button class="btn sm" id="tri" title="Changer l'ordre">${asc ? "↓ Du plus proche au plus lointain" : "↑ Du plus lointain au plus proche"}</button></div>
-      <label class="chip${passes ? " on" : ""}" style="margin:0 0 8px;display:inline-flex"><input type="checkbox" id="pas"${passes ? " checked" : ""}> Voir aussi les événements passés</label>
-      <div class="filt">${[["actifs", passes ? "Sauf perdus" : "À venir"], ["contact", "Contact"], ["devis", "Devis"], ["accepte", "Acceptés"], ["preparation", "En préparation"], ["perdu", "Perdus"], ["tous", "Tous"]]
-        .map(([k, l]) => `<span class="chip${filt === k ? " on" : ""}" data-f="${k}">${l}${["contact", "devis", "accepte", "preparation", "perdu"].includes(k) ? " · " + n(k) : ""}</span>`).join("")}</div>
-      <div class="list">${sel.length ? sel.map(e => { const dt = e.d ? new Date(e.d + "T12:00") : null;
-        return `<a class="ev" href="?g=${encodeURIComponent(e.id)}"><div class="d">${dt ? `<b>${dt.getDate()}</b>${dt.toLocaleDateString("fr-FR", { month: "short", year: "numeric" })}` : "—"}</div>
-          <div class="t"><b>${esc(e.t)}</b><small>${esc([e.type, e.fiche ? "" : "album sans fiche"].filter(Boolean).join(" · "))}</small></div>${e.sx ? `<span class="st" style="background:var(--warnbg);color:var(--warn)" title="Notes secrètes à faire">🔒 ${e.sx}</span>` : ""}<span class="st ${e.s}">${esc(SL[e.s] || e.s)}</span></a>`; }).join("")
+      <div class="filt">${[["actifs", "Non terminés"], ["cours", "En cours"], ["avenir", "À venir"], ["termine", "Terminés"], ["perdu", "Perdus"], ["tous", "Tous"]]
+        .map(([k, l]) => `<span class="chip${filt === k ? " on" : ""}" data-f="${k}">${l} · ${n(k)}</span>`).join("")}</div>
+      ${filt === "avenir" || filt === "actifs" ? `<div class="stl">Suivi du devis</div><div class="filt">${[["", "Tout"], ["contact", "Contact"], ["devis", "Devis"], ["accepte", "Acceptés"], ["preparation", "En préparation"]]
+        .map(([k, l]) => `<span class="chip${suivi === k ? " on" : ""}" data-sv="${k}">${l}${k ? " · " + evs.filter(e => dans(e, filt) && e.s === k).length : ""}</span>`).join("")}</div>` : ""}
+      <div class="list">${groupes.length ? groupes.map(([l, L]) => (groupes.length > 1 ? `<div class="grp">${l} · ${L.length}</div>` : "") + L.map(ligne).join("")).join("")
         : '<p class="sub" style="padding:16px;margin:0">Aucun événement ici.</p>'}</div>`;
-    app.querySelectorAll("[data-f]").forEach(c => c.onclick = () => { filt = c.dataset.f; draw(); });
-    $("pas").onchange = e => { store.set("esp_passes", e.target.checked ? "1" : ""); draw(); };
+    app.querySelectorAll("[data-f]").forEach(c => c.onclick = () => { filt = c.dataset.f; suivi = ""; draw(); });
+    app.querySelectorAll("[data-sv]").forEach(c => c.onclick = () => { suivi = c.dataset.sv; draw(); });
+    app.querySelectorAll("[data-av]").forEach(b => b.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); const e = evs.find(x => x.id === b.dataset.av), deja = document.querySelector(".avm");
+      if(deja){ deja.remove(); if(deja.dataset.de === e.id) return; }
+      const m = document.createElement("div"), r = b.getBoundingClientRect(); m.className = "avm"; m.dataset.de = e.id;
+      m.style.top = r.bottom + scrollY + 4 + "px"; m.style.right = document.documentElement.clientWidth - r.right + "px";
+      m.innerHTML = avChoix(e.d).map(k => `<button type="button" class="btn sm" data-v="${k}" style="text-align:left">${AV[k]}${avE(e) === k ? " ✓" : ""}</button>`).join("");
+      document.body.appendChild(m); setTimeout(() => document.addEventListener("click", () => m.remove(), { once: true }), 0);
+      m.onclick = x => { const c = x.target.closest("[data-v]"); if(!c || c.dataset.v === avE(e)) return; const avant = e.av; e.av = avCode(e.d, c.dataset.v); draw();
+        avSave(ADMIN, e.id, e.av).then(() => toast("Statut : " + AV[avE(e)])).catch(err => { e.av = avant; if($("nv")) draw(); toast("Statut non enregistré (" + err.message + ")"); }); }; });
     $("tri").onclick = () => { store.set("esp_tri", asc ? "desc" : "asc"); draw(); };
     $("nv").onclick = newClient; $("pbu").onclick = () => PBVERROU.unique({ pw: ADMIN, call, esc, toast });
     $("urgg").onclick = () => URG.reglage({ app, pw: ADMIN, call, toast, back: () => { app.onclick = null; showDash(evs); scrollTo(0, 0); } }, null);
@@ -273,7 +295,7 @@ function showEspace(j, pw){
   app.innerHTML = `
     <p class="sub" style="margin:0 0 2px">${esc(f.type || "")}${f.date ? " · " + esc(fdate(f.date)) : ""}</p>
     <h1>${esc(f.titre || "Votre événement")}</h1>
-    ${admin ? `<div class="steps priv-in" id="steps" title="Visible par toi seul">${STATUTS.map(([k, l]) => `<button type="button" data-s="${k}" class="${k}">${l}</button>`).join("")}</div>` : `<p class="sub">Bienvenue ! Ici, vous me transmettez tout pour préparer votre événement, à votre rythme : tout s'enregistre au fur et à mesure.</p>`}
+    ${admin ? `<div class="stl">Statut de l'événement</div><div class="steps avs priv-in" id="avs" title="Visible par toi seul"></div><div class="stl">Suivi du devis</div><div class="steps priv-in" id="steps" title="Visible par toi seul">${STATUTS.map(([k, l]) => `<button type="button" data-s="${k}" class="${k}">${l}</button>`).join("")}</div>` : `<p class="sub">Bienvenue ! Ici, vous me transmettez tout pour préparer votre événement, à votre rythme : tout s'enregistre au fur et à mesure.</p>`}
     ${admin ? `<details class="card priv" id="adm"${nouveau ? " open" : ""}><summary style="cursor:pointer"><b style="font-weight:400">⚙️ Codes et accès</b> <small style="color:var(--soft)">· code client <b id="admcode" style="color:var(--ink);letter-spacing:.05em">${esc(j.code || "—")}</b></small></summary>
       ${nouveau ? '<p style="margin:10px 0 0;color:var(--ok)">✓ Espace créé. Montrez-le au client, puis envoyez-lui son lien et son code.</p>' : ""}
       <small style="display:block;color:var(--soft);margin:10px 0 6px">Envoyer au client son lien et son code :</small>
@@ -345,6 +367,10 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     $("steps").querySelectorAll("button").forEach((b, k) => { b.classList.toggle("cur", b.dataset.s === statut); b.classList.toggle("done", statut !== "perdu" && k < i && b.dataset.s !== "perdu"); }); };
   drawSteps();
   if(admin){
+    const drawAv = () => { if($("avs")) $("avs").innerHTML = avChoix(f.date).map(k => `<button type="button" data-v="${k}" class="${avDe(f.date, j.av) === k ? "cur" : ""}">${AV[k]}</button>`).join(""); };
+    drawAv(); $("avs").maj = drawAv;
+    $("avs").onclick = e => { const b = e.target.closest("[data-v]"); if(!b || b.dataset.v === avDe(f.date, j.av)) return; const avant = j.av; j.av = avCode(f.date, b.dataset.v); drawAv();
+      avSave(pw, G, j.av).then(() => toast("Statut : " + AV[avDe(f.date, j.av)])).catch(err => { j.av = avant; drawAv(); toast("Statut non enregistré (" + err.message + ")"); }); };
     $("steps").onclick = e => { const b = e.target.closest("button"); if(!b || b.dataset.s === statut) return;
       const note = b.dataset.s === "perdu" ? (prompt("Raison (prix, date déjà prise…) :") || "") : "";
       const avant = statut; statut = b.dataset.s; drawSteps(); addHist({ le: "à l'instant", par: "Alexis", champ: "statut", avant, apres: statut + (note ? " — " + note : "") });
@@ -398,7 +424,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     t === "area" ? `<textarea id="c_${k}">${esc(f[k] || "")}</textarea>` :
     t === "multi" ? `<div class="chips" id="c_${k}">${PRESTA.concat(OPTIONS.normPresta(f[k]).filter(x => !PRESTA.includes(x))).map(p => `<label class="chip${OPTIONS.normPresta(f[k]).includes(p) ? " on" : ""}"><input type="checkbox" value="${esc(p)}"${OPTIONS.normPresta(f[k]).includes(p) ? " checked" : ""}> ${esc(p)}${PRIX[p] ? ` <small style="color:var(--soft)">${PRIX[p]}</small>` : ""}</label>`).join("")}</div>` :
     `<input id="c_${k}" type="${t || "text"}" value="${esc(f[k] || "")}">`)).join("");
-  const save = (k, v) => { const avant = f[k]; if(JSON.stringify(avant == null ? "" : avant) === JSON.stringify(v)) return; f[k] = v; $("sv").textContent = "enregistrement…";
+  const save = (k, v) => { const avant = f[k]; if(JSON.stringify(avant == null ? "" : avant) === JSON.stringify(v)) return; f[k] = v; if(k === "date" && $("avs")) $("avs").maj(); $("sv").textContent = "enregistrement…";
     addHist({ le: "à l'instant", par: admin ? "Alexis" : "Vous", champ: k, avant, apres: v });
     call({ action: "espput", album: G, pw, champs: { [k]: v }, who: f.prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error); $("sv").textContent = "✓ enregistré"; setTimeout(() => $("sv").textContent = "", 2000); })
       .catch(err => { $("sv").textContent = ""; toast("Non enregistré (" + err.message + "). Réessayez."); f[k] = avant; }); };
