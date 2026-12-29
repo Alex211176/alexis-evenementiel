@@ -22,8 +22,9 @@ function imprimable(p){
   const [w, h] = A.dims(p); return !(w && h) || Math.max(w, h) / Math.min(w, h) <= 2.5;
 }
 /* effet du 4x6 sur la photo : le pilote remplit la feuille (3:2) ; un carré sort entier avec du blanc (impression.py) */
-function coupe(p){
+function coupe(p, bord){
   const [w, h] = p ? A.dims(p) : [3, 2], r = Math.max(w, h) / Math.min(w, h); if(!isFinite(r)) return "";
+  if(bord) return r > 1.46 && r < 1.65 ? "bord blanc de 5 mm" : "photo entière, bord blanc";
   if(r < 1.053) return "photo entière, bords blancs";
   const c = Math.round((1 - Math.min(r, R46) / Math.max(r, R46)) * 100);
   return c <= 2 ? "photo entière" : `bords coupés (${c} % ${r > R46 ? "de la longueur" : "de la largeur"})`;
@@ -55,13 +56,13 @@ function pose(L){   // L = [{ p, bw, n }] ou lignes existantes { l, n }
   maj(); clearTimeout(minut); minut = setTimeout(() => vide().catch(() => {}), 700);
 }
 async function vide(muet){
-  clearTimeout(minut); if(T.vol) await T.vol.catch(() => {}); if(!ATT.size && T.mot === undefined) return;
-  const l = [...ATT.values()], mot = T.mot; ATT.clear(); T.mot = undefined;
-  T.vol = A.boSend(Object.assign({ action: "tirput", l }, mot === undefined ? {} : { mot }));
-  try{ const j = await T.vol; T.vol = null; if(!ATT.size && T.mot === undefined && T.d){ prend(j); maj(); } }
-  catch(e){ T.vol = null; const f = l.length || mot !== undefined; try{ await charge(); }catch(x){} maj(); if(f && !muet) alert("Le panier n'a pas pu être enregistré (" + A.boErr(e) + "). Vérifiez-le avant de l'envoyer."); throw e; }
+  clearTimeout(minut); if(T.vol) await T.vol.catch(() => {}); if(!ATT.size && T.mot === undefined && T.bord === undefined) return;
+  const l = [...ATT.values()], mot = T.mot, bord = T.bord; ATT.clear(); T.mot = T.bord = undefined;
+  T.vol = A.boSend(Object.assign({ action: "tirput", l }, mot === undefined ? {} : { mot }, bord === undefined ? {} : { bord }));
+  try{ const j = await T.vol; T.vol = null; if(!ATT.size && T.mot === undefined && T.bord === undefined && T.d){ prend(j); maj(); } }
+  catch(e){ T.vol = null; const f = l.length || mot !== undefined || bord !== undefined; try{ await charge(); }catch(x){} maj(); if(f && !muet) alert("Le panier n'a pas pu être enregistré (" + A.boErr(e) + "). Vérifiez-le avant de l'envoyer."); throw e; }
 }
-addEventListener("pagehide", () => { if((ATT.size || T.mot !== undefined) && BO.pw) vide().catch(() => {}); });
+addEventListener("pagehide", () => { if((ATT.size || T.mot !== undefined || T.bord !== undefined) && BO.pw) vide().catch(() => {}); });
 
 /* ---------- boutons ---------- */
 const css = document.createElement("style"); css.textContent = `
@@ -74,6 +75,9 @@ const css = document.createElement("style"); css.textContent = `
 #tirm .tl img{width:64px;height:64px;object-fit:contain;background:rgba(128,128,128,.12);border-radius:6px;flex:none}
 #tirm .tl img.nb{filter:grayscale(1)}
 #tirm .tl>div{flex:1;min-width:0;font-size:15px}#tirm small{display:block;color:var(--soft);font-size:13px;line-height:1.35}
+#tirm .tl .im{width:66px;height:66px;flex:none;display:grid;place-items:center}
+#tirm .tl img.bd{box-sizing:border-box;height:auto;max-height:64px;width:auto;max-width:64px;padding:4px;background:#fff;border-radius:1px;box-shadow:0 0 0 1px rgba(0,0,0,.18),0 1px 4px rgba(0,0,0,.2)}
+#tirm .ck{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}#tirm .ck input{width:20px;height:20px;flex:none}
 #tirm .pm{display:flex;align-items:center;gap:4px}#tirm .pm b{min-width:24px;text-align:center}
 #tirm .pm button{width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:none;color:inherit;font:500 20px/1 system-ui;cursor:pointer}
 #tirm textarea{font:inherit;font-size:16px;width:100%;box-sizing:border-box;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:none;color:inherit;resize:vertical}
@@ -108,7 +112,7 @@ function relie(f){ const de = k => T.d.panier.l.find(x => cle(x.id, x.bw) === k)
   f.querySelectorAll("[data-m],[data-p]").forEach(b => b.onclick = () => { const l = de(b.dataset.m || b.dataset.p); if(l) change(l, b.dataset.p ? 1 : -1); });
   f.querySelectorAll("[data-x]").forEach(b => b.onclick = ferme); }
 function choix(p, bw){ const f = fenetre(); T.vue = () => { const l = ligne(p.id, bw); if(!l) return ferme();
-    f.innerHTML = `<h3>Mes tirages</h3><div class="tl"><img alt="" class="${bw ? "nb" : ""}" src="${esc(A.thumb(p.id, 300))}"><div>4x6 (10x15 cm)<small>${coupe(p)}</small></div>${pm(cle(p.id, bw), l.n)}</div><div class="row"><button type="button" class="btn" data-t>Voir le panier</button><button type="button" class="btn" data-x>Fermer</button></div>`;
+    f.innerHTML = `<h3>Mes tirages</h3><div class="tl"><img alt="" class="${bw ? "nb" : ""}" src="${esc(A.thumb(p.id, 300))}"><div>4x6 (10x15 cm)<small>${coupe(p, T.d.panier.bord)}</small></div>${pm(cle(p.id, bw), l.n)}</div><div class="row"><button type="button" class="btn" data-t>Voir le panier</button><button type="button" class="btn" data-x>Fermer</button></div>`;
     relie(f); f.querySelector("[data-t]").onclick = ouvre; }; dessine(); }
 function dessine(){ if(!T.vue || !T.d) return; const li = T.m.querySelector(".li"), y = li ? li.scrollTop : 0; T.vue(); const l2 = T.m && T.m.querySelector(".li"); if(l2) l2.scrollTop = y; }
 function ouvre(){
@@ -116,18 +120,19 @@ function ouvre(){
   const relit = () => { if(!T.envoi) charge().then(() => { if(T.m && T.m.firstChild === f && !f.contains(document.activeElement && document.activeElement.closest("textarea"))) maj(); }).catch(() => {}); };
   relit(); T.veille = setInterval(() => { if(T.d && T.d.cmd.some(c => c.st === "impression") && !document.hidden) relit(); }, 8000);
 }
-function rangee(l, droite, plus){ const p = photo(l); return `<div class="tl"><img alt="" loading="lazy" class="${l.bw ? "nb" : ""}" ${p ? `src="${esc(A.thumb(p.id, 300))}"` : ""}><div>4x6<small>${p ? coupe(p) : "photo retirée de l'album"}${l.bw ? " · noir et blanc" : ""}</small>${plus || ""}</div>${droite}</div>`; }
+function rangee(l, droite, plus, bord){ const p = photo(l); return `<div class="tl"><span class="im"><img alt="" loading="lazy" class="${l.bw ? "nb" : ""}${bord ? " bd" : ""}" ${p ? `src="${esc(A.thumb(p.id, 300))}"` : ""}></span><div>4x6<small>${p ? coupe(p, bord) : "photo retirée de l'album"}${l.bw ? " · noir et blanc" : ""}</small>${plus || ""}</div>${droite}</div>`; }
 
 function vueClient(f){
   const L = T.d.panier.l, n = nbL(L), ta = f.querySelector("textarea"), mot = ta ? ta.value : T.d.panier.mot;
   const b = A.bestSet(), bo = b ? b.photos.filter(imprimable).map(p => ({ p, bw: BO.bw.has(p.id) && !A.CP.has(p.id), n: 1 })).filter(x => !ligne(x.p.id, x.bw)) : [], place = T.d.max - n;
   f.innerHTML = `<h3>Mes tirages</h3>
-    ${L.length ? `<div class="li">${L.map(l => rangee(l, pm(cle(l.id, l.bw), l.n))).join("")}</div>` : `<p>Touchez ${ICO} sur une photo pour l'ajouter. Alexis imprime votre commande et vous la remet.</p>`}
+    ${L.length ? `<div class="li">${L.map(l => rangee(l, pm(cle(l.id, l.bw), l.n), "", T.d.panier.bord)).join("")}</div>` : `<p>Touchez ${ICO} sur une photo pour l'ajouter. Alexis imprime votre commande et vous la remet.</p>`}
     ${bo.length ? `<button type="button" class="btn" data-bo ${bo.length > place ? "disabled" : ""}>＋ Tout le Best of (${bo.length} photo${s_(bo.length)})</button>${bo.length > place ? `<p>Le Best of dépasse la limite de ${T.d.max} tirages par commande.</p>` : ""}` : ""}
-    ${L.length ? `<p>${n} tirage${s_(n)} 4x6 (10x15 cm)</p><textarea rows="2" maxlength="600" placeholder="Un mot pour Alexis" aria-label="Un mot pour Alexis"></textarea><button type="button" class="btn go" data-go>Envoyer à Alexis</button>` : ""}
-    ${T.d.cmd.length ? `<b>Vos commandes</b>${T.d.cmd.slice().reverse().map(c => `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b><small>${c.nb} tirage${s_(c.nb)} · ${date(c.le)}</small></div></div>`).join("")}` : ""}
+    ${L.length ? `<p>${n} tirage${s_(n)} 4x6 (10x15 cm)</p><label class="ck"><input type="checkbox" data-b ${T.d.panier.bord ? "checked" : ""}> <span>Bord blanc autour des photos<small>Style tirage d'art, pour toute la commande</small></span></label><textarea rows="2" maxlength="600" placeholder="Un mot pour Alexis" aria-label="Un mot pour Alexis"></textarea><button type="button" class="btn go" data-go>Envoyer à Alexis</button>` : ""}
+    ${T.d.cmd.length ? `<b>Vos commandes</b>${T.d.cmd.slice().reverse().map(c => `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b><small>${c.nb} tirage${s_(c.nb)}${c.bord ? " · bord blanc" : ""} · ${date(c.le)}</small></div></div>`).join("")}` : ""}
     <div class="row"><button type="button" class="btn" data-x>Fermer</button></div>`;
   relie(f); const t2 = f.querySelector("textarea"); if(t2){ t2.value = mot; t2.onchange = () => { T.d.panier.mot = T.mot = t2.value; vide().catch(() => {}); }; }
+  const bd = f.querySelector("[data-b]"); if(bd) bd.onchange = () => { T.d.panier.bord = T.bord = bd.checked; maj(); vide().catch(() => {}); };
   const bb = f.querySelector("[data-bo]"); if(bb) bb.onclick = () => pose(bo);
   const go = f.querySelector("[data-go]"); if(go) go.onclick = async () => {
     const m = t2.value; if(!confirm(`Envoyer ${n} tirage${s_(n)} à Alexis ?`)) return;
@@ -136,16 +141,17 @@ function vueClient(f){
     catch(e){ T.envoi = false; const c = e.message === "panier changé"; try{ await charge(); }catch(x){} maj(); alert(c ? "Le panier a changé entre-temps, peut-être depuis un autre téléphone. Vérifiez-le puis renvoyez-le." : "La commande n'est peut-être pas partie (" + A.boErr(e) + "). Regardez la liste de vos commandes avant de la renvoyer."); } };
 }
 const date = le => { const m = /^(\d+)-(\d+)-(\d+) (\d+)h(\d+)/.exec(le || ""); return m ? `${m[3]}/${m[2]} à ${m[4]}h${m[5]}` : ""; };
-const macTxt = () => { const m = T.d.mac; return !m || m.s > 60 ? "⚠️ Le programme d'impression du Mac ne répond pas. Les tirages attendront qu'il soit ouvert." : esc(m.etat); };
+const macTxt = () => { const m = T.d.mac; return !m || m.s > 60 ? "⚠️ Le programme d'impression du Mac ne répond pas. Les tirages attendront qu'il soit ouvert." : esc(m.etat) + (!m.bord && T.d.cmd.some(c => c.bord && /envoyee|impression/.test(c.st)) ? "<br>⚠️ Le programme du Mac doit être mis à jour pour le bord blanc : ces tirages l'attendront." : ""); };
 function vueAlexis(f){
   const C = T.d.cmd.slice().reverse(), S = { ok: "✓ imprimée", file: "🖨 en file", absente: "⚠️ photo introuvable", annulee: "✕ retirée de la file" };
   const ouvertes = new Set([...f.querySelectorAll("details[open]")].map(d => d.dataset.no));
   f.innerHTML = `<h3>Commandes de tirages</h3>${C.length ? `<p>${macTxt()}</p>` : "<p>Aucune commande pour l'instant.</p>"}
     ${C.map(c => { const ok = nbL(c.l.filter(l => l.s === "ok")), nbw = c.l.filter(l => l.bw).length;
-      return `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b>${c.st === "impression" ? ` ${ok}/${c.nb}` : ""}<small>${esc(c.par)} · ${date(c.le)} · ${c.nb} tirage${s_(c.nb)} 4x6</small></div>
+      return `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b>${c.st === "impression" ? ` ${ok}/${c.nb}` : ""}<small>${esc(c.par)} · ${date(c.le)} · ${c.nb} tirage${s_(c.nb)} 4x6${c.bord ? " · bord blanc" : ""}</small></div>
       ${c.mot ? `<p>« ${esc(c.mot)} »</p>` : ""}
-      <details data-no="${c.no}" ${ouvertes.has(String(c.no)) ? "open" : ""}><summary>Voir les photos</summary><div class="li">${c.l.map(l => rangee(l, `<b>× ${l.n}</b>`, l.s ? `<small>${S[l.s]}</small>` : "")).join("")}</div></details>
+      <details data-no="${c.no}" ${ouvertes.has(String(c.no)) ? "open" : ""}><summary>Voir les photos</summary><div class="li">${c.l.map(l => rangee(l, `<b>× ${l.n}</b>`, l.s ? `<small>${S[l.s]}</small>` : "", c.bord)).join("")}</div></details>
       ${nbw && c.st !== "annulee" ? `<small>${nbw} photo${s_(nbw)} en noir et blanc : la version N&amp;B sera créée dans l'album avant l'impression.</small>` : ""}
+      ${c.st === "envoyee" ? `<label class="ck"><input type="checkbox" data-bc="${c.no}" ${c.bord ? "checked" : ""}> <span>Bord blanc autour des photos</span></label>` : ""}
       <div class="row" style="justify-content:flex-start">
       ${c.st === "envoyee" || (c.st === "imprimee" && c.l.some(l => l.s !== "ok")) ? `<button type="button" class="btn go" data-a="impression" data-no="${c.no}">🖨 ${c.l.some(l => l.s) ? "Reprendre l'impression" : `Imprimer toute la commande (${c.nb})`}</button>` : ""}
       ${c.st === "impression" ? `<button type="button" class="btn" data-a="envoyee" data-no="${c.no}">⏸ Arrêter</button>` : ""}
@@ -153,6 +159,9 @@ function vueAlexis(f){
       ${c.st === "envoyee" ? `<button type="button" class="btn" data-a="annulee" data-no="${c.no}">Annuler</button>` : ""}</div></div>`; }).join("")}
     <div class="row">${C.length || T.d.panier.l.length ? '<button type="button" class="btn" data-z>🗑 Tout remettre à zéro</button>' : ""}<button type="button" class="btn" data-x>Fermer</button></div>`;
   const z = f.querySelector("[data-z]"); if(z) z.onclick = () => raz(z);
+  f.querySelectorAll("[data-bc]").forEach(i => i.onchange = async () => { i.disabled = true; T.envoi = true;
+    try{ prend(await A.boSend({ action: "tirbord", no: +i.dataset.bc, on: i.checked })); }catch(e){ alert("Impossible (" + A.boErr(e) + ")."); try{ T.envoi = false; await charge(); }catch(x){} }
+    T.envoi = false; maj(); });
   relie(f); f.querySelectorAll("[data-a]").forEach(b => b.onclick = () => etape(T.d.cmd.find(c => c.no === +b.dataset.no), b.dataset.a, b));
 }
 /* 🗑 repartir à vide après un essai : commandes et panier en cours ; refusé côté service si quelque chose est arrivé depuis l'affichage */

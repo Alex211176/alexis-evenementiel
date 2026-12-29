@@ -34,6 +34,11 @@ Le format est reconnu tout seul (photobooth, galerie, télécommande et dossier 
 - bande 2×6 : deux bandes identiques côte à côte sur une feuille 10×15, coupées par la DNP (`Cutter=2Inch`, pour ce tirage seulement).
   Le nombre demandé est un nombre de bandes : 1 ou 2 = une feuille, 3 ou 4 = deux feuilles ;
 - carré : entier au milieu de la feuille, avec du blanc en haut et en bas.
+
+## Bord blanc (commandes de la galerie)
+Option de la commande, cochée par les clients ou par Alexis : 5 mm de blanc autour de la photo. Essai papier :
+`python3 impression.py --essai photo.jpg --bord`. Un programme pas à jour ne reçoit pas ces tirages, ils attendent en file.
+
 Sans Internet : dans le photobooth de l'iPhone, « 📥 Garder » → AirDrop vers le Mac, puis glisser la photo dans « À imprimer ».
 Quand Internet revient, l'iPhone envoie tout seul les photos en attente (page ouverte) ; celles déjà sorties par le dossier ne sont pas réimprimées.
 

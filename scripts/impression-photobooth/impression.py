@@ -9,6 +9,7 @@ Il garde aussi une copie locale de toutes les photos photobooth des albums où l
 
 Lancement : double-clic sur « Impression photobooth.command » (ou python3 impression.py).
 Options : --config (refaire le réglage), --essai photo.jpg (imprimer un fichier local pour tester),
+          --bord (avec --essai : tirage avec 5 mm de blanc autour, comme l'option de la galerie),
           --retourner (tirages tête en bas : la photo est tournée de 180°, réglage gardé ; --retourner non pour annuler).
 Python 3 seul, aucune bibliothèque à installer.
 """
@@ -188,10 +189,14 @@ def coupe_bandes(q):
     return [], page
 
 
-def planche(fichier, page=(288, 432)):
+BORD = 14.2   # bord blanc des tirages d'art : 5 mm, en points
+
+
+def planche(fichier, page=(288, 432), bord=False):
     """Bande 2x6 : feuille 10x15 avec deux bandes identiques côte à côte. Carré : entier au milieu de la feuille
     (le pilote DNP remplit le 10x15 et couperait les bords). Renvoie (PDF, bande ?), ou None pour un 10x15 ordinaire.
     page : taille de la page du pilote en points (couchée ou debout) ; ce qui dépasse 4x6 pouces tombe hors du papier.
+    bord : photo ordinaire ou carrée avec 5 mm de blanc autour (bouts à peine coupés en 3:2, photo entière pour les autres formats).
     Le JPEG est posé tel quel dans un PDF, sans perte et sans bibliothèque."""
     b = Path(fichier).read_bytes(); t = taille_jpeg(b)
     if not t or not t[1] or t[2] not in (1, 3):
@@ -209,6 +214,14 @@ def planche(fichier, page=(288, 432)):
             zone = f"0 {m:.3f} {G:.3f} {P / 2:.3f}" if couchee else f"{m:.3f} 0 {P / 2:.3f} {G:.3f}"
             pose = f"0 {large:.3f} {-haut:.3f} 0 {y + haut:.3f} {x:.3f}" if couchee else f"{large:.3f} 0 0 {haut:.3f} {x:.3f} {y:.3f}"
             dessin += f"q {zone} re W n {pose} cm /P Do Q\n"
+    elif bord:
+        tourne = (l > h) != couchee and l != h   # photo debout sur page couchée (ou l'inverse) : tournée d'un quart de tour
+        W, H = (h, l) if tourne else (l, h)
+        bw, bh = (432 - 2 * BORD, 288 - 2 * BORD) if couchee else (288 - 2 * BORD, 432 - 2 * BORD)
+        petit, grand = sorted((bw / W, bh / H)); z = grand if grand / petit < 1.06 else petit
+        w, g = W * z, H * z; vw, vh = min(w, bw), min(g, bh); x, y = (page[0] - w) / 2, (page[1] - g) / 2
+        pose = f"0 {g:.3f} {-w:.3f} 0 {x + w:.3f} {y:.3f}" if tourne else f"{w:.3f} 0 0 {g:.3f} {x:.3f} {y:.3f}"
+        dessin = f"q {(page[0] - vw) / 2:.3f} {(page[1] - vh) / 2:.3f} {vw:.3f} {vh:.3f} re W n {pose} cm /P Do Q\n"
     elif .95 < r < 1.05:   # carré : 4 pouces de côté, centré
         z = 288 / max(l, h); w, g = l * z, h * z
         dessin = f"q {w:.3f} 0 0 {g:.3f} {(page[0] - w) / 2:.3f} {(page[1] - g) / 2:.3f} cm /P Do Q\n"
@@ -229,7 +242,18 @@ def planche(fichier, page=(288, 432)):
     return d, bande
 
 
-def imprimer(c, fichier, n, q=None):
+def en_jpeg(fichier):
+    """PNG → JPEG : la mise en planche ne sait poser que du JPEG."""
+    import shutil
+    if Path(fichier).read_bytes()[:2] == b"\xff\xd8":
+        return fichier
+    t = Path(str(fichier) + ".conv.jpg")
+    cmd = ["sips", "-s", "format", "jpeg", str(fichier), "--out", str(t)] if shutil.which("sips") else ["convert", str(fichier) + "[0]", "-quality", "95", str(t)]
+    subprocess.run(cmd, capture_output=True)
+    return t if t.exists() else fichier
+
+
+def imprimer(c, fichier, n, q=None, bord=False):
     if c.get("retourner"):   # sur la borne Raspberry, la DS620 sortait le 10x15 tête en bas : on tourne la photo de 180°
         t = Path(str(fichier) + ".180.jpg")
         import shutil
@@ -244,7 +268,9 @@ def imprimer(c, fichier, n, q=None):
         raise RuntimeError("aucune DNP sur ce Mac")
     n, opts, coupe = max(1, int(n)), list(c.get("options", [])), []
     try:
-        coupe, page = coupe_bandes(q); pl = planche(fichier, page)
+        if bord:
+            fichier = en_jpeg(fichier)
+        coupe, page = coupe_bandes(q); pl = planche(fichier, page, bord)
     except Exception as e:   # au pire, la photo part telle quelle
         dit(f"⚠️ mise en planche impossible ({e})"); pl = None
     if pl:
@@ -400,7 +426,7 @@ def boucle(c):
         except Exception as e:
             dit(f"⚠️ dossier À imprimer : {e}")
         try:
-            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"]}, delai=20)
+            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"], "bord": 1}, delai=20)
         except Exception as e:
             dit(f"⚠️ {e} (nouvel essai dans 3 s ; le dossier « À imprimer » marche sans Internet)"); time.sleep(3); continue
         if not r.get("ok"):
@@ -424,7 +450,7 @@ def boucle(c):
                 if deja and deja != "file" and not str(j.get("who") or "").endswith("(galerie)"):
                     dit(f"✓ {j.get('who') or ''} : déjà sortie par le dossier À imprimer, pas de 2e tirage")
                 else:
-                    imprimer(c, p, j["n"], q)
+                    imprimer(c, p, j["n"], q, bool(j.get("b")))
                     dit(f"🖨 {j['n']} tirage(s) · {j.get('who') or ''}{depuis(NOMS.get(j['id']))}")
                 if k:
                     fait[k] = "file"   # une nouvelle demande pour la même photo sortira normalement
@@ -443,7 +469,7 @@ if __name__ == "__main__":
         ecrire_json(CONF, CONFIG); print("Retourner les tirages :", "oui" if CONFIG["retourner"] else "non")
     if "--essai" in sys.argv:
         f = sys.argv[sys.argv.index("--essai") + 1]
-        print(imprimer(CONFIG, f, 1)); sys.exit(0)
+        print(imprimer(CONFIG, f, 1, bord="--bord" in sys.argv)); sys.exit(0)
     threading.Thread(target=copies_locales, daemon=True).start()
     while True:
         try:
