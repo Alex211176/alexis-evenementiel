@@ -9,6 +9,8 @@ const T = { d: null, role: null, m: null, tour: 0, envoi: false };
 const esc = A.escD, s_ = n => n > 1 ? "s" : "";
 const cle = (id, bw) => id + (bw ? "|bw" : "");
 const client = () => BO.role === "couple", admin = () => BO.role === "admin";
+/* chariot dessiné : l'emoji 🛒 est gris foncé sur iPhone, illisible sur une photo ou un bouton sombre */
+const ICO = '<svg viewBox="0 0 24 24" width="1.35em" height="1.35em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;vertical-align:-.3em"><path d="M2 3h3l2.6 12.2h11L21 7H6"/><circle cx="9" cy="20" r="1.4" fill="currentColor"/><circle cx="17" cy="20" r="1.4" fill="currentColor"/></svg>';
 const nbL = l => l.reduce((a, x) => a + x.n, 0);
 const ETAT = { envoyee: "Envoyée", impression: "En cours d'impression", imprimee: "Imprimée", remise: "Remise", annulee: "Annulée" };
 
@@ -63,8 +65,9 @@ addEventListener("pagehide", () => { if((ATT.size || T.mot !== undefined) && BO.
 
 /* ---------- boutons ---------- */
 const css = document.createElement("style"); css.textContent = `
-.tirb{position:absolute;right:6px;bottom:6px;min-width:38px;height:38px;padding:0 9px;border:0;border-radius:99px;background:rgba(0,0,0,.45);color:#fff;font:600 14px/1 Jost,system-ui;cursor:pointer;z-index:2}
-.tirb.on{background:#f2c14e;color:#111}
+.tirb{position:absolute;right:6px;bottom:6px;z-index:2;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;height:44px;padding:0 11px;border:0;border-radius:22px;background:rgba(255,255,255,.95);color:#1b1f1d;font:600 16px/1 Jost,system-ui;box-shadow:0 1px 6px rgba(0,0,0,.45);cursor:pointer}
+.tirb b{font-weight:600}.tirb.on{background:#f2c14e;color:#1b1b1b}
+
 #tirf{position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:45;border:0;border-radius:99px;min-height:48px;padding:0 18px;background:#1b1d1c;color:#fff;font:600 16px/1 Jost,system-ui;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #tirm{z-index:100001}#tirm form{width:min(560px,100%)}
 #tirm .tl{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
@@ -80,15 +83,15 @@ document.head.appendChild(css);
 function bouton(p, bw){
   if(!ouvert() || !imprimable(p)) return null;
   const b = document.createElement("button"); b.type = "button"; b.className = "tirb";
-  b._maj = () => { const n = nb(p, bw); b.classList.toggle("on", !!n); b.textContent = "🛒" + (n ? " " + n : ""); b.title = n ? `${n} tirage${s_(n)} au panier : toucher pour changer` : "Ajouter au panier d'impression"; b.setAttribute("aria-label", b.title); };
+  b._maj = () => { const n = nb(p, bw); b.classList.toggle("on", !!n); b.innerHTML = ICO + `<b>${n || "+"}</b>`; b.title = n ? `${n} tirage${s_(n)} au panier : toucher pour changer` : "Ajouter au panier d'impression"; b.setAttribute("aria-label", b.title); };
   b.onclick = e => { e.stopPropagation(); touche(p, bw); }; b._maj(); return b;
 }
 function touche(p, bw){ if(nb(p, bw)) return choix(p, bw); if(nbL(T.d.panier.l) >= T.d.max) return alert(`Une commande contient ${T.d.max} tirages au plus.`); pose([{ p, bw, n: 1 }]); }
 function barre(){
   let b = document.getElementById("tirf"), t = "";
-  if(ouvert()){ const n = nbL(T.d.panier.l); t = n ? `🛒 ${n} tirage${s_(n)}` : "🛒 Mes tirages"; }
-  else if(admin() && T.d){ const n = T.d.cmd.filter(c => c.st === "envoyee").length, i = T.d.cmd.some(c => c.st === "impression"); t = n ? `🛒 ${n} commande${s_(n)}` : i ? "🖨 Commande en cours" : ""; }
-  if(!t){ if(b) b.remove(); } else { if(!b){ b = document.createElement("button"); b.id = "tirf"; b.type = "button"; b.onclick = ouvre; document.body.appendChild(b); } b.textContent = t; }
+  if(ouvert()){ const n = nbL(T.d.panier.l); t = ICO + (n ? ` ${n} tirage${s_(n)}` : " Mes tirages"); }
+  else if(admin() && T.d){ const n = T.d.cmd.filter(c => c.st === "envoyee").length, i = T.d.cmd.some(c => c.st === "impression"); t = n ? `${ICO} ${n} commande${s_(n)}` : i ? "🖨 Commande en cours" : ""; }
+  if(!t){ if(b) b.remove(); } else { if(!b){ b = document.createElement("button"); b.id = "tirf"; b.type = "button"; b.onclick = ouvre; document.body.appendChild(b); } b.innerHTML = t; }
   reglages();
 }
 function maj(){ barre(); document.querySelectorAll(".tirb").forEach(b => b._maj()); lb(); if(T.m) dessine(); }
@@ -119,7 +122,7 @@ function vueClient(f){
   const L = T.d.panier.l, n = nbL(L), ta = f.querySelector("textarea"), mot = ta ? ta.value : T.d.panier.mot;
   const b = A.bestSet(), bo = b ? b.photos.filter(imprimable).map(p => ({ p, bw: BO.bw.has(p.id) && !A.CP.has(p.id), n: 1 })).filter(x => !ligne(x.p.id, x.bw)) : [], place = T.d.max - n;
   f.innerHTML = `<h3>Mes tirages</h3>
-    ${L.length ? `<div class="li">${L.map(l => rangee(l, pm(cle(l.id, l.bw), l.n))).join("")}</div>` : `<p>Touchez 🛒 sous une photo pour l'ajouter. Alexis imprime votre commande et vous la remet.</p>`}
+    ${L.length ? `<div class="li">${L.map(l => rangee(l, pm(cle(l.id, l.bw), l.n))).join("")}</div>` : `<p>Touchez ${ICO} sur une photo pour l'ajouter. Alexis imprime votre commande et vous la remet.</p>`}
     ${bo.length ? `<button type="button" class="btn" data-bo ${bo.length > place ? "disabled" : ""}>＋ Tout le Best of (${bo.length} photo${s_(bo.length)})</button>${bo.length > place ? `<p>Le Best of dépasse la limite de ${T.d.max} tirages par commande.</p>` : ""}` : ""}
     ${L.length ? `<p>${n} tirage${s_(n)} 4x6 (10x15 cm)</p><textarea rows="2" maxlength="600" placeholder="Un mot pour Alexis" aria-label="Un mot pour Alexis"></textarea><button type="button" class="btn go" data-go>Envoyer à Alexis</button>` : ""}
     ${T.d.cmd.length ? `<b>Vos commandes</b>${T.d.cmd.slice().reverse().map(c => `<div class="cm"><div>Commande ${c.no} · <b>${ETAT[c.st]}</b><small>${c.nb} tirage${s_(c.nb)} · ${date(c.le)}</small></div></div>`).join("")}` : ""}
@@ -181,6 +184,6 @@ function reglages(){
     if(/iP(hone|ad|od)/.test(navigator.userAgent) && !(matchMedia("(display-mode: standalone)").matches || navigator.standalone)) return st("Sur iPhone : ajoute d'abord l'album à l'écran d'accueil, ouvre-le depuis son icône, puis touche 🔔.");
     st("…"); try{ if(!T.d.cle) throw new Error("clé OneSignal à enregistrer dans « Notifications du chat »"); await A.osTir(T.d.notif); try{ localStorage.setItem("tir_notif", "1"); }catch(e){} st("✓ Tu seras prévenu ici des commandes de tous tes albums."); }catch(e){ st("Impossible : " + (e.message || e)); } };
 }
-const TIR = window.TIR = { sync, bouton, ok: p => ouvert() && imprimable(p), nb, touche, lbUpd: null };
+const TIR = window.TIR = { ICO, sync, bouton, ok: p => ouvert() && imprimable(p), nb, touche, lbUpd: null };
 sync();
 })();

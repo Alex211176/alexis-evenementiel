@@ -1071,7 +1071,7 @@ async function openLb(i, list){
       html: '<span style="font:500 15px/1 Jost,system-ui;color:#fff;white-space:nowrap"></span>',
       onInit: (el, ps) => {
         const cur = () => { const d = ps.currSlide && ps.currSlide.data, p = d && d.fid && PH.get(d.fid); return p && TIR.ok(p) ? { p, bw: !!d.bw && !CP.has(d.fid) } : null; };
-        const upd = () => { const c = cur(); el.style.display = c ? "" : "none"; if(!c) return; const n = TIR.nb(c.p, c.bw); el.firstChild.textContent = "🛒" + (n ? " " + n : ""); el.style.width = "auto"; el.style.padding = "0 10px"; };
+        const upd = () => { const c = cur(); el.style.display = c ? "" : "none"; if(!c) return; const n = TIR.nb(c.p, c.bw); el.firstChild.innerHTML = TIR.ICO + " " + (n || "+"); el.firstChild.style.color = n ? "#f2c14e" : "#fff"; el.style.width = "auto"; el.style.padding = "0 10px"; };
         el.addEventListener("click", e => { e.stopPropagation(); const c = cur(); if(c) TIR.touche(c.p, c.bw); });
         ps.on("change", upd); TIR.lbUpd = upd; upd();
       }
@@ -2612,6 +2612,6 @@ start();
 }
 </script>
 <script src="template.js?v=3"></script>
-<script src="panier.js?v=1"></script>
+<script src="panier.js?v=2"></script>
 </body>
 </html>
