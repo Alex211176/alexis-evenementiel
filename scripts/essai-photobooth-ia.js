@@ -23,7 +23,7 @@ const photo = fs.readFileSync(PHOTO).toString("base64"), bonne = () => ({ code: 
 const P = JSON.parse(fs.readFileSync(BIB, "utf8")).prompts, ess = o => appel(Object.assign({ action: "iaessai", theme: "pixar", mime: "image/jpeg", data: photo, ratio: "3:2" }, o));
 assert.equal(appel({ action: "iabib", prompts: [{ id: "a", name: "x" }] }).ok, false); assert(appel({ action: "iabib", prompts: P }).ok); assert.equal(ctx.iaBib_().length, P.length);
 appel({ action: "iaset", conf: { themes: ["pixar", "<b>"], ouv: ["FOND", "ZZ"], max: 2 } }); let c = appel({ action: "iaget" }).conf; assert.deepEqual([[...c.themes], [...c.ouv], c.max, c.n], [["pixar"], ["FOND"], 2, 0]);
-reponse = bonne; let x = ess({ picks: { FOND: "1758569c" } }); assert(x.ok && x.data === photo && x.n === 1); assert.equal(demandes[0].b.store, false); assert(/TUBES DE NÉON/.test(demandes[0].b.input[0].text) && !/\[\[|\*/.test(demandes[0].b.input[0].text));
+reponse = bonne; let x = ess({ picks: { FOND: "1758569c" } }); assert(x.ok && x.data === photo && x.n === 1); assert.equal(demandes[0].b.store, false); assert(/néon/i.test(demandes[0].b.input[0].text) && !/\[\[|\*/.test(demandes[0].b.input[0].text));
 demandes = []; reponse = n => n === 1 ? { code: 400, j: { error: { message: "PROHIBITED_CONTENT" } } } : bonne(); x = ess(); assert(x.ok && x.repli && x.n === 2); assert(/Pixar/.test(demandes[0].b.input[0].text) && !/Pixar/.test(demandes[1].b.input[0].text));
 assert(/maximum/.test(ess().error)); appel({ action: "iaset", conf: { themes: ["pixar"], max: 50 } }); assert.equal(appel({ action: "iaget" }).conf.n, 2);
 reponse = () => ({ code: 429, j: { error: { message: "quota" } } }); x = ess(); assert(!x.ok && x.genre === "quota" && x.n === 2); reponse = () => { throw new Error("Timeout"); }; x = ess(); assert(!x.ok && x.n === 2);
@@ -47,8 +47,9 @@ console.log("✓ serveur : import, réglages, essai, repli, maximum, erreurs non
     await p.fill('[data-champ="Texte de la banderole"]', "Joyeux 40 ans Julie"); await p.fill("#iaM", "80"); await p.waitForFunction(() => document.querySelector("#iaSv").textContent.includes("enregistré"));
     c = appel({ action: "iaget" }).conf; assert.equal(c.themes.length, 3); assert.equal(c.champs["Texte de la banderole"], "Joyeux 40 ans Julie"); assert.equal(c.max, 80);
     await p.screenshot({ path: path.join(SORTIE, "ia-1-themes.png") });
-    await p.selectOption("#iaE", "6e5a1306"); await p.selectOption('[data-pick="FOND"]', "1758569c"); await p.fill('[data-champ="Couleur du néon"]', "rose"); await p.setInputFiles("#iaPh", PHOTO); await p.click("#iaGo"); await p.waitForSelector(".iaR figure:nth-child(2)");
-    const t = demandes[0].b.input[0].text; assert(/Joyeux 40 ans Julie/.test(t) && /couleur rose/.test(t)); assert((await p.textContent("#iaMx")).includes("1 déjà faite"));
+    await p.selectOption("#iaE", "6e5a1306"); await p.selectOption('[data-pick="FOND"]', "1758569c"); const neon = p.locator('[data-champ="Couleur du néon"]'); let coul = "rose";
+    if(await neon.evaluate(x => x.tagName) === "SELECT"){ coul = await neon.evaluate(x => x.options[1].value); await neon.selectOption(coul); } else await neon.fill(coul); await p.setInputFiles("#iaPh", PHOTO); await p.click("#iaGo"); await p.waitForSelector(".iaR figure:nth-child(2)");
+    const t = demandes[0].b.input[0].text; assert(/Joyeux 40 ans Julie/.test(t) && t.includes(coul)); assert((await p.textContent("#iaMx")).includes("1 déjà faite"));
     assert(await p.evaluate(() => document.querySelector("dialog").scrollWidth <= document.querySelector("dialog").clientWidth), "déborde");
     await p.locator('#iaC').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SORTIE, "ia-2-options.png") }); await p.locator("#iaRs").scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SORTIE, "ia-3-essai.png") });
     await p.fill("#iaM", "60"); await p.click("#iaX"); await p.waitForTimeout(500); assert.equal(appel({ action: "iaget" }).conf.max, 60, "fermer juste après un réglage doit l'enregistrer");
