@@ -432,6 +432,9 @@ function handle_(req) {
       case 'impset':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         impSet_(album, req.set || {}); return impEtat_(album);
+      case 'impreg':    // 🎚 réglages d'une DNP : luminosité, marges mesurées, tirage d'essai
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        { const r = impRegSet_(req); return r.ok ? impEtat_(album) : r; }
       case 'impadd':    // 🖨 Alexis imprime (ou réimprime) une photo de l'album depuis la télécommande
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { const id = String(req.id || ''); if (!/^[\w-]{10,}$/.test(id) || !inAlbum_(id, album)) return { ok: false, error: 'photo' };
@@ -2010,14 +2013,46 @@ function impDemG_(album, req) {
   const r = impAdd_(album, id, n, (admin ? 'Alexis' : who) + ' (galerie)'); return r.ok ? { ok: true, n: n } : r;
 }
 /* le Mac : « je suis là » (état de l'imprimante) + les tirages à faire, et les albums dont il garde une copie locale */
+/* 🎚 réglages de chaque DNP (numéro de série) : IMP_REG = { série: { lum 0-50, d, h (mm vers la droite / le haut de la feuille debout), le (ms), essai: { id, t, d, h, lum } } }.
+   Le Mac envoie les siens, le changement le plus récent gagne des deux côtés (il peut avoir été réglé sans Internet). */
+const impNum_ = (v, a, b, z) => { v = Number(v); return isFinite(v) ? Math.max(a, Math.min(b, Math.round(v * 100) / 100)) : z; };
+function impReg_() { try { return JSON.parse(props_().getProperty('IMP_REG') || '{}'); } catch (e) { return {}; } }
+function impRegMaj_(fn) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { const R = impReg_(), x = fn(R); props_().setProperty('IMP_REG', JSON.stringify(R)); return x; } finally { lk.releaseLock(); } }
+function impRegMac_(req) {
+  const D = {}, cs = CacheService.getScriptCache(); let R = impReg_();
+  Object.keys(req.dnp && typeof req.dnp === 'object' ? req.dnp : {}).filter(k => /^[\w.@-]{1,60}$/.test(k)).slice(0, 6).forEach(k => { const v = req.dnp[k] || {}; D[k] = { lum: impNum_(v.lum, 0, 50, 0), d: impNum_(v.d, -3, 3, 0), h: impNum_(v.h, -3, 3, 0), le: Math.min(Date.now(), Number(v.le) || 0), br: !!v.br }; });
+  if (Object.keys(D).some(k => !R[k] || D[k].le > (R[k].le || 0))) impRegMaj_(X => { Object.keys(D).forEach(k => { if (!X[k] || D[k].le > (X[k].le || 0)) X[k] = Object.assign({}, X[k], { lum: D[k].lum, d: D[k].d, h: D[k].h, le: D[k].le }); }); R = X; });
+  let E = null; try { E = JSON.parse(cs.get('imp_essai') || 'null'); } catch (e) {}
+  const f = req.essai; if (E && f && f.id === E.id && R[E.k]) {   // le Mac a sorti le tirage d'essai (ou dit pourquoi non)
+    impRegMaj_(X => { X[E.k].essai = f.ok ? { id: E.id, t: Date.now(), d: impNum_(f.d, -3, 3, 0), h: impNum_(f.h, -3, 3, 0), lum: impNum_(f.lum, 0, 50, 0) } : { id: E.id, t: Date.now(), err: String(f.err || 'échec').slice(0, 120) }; R = X; });
+    cs.remove('imp_essai'); E = null;
+  }
+  const reg = {}; Object.keys(D).forEach(k => { const v = R[k]; reg[k] = { lum: v.lum, d: v.d, h: v.h, le: v.le || 0 }; });
+  return { br: Object.keys(D).filter(k => D[k].br), vues: Object.keys(D), rep: E && D[E.k] ? { reg: reg, essai: { id: E.id, k: E.k } } : { reg: reg } };
+}
+/* depuis la télécommande : lum = luminosité ; marges = { g, d, h, b } en mm, mesurées sur le dernier tirage d'essai (la correction part du réglage de CE tirage : la même mesure envoyée deux fois donne le même résultat) */
+function impRegSet_(req) {
+  const k = String(req.k || ''), M = req.marges;
+  if (!impReg_()[k]) return { ok: false, error: 'imprimante inconnue' };
+  if (req.essai) { CacheService.getScriptCache().put('imp_essai', JSON.stringify({ id: Utilities.getUuid().slice(0, 8), k: k }), 180); return { ok: true }; }
+  return impRegMaj_(X => { const r = X[k], n = Object.assign({}, r);
+    if (M) {
+      const v = ['g', 'd', 'h', 'b'].map(x => Number(M[x])); if (!r.essai || r.essai.err) return { ok: false, error: 'fais d’abord un tirage d’essai' };
+      if (!v.every(x => isFinite(x) && x >= 0 && x <= 20)) return { ok: false, error: 'mesures à vérifier' };
+      const dd = (v[0] - v[1]) / 2, dh = (v[2] - v[3]) / 2; if (Math.abs(dd) > 3 || Math.abs(dh) > 3) return { ok: false, error: 'écart trop grand : mesures à vérifier' };
+      n.d = impNum_(r.essai.d - dd, -3, 3, 0); n.h = impNum_(r.essai.h + dh, -3, 3, 0); n.essai = Object.assign({}, r.essai, { m: v });
+    }
+    if ('lum' in req) n.lum = Math.round(impNum_(req.lum, 0, 50, r.lum));
+    n.le = Math.max(Date.now(), (r.le || 0) + 1); X[k] = n; return { ok: true }; });
+}
 function impNext_(req) {
-  const c = CacheService.getScriptCache();
-  c.put('imp_vu', JSON.stringify({ le: Date.now(), etat: String(req.etat || '').slice(0, 200), imp: String(req.imprimante || '').slice(0, 80), bord: !!req.bord }), 21600);
+  const c = CacheService.getScriptCache(); let G = { rep: {} }; if (req.dnp) try { G = impRegMac_(req); } catch (e) { console.warn('réglages DNP', e); }   // jamais au prix d'un tirage
+  c.put('imp_vu', JSON.stringify({ le: Date.now(), etat: String(req.etat || '').slice(0, 200), imp: String(req.imprimante || '').slice(0, 80), bord: !!req.bord, br: G.br, vues: G.vues }), 21600);
   let A = {}; try { A = JSON.parse(props_().getProperty('IMP_ALB') || '{}'); } catch (e) {}
-  if (c.get('impn') === '0') return { ok: true, q: [], albums: A };
+  if (c.get('impn') === '0') return Object.assign({ ok: true, q: [], albums: A }, G.rep);
   const q = impQ_().filter(x => !x.b || req.bord).slice(0, 10), m = q.length ? c.getAll(q.map(x => 'impm_' + x.id)) : {};   // nom et taille du fichier : le Mac le télécharge directement, sans passer par ce service
   /* x.b = bord blanc : gardé en file tant que le programme du Mac ne sait pas le faire (il l'imprimerait sans bord) */
-  return { ok: true, q: q.map(x => { let i = {}; try { i = JSON.parse(m['impm_' + x.id] || '{}'); } catch (e) {} return Object.assign({}, x, i); }), albums: A };
+  return Object.assign({ ok: true, q: q.map(x => { let i = {}; try { i = JSON.parse(m['impm_' + x.id] || '{}'); } catch (e) {} return Object.assign({}, x, i); }), albums: A }, G.rep);
 }
 function impFait_(req) {
   const j = String(req.j || ''), q = impQ_(), x = q.find(y => y.j === j); if (!x) return { ok: true, absent: true };
@@ -2164,7 +2199,8 @@ function impListe_(album) {
 function impEtat_(album) {
   let vu = null; try { vu = JSON.parse(CacheService.getScriptCache().get('imp_vu') || 'null'); } catch (e) {}
   const c = impConf_(album), e = evtGet_(album);
-  return { ok: true, conf: c, evt: e ? { from: e.from, to: e.to } : null, galOuvert: impGalOuvert_(album, c), q: impQ_().filter(x => x.a === album), hist: impHist_(album), mac: vu ? { s: Math.round((Date.now() - vu.le) / 1000), etat: vu.etat, imp: vu.imp } : null };
+  return { ok: true, conf: c, evt: e ? { from: e.from, to: e.to } : null, galOuvert: impGalOuvert_(album, c), q: impQ_().filter(x => x.a === album), hist: impHist_(album), mac: vu ? { s: Math.round((Date.now() - vu.le) / 1000), etat: vu.etat, imp: vu.imp } : null,
+    dnp: vu && vu.vues ? vu.vues.map(k => Object.assign({ k: k, br: (vu.br || []).indexOf(k) >= 0 }, impReg_()[k])) : null, essai: (() => { try { return JSON.parse(CacheService.getScriptCache().get('imp_essai') || 'null'); } catch (e) { return null; } })() };
 }
 /* 🖼 templates photobooth (fonds LumaBooth) : _apercus/_templates.json = { items:[{id, nom, w, h, slots:[[x,y,l,h] en fractions]}] } */
 function tplFile_(album, creer) { const fo = subFolder_(album, '_apercus'), it = fo.getFilesByName('_templates.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_templates.json', '{"items":[]}', 'application/json') : null; }
