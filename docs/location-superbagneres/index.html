@@ -36,6 +36,7 @@ h2{margin:0 0 20px;font-size:32px}
 .mo th{font-size:12px;color:#475569;font-weight:500}
 .mo td{padding:6px 0;border-radius:6px}
 td.f{background:#E3F4EA;color:#14532D}td.b{background:#E5E7EB;color:#6B7280;text-decoration:line-through}td.o{background:#FDECC8;color:#7C4A03}td.p{color:#CBD5E1}td.sel{outline:2px solid #C2410C;outline-offset:-2px}
+#e-pick table{width:100%;border-collapse:separate;border-spacing:3px;text-align:center;font-size:15px}#e-pick th{font-size:12px;color:#475569;font-weight:500}#e-pick td button{width:100%;padding:8px 0;border:0;border-radius:6px;font:inherit;cursor:pointer;background:#E3F4EA;color:#14532D}#e-pick td button.op{background:#FDECC8;color:#7C4A03}#e-pick td button:disabled{background:#F1F5F9;color:#CBD5E1;cursor:default;text-decoration:line-through}#e-pick td button.on{background:#C2410C;color:#fff}#e-pick .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}#e-pick .hd button{width:40px;height:40px;border-radius:10px;border:1px solid #CBD5E1;background:#fff;font-size:20px;cursor:pointer}
 .leg{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0 0;font-size:14px}.leg span{display:inline-flex;align-items:center;gap:6px}
 .leg i{width:14px;height:14px;border-radius:4px;display:inline-block}
 .gal{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
@@ -96,10 +97,11 @@ ul.l{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:10px;fon
 <h2>Estimer mon séjour</h2>
 <p style="margin:0 0 16px;font-size:16px;max-width:760px">Choisissez vos dates (ou touchez deux jours dans le calendrier ci-dessus : l&#39;arrivée puis le départ). Vous obtenez une estimation à m&#39;envoyer par SMS ou par e-mail : je vous confirme ensuite la disponibilité.</p>
 <div class="card" style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end">
-<label style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:1 1 160px">Arrivée<input type="date" id="e-arr" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D"></label>
-<label style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:1 1 160px">Départ<input type="date" id="e-dep" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D"></label>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:1 1 160px">Arrivée<button type="button" id="e-arr" data-v="" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D;background:#fff;text-align:left;cursor:pointer;min-height:46px">Choisir</button></div>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:1 1 160px">Départ<button type="button" id="e-dep" data-v="" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D;background:#fff;text-align:left;cursor:pointer;min-height:46px">Choisir</button></div>
 <label style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:0 1 140px">Personnes<select id="e-pers" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D;background:#fff"><option>1</option><option>2</option><option>3</option><option selected>4</option><option value="5">5 (dont enfants)</option><option value="6">6 (dont 2 enfants)</option></select></label>
 </div>
+<div id="e-pick" class="card" style="margin-top:12px;display:none;max-width:380px"></div>
 <div id="e-res" class="card" style="margin-top:12px;display:none" aria-live="polite"></div>
 </section>
 
@@ -200,46 +202,90 @@ var D={"b": ["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02
 var TEL="+33618855892",MAIL="alexis.arokiassamy@gmail.com";
 var T={haute:{n:60,s:400,l:"Haute saison"},inter:{n:40,s:260,l:"Intersaison"},ete:{n:30,s:200,l:"Été"}};
 var B=new Set(D.b),O=new Set(D.o);
+var MOIS=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
 function parse(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2]);}
+function plus(s,n){var d=parse(s);d.setDate(d.getDate()+n);return iso(d);}
 function saison(s){for(var i=0;i<D.haute.length;i++){if(s>=D.haute[i][0]&&s<D.haute[i][1])return"haute";}var m=+s.slice(5,7);return(m===7||m===8)?"ete":"inter";}
 var fmt=new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"numeric",month:"long",year:"numeric"});
-var a=document.getElementById("e-arr"),d=document.getElementById("e-dep"),p=document.getElementById("e-pers"),r=document.getElementById("e-res");
-a.min=D.min;a.max=D.max;d.min=D.min;d.max=D.max;
+var court=new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"numeric",month:"short"});
+var a=document.getElementById("e-arr"),d=document.getElementById("e-dep"),p=document.getElementById("e-pers"),r=document.getElementById("e-res"),pk=document.getElementById("e-pick");
+var arr="",dep="",mode="",vue=null;
+
+/* Une nuit est occupée si elle est réservée. Arrivée possible le jour J si la nuit J et la suivante sont libres
+   (2 nuits minimum). Départ possible le jour J si toutes les nuits entre l'arrivée et J sont libres :
+   le jour d'arrivée d'un autre séjour peut donc être votre jour de départ (et inversement). */
+function arriveeOk(s){return s>=D.min&&s<D.max&&!B.has(s)&&!B.has(plus(s,1));}
+function departOk(s){if(!arr||s<plus(arr,2)||s>D.max)return false;var x=arr;while(x<s){if(B.has(x))return false;x=plus(x,1);}return true;}
+
+function maj(){
+ a.textContent=arr?court.format(parse(arr)):"Choisir";a.setAttribute("data-v",arr);
+ d.textContent=dep?court.format(parse(dep)):"Choisir";d.setAttribute("data-v",dep);
+ document.querySelectorAll("#cals td.sel").forEach(function(t){t.classList.remove("sel");});
+ if(arr)document.querySelectorAll("#cals td[data-d]").forEach(function(t){var v=t.getAttribute("data-d");if(v===arr||(dep&&v>=arr&&v<=dep))t.classList.add("sel");});
+ calc();
+}
+function ouvrir(m){mode=m;var ref=m==="dep"&&arr?arr:(arr||D.min);vue=parse(ref);vue.setDate(1);dessiner();pk.style.display="block";}
+function fermer(){pk.style.display="none";mode="";}
+function dessiner(){
+ var y=vue.getFullYear(),mo=vue.getMonth();
+ var h="<div class='hd'><button type='button' id='pk-p' aria-label='Mois précédent'>‹</button><strong>"+(mode==="arr"?"Arrivée":"Départ")+" · "+MOIS[mo]+" "+y+"</strong><button type='button' id='pk-n' aria-label='Mois suivant'>›</button></div>";
+ h+="<table><thead><tr><th>L</th><th>M</th><th>M</th><th>J</th><th>V</th><th>S</th><th>D</th></tr></thead><tbody><tr>";
+ var premier=new Date(y,mo,1),dec=(premier.getDay()+6)%7,nb=new Date(y,mo+1,0).getDate();
+ for(var i=0;i<dec;i++)h+="<td></td>";
+ for(var j=1;j<=nb;j++){
+  var s=iso(new Date(y,mo,j)),ok=mode==="arr"?arriveeOk(s):departOk(s);
+  var cl=(s===arr||s===dep)?"on":(O.has(s)?"op":"");
+  h+="<td><button type='button' data-s='"+s+"' class='"+cl+"'"+(ok?"":" disabled")+">"+j+"</button></td>";
+  if((dec+j)%7===0&&j<nb)h+="</tr><tr>";
+ }
+ h+="</tr></tbody></table><p style='margin:8px 0 0;font-size:13px;color:#475569'>"+(mode==="arr"?"Les dates barrées sont déjà réservées.":"Vous pouvez partir le jour où d&#39;autres arrivent (départ et arrivée à 12 h).")+"</p>";
+ pk.innerHTML=h;
+ var dmin=parse(D.min);dmin.setDate(1);var dmax=parse(D.max);dmax.setDate(1);
+ var bp=document.getElementById("pk-p"),bn=document.getElementById("pk-n");
+ bp.disabled=vue<=dmin;bn.disabled=vue>=dmax;
+ bp.onclick=function(){vue.setMonth(vue.getMonth()-1);dessiner();};
+ bn.onclick=function(){vue.setMonth(vue.getMonth()+1);dessiner();};
+ pk.querySelectorAll("td button[data-s]").forEach(function(b){b.onclick=function(){choisir(b.getAttribute("data-s"));};});
+}
+function choisir(s){
+ if(mode==="arr"){arr=s;if(!dep||!departOk(dep))dep="";maj();ouvrir("dep");}
+ else{dep=s;maj();fermer();r.scrollIntoView({behavior:"smooth",block:"nearest"});}
+}
+a.onclick=function(){if(mode==="arr")fermer();else ouvrir("arr");};
+d.onclick=function(){if(!arr){ouvrir("arr");return;}if(mode==="dep")fermer();else ouvrir("dep");};
+p.addEventListener("change",calc);
+
+/* Le grand calendrier sert aussi de sélecteur : 1er clic = arrivée, 2e clic = départ. */
+document.querySelectorAll("#cals td[data-d]").forEach(function(td){
+ var s=td.getAttribute("data-d");
+ td.addEventListener("click",function(){
+  if(arr&&!dep&&departOk(s)){dep=s;maj();document.getElementById("estimer").scrollIntoView({behavior:"smooth"});return;}
+  if(arriveeOk(s)){arr=s;dep="";maj();}
+ });
+ if(arriveeOk(s)||!B.has(s))td.style.cursor="pointer";
+});
+
 function calc(){
- if(!a.value||!d.value){r.style.display="none";return;}
- var A=parse(a.value),Z=parse(d.value);
- if(Z<=A){r.style.display="block";r.innerHTML="<p style='margin:0;color:#9A3412'>La date de départ doit être après la date d&#39;arrivée.</p>";return;}
- var nuits=[],x=new Date(A);while(x<Z){nuits.push(iso(x));x.setDate(x.getDate()+1);}
- var n=nuits.length,res=nuits.filter(function(s){return B.has(s);}),opt=nuits.filter(function(s){return O.has(s);});
+ if(!arr||!dep){r.style.display="none";return;}
+ var A=parse(arr),Z=parse(dep),nuits=[],x=arr;while(x<dep){nuits.push(x);x=plus(x,1);}
+ var n=nuits.length,opt=nuits.filter(function(s){return O.has(s);});
  var g={};nuits.forEach(function(s){var k=saison(s);g[k]=(g[k]||0)+1;});
  var tot=0,lignes=[];Object.keys(g).forEach(function(k){var c=g[k],t=T[k],sem=Math.floor(c/7),rest=c%7,v=sem*t.s+rest*t.n;tot+=v;
   lignes.push(t.l+" : "+(sem?sem+" semaine"+(sem>1?"s":"")+" × "+t.s+" €"+(rest?" + ":""):"")+(rest?rest+" nuit"+(rest>1?"s":"")+" × "+t.n+" €":"")+" = "+v+" €");});
  var html="";
- if(n<2){html+="<p style='margin:0 0 8px;color:#9A3412'>Le séjour minimum est de 2 nuits.</p>";}
- if(res.length){html+="<p style='margin:0 0 8px;color:#9A3412'>Attention : une partie de ces dates est déjà réservée. Choisissez d&#39;autres dates ou contactez-moi.</p>";}
- else if(opt.length){html+="<p style='margin:0 0 8px;color:#7C4A03'>Une partie de ces dates est en option : contactez-moi, elles pourraient se libérer.</p>";}
- html+="<p style='margin:0;font-size:14px;color:#475569'>Du "+fmt.format(A)+" au "+fmt.format(Z)+" · "+n+" nuit"+(n>1?"s":"")+" · "+p.value+" pers.</p>";
+ if(opt.length){html+="<p style='margin:0 0 8px;color:#7C4A03'>Une partie de ces dates est en option : contactez-moi, elles pourraient se libérer.</p>";}
+ html+="<p style='margin:0;font-size:14px;color:#475569'>Du "+fmt.format(A)+" au "+fmt.format(Z)+" · "+n+" nuits · "+p.value+" pers.</p>";
  html+="<p style='margin:6px 0 2px;font-family:Space Grotesk,sans-serif;font-size:36px;font-weight:700'>"+tot+" €</p>";
  html+="<p style='margin:0 0 4px;font-size:14px;color:#475569'>"+lignes.join("<br>")+"</p>";
  html+="<p style='margin:0 0 16px;font-size:13px;color:#475569'>Estimation indicative, hors taxe de séjour, à confirmer par le propriétaire.</p>";
- var txt="Bonjour Alexis, je souhaiterais louer le studio de Superbagnères du "+fmt.format(A)+" au "+fmt.format(Z)+" ("+n+" nuit"+(n>1?"s":"")+", "+p.value+" personne"+(p.value>1?"s":"")+"). Estimation affichée sur votre site : "+tot+" € (hors taxe de séjour). Pouvez-vous me confirmer la disponibilité ? Mon nom : ";
+ var txt="Bonjour Alexis, je souhaiterais louer le studio de Superbagnères du "+fmt.format(A)+" au "+fmt.format(Z)+" ("+n+" nuits, "+p.value+" personne"+(p.value>1?"s":"")+"). Estimation affichée sur votre site : "+tot+" € (hors taxe de séjour). Pouvez-vous me confirmer la disponibilité ? Mon nom : ";
  var enc=encodeURIComponent(txt);
  html+="<div style='display:flex;flex-wrap:wrap;gap:10px'><a class='btn or' href='sms:"+TEL+"?&body="+enc+"'>Envoyer par SMS</a><a class='btn wh' style='border:1px solid #CBD5E1' href='mailto:"+MAIL+"?subject="+encodeURIComponent("Demande de location studio Superbagnères")+"&body="+enc+"'>Envoyer par e-mail</a><button type='button' id='e-copy' class='btn wh' style='border:1px solid #CBD5E1;font:inherit;font-weight:600;cursor:pointer'>Copier le message</button></div>";
  html+="<p style='margin:12px 0 0;font-size:13px;color:#475569'>Pensez à ajouter votre nom avant d&#39;envoyer.</p>";
  r.innerHTML=html;r.style.display="block";
  document.getElementById("e-copy").onclick=function(){var b=this;navigator.clipboard.writeText(txt).then(function(){b.textContent="Message copié ✓";},function(){prompt("Copiez le message :",txt);});};
 }
-[a,d,p].forEach(function(el){el.addEventListener("change",calc);});
-a.addEventListener("change",function(){if(a.value&&(!d.value||d.value<=a.value)){var z=parse(a.value);z.setDate(z.getDate()+2);d.value=iso(z);}calc();});
-var clic=0;
-document.querySelectorAll("#cals td[data-d]").forEach(function(td){td.style.cursor="pointer";td.addEventListener("click",function(){
- var s=td.getAttribute("data-d");
- if(clic===0||!a.value||s<=a.value){a.value=s;d.value="";clic=1;}else{d.value=s;clic=0;}
- document.querySelectorAll("#cals td.sel").forEach(function(t){t.classList.remove("sel");});
- document.querySelectorAll("#cals td[data-d]").forEach(function(t){var v=t.getAttribute("data-d");if(a.value&&((d.value&&v>=a.value&&v<=d.value)||v===a.value))t.classList.add("sel");});
- calc();if(d.value)document.getElementById("estimer").scrollIntoView({behavior:"smooth"});
-});});
 })();
 </script>
 

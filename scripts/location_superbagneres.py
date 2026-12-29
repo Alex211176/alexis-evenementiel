@@ -121,6 +121,7 @@ h2{{margin:0 0 20px;font-size:32px}}
 .mo th{{font-size:12px;color:#475569;font-weight:500}}
 .mo td{{padding:6px 0;border-radius:6px}}
 td.f{{background:#E3F4EA;color:#14532D}}td.b{{background:#E5E7EB;color:#6B7280;text-decoration:line-through}}td.o{{background:#FDECC8;color:#7C4A03}}td.p{{color:#CBD5E1}}td.sel{{outline:2px solid #C2410C;outline-offset:-2px}}
+#e-pick table{{width:100%;border-collapse:separate;border-spacing:3px;text-align:center;font-size:15px}}#e-pick th{{font-size:12px;color:#475569;font-weight:500}}#e-pick td button{{width:100%;padding:8px 0;border:0;border-radius:6px;font:inherit;cursor:pointer;background:#E3F4EA;color:#14532D}}#e-pick td button.op{{background:#FDECC8;color:#7C4A03}}#e-pick td button:disabled{{background:#F1F5F9;color:#CBD5E1;cursor:default;text-decoration:line-through}}#e-pick td button.on{{background:#C2410C;color:#fff}}#e-pick .hd{{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}}#e-pick .hd button{{width:40px;height:40px;border-radius:10px;border:1px solid #CBD5E1;background:#fff;font-size:20px;cursor:pointer}}
 .leg{{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0 0;font-size:14px}}.leg span{{display:inline-flex;align-items:center;gap:6px}}
 .leg i{{width:14px;height:14px;border-radius:4px;display:inline-block}}
 .gal{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}}
@@ -181,10 +182,11 @@ ul.l{{margin:0;padding:0 0 0 20px;display:flex;flex-direction:column;gap:10px;fo
 <h2>Estimer mon séjour</h2>
 <p style="margin:0 0 16px;font-size:16px;max-width:760px">Choisissez vos dates (ou touchez deux jours dans le calendrier ci-dessus : l&#39;arrivée puis le départ). Vous obtenez une estimation à m&#39;envoyer par SMS ou par e-mail : je vous confirme ensuite la disponibilité.</p>
 <div class="card" style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end">
-<label style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:1 1 160px">Arrivée<input type="date" id="e-arr" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D"></label>
-<label style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:1 1 160px">Départ<input type="date" id="e-dep" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D"></label>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:1 1 160px">Arrivée<button type="button" id="e-arr" data-v="" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D;background:#fff;text-align:left;cursor:pointer;min-height:46px">Choisir</button></div>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:1 1 160px">Départ<button type="button" id="e-dep" data-v="" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D;background:#fff;text-align:left;cursor:pointer;min-height:46px">Choisir</button></div>
 <label style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#475569;flex:0 1 140px">Personnes<select id="e-pers" style="font:inherit;font-size:16px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;color:#14213D;background:#fff"><option>1</option><option>2</option><option>3</option><option selected>4</option><option value="5">5 (dont enfants)</option><option value="6">6 (dont 2 enfants)</option></select></label>
 </div>
+<div id="e-pick" class="card" style="margin-top:12px;display:none;max-width:380px"></div>
 <div id="e-res" class="card" style="margin-top:12px;display:none" aria-live="polite"></div>
 </section>
 
