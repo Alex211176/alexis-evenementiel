@@ -385,6 +385,15 @@ function handle_(req) {
       case 'putfiles':  // photos ajoutées depuis la page dans un sous-dossier de l'album (ex. Photobooth)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return putFiles_(album, req);
+      case 'iaget':     // ✨ photobooth IA : bibliothèque de thèmes, réglages de l'événement, essai sur une photo (Alexis seul)
+      case 'iaset':
+      case 'iabib':
+      case 'iaessai':
+        if (role !== 'admin') return { ok: false, error: 'admin' };
+        if (req.action === 'iaset') return iaConfPut_(album, req.conf);
+        if (req.action === 'iabib') return iaBibPut_(req.prompts);
+        if (req.action === 'iaessai') return iaEssai_(album, req);
+        return { ok: true, cle: !!props_().getProperty('GEMINI_KEY'), bib: iaBib_(), conf: iaConf_(album) };
       case 'tplput':  // 🖼 template photobooth (fond LumaBooth) : image + zones photo détectées sur la page
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { const mime = String(req.mime || 'image/jpeg'); if (!/^image\/(jpeg|png)$/i.test(mime)) return { ok: false, error: 'type' };
@@ -3431,6 +3440,110 @@ function m3u_(album) {
   return { ok: true, chemin: j.path_display, morceaux: n, aTrouver: aTrouver };
 }
 
+
+/* ---------- ✨ Photobooth IA : réglages par événement et essais (Alexis seul pour l'instant) ---------- */
+/* moteur : copie exacte de docs/espace/ia-moteur.js (scripts/essai-photobooth-ia.js vérifie qu'ils sont identiques) */
+/* >>> ia-moteur */
+/* ✨ Photobooth IA : moteur des thèmes paramétrables, repris de la borne Raspberry (photoia/prompt_library.py).
+   Règle unique : chaque clé a une valeur par défaut portée par le THÈME ; rien choisi = le thème décide, choisi = le choix REMPLACE.
+     [[FOND: une plage au soleil]]                 clé (TENUE, FOND, EXPRESSIONS, AGE, CADRAGE, RENDU…)
+     *Texte du ballon : Allez !*                   champ à remplir ; « a | b | +libre » = liste, avec saisie libre possible
+     [[REPLI: façon Pixar || façon dessin animé]]  partie de droite rejouée si l'IA refuse la première
+   Fonctions pures, sans page ni réseau : le même texte est copié dans Code.gs, qui compose la demande envoyée à l'IA
+   et refuse les options non ouvertes aux invités (masquer un menu ne suffit pas). */
+var PBIA = (() => {
+  const PARAM = /\*\s*([^*:]+?)\s*:\s*([^*]*?)\s*\*/g, CLE = /\[\[\s*([A-Za-z_]+)\s*:\s*([^\]]*?)\s*\]\]/g;
+  const REPLI = /\[\[\s*REPLI\s*:\s*([\s\S]*?)\s*\|\|\s*([\s\S]*?)\s*\]\]/gi;
+  const CLES = { TENUE: "👕 Tenue", MAQUILLAGE: "💄 Maquillage", ACCESSOIRES: "🎁 Accessoires", FOND: "🖼️ Fond", EXPRESSIONS: "😀 Expressions", AGE: "🕰️ Âge", CADRAGE: "🖼 Cadrage", RENDU: "🎨 Rendu" };
+  /* familles qui ne sont pas des thèmes mais des listes d'options → clé réglée */
+  const LISTES = { fond: "FOND", expression: "EXPRESSIONS", age: "AGE", rendu: "RENDU", cadrage: "CADRAGE" };
+  const a = (o, k) => Object.prototype.hasOwnProperty.call(o || {}, k), net = v => String(v == null ? "" : v).trim();
+
+  function choix(brut){
+    if(!brut.includes("|")) return { choix: [], libre: true, defaut: net(brut) };
+    const p = brut.split("|").map(net).filter(Boolean), c = p.filter(x => x.toLowerCase() !== "+libre");
+    return { choix: c, libre: c.length < p.length, defaut: c[0] || "" };
+  }
+  function champs(texte){   // → [{ nom, defaut, choix, libre }]
+    const out = []; for(const m of net(texte).matchAll(PARAM)) if(!out.some(x => x.nom === m[1])) out.push(Object.assign({ nom: m[1] }, choix(m[2]))); return out;
+  }
+  const remplir = (texte, valeurs) => texte.replace(PARAM, (_, nom, brut) => {
+    const c = choix(brut), v = a(valeurs, nom) ? net(valeurs[nom]) : "";
+    return !v || (c.choix.length && !c.libre && !c.choix.includes(v)) ? c.defaut : v; });
+  function cles(texte){   // clés du thème → leur valeur par défaut (REPLI n'en est pas une)
+    const o = {}; for(const m of net(texte).matchAll(CLE)){ const k = m[1].toUpperCase(); if(k !== "REPLI" && !a(o, k)) o[k] = m[2]; } return o;
+  }
+  const aRepli = texte => net(texte).search(REPLI) >= 0;
+  function brut(texte, remplace, repli){   // texte composé, champs encore visibles
+    const r = {}; Object.keys(remplace || {}).forEach(k => { if(net(remplace[k])) r[k.trim().toUpperCase()] = net(remplace[k]); });
+    const dedans = cles(texte);
+    let t = net(texte).replace(CLE, (tout, k, d) => { k = k.toUpperCase(); return k === "REPLI" ? tout : a(r, k) ? r[k] : d; });
+    Object.keys(r).forEach(k => { if(!a(dedans, k)){ t = t.trimEnd(); t += (!t || /[.!?]$/.test(t) ? "" : ".") + " " + r[k]; } });
+    return t.replace(REPLI, (_, x, y) => (repli ? y : x).trim()).trim();
+  }
+  const composer = (texte, remplace, valeurs, repli) => remplir(brut(texte, remplace, repli), valeurs);
+
+  const themes = B => B.filter(p => !a(LISTES, p.family || ""));
+  function options(B){   // { FOND: [prompt…] } : seulement les options qui portent bien leur clé
+    const o = {}; B.forEach(p => { const k = a(LISTES, p.family || "") ? LISTES[p.family] : ""; if(k && cles(p.text)[k]) (o[k] = o[k] || []).push(p); }); return o;
+  }
+  /* choix d'écran { FOND: id } → textes à injecter. ouvertes : clés permises (null = Alexis, tout passe).
+     Une option inconnue ou fermée est ignorée : on retombe sur le thème, jamais sur une erreur pendant une soirée. */
+  function surcharges(B, picks, ouvertes){
+    const o = {}, L = options(B); Object.keys(picks || {}).forEach(k0 => { const k = k0.trim().toUpperCase();
+      if(ouvertes && !ouvertes.includes(k)) return;
+      const p = (L[k] || []).find(x => x.id === picks[k0]); if(p) o[k] = cles(p.text)[k]; }); return o;
+  }
+  return { CLES, LISTES, champs, cles, aRepli, brut, composer, themes, options, surcharges };
+})();
+/* <<< ia-moteur */
+/* bibliothèque commune (thèmes et options, format de la borne) : Photos/_Photobooth IA/bibliotheque.json, privée ; réglages d'un événement : _apercus/_ia.json */
+const IA_ROOT = '_Photobooth IA', IA_CLES = ['FOND', 'EXPRESSIONS', 'AGE', 'RENDU', 'CADRAGE'], IA_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9'];
+function iaBibFile_(creer) { const ph = DriveApp.getFolderById(PHOTOS_ID), it = ph.getFoldersByName(IA_ROOT); if (!it.hasNext() && !creer) return null;
+  const fo = it.hasNext() ? it.next() : ph.createFolder(IA_ROOT), f = fo.getFilesByName('bibliotheque.json'); return f.hasNext() ? f.next() : creer ? fo.createFile('bibliotheque.json', '{"prompts":[]}', 'application/json') : null; }
+function iaBib_() { const f = iaBibFile_(false); try { return f ? JSON.parse(f.getBlob().getDataAsString()).prompts || [] : []; } catch (e) { return []; } }
+function iaBibPut_(L) {
+  if (!Array.isArray(L)) return { ok: false, error: 'fichier de thèmes attendu' };
+  const vus = {}, B = L.slice(0, 400).map(p => ({ id: String((p || {}).id || '').slice(0, 60), name: String((p || {}).name || '').trim().slice(0, 80), text: String((p || {}).text || '').slice(0, 12000), family: String((p || {}).family || '').slice(0, 30), emoji: String((p || {}).emoji || '').slice(0, 8) }))
+    .filter(p => /^[\w-]+$/.test(p.id) && p.name && p.text && !vus[p.id] && (vus[p.id] = 1));
+  if (!PBIA.themes(B).length) return { ok: false, error: 'aucun thème dans ce fichier' };
+  const f = iaBibFile_(true); if (iaBib_().length) f.makeCopy('bibliotheque-avant-' + Date.now() + '.json', f.getParents().next());   // l'ancienne reste récupérable
+  f.setContent(JSON.stringify({ prompts: B })); return { ok: true, bib: B };
+}
+function iaConfFile_(album, creer) { const fo = subFolder_(album, '_apercus'), it = fo.getFilesByName('_ia.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_ia.json', '{}', 'application/json') : null; }
+function iaPaires_(o, n) { const r = {}; Object.keys(o && typeof o === 'object' ? o : {}).slice(0, 40).forEach(k => { const v = String(o[k] == null ? '' : o[k]).trim().slice(0, n); if (v) r[String(k).slice(0, 80)] = v; }); return r; }
+function iaConfNet_(c) { c = c || {};
+  return { themes: (Array.isArray(c.themes) ? c.themes : []).map(String).filter(x => /^[\w-]{1,60}$/.test(x)).slice(0, 100), ouv: (Array.isArray(c.ouv) ? c.ouv : []).filter(k => IA_CLES.indexOf(k) >= 0),
+    champs: iaPaires_(c.champs, 200), max: Math.max(0, Math.min(2000, Math.round(+c.max || 0))) }; }
+function iaConf_(album) { const f = iaConfFile_(album, false); let c = {}; try { c = f ? JSON.parse(f.getBlob().getDataAsString()) : {}; } catch (e) {} return Object.assign(iaConfNet_(Object.assign({ max: 150 }, c)), { n: +c.n || 0 }); }
+function iaConfPut_(album, c) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { const n = iaConf_(album).n, d = Object.assign(iaConfNet_(c), { n: n }); iaConfFile_(album, true).setContent(JSON.stringify(d)); return { ok: true, conf: d }; } finally { lk.releaseLock(); } }
+/* compteur d'images de l'événement : réservé AVANT l'appel payant (jamais dépassé, même à plusieurs), rendu si l'image n'est pas faite */
+function iaCompte_(album, d) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { const c = iaConf_(album); if (d > 0 && c.n >= c.max) return false; c.n = Math.max(0, c.n + d); iaConfFile_(album, true).setContent(JSON.stringify(c)); return true; } finally { lk.releaseLock(); } }
+/* une photo + une consigne → une image. Rien n'est gardé chez Google pour une relecture (store:false). genre : contenu (refus), quota, cle, reseau, autre */
+function iaImage_(consigne, b64, mime, ratio) {
+  const key = props_().getProperty('GEMINI_KEY'); if (!key) return { ok: false, genre: 'cle', error: 'clé IA à ajouter' };
+  const corps = { model: props_().getProperty('IA_IMAGE_MODEL') || 'gemini-nano-banana-2.1', store: false, input: [{ type: 'text', text: consigne }, { type: 'image', mime_type: mime, data: b64 }],
+    response_format: { type: 'image', mime_type: 'image/jpeg', aspect_ratio: ratio, image_size: '1K' } };
+  let r; try { r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/interactions', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(corps), muteHttpExceptions: true }); }
+  catch (e) { return { ok: false, genre: 'reseau', error: "l'IA n'a pas répondu à temps" }; }
+  const code = r.getResponseCode(); let j = {}; try { j = JSON.parse(r.getContentText()); } catch (e) {}
+  if (code !== 200) { const m = String((j.error && j.error.message) || 'erreur ' + code).slice(0, 200), sur = /safety|prohibited|blocked|policy/i.test(m);
+    return { ok: false, genre: sur ? 'contenu' : code === 429 || code === 402 ? 'quota' : code === 401 || code === 403 ? 'cle' : 'autre', error: m }; }
+  let im = null; (j.steps || []).forEach(s => { if (s.type !== 'user_input') (Array.isArray(s.content) ? s.content : []).forEach(c => { if (c && c.type === 'image' && c.data) im = c; }); });
+  if (!im && j.output_image && j.output_image.data) im = j.output_image;
+  return im ? { ok: true, data: im.data, mime: im.mime_type || 'image/jpeg' } : { ok: false, genre: 'contenu', error: "l'IA n'a pas rendu d'image" };
+}
+function iaEssai_(album, req) {
+  const mime = String(req.mime || ''), b64 = String(req.data || ''); if (!/^image\/(jpeg|png|webp)$/.test(mime) || !b64 || b64.length > 8e6) return { ok: false, error: 'photo' };
+  const B = iaBib_(), t = PBIA.themes(B).find(p => p.id === String(req.theme || '')); if (!t) return { ok: false, error: 'thème inconnu' };
+  const ratio = IA_RATIOS.indexOf(req.ratio) >= 0 ? req.ratio : '1:1', sur = PBIA.surcharges(B, iaPaires_(req.picks, 60), null), ch = iaPaires_(req.champs, 200);
+  if (!iaCompte_(album, 1)) return { ok: false, error: "nombre maximum d'images atteint" };
+  let x; try { x = iaImage_(PBIA.composer(t.text, sur, ch, false), b64, mime, ratio);
+    if (!x.ok && x.genre === 'contenu' && PBIA.aRepli(t.text)) x = Object.assign(iaImage_(PBIA.composer(t.text, sur, ch, true), b64, mime, ratio), { repli: true }); }
+  catch (e) { x = { ok: false, error: String(e.message || e).slice(0, 200) }; }
+  if (!x.ok) iaCompte_(album, -1);
+  return Object.assign(x, { n: iaConf_(album).n });
+}
 
 /* ---------- 📎 lecture d'une liste d'invités par l'IA (Gemini) ---------- */
 /* appel Gemini qui renvoie du JSON (modèle réglé, puis le plus récent en secours) */
