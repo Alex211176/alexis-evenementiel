@@ -3540,16 +3540,16 @@ function iaImage_(consigne, b64, mime, ratio) {
   if (!im && j.output_image && j.output_image.data) im = j.output_image;
   return im ? { ok: true, data: im.data, mime: im.mime_type || 'image/jpeg' } : { ok: false, genre: 'contenu', error: "l'IA n'a pas rendu d'image" };
 }
-/* 📸 options en plus du photobooth, fermées par défaut :
-   pbp_<album> = { filtres, boucle, tirage, ch (une photo sur ch gagne), lots: [{ n: nom, q: nombre }] }
+/* 📸 options du photobooth. QR personnel et AirDrop ouverts par défaut, le reste fermé (advr : AirDrop aussi sur le photobooth verrouillé) :
+   pbp_<album> = { qr, airdrop, advr, filtres, boucle, tirage, ch (une photo sur ch gagne), lots: [{ n: nom, q: nombre }] }
    pbg_<album> = lots gagnés [{ c: code, l: lot, id: photo, le, ok: 1 si remis }], 60 au plus (une propriété tient 9 Ko) */
 const PBP_MAX = 60;
 function pbpLis_(k, d) { try { return JSON.parse(props_().getProperty(k) || '') || d; } catch (e) { return d; } }
-function pbpConf_(album) { return Object.assign({ filtres: false, boucle: false, tirage: false, ch: 10, lots: [] }, pbpLis_('pbp_' + album, {})); }
-function pbpPub_(album) { const c = pbpConf_(album); return { filtres: c.filtres, boucle: c.boucle, tirage: c.tirage && c.lots.length > 0 }; }   // les lots et les chances ne partent jamais chez les invités
+function pbpConf_(album) { return Object.assign({ qr: true, airdrop: true, advr: false, filtres: false, boucle: false, tirage: false, ch: 10, lots: [] }, pbpLis_('pbp_' + album, {})); }
+function pbpPub_(album) { const c = pbpConf_(album); return { qr: c.qr, airdrop: c.airdrop, advr: c.advr, filtres: c.filtres, boucle: c.boucle, tirage: c.tirage && c.lots.length > 0 }; }   // les lots et les chances ne partent jamais chez les invités
 function pbpEtat_(album) { return { ok: true, conf: pbpConf_(album), gagnes: pbpLis_('pbg_' + album, []) }; }
 function pbpSet_(album, s) {
-  const c = pbpConf_(album); ['filtres', 'boucle', 'tirage'].forEach(k => { if (k in s) c[k] = s[k] === true; });
+  const c = pbpConf_(album); ['qr', 'airdrop', 'advr', 'filtres', 'boucle', 'tirage'].forEach(k => { if (k in s) c[k] = s[k] === true; });
   if ('ch' in s) c.ch = Math.max(1, Math.min(200, Math.floor(+s.ch || 10)));
   if (Array.isArray(s.lots)) c.lots = s.lots.slice(0, 12).map(x => ({ n: String((x || {}).n || '').replace(/\s+/g, ' ').trim().slice(0, 60), q: Math.max(1, Math.min(PBP_MAX, Math.floor(+(x || {}).q || 1))) })).filter(x => x.n);
   props_().setProperty('pbp_' + album, JSON.stringify(c)); return pbpEtat_(album);
