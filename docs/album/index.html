@@ -570,7 +570,7 @@ function chDraw(bas){
    + envois des invités, déduits des photos (description « invite » + date de création), regroupés par personne et par quart d'heure */
 const AC = { list: null, at: 0, busy: false, role: null, f: "", qui: "", n: 150, tick: 0 };
 const AC_J = { "retouche": "a retouché ✎", "copie": "a fait une copie retouchée ✎", "copie invité": "a proposé une retouche ✎", "retouche invité gardée": "a gardé la retouche d'un invité ✓",
-  "suppression": "a supprimé 🗑", "restauration": "a restauré une version ↺", "N&B régénérée": "a régénéré la version N&B", "couverture choisie": "a choisi la photo de couverture 🖼" };
+  "suppression": "a supprimé 🗑", "galerie vidée": "a vidé la galerie 🗑", "restauration": "a restauré une version ↺", "N&B régénérée": "a régénéré la version N&B", "couverture choisie": "a choisi la photo de couverture 🖼" };
 const AC_A = { like: "a aimé ♥", unlike: "a retiré son ♥", best: "a ajouté au Best of ★", unbest: "a retiré du Best of", swap: "a changé de version au Best of (couleur ↔ N&B)",
   com: "a commenté 💬", comdel: "a retiré un commentaire", prive: "a masqué au public 🔒", public: "a rendu visible au public 🔓", win: "a désigné le gagnant du défi 🏆", unwin: "a retiré le titre de gagnant" };
 const AC_F = [["", "Tout"], ["lk", "♥ Cœurs"], ["bo", "★ Best of"], ["cm", "💬 Commentaires"], ["ed", "✎ Retouches"], ["up", "📷 Envois"], ["del", "🗑 Suppressions", 1]];
