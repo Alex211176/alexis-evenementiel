@@ -268,6 +268,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <p id="boFcSt" style="font-size:13px;margin:8px 0 0"></p><div id="boFcList"></div></div>
     </details>
     <details class="sec" id="boCou"><summary>💌 Courrier aux clients <small style="opacity:.6">🔒 visible par toi seul</small></summary></details>
+    <details class="sec" id="boCub"><summary>📦 Cubes photos <small style="opacity:.6">🔒 visible par toi seul</small></summary></details>
     <details class="sec" id="boOng"><summary>🗂 Onglets : écran et visages <small style="opacity:.6">🔒 visible par toi seul</small></summary><div style="margin-top:10px">
       <p style="font-size:13px;margin:0 0 8px;opacity:.8">Pour chaque onglet : 📺 ses photos passent sur l'écran en direct, 🙂 elles sont analysées pour la recherche par visage (invités, Photos oubliées). « Photobooth (originaux) » (les prises brutes, avant le montage) et « Photobooth IA » (les images de l'IA sans le cadre) sont décochés par défaut.</p>
       <div id="boOngL"></div><div id="boOngMv"></div><p id="boOngSt" style="font-size:13px;margin:6px 0 0"></p></div></details>
@@ -2511,6 +2512,7 @@ function boInit(){
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
     catch(e){ i.checked = !v; BO.settings[k] = !v; $("boCfgSt").textContent = "Enregistrement impossible (" + boErr(e) + ")."; } }));
   $("boCou").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./courrier.js?v=1"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Le courrier n'a pas pu s'ouvrir."); } });
+  $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=1"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe client enregistré : " + np; $("boNew").value = ""; }
