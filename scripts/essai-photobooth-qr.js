@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Essai du QR personnel du photobooth et de la page /p/ (vraies pages, fausse caméra, faux serveur et faux Drive ; rien n'est touché en ligne).
      node scripts/essai-photobooth-qr.js <cadre portrait.jpg> <cadre paysage.jpg> <qrcode.js de qrcode-generator 1.4.4> [dossier des captures]      (il faut Playwright)
+   PARTIE=1…3 : une partie seulement, à lancer en parallèle (1 téléphones debout, 2 téléphones couchés et iPad, 3 page de l'invité et cas particuliers)
    Le QR est relu sur une vraie capture d'écran (jsqr.js), puis son adresse est ouverte comme sur le téléphone de l'invité. */
 const fs = require("fs"), path = require("path"), http = require("http"), assert = require("assert"), { chromium } = require("playwright");
 const [, , PO, PA, QRC, SORTIE = "/tmp"] = process.argv, R = path.join(__dirname, "../docs"), ALB = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345", err = [], co = { "access-control-allow-origin": "*" };
@@ -31,7 +32,7 @@ const E = { "iphone17-portrait": [402, 874, 3], "iphone17-safari-portrait": [402
   const croise = (x, a, b) => x.p.evaluate(([a, b]) => { const R = s => [...document.querySelectorAll(s)].map(e => e.getBoundingClientRect()).filter(r => r.width); return R(a).some(r => R(b).some(o => o.left < r.right - 1 && o.right > r.left + 1 && o.top < r.bottom - 1 && o.bottom > r.top + 1)); }, [a, b]);
   let dernier = "";
   try{
-    for(const [nom, dim] of Object.entries(E)) for(const n3 of [false, true]){ if(n3 && !/portrait/.test(nom)) continue; envois = []; const e = [...dim]; e.pa = /paysage|onglets/.test(nom); e.n3 = n3;
+    for(const [nom, dim] of Object.entries(E)) for(const n3 of [false, true]){ if(n3 && !/portrait/.test(nom)) continue; const pt = +process.env.PARTIE; if(pt === 1 && !/^iphone.*portrait/.test(nom) || pt === 2 && /^iphone.*portrait/.test(nom) || pt === 3 && (nom !== "iphone17-portrait" || n3)) continue; envois = []; const e = [...dim]; e.pa = /paysage|onglets/.test(nom); e.n3 = n3;
       const x = await booth(e, /ipad/.test(nom) ? "&verrou=1" : ""); if(n3) for(;;){ await x.p.click("#pbGo"); await x.p.waitForSelector(".qpc", { timeout: 60000 }); await x.p.waitForTimeout(400); break; } else await photo(x);
       const tag = nom + (n3 ? "-3poses" : ""); await x.cap("qr-coin-" + tag); await dedans(x, ".qpc,.qpc button,.qpc svg"); assert(!await croise(x, ".qpc,.qpc .fe", "#pbm .bar .b,#pbm .bar .go,#pbEn"), tag + " : QR sur un bouton");
       const t = await lis(x, ".qpc svg"); assert(/^https:\/\/alexisevenementiel\.fr\/p\/\?/.test(t || ""), tag + " : QR illisible"); assert(t.length <= 78, "QR trop dense : " + t.length);
@@ -40,6 +41,7 @@ const E = { "iphone17-portrait": [402, 874, 3], "iphone17-safari-portrait": [402
       assert(envois[0].name === "photobooth-" + parseInt(t.split(".").pop(), 36) + ".jpg", "le QR désigne la bonne photo"); dernier = t; await x.cx.close(); console.log("✓ " + tag + " : QR lisible en petit et en grand, rien de coupé ni de superposé"); }
 
     /* la page de l'invité */
+    if(process.env.PARTIE && +process.env.PARTIE !== 3) return assert.deepEqual(err, []);
     const garde = envois; const ouvre = async (dim, plus) => { const x = await contexte(dim, plus); await x.p.goto(base + dernier.replace("https://alexisevenementiel.fr", "")); return x; };
     for(const [nom, d] of [["portrait", [402, 690, 3]], ["paysage", [750, 290, 3]], ["ipad", [1080, 810, 2]]]) for(const c of ["PO", "PA"]){ envois = garde.map(x => x.pb ? { ...x, data: fs.readFileSync(c === "PA" ? PA : PO).toString("base64") } : x); const x = await ouvre(d); await x.p.waitForSelector("#en:visible"); await x.p.waitForTimeout(300); await x.cap("page-" + nom + "-" + c); await dedans(x, "#ph,#en,#al,#ti,#st"); assert.equal(await x.p.getAttribute("#al", "href"), "/album/?g=" + ALB); if(nom === "portrait"){ const [dl] = await Promise.all([x.p.waitForEvent("download"), x.p.click("#en")]); assert.equal(dl.suggestedFilename(), garde[0].name); } await x.cx.close(); }
     envois = envois.map(x => ({ ...x, panne: true })); visible = false; let x = await ouvre([402, 690, 3]);   // fichier d'origine refusé : la copie de secours prend le relais
