@@ -133,10 +133,10 @@ function lignes(g, texte, larg, haut, police, maxi){   // le plus grand corps qu
     const L = l.map(x => x.join(" ")); g.font = police(100); const w = Math.max(...L.map(x => g.measureText(x).width)), t = Math.min(maxi, larg / w * 100, haut / (L.length * 1.12)); if(t > b.t * 1.05) b = { t, l: L }; }
   return b;
 }
-/* tuiles : ImageData carrées de même côté S ; o : { titre, sous, libres: "vide" | "noir" | "mot", mots: [] } */
+/* tuiles : ImageData carrées de même côté S ; o : { titre, sous, libres: "vide" | "noir" | "mot", mots: [], fond : cube vide déjà calculé (sur plus de photos que ce mur) } */
 export function mur(tuiles, P, o = {}){
   const S = tuiles[0].width, M = Math.round(S * .05), c = document.createElement("canvas"); c.width = P.c * S + 2 * M; c.height = P.r * S + 2 * M; const g = c.getContext("2d");
-  g.fillStyle = "#0a0908"; g.fillRect(0, 0, c.width, c.height); const vide = toile(cubeVide(tuiles)); let nm = 0;
+  g.fillStyle = "#0a0908"; g.fillRect(0, 0, c.width, c.height); const vide = toile(o.fond || cubeVide(tuiles)); let nm = 0;
   const ecrit = (x, y, k, t, s) => { const L = k * S * (1 - 2.75 * BORD - (k > 1 ? .02 : .04)), cx = x + k * S * .505, cy = y + k * S * .5, f = q => `600 ${q}px "Carte titre", Georgia, serif`, f2 = q => `400 ${q}px "Carte texte", system-ui, sans-serif`;
     g.fillStyle = "#f2dfc0"; g.textAlign = "center"; g.textBaseline = "middle"; const a = lignes(g, t, L * .92, L * (s ? .6 : .78), f, k * S * .3), b = s ? lignes(g, s, L * .86, L * .2, f2, a.t * .42) : { t: 0, l: [] }, hA = a.l.length * a.t * 1.08, hB = b.l.length * b.t * 1.2, e = s ? L * .05 : 0; let yy = cy - (hA + e + hB) / 2;
     g.font = f(a.t); a.l.forEach((l, i) => g.fillText(l, cx, yy + a.t * 1.08 * (i + .5))); yy += hA + e; g.globalAlpha = .85; g.font = f2(b.t); b.l.forEach((l, i) => g.fillText(l, cx, yy + b.t * 1.2 * (i + .5))); g.globalAlpha = 1; };

@@ -2,7 +2,7 @@
    puis rejoint le mur. Repérage et découpe par cubes-moteur.js, sur l'ordinateur de l'écran ; aucun changement côté service.
    Photobooth : l'écran reçoit le montage avec cadre ; la prise d'origine, entière et sans cadre, est lue ici dans « Photobooth (originaux) ».
    Elle ne passe que si son montage est à l'écran : une photo masquée ou en attente de validation n'entre donc jamais dans le mur. */
-import * as M from "./cubes-moteur.js?v=2";
+import * as M from "./cubes-moteur.js?v=3";
 const S = 420, MUR = [[5, 3, 1], [8, 4, 2], [10, 6, 2], [14, 8, 2]];   // colonnes, rangées, titre : le mur s'agrandit quand il est plein
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
   const VU = new Map(), T = [], PB = { orig: [], mont: new Map(), t: 0 }; let debut = true, actif = false, occupe = false, sig = "", videC = null, file = [];
