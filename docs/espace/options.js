@@ -54,7 +54,7 @@ window.OPTIONS = (() => {
   const reseau = j => { const R = j.rep || {}, J = j.jeux || {}, C = J.choix || {}, v = String(R.reseau || "");
     if(/^Oui/.test(v)) return null;
     const L = [aPhotobooth(j) && "photobooth", C.bin === "oui" && (J.bin || {}).format === "num" && "binômes sur téléphone", C.defis === "oui" && "défis photo", C.missions === "oui" && "missions photo",
-      C.portrait === "oui" && "portrait-robot", C.revel === "oui" && "révélation photos", R.bingo === "Oui" && R.bingo_format === "Sur smartphone" && "Bingo Disco sur smartphone"].filter(Boolean), non = /^Non/.test(v);
+      C.portrait === "oui" && "portrait-robot", C.revel === "oui" && "révélation photos", C.cubes === "oui" && "mur de cubes en direct", R.bingo === "Oui" && R.bingo_format === "Sur smartphone" && "Bingo Disco sur smartphone"].filter(Boolean), non = /^Non/.test(v);
     return non || L.length ? { non, prevu: L } : null; };
 
   function view(E, j, k){
