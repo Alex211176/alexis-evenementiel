@@ -24,7 +24,9 @@ a{color:inherit}
 header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .bar{max-width:900px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px}
 .brand{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);flex:1}
-@media(max-width:560px){.bar .brand{font-size:0;flex:1}.bar .brand::before{content:"AE81";font-size:12px}.bar .btn.sm{padding-left:9px;padding-right:9px}}
+@media(max-width:560px){.bar .brand{font-size:0;flex:1}.bar .brand::before{content:"AE81";font-size:12px}.bar .btn.sm{padding-left:9px;padding-right:9px}
+  /* Alexis dans un événement : quatre boutons sur une ligne, libellés courts */
+  .bar{gap:6px}.bar .btn{white-space:nowrap;min-height:40px}.bar .lg{display:none}.bar:has(#home:not([hidden])) .brand{display:none}.bar:has(#home:not([hidden])) .btn{flex:1 1 auto}}
 main{max-width:900px;margin:0 auto;padding:18px 16px 60px}
 h1{font:400 34px/1.1 Cormorant,Georgia,serif;margin:0 0 4px}
 h2{font:400 26px/1.15 Cormorant,Georgia,serif;margin:0 0 10px}
@@ -73,6 +75,9 @@ input::-webkit-date-and-time-value{text-align:left}
 .hist li{padding:6px 0;border-top:1px solid var(--line)}.hist b{color:var(--ink);font-weight:400}
 .code{font:500 30px/1 Jost;letter-spacing:.2em}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(30px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;transition:.25s;z-index:50;pointer-events:none}
+.ct{display:none}@media(max-width:560px){.bar:has(#home:not([hidden])) .ct{display:inline}.bar:not(:has(#home:not([hidden]))) #out .lg{display:inline}}
+.toast{width:max-content;max-width:calc(100vw - 32px);text-align:center}
+@media (pointer:coarse){input,select,textarea{font-size:max(16px,1em)!important}.q .def,.q .mlien{min-height:40px;padding:6px 14px!important}.steps button{min-height:40px}}
 .toast.on{opacity:1;transform:translateX(-50%)}
 .saved{font-size:12px;color:var(--ok);margin-left:6px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
@@ -102,14 +107,14 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 </style>
 </head>
 <body>
-<header><div class="bar"><span class="brand">Alexis Événementiel 81</span><button class="btn sm" id="ecran" hidden title="Écran de projection en direct : photos, vidéos, défis et missions des invités">📺 Écran</button><button class="btn sm" id="vcli" hidden title="Voir l'espace exactement comme le client">👁 Vue client</button><a class="btn sm" id="home" href="./" hidden>☰ Mes événements</a><button class="btn sm" id="out" hidden>Se déconnecter</button></div></header>
+<header><div class="bar"><span class="brand">Alexis Événementiel 81</span><button class="btn sm" id="ecran" hidden title="Écran de projection en direct : photos, vidéos, défis et missions des invités">📺 Écran</button><button class="btn sm" id="vcli" hidden title="Voir l'espace exactement comme le client">👁 Vue client</button><a class="btn sm" id="home" href="./" hidden>☰ <span class="lg">Mes événements</span><span class="ct">Événements</span></a><button class="btn sm" id="out" hidden aria-label="Se déconnecter"><span class="lg">Se déconnecter</span><span class="ct">Quitter</span></button></div></header>
 <main id="app"><p class="sub">Chargement…</p></main>
 <div class="toast" id="toast"></div>
 
 <script src="questions.js?v=27"></script>
 <script src="secrets.js?v=1"></script>
 <script src="/album/defis-nb.js?v=1"></script>
-<script src="jeux.js?v=80"></script>
+<script src="jeux.js?v=81"></script>
 <script src="/album/template.js?v=3"></script>
 <script src="liens.js?v=19"></script>
 <script src="deroule.js?v=19"></script>
@@ -288,7 +293,7 @@ function showEspace(j, pw){
         w.location.href = b.dataset.ecr === "a" ? location.origin + "/album/affiche.html?g=" + encodeURIComponent(G) + "&k=" + encodeURIComponent(r.k) + "&t=" + encodeURIComponent(f.titre || "") + "&d=" + encodeURIComponent(f.date || "") + "&p=" + encodeURIComponent(f.prenoms || "")
           : location.origin + "/album/diaporama.html?g=" + encodeURIComponent(G) + "&k=" + encodeURIComponent(r.k); }
       catch(err){ w && w.close(); toast("Lien invités introuvable (" + err.message + ")"); } }; };
-  vc.textContent = orig ? "✕ Quitter la vue client" : "👁 Vue client"; vc.classList.toggle("pri", !!orig);
+  vc.innerHTML = orig ? "✕ Quitter la vue client" : '👁 Vue<span class="lg">client</span>'; vc.classList.toggle("pri", !!orig);
   vc.onclick = () => { app.onchange = app.onclick = app.oninput = null; history.replaceState(null, "", "?g=" + encodeURIComponent(G));
     if(orig){ orig.statut = j.statut; showEspace(orig, pw); } else showEspace(Object.assign({}, j, { role: "client", _orig: j, _vueClient: false }), pw); scrollTo(0, 0); };
   document.title = (f.titre || "Espace client") + " · Alexis Événementiel 81";
@@ -431,7 +436,6 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     addHist({ le: "à l'instant", par: admin ? "Alexis" : "Vous", champ: k, avant, apres: v });
     call({ action: "espput", album: G, pw, champs: { [k]: v }, who: f.prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error); $("sv").textContent = "✓ enregistré"; setTimeout(() => $("sv").textContent = "", 2000); })
       .catch(err => { $("sv").textContent = ""; toast("Non enregistré (" + err.message + "). Réessayez."); f[k] = avant; }); };
-  if(nbInv && String(f.invites || "") !== String(nbInv.n)) save("invites", String(nbInv.n));   // la fiche suit le nombre réel
   champs.forEach(([k, t]) => { const el = $("c_" + k);
     if(t === "multi") el.addEventListener("change", () => { el.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); save(k, [...el.querySelectorAll("input:checked")].map(i => i.value)); });
     else el.addEventListener("change", () => save(k, el.value.trim())); });
@@ -448,6 +452,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
   if(!window.__hc) (window.__hc = 1, document.addEventListener("click", e => { const c = e.target.closest(".hcourt"); if(!c) return; c.style.display = "none"; c.nextElementSibling.style.display = ""; }));
   function drawHist(){ if(!admin) return; const HF = H.filter(h => (!fQui || (h.par || "?") === fQui) && (!fQuoi || hCat(h) === fQuoi)); $("hist").innerHTML = HF.slice(0, 80).map(h => `<li>${esc(String(h.le).replace(/(\d{4})-(\d{2})-(\d{2}) (\d{2})h(\d{2}).*/, "$3/$2/$1 $4h$5"))} · ${esc(h.par)} · <b>${esc(CHAMP[h.champ] || (String(h.champ).startsWith("jeu.") ? hCat(h) : h.champ))}</b> : ${h.champ === "statut" ? esc(SL[String(h.apres).split(" — ")[0]] || h.apres) + esc(String(h.apres).includes(" — ") ? " (" + String(h.apres).split(" — ")[1] + ")" : "") : ((t => t.length > 160 ? `<span class="hcourt">${esc(t.slice(0, 150))}… <u style="cursor:pointer">voir tout</u></span><span class="hlong" style="display:none">${esc(t)}</span>` : esc(t))((h.avant !== "" && h.avant != null ? val(h.avant) + " → " : "") + val(h.apres)))}</li>`).join("") || "<li>Rien pour l'instant.</li>"; }
   if(admin) drawHistF(); drawHist();
+  if(nbInv && String(f.invites || "") !== String(nbInv.n)) save("invites", String(nbInv.n));   // la fiche suit le nombre réel (après l'historique : elle y écrit une ligne)
   if(admin && store.get("esp_repr_" + G)){ if(nouveau) store.set("esp_new_" + G, "1"); OPTIONS.view(optE(), j, "pb"); }   // copie faite « avec un nouveau texte » : on commence par les templates
 }
 

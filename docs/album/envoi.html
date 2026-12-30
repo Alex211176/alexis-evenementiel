@@ -74,6 +74,9 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 .moi{margin:38px 0 0;padding:20px 18px;border:1px solid var(--line);border-radius:16px;text-align:left}
 .moi h2{font:400 27px/1.15 Cormorant,Georgia,serif;margin:0}.moi>p{font-size:14px;color:var(--soft);margin:6px 0 0}
 .moi .rg{font-size:13px;color:var(--soft);background:color-mix(in srgb,var(--line) 45%,transparent);border-radius:10px;padding:10px 12px;margin:14px 0 0}
+.dfr .meta small{font-size:13px}.moi label.ck[style]{min-height:40px;align-items:center}.moi label.ck[style] input{margin-top:0}
+/* 📱 iPhone couché : l'en-tête se resserre, les activités sont visibles sans défiler */
+@media (orientation:landscape) and (max-height:480px){main{max-width:640px}#m.ong{padding-top:12px}#m.ong .brand{display:none}#m.ong h1{font-size:32px;text-wrap:auto}#m.ong .date{font-size:17px;margin-top:2px}#somm{margin-top:4px}#somm .g{grid-template-columns:repeat(5,1fr)!important}#somm .g>*{min-height:54px;padding:5px 3px}}
 .moi label.ck{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:14px;margin:14px 0 0}.moi label.ck input{margin-top:4px;width:20px;height:20px;flex:none}
 .moi .thumbs img{opacity:1;cursor:zoom-in}
 .chat{margin-top:12px;max-height:55vh;min-height:140px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;padding:4px 2px}

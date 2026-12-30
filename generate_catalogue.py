@@ -727,6 +727,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 {cart_css}
 {exemples_css}
 {avis_css}
+
+    /* Téléphone (iPhone 17) : champs à 16 px (sinon Safari zoome tout seul), textes et zones à toucher plus grands */
+    @media (max-width: 700px) {{
+        #cart-form input, #cart-form select, #cart-form textarea {{ font-size: 16px; }}
+        .ia-badge, .anim-encart .ae-badge {{ font-size: 0.72rem; letter-spacing: 0.1em; }}
+        .loc-chip {{ min-height: 40px; font-size: 0.82rem; }} .loc-chip .loc-n {{ font-size: 0.76rem; }}
+        .ex-btn {{ min-height: 42px; font-size: 0.8rem !important; }} .ia-cta {{ padding: 10px 0; margin-top: 6px; }}
+    }}
 </style>
 </head>
 <body>

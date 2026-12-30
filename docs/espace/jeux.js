@@ -35,6 +35,7 @@ window.JEUX = (() => {
     .jx-sr{display:flex;gap:4px;align-items:stretch}.jx-sr .jx-slot{flex:1}
     .jx-slot{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.jx-slot.drag{opacity:.45;border-style:solid;border-color:var(--acc)}.jx-slot.over{border-style:solid;border-color:var(--acc);background:rgba(0,0,0,.04)}
     .jx-mu{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--card);color:var(--soft);border-radius:10px;padding:2px 8px;cursor:pointer;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .qsec>.jx-mu{flex:none;min-width:42px;min-height:42px;padding:2px 6px;font-size:16px;text-overflow:clip}
     .jx-mu.on{color:var(--acc);border-color:var(--acc)}
     @media (max-width:520px){.jx-mn{width:74px;font-size:13px}}`; document.head.appendChild(s); }
 
