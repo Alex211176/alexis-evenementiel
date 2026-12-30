@@ -620,7 +620,7 @@ window.JEUX = (() => {
 
   let MUSB = null; const DBXL = {}, LECT = { au: new Audio(), key: "" };
   async function musBase(E){ if(MUSB) return MUSB; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
-    const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.course = r.course; B.dbx = !!r.dbx; return MUSB = B; }
+    const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.course = r.course; B.sons = r.sons || {}; B.dbx = !!r.dbx; return MUSB = B; }
 
   /* Propositions « Spécial » : objets et gages autour des personnes fêtées, accordés selon F / H */
   function special(gens){
@@ -702,6 +702,7 @@ window.JEUX = (() => {
     if(j.role === "admin" && !J.musMap) musBase(E).then(B => { const M = B.map || {}; let n = 0;
       J.cal.forEach(c => { if(c.o && !J.mus["o|" + c.o] && (M.objets || {})[c.o]){ J.mus["o|" + c.o] = M.objets[c.o]; n++; } (c.g || []).forEach(g => { if(g && !J.mus["g|" + g] && (M.gages || {})[g]){ J.mus["g|" + g] = M.gages[g]; n++; } }); });
       if(!J.mus.finale && M.finale){ J.mus.finale = M.finale; n++; }
+      if(!J.sonsOk && Object.keys(B.sons || {}).length){ J.sonsOk = 1; Object.keys(B.sons).forEach(k => { if(!J.mus[k]){ J.mus[k] = Object.assign({}, B.sons[k]); n++; } }); }   /* 🔊 tes sons habituels, une seule fois par événement */
       if(!J.mus.course && B.course && (B.course.l || []).length){ J.mus.course = JSON.parse(JSON.stringify(B.course)); n++; }   /* ta liste par défaut */ if(n){ sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
     /* musique de course par défaut (objets sans musique propre) : J.mus.course = { mode: unique | alternance | aleatoire, l: [MUS…] } ; clés « c#0 », « c#new » */
     const mget = key => key.startsWith("c#") ? ((J.mus.course || {}).l || [])[+key.slice(2)] : J.mus[key];
@@ -741,6 +742,15 @@ window.JEUX = (() => {
         ${L.map((m, k) => `<div class="jx-sr" style="margin-bottom:4px"><span style="align-self:center;color:var(--soft);font-size:13px;width:18px">${k + 1}.</span>${musBtn("c#" + k)}</div>`).join("")}
         <div class="row" style="margin-top:4px"><button type="button" class="btn sm" data-mu="c#new">＋ Ajouter un morceau</button>${L.length ? '<button type="button" class="btn sm" id="jxcdef">⭐ Par défaut pour tous mes clients</button>' : ""}</div>
         ${L.length > 1 ? `<div class="chips" id="jxcmode" style="margin-top:8px">${[["alternance", "En alternance (chacun son tour)"], ["aleatoire", "Au hasard"], ["unique", "Toujours le 1er"]].map(([k, l]) => `<label class="chip${(c.mode || "alternance") === k ? " on" : ""}"><input type="radio" name="jxcm" value="${k}"${(c.mode || "alternance") === k ? " checked" : ""}>${l}</label>`).join("")}</div>` : ""}</div>`; };
+    /* 🔊 sons du jeu en direct (page album/jeu12.html) : un par moment, choisis comme les autres musiques */
+    const SONS12 = [["intro", "Accueil et règle du jeu"], ["annonce", "Annonce du mois"], ["elimination", "« Qui est le dernier ? »"], ["gage", "Gages sans musique propre"], ["transition", "Récapitulatif entre deux mois"], ["bonne", "✅ Bonne réponse"], ["mauvaise", "❌ Mauvaise réponse"]];
+    const direct = () => `<div class="card priv"><b style="font-weight:400">🎮 Jouer en direct</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Écran, musiques, chrono et télécommande : tout part de ce qui est rempli ici, rien à installer. Ouvre la page une fois avec Internet : elle garde le jeu et les musiques, puis marche sans réseau.</small>
+        <a class="btn pri" id="jxlive" href="/album/jeu12.html?g=${encodeURIComponent(E.G)}" style="display:flex;align-items:center;justify-content:center">▶ Ouvrir le jeu</a>
+        <label class="f">Temps de course</label><div class="chips" data-r="chrono">${[["Chronomètre", "Chronomètre (sans limite)"], ["Compte à rebours"]].map(o => `<label class="chip${(R.chrono || "Chronomètre") === o[0] ? " on" : ""}"><input type="radio" name="r_chrono" value="${o[0]}"${(R.chrono || "Chronomètre") === o[0] ? " checked" : ""}>${o[1] || o[0]}</label>`).join("")}</div>
+        ${R.chrono === "Compte à rebours" ? `<label class="f" for="jr_duree">Durée en secondes</label><input id="jr_duree" data-t="duree" type="number" inputmode="numeric" min="10" max="600" step="5" value="${E.esc(R.duree || "60")}" style="width:110px">` : ""}
+        <label class="f">Récapitulatif des 12 mois entre deux manches</label><div class="chips" data-r="recap">${["Oui", "Non"].map(o => `<label class="chip${(R.recap || "Oui") === o ? " on" : ""}"><input type="radio" name="r_recap" value="${o}"${(R.recap || "Oui") === o ? " checked" : ""}>${o}</label>`).join("")}</div>
+        <label class="f">🔊 Sons du jeu</label>${SONS12.map(([k, l]) => `<div class="jx-sr" style="margin-bottom:6px;align-items:center"><span style="flex:1;font-size:15px">${l}</span>${musBtn(k)}</div>`).join("")}
+        <div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="jxsons">⭐ Garder comme mes sons habituels</button><button type="button" class="btn sm" id="jxsonsr">Reprendre mes sons habituels</button></div></div>`;
     /* 🎨 apparence des cartes imprimées (mêmes choix que l'onglet Réglages de la trame) */
     const THEME_DEF = ["Anniversaire", "Mariage"].includes(occ) ? occ : "Saisons";
     const ch = (k, opts, def) => `<div class="chips" data-r="${k}">${opts.map(o => `<label class="chip${(R[k] || def) === o ? " on" : ""}"><input type="radio" name="r_${k}" value="${E.esc(o)}"${(R[k] || def) === o ? " checked" : ""}${dis}>${E.esc(o)}</label>`).join("")}</div>`;
@@ -776,7 +786,7 @@ window.JEUX = (() => {
         <div class="card"><h2>Votre calendrier</h2><p class="sub" style="margin-bottom:8px">Pour chaque mois : ${avecO ? "l'objet à rapporter" : ""}${avecO && avecG ? " et " : ""}${avecG ? (nbG() === 2 ? "2 gages au choix" : "le gage") : ""}. Touchez une case pour choisir. Glissez ⠿ pour déplacer tout le mois ; pour échanger un seul objet ou un seul gage, gardez le doigt appuyé dessus puis glissez-le sur un autre mois. Du plus facile au plus difficile, c'est mieux !</p>
           ${lock ? "" : `<div class="row" style="margin-bottom:8px"><button class="btn sm" id="jxauto">✨ Compléter avec mes suggestions</button><button class="btn sm" id="jxreset">🗑 Tout vider et recommencer</button></div>`}
           <div id="jxcal">${J.cal.map((c, i) => `<div class="jx-mois" data-m="${i}">${lock ? "" : `<span class="jx-h" data-h="${i}" aria-label="Déplacer">⠿</span>`}<span class="jx-mn">${MOIS_E[i]} ${MOIS[i]}</span><div class="jx-sl">${avecO ? slot(i, "o") : ""}${avecG ? slot(i, "g", 0) + (nbG() === 2 ? slot(i, "g", 1) : "") : ""}</div></div>`).join("")}</div></div>
-        ${j.role === "admin" ? courseCard() : ""}
+        ${j.role === "admin" ? direct() + courseCard() : ""}
         ${j.role === "admin" ? `<div class="card priv"><b style="font-weight:400">🏆 Musique de la finale (gagnant et cadeau)</b><div style="margin-top:6px">${musBtn("finale")}</div><small style="display:block;color:var(--soft);margin-top:6px">Les 🎵 de chaque objet et gage, comme celle-ci, viennent de ta base (Playlists 320 kbps d'abord) ; tes associations du programme sont reprises d'office.</small></div>` : j.role === "couple" && !lock ? `<div class="card"><b style="font-weight:400">🎵 Les musiques</b><small style="display:block;color:var(--soft);margin:4px 0 6px">Facultatif : touchez 🎵 à côté d'un objet ou d'un gage pour choisir sa musique dans la discothèque d'Alexis, l'écouter et régler le moment où elle démarre. Sinon, Alexis s'en charge.</small><b style="font-weight:400;font-size:15px">🏆 Pour le gagnant</b><div style="margin-top:6px">${musBtn("finale")}</div></div>` : ""}
         ${R.cadeau !== "Cadeaux cochés" ? "" : `<div class="card"><h2>Cadeau du gagnant</h2>${(() => { const B = ["Gratuit", "Moins de 10 €", "10-30 €", "30 € et plus"].filter(b => K.some(x => x.bud === b));
           return B.length > 1 ? `<label class="f">Budget</label><div class="chips" id="jxbud" style="margin-bottom:8px">${B.map(b => `<label class="chip${budF.includes(b) ? " on" : ""}"><input type="checkbox" name="jxbud" value="${E.esc(b)}"${budF.includes(b) ? " checked" : ""}>${E.esc(b)}</label>`).join("")}</div>` : ""; })()}${list("cadeaux", budF.length ? K.filter(x => budF.includes(x.bud) || J.cadeaux.includes(x.nom)) : K, x => x.bud ? ` <span class="jx-tag">${E.esc(x.bud)}</span>` : "")}${persoList("cadeaux")}</div>`}
@@ -817,7 +827,7 @@ window.JEUX = (() => {
     async function musPicker(key){
       const ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
       let close = () => { ov.remove(); document.body.style.overflow = ""; };
-      const nom = key === "finale" ? "Finale" : key.startsWith("c#") ? "Course par défaut" : perso(key.slice(2));
+      const nom = key === "finale" ? "Finale" : SONS12.some(s => s[0] === key) ? SONS12.find(s => s[0] === key)[1] : key.startsWith("c#") ? "Course par défaut" : perso(key.slice(2));
       ov.innerHTML = `<div class="jx-pc"><p class="sub">Chargement de la discothèque…</p></div>`;
       let B; try{ B = await musBase(E); }catch(err){ ov.querySelector(".jx-pc").innerHTML = `<p class="sub">Base indisponible (${E.esc(err.message)}).</p><button class="btn sm" data-x="1">Fermer</button>`; ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) close(); }; return; }
       const cur = mget(key);
@@ -900,6 +910,9 @@ window.JEUX = (() => {
         const mp = e.target.closest("[data-mp]"); if(mp){ if(app.dataset.lp){ delete app.dataset.lp; return; } return ecouter(mp.dataset.mp); }
         const mu = e.target.closest("[data-mu]"); if(mu){ LECT.au.pause(); return musPicker(mu.dataset.mu); }
         if(e.target.id === "jxcdef"){ e.target.disabled = true; E.call({ action: "musdef", album: E.G, pw: E.pw, course: J.mus.course }).then(r => { if(!r.ok) throw new Error(r.error); if(MUSB) MUSB.course = JSON.parse(JSON.stringify(J.mus.course)); E.toast("⭐ Liste proposée d'office à tes prochains clients"); }).catch(err => E.toast("Non enregistré (" + err.message + ")")).finally(() => { e.target.disabled = false; }); return; }
+        if(e.target.id === "jxlive"){ e.preventDefault(); LECT.au.pause(); const u = e.target.href; Promise.resolve(sv.flush()).finally(() => { location.href = u; }); return; }
+        if(e.target.id === "jxsons"){ const S = {}; SONS12.map(s => s[0]).concat("finale").forEach(k => { if((J.mus[k] || {}).p) S[k] = J.mus[k]; }); if(!Object.keys(S).length) return E.toast("Choisis d'abord tes sons"); e.target.disabled = true; E.call({ action: "sonsdef", album: E.G, pw: E.pw, sons: S }).then(r => { if(!r.ok) throw new Error(r.error); if(MUSB) MUSB.sons = S; E.toast("⭐ Gardés pour tes prochains événements"); }).catch(err => E.toast("Non enregistré (" + err.message + ")")).finally(() => { e.target.disabled = false; }); return; }
+        if(e.target.id === "jxsonsr"){ musBase(E).then(B => { let n = 0; Object.keys(B.sons || {}).forEach(k => { if(!J.mus[k]){ J.mus[k] = Object.assign({}, B.sons[k]); n++; } }); if(!n) return E.toast(Object.keys(B.sons || {}).length ? "Tous les moments ont déjà un son" : "Pas encore de sons habituels"); sv.later(); const y = scrollY; draw(); scrollTo(0, y); E.toast(n + " son" + (n > 1 ? "s" : "") + " ajouté" + (n > 1 ? "s" : "")); }).catch(err => E.toast("Base indisponible (" + err.message + ")")); return; }
         if(e.target.id === "jxsecret"){ J.secret = !J.secret; sv.later(); const y = scrollY; draw(); scrollTo(0, y); return E.toast(J.secret ? "🤫 De nouveau secret" : "👁 Visible par les clients"); }
         if(e.target.closest("[data-cp],[data-cpre]") || e.target.id === "cpadd") return CB.click(e);
         if(sl && !lock){ const cb = document.getElementById("jxcal"); if(cb && cb.dataset.noclick) return; const [i, kind, n] = sl.dataset.slot.split("|"); return picker(+i, kind, +n); }
