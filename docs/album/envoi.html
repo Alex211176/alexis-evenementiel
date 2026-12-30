@@ -1457,7 +1457,7 @@ function pbHist(t, i0){
       o.style.cssText = "position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.78);color:#fff;border-radius:99px;padding:12px 22px;font-size:18px;max-width:90%;text-align:center"; o.textContent = m; };
     const imp = async n => { veille(); const id = PBID[h.tk]; if(!id){ msg("⏳ Photo encore en cours d'envoi, réessayez dans un instant."); return; }
       const bar = $("pbHi").parentNode; bar.querySelectorAll("button").forEach(x => x.disabled = true); msg("⏳ Envoi à l'imprimante…");
-      try{ const j = await call({ action: "impdemg", id, n, name: pbWho() });
+      try{ const j = await call({ action: "impdemg", id, n, name: pbWho(), pb: 1 });
         if("rest" in j) pbReste(j.rest); msg(j.ok ? `🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"}` : j.error === "limite" ? pbPlus() : j.error === "déjà en cours" ? "Cette photo est déjà en cours d'impression." : j.error === "impression fermée" ? "Impression des photos précédentes fermée (télécommande › 🖨 › « Depuis la galerie »)." : "Impression impossible pour l'instant."); }
       catch(e){ msg("Pas de connexion : réessayez dans un instant."); }
       bar.querySelectorAll("button").forEach(x => x.disabled = false); };
@@ -1478,6 +1478,18 @@ if(+P.get("delai") >= 1) store.set("pbdelai_" + album, String(+P.get("delai")));
 const pbRest = () => window.IMP && window.IMP.rest != null ? window.IMP.rest : null, pbReste = r => { if(window.IMP && r !== undefined) window.IMP.rest = r; };
 const pbPlus = () => window.IMP && window.IMP.app ? "🖨 Plus de tirages prévus : la photo est gardée dans l'album" : "🖨 Vos " + (window.IMP.lim > 1 ? window.IMP.lim + " tirages sont faits" : "tirage est fait") + " : la photo est gardée dans l'album";
 const pbLeft = r => r === 1 ? "encore 1 tirage" : "encore " + r + " tirages";
+/* 🖨 la vérité sur le tirage demandé, d'après la réponse du serveur, affichée par-dessus le direct. Photo enregistrée mais tirage absent de la réponse :
+   le serveur n'a pas pu le mettre en file ; on le redemande une fois (« déjà en cours » = il y est : jamais de double). */
+function pbAvis(m, s){ const o = $("pbm"); if(!o) return; const e = $("pbAv") || o.appendChild(Object.assign(document.createElement("div"), { id: "pbAv" })); e.setAttribute("role", "status");
+  e.style.cssText = "position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);z-index:6;background:rgba(0,0,0,.82);color:#fff;border-radius:22px;padding:10px 20px;font-size:17px;line-height:1.3;max-width:88%;width:max-content;text-align:center;pointer-events:none"; e.textContent = m;
+  clearTimeout(pbAvis.h); pbAvis.h = setTimeout(() => e.remove(), s * 1000); }
+async function pbTire(j, imp){
+  if(!(imp > 0) || !j) return; const rate = "⚠️ Tirage non enregistré. Touchez la miniature de votre photo, puis 🖨", ok = n => pbAvis("✅ " + (n > 1 ? n + " tirages enregistrés, ils arrivent" : "Tirage enregistré, il arrive"), 5);
+  if(j.skipped) return pbAvis("🖨 Photo envoyée. Si le tirage ne sort pas, touchez la miniature, puis 🖨", 8);   // réponse du premier envoi perdue : on ne sait pas, donc on ne relance pas
+  if(j.tirage && j.tirage.n > 0) return ok(j.tirage.n);
+  if(j.tirage && j.tirage.rest === 0) return pbAvis(pbPlus(), 6);
+  try{ const r = await call({ action: "impdemg", id: j.id, n: imp, name: pbWho(), pb: 1 }); if("rest" in r) pbReste(r.rest); if(r.ok) return ok(r.n); if(r.error === "déjà en cours") return ok(imp); if(r.error === "limite") return pbAvis(pbPlus(), 6); }catch(e){}
+  pbAvis(rate, 10); }
 function pbImp(t, delai){
   const I = pbImpr(); if(!I || !$("pbRe")) return; const R = pbRest();
   if(R === 0){ const st = document.querySelector("#pbm .st"); if(st) st.insertAdjacentHTML("beforeend", `<div id="pbFi" role="status" style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:22px;padding:10px 20px;font-size:17px;line-height:1.3;max-width:92%;width:max-content;text-align:center">${pbPlus()}</div>`); return; }
@@ -1488,12 +1500,15 @@ function pbImp(t, delai){
   if(I.mode === "auto") $("pbM").textContent = "🖨 Votre photo s'imprime (" + (R === null ? I.nb : Math.min(I.nb, R)) + ")";
   const go = n => { if(R !== null) n = Math.min(n, R); clearTimeout(PB.idle); if(PB.attente) PB.attente.imp = n; if(R !== null) pbReste(R - n);
     bar.querySelectorAll("button").forEach(x => x.disabled = true);
-    const st = document.querySelector("#pbm .st"); if(st) st.insertAdjacentHTML("beforeend", `<div style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:99px;padding:12px 22px;font-size:20px;white-space:nowrap">🖨 C'est parti ! ${n > 1 ? n + " tirages" : "Votre tirage"} arrive${n > 1 ? "nt" : ""}</div>`);
+    const st = document.querySelector("#pbm .st"); if(st) st.insertAdjacentHTML("beforeend", `<div style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:99px;padding:12px 22px;font-size:20px;white-space:nowrap">🖨 ${n > 1 ? n + " tirages demandés" : "Tirage demandé"}…</div>`);   // confirmé ensuite par le serveur (pbTire)
     PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 1600); };
   b.onclick = () => { if(!I.libre) return go(I.nb); clearTimeout(PB.idle);
     const n = Math.max(1, Math.min(5, I.max || 1, R === null ? 5 : R)); bar.querySelectorAll(".b:not(.sd)").forEach(x => x.style.display = "none");
     for(let i = n; i >= 1; i--){ const q = document.createElement("button"); q.type = "button"; q.className = "b"; q.textContent = "🖨 " + i; q.onclick = () => go(i); bar.insertBefore(q, bar.firstChild); }
-    PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 8000); };   // sans choix : retour en live (en auto, le nombre prévu)
+    if(I.mode === "auto"){ PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 8000); return; }   // en auto, sans choix : le nombre prévu
+    /* à la demande : 🖨 a été touché, donc sans choix 1 tirage sort (avant, la photo partait sans tirage et sans rien dire) */
+    const non = document.createElement("button"); non.type = "button"; non.className = "b"; non.id = "pbNon"; non.textContent = "✕ Sans tirage"; non.onclick = () => { clearTimeout(PB.idle); pbApres(t); }; bar.appendChild(non);
+    let s = 8; const tic = () => { if(!non.isConnected || non.disabled) return; if(!s) return go(1); $("pbM").textContent = "Combien de tirages ? Sans choix : 1 dans " + s-- + " s"; PB.idle = setTimeout(tic, 1000); }; tic(); };
 }
 /* 🖨 photobooth ouvert des heures : le réglage d'impression et les fonds sont relus chaque minute.
    Fond ajouté ou refait : pris en compte sans recharger, jamais au milieu d'une prise ; si le cadre affiché a été retiré, retour au choix. */
@@ -1539,7 +1554,7 @@ async function outPas(it){
   if(it.b){ const j = await outPost(it, it.b); if(it.rv){ await outDel(it); rvSuite(it, j); return true; } }
   else if(it.pb){ const x = it.pb, le = x.le || it.le;   // noms fixes : un envoi arrivé mais dont la réponse s'est perdue n'est pas enregistré (ni imprimé) deux fois
     if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", ...(x.bin ? { binome: x.binN || "" } : { pb: 1, orig: x.orig || "" }), imp: x.imp || 0, data: x.c });
-      if(j && j.tirage) pbReste(j.tirage.rest); if(j && j.id && x.tk){ PBID[x.tk] = j.id; if(!x.bin) PBPLUS.ticket(call, esc, j.id, x.le); } x.fait = 1; x.c = ""; }
+      if(j && j.tirage) pbReste(j.tirage.rest); if(it.album === album && Date.now() - le < 600000) pbTire(j, x.imp); if(j && j.id && x.tk){ PBID[x.tk] = j.id; if(!x.bin) PBPLUS.ticket(call, esc, j.id, x.le); } x.fait = 1; x.c = ""; }
     else if(x.shots.length){ const j = await outPost(it, x.defi && !x.prem ? { action: "guestput", who: x.who, name: "defi-" + le + ".jpg", mime: "image/jpeg", defi: x.defi.id, defiT: x.defi.t, data: x.shots[0] }   // 🎯 la pose du défi rejoint « Les défis relevés » (votes ♥) au lieu des originaux
         : { action: "guestput", who: x.who, name: "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, mont: x.prem ? 0 : 1, data: x.shots[0] });
       if(j === null) x.shots = []; else { x.prem = 1; x.shots.shift(); } }
