@@ -24,7 +24,9 @@ export async function ouvrir(){
   const touche = e => { if(!m.isConnected) return; e.stopPropagation(); if(e.key === "Escape") ferme(); }; document.addEventListener("keydown", touche, true); m.addEventListener("click", e => { if(e.target.closest("[data-x]")) ferme(); });
 
   /* 1. repérage, trois photos à la fois ; l'onglet des murs déjà faits et le Best of (des copies) sont laissés de côté */
-  const vus = new Set(), L = A.styleSets().filter(x => x.name !== DOSSIER).flatMap(x => x.photos).filter(p => { if(vus.has(p.id) || A.gedInfo(p).copieDe) return false; vus.add(p.id); return true; }), file = L.slice(); let n = 0, rate = 0;
+  /* photobooth : le montage avec cadre (pb, orig) est écarté, sa prise d'origine sans cadre est dans « Photobooth (originaux) » ; versions IA et noir et blanc : mêmes photos, écartées aussi */
+  const desc = p => { try{ return JSON.parse(p.description || "{}") || {}; }catch(e){ return {}; } }, tous = A.styleSets().filter(x => x.name !== DOSSIER && !/^photobooth\s+ia$/i.test(x.name)), coul = tous.filter(x => !/^n(oir)?\s*(&|et)?\s*b(lanc)?\b/i.test(x.name));
+  const vus = new Set(), L = (coul.length ? coul : tous).flatMap(x => x.photos).filter(p => { const d = desc(p); if(vus.has(p.id) || A.gedInfo(p).copieDe || (d.pb && d.orig) || d.pbia) return false; vus.add(p.id); return true; }), file = L.slice(); let n = 0, rate = 0;
   const un = async () => { while(file.length && m.isConnected){ const p = file.shift(); if(!VU.has(p.id)) try{ const im = await lit(p.id, 960), r = M.trouve(im); VU.set(p.id, r ? { p, ...r, brut: M.decoupe(im, r.q, APERCU), on: r.sur } : null); await pause(); }catch(e){ rate++; console.warn("cube", p.name, e); }
     n++; st(`Recherche des photos prises dans le cube… ${n} sur ${L.length}`); } };
   await Promise.all([un(), un(), un()]); if(!m.isConnected) return;
