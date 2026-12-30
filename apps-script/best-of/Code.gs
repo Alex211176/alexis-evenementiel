@@ -47,10 +47,13 @@ function handle_(req) {
   if (req.action === 'evtnow') return evtNow_();
   /* 📸 lien unique du photobooth (alexisevenementiel.fr/booth/?c=…), le même pour tous les événements : clé secrète de l'iPad → événement en cours + lien invités */
   if (req.action === 'boothnow') return boothNow_(String(req.c || ''), req);
+  if (req.action === 'boothapp') {   // 📱 un de mes appareils photobooth (Alexis seul) : nom, test du changement de fond, oubli
+    if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
+    impAppSet_('', { id: req.id, nom: req.nom, fond: req.fond, oubli: req.oubli }); return { ok: true, apps: impApps_() }; }
   if (req.action === 'boothlink') {   // la clé du lien unique (Alexis seul) ; reset : l'ancien lien ne marche plus
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
     let c = props_().getProperty('BOOTH_C'); if (!c || req.reset) { c = Utilities.getUuid().replace(/-/g, ''); props_().setProperty('BOOTH_C', c); }
-    const e = evtEnCours_(boothPret_); return { ok: true, c: c, ap: impAp_(), titre: e ? evtTitre_(e.a) : '', prochain: e ? null : evtProchain_() }; }
+    const e = evtEnCours_(boothPret_); return { ok: true, c: c, ap: impAp_(), apps: impApps_(), titre: e ? evtTitre_(e.a) : '', prochain: e ? null : evtProchain_() }; }
   /* liens courts pour les QR codes : alexisevenementiel.fr/L/AB12CD → une page du site (QR plus petit, lisible de plus loin) */
   if (req.action === 'short') return short_(String(req.url || ''));
   /* 🔗 programme partagé (page publique, sans mot de passe) : version client, invités ou complète selon le lien */
@@ -134,7 +137,7 @@ function handle_(req) {
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, roles: rolesFiche_(album), defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album, req.ip) : null, ia: iaPub_(album), plus: pbpPub_(album), accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, faces: true, roles: rolesFiche_(album), defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album, req.ip) : null, ia: iaPub_(album), plus: pbpPub_(album), fond: pbOn_(album) && appFond_(album, req.ip) ? 1 : 0, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'pbtir') return pbpTirage_(album, String(req.id || ''));   // 🎁 un ticket par photo du photobooth
@@ -2027,6 +2030,9 @@ function impPers_(album, ip) {
       props_().setProperty('IMP_APP', JSON.stringify(A)); } finally { lk.releaseLock(); } }
   const c = impConf_(album); return { id: id, app: a ? a.n : '', lim: a ? c.apps[id] || 0 : c.lim, n: impLis_('impl_' + album)[id] || 0 };
 }
+/* 🏞 changement de fond du photobooth, en test : seulement sur les appareils qu'Alexis a choisis (IMP_APP[id].f) ; l'appel inscrit aussi l'appareil, même sans impression */
+function appFond_(album, ip) { try { const p = impPers_(album, ip); return !!p && !!(impLis_('IMP_APP')[p.id] || {}).f; } catch (e) { console.warn('appareil', e); return false; } }
+function impApps_() { const A = impLis_('IMP_APP'); return Object.keys(A).sort((x, y) => A[x].n.localeCompare(A[y].n)).map(k => ({ id: k, nom: A[k].n, t: A[k].t, le: A[k].le, fond: !!A[k].f })); }
 function impReste_(p) { return !p ? {} : { lim: p.lim, rest: p.lim ? Math.max(0, p.lim - p.n) : null, app: p.app }; }
 /* un tirage annulé ou raté est rendu à la personne */
 function impRend_(x) { if (!x || !x.p) return; const lk = LockService.getScriptLock(); lk.waitLock(20000);
@@ -2034,8 +2040,9 @@ function impRend_(x) { if (!x || !x.p) return; const lk = LockService.getScriptL
 function impAppSet_(album, req) {
   const id = String(req.id || ''), lk = LockService.getScriptLock(); lk.waitLock(20000);
   try { const A = impLis_('IMP_APP'); if (!A[id]) return; const c = impConf_(album);
-    if ('nom' in req) A[id].n = String(req.nom || '').replace(/\s+/g, ' ').trim().slice(0, 30) || A[id].n;
+    if (req.nom != null) A[id].n = String(req.nom || '').replace(/\s+/g, ' ').trim().slice(0, 30) || A[id].n;
     if ('q' in req) { const q = Math.max(0, Math.min(999, Math.floor(+req.q || 0))); if (q) c.apps[id] = q; else delete c.apps[id]; props_().setProperty('imp_' + album, JSON.stringify(c)); }
+    if (req.fond != null) { if (req.fond) A[id].f = 1; else delete A[id].f; }
     if (req.oubli) delete A[id];
     props_().setProperty('IMP_APP', JSON.stringify(A)); } finally { lk.releaseLock(); }
 }

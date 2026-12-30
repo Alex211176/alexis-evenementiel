@@ -17,7 +17,7 @@ window.PBPLUS = (() => {
     #pbm .plb{display:flex;gap:10px;justify-content:center;flex:none} #pbm .ok{background:#fff;color:#111;font-weight:500}
     #pbm .plm{display:flex;flex-direction:column;gap:12px;width:min(100%,340px);text-align:center} #pbm .plm h2{font:500 26px/1.2 Jost,system-ui,sans-serif;margin:0 0 4px} #pbm .plm .b{min-height:60px;font-size:18px;border-radius:18px} #pbm .plm small{display:block;font-size:14px;opacity:.75}
     #pbm .plg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;box-sizing:border-box;width:min(92%,420px);max-height:94%;overflow:auto;padding:20px;border-radius:22px;background:#e8c46a;color:#111;text-align:center;box-shadow:0 10px 50px rgba(0,0,0,.6)} #pbm .plg h2{font:500 26px/1.2 Jost,system-ui,sans-serif;margin:0} #pbm .plg p{margin:8px 0;font-size:18px} #pbm .plg b{display:block;font:500 44px/1.1 ui-monospace,Menlo,monospace;letter-spacing:.12em;margin:6px 0} #pbm .plg .b{background:#111;color:#fff;border-color:#111}
-    @media (orientation:landscape){#pbm .plp{flex-direction:row} #pbm .pli{height:100%} #pbm .pld{width:300px;flex:none;max-height:100%;display:flex;flex-direction:column;gap:10px} #pbm .plf{display:grid;grid-template-columns:repeat(3,1fr);overflow:auto;flex:0 1 auto;min-height:0} #pbm .plf button{width:auto}}
+    @media (orientation:landscape){#pbm .plp{flex-direction:row} #pbm .pli{height:100%} #pbm .pld{width:300px;flex:none;max-height:100%;display:flex;flex-direction:column;gap:10px} #pbm .plf{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:max-content;overflow:auto;flex:0 1 auto;min-height:0} #pbm .plf button{width:auto}}
     @media (orientation:portrait){#pbm .pld{width:100%;flex:none;display:flex;flex-direction:column;gap:12px}}
     @media (orientation:landscape) and (max-height:430px){#pbm .plf canvas{height:44px;margin-bottom:3px} #pbm .plf button{font-size:12px;padding-bottom:3px} #pbm .plb .b{min-height:44px;padding:4px 16px} #pbm .plm{width:min(100%,560px);flex-flow:row wrap;justify-content:center;gap:8px} #pbm .plm h2{width:100%;font-size:20px;margin:0} #pbm .plm .b{flex:1 1 40%;min-height:52px;font-size:16px;padding:6px 10px} #pbm .plg{padding:12px} #pbm .plg h2{font-size:20px} #pbm .plg b{font-size:32px;margin:2px 0} #pbm .plg p{margin:4px 0;font-size:16px}}
   </style>`); };
@@ -89,5 +89,5 @@ window.PBPLUS = (() => {
     d.querySelector("img").onerror = e => e.target.remove();
     o.appendChild(d); const tm = setTimeout(() => d.remove(), 40000); d.querySelector("button").onclick = () => { clearTimeout(tm); d.remove(); }; }
 
-  return { regle, ouvert, qr, airdrop, applique, bouton, possible, menu, oublie, boucle, ticket, FILTRES };
+  return { css, regle, ouvert, qr, airdrop, applique, bouton, possible, menu, oublie, boucle, ticket, FILTRES };
 })();

@@ -121,7 +121,7 @@ body.ecran{background:#111312;color:#ecebe8;height:100svh;overflow:hidden}
 <main id="m"><p class="brand">Alexis Événementiel 81</p><h1 id="ti">Vos photos</h1><p class="date" id="da"></p><p class="lead" id="ld">Chargement…</p></main>
 <script src="defis-nb.js?v=1"></script>
 <script src="defis-booth.js?v=1"></script>
-<script src="photobooth-plus.js?v=2"></script>
+<script src="photobooth-plus.js?v=3"></script>
 <script src="qr-perso.js?v=2"></script>
 <script>
 {
@@ -621,7 +621,7 @@ async function form(){
       if(!!f.rev !== !!avant.rev && !$("pbm")){ location.reload(); return; } if(f.rev && RV.d){ rvRecu(f.rev); rvDraw(); }   // ✨ révélation activée ou retirée depuis la dernière visite
       /* 🖼 fonds photobooth changés depuis la dernière visite (réimport, case corrigée) : on prend aussitôt les nouveaux */
       const sig = L => JSON.stringify((L || []).map(t => [t.id, t.slots]));
-      window.IMP = f.imp || null; window.IA = f.ia || null; PBDEFI.liste(f.defis); PBPLUS.regle(f.plus);
+      window.IMP = f.imp || null; window.IA = f.ia || null; window.PBFOND = !!f.fond; PBDEFI.liste(f.defis); PBPLUS.regle(f.plus);
       if(!FINI && !$("pbm") && JSON.stringify(f.binomes || null) !== JSON.stringify(avant.binomes || null)){ if(f.binomes) binome(f.binomes); else if($("bnx")) $("bnx").remove(); }   // 🎭 papier ↔ numérique changé depuis la dernière visite
       if(sig(f.tpl) !== sig(window.TPLG)){ window.TPLG = f.tpl || []; TPLIMG.clear(); if($("pbm") && !PB.busy){ PB.t = null; pbChoix(); } } }
       else if(f.error === "lien"){ store.set(CK, ""); location.reload(); } }); }
@@ -629,6 +629,7 @@ async function form(){
   window.TPLG = (chk && chk.tpl) || [];   // 🖼 fonds photobooth de l'événement
   window.IMP = (chk && chk.imp) || null;   // 🖨 impression : null (pas d'impression), { mode: auto | demande, nb, libre, max }
   window.IA = (chk && chk.ia) || null;   // ✨ photobooth IA : null (désactivée) ou { themes, opts }
+  window.PBFOND = !!(chk && chk.fond);   // 🏞 test du changement de fond
   PBPLUS.regle(chk && chk.plus);   // 🎨 🔁 🎁 filtres, boucles animées, tirage au sort (fermés par défaut)
   PBDEFI.liste(chk && chk.defis);   // 🎯 défis de l'événement que le photobooth peut proposer (aucun si les clients n'en veulent pas)
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou à Alexis, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
@@ -1312,9 +1313,10 @@ function pbVoir(t, f, W, H, k, n, parti){ return new Promise(ok => {
    « Refaire » pendant ces 3 s : la photo est jetée ; « Enregistrer dans la galerie » : on la partage, puis retour en live. */
 /* ia : { imgs, etat } = le montage choisi par l'invité (photos d'origine ou versions IA, case par case ; les prises d'origine restent dans shots, pour l'onglet des originaux) */
 /* fi : 🎨 filtre choisi, posé sur les photos (jamais sur le cadre, ni sur les prises d'origine) */
-function pbFin(t, fond, ia, fi){
+/* fo : 🏞 fond remplacé derrière les personnes { id, imgs } (test, seulement sur les appareils choisis par Alexis) ; il se pose sur les photos avant le filtre */
+function pbFin(t, fond, ia, fi, fo){
   pbStop();
-  const nues = ia ? ia.imgs : PB.shots, c = TPL.composer(t, fond, PBPLUS.applique(nues, fi)), avecIA = !PB.bin && window.PBIAI && PBIAI.possible(), u = c.toDataURL("image/jpeg", .9);
+  const vraies = ia ? ia.imgs : PB.shots, nues = fo ? fo.imgs : vraies, c = TPL.composer(t, fond, PBPLUS.applique(nues, fi)), avecIA = !PB.bin && window.PBIAI && PBIAI.possible(), u = c.toDataURL("image/jpeg", .9);
   if(Date.now() - NET.le > 8000) netSonde();
   PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin, ias: ia ? ia.etat.V.filter(v => v.ia) : [], defi: PB.defi }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
@@ -1327,9 +1329,12 @@ function pbFin(t, fond, ia, fi){
   $("pbRe").onclick = () => { PB.attente = null; PB.vus = null; pbPrise(t); };
   if(avecIA) $("pbIA").onclick = () => { clearTimeout(PB.idle);   // PB.attente reste la photo affichée : si l'invité part ou abandonne, c'est elle qui est envoyée
     PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, etat: ia && ia.etat, call, esc, montage: L => TPL.composer(t, fond, L), maj: (x, V) => { if(PB.attente){ PB.attente.c = x; PB.attente.ias = V; } if(PB.der) PB.der.c = x; }, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
-      fini: (imgs, etat) => { PB.attente = null; pbFin(t, fond, { imgs, etat }, fi); }, normal: () => { if(PB.attente) pbFin(t, fond, ia, fi); else pbSuite(t); } }); };
+      fini: (imgs, etat) => { PB.attente = null; pbFin(t, fond, { imgs, etat }, fi); }, normal: () => { if(PB.attente) pbFin(t, fond, ia, fi, fo); else pbSuite(t); } }); };
   pbImp(t, delai);
-  if(!PB.bin) PBPLUS.bouton({ boite: $("pbB").parentNode, imgs: nues, id: fi, compose: L => TPL.composer(t, fond, L), pause: () => clearTimeout(PB.idle), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, x); } });
+  if(!PB.bin) PBPLUS.bouton({ boite: $("pbB").parentNode, imgs: nues, id: fi, compose: L => TPL.composer(t, fond, L), pause: () => clearTimeout(PB.idle), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, x, fo); } });
+  if(!PB.bin && window.PBFOND){ PBPLUS.css(); const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbFo"; b.textContent = "🏞 Fond"; $("pbRe").after(b);
+    b.onclick = async () => { if(b.disabled) return; b.disabled = true; clearTimeout(PB.idle); let F; try{ F = await import("./fond.js?v=1"); }catch(e){ if(b.isConnected){ $("pbM").textContent = "Pas de réseau : fond indisponible."; b.disabled = false; PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 4000); } return; } if(!b.isConnected) return;
+      F.ouvrir({ boite: $("pbB").parentNode, imgs: vraies, etat: fo, compose: L => TPL.composer(t, fond, PBPLUS.applique(L, fi)), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, fi, x); } }); }; }
   $("pbSv").onclick = () => { clearTimeout(PB.idle); const le = PB.der.le, bin = PB.bin; pbValide();   // partager = photo acceptée : elle part dans l'album
     PBQR.ouvrir({ c, le, tk: (PB.hist[0] || {}).tk }, pbPart(bin, garde => pbApres(t, garde))); };
 }
@@ -1486,7 +1491,7 @@ function pbFonds(T){ const sig = L => JSON.stringify((L || []).map(t => [t.id, t
   if(PB.busy || PB.rec || PB.attente || PB.shots.length) return;   // on réessaie à la minute suivante
   window.TPLG = T; T.forEach(t => tplImage(t).catch(() => {}));
   if(!PB.t || !T.some(t => t.id === PB.t.id && JSON.stringify(t.slots) === JSON.stringify(PB.t.slots))){ PB.t = null; pbChoix(); } else if(document.querySelector("#pbB .ch")) pbChoix(); }
-setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; window.IA = f.ia || null; PBDEFI.liste(f.defis); PBPLUS.regle(f.plus); if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
+setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; window.IA = f.ia || null; window.PBFOND = !!f.fond; PBDEFI.liste(f.defis); PBPLUS.regle(f.plus); if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
 /* la photo acceptée rejoint la file d'envoi (invisible pour l'invité) */
 function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.conv++; PB.defi = null;
   const tk = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
