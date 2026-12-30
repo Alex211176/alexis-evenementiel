@@ -143,7 +143,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   /* 📦 mur de cubes : réglage src.sans_cubes === false (rangé avec les catégories, le script n'a pas à connaître ce mode) ; chargé seulement si on l'allume */
   let CUB = null, cubT = null;
   function cubes(){ const on = E.mode === "cubes"; if(CUB){ CUB.allumer(on); if(on) CUB.voir(!rvPlein() && !prioOn); return; } if(!on || cubT) return;
-    cubT = import("./cubes-ecran.js?v=2").then(m => { CUB = m.creer($("cub"), { album, cle: KEY, liste: () => L, vignette: th, arret: () => pause, pret: () => !debut, qr: () => E.qr ? $("qr").innerHTML : "",
+    cubT = import("./cubes-ecran.js?v=3").then(m => { CUB = m.creer($("cub"), { album, cle: KEY, liste: () => L, vignette: th, arret: () => pause, pret: () => !debut, qr: () => E.qr ? $("qr").innerHTML : "",
       titre: () => { let t = ""; try{ t = localStorage.getItem("diapo:nom:" + album) || ""; }catch(e){} const i = t.lastIndexOf(" · "); return i > 0 ? [t.slice(0, i), t.slice(i + 3)] : [t, ""]; } }); cubes(); }).catch(e => { console.warn("cubes", e); setTimeout(() => { cubT = null; cubes(); }, 10000); }); }
   /* QR invités : la carte commune (carte-qr.js), avec le lien court (QR moins dense, lisible de loin), le nom et la date de l'événement (gardés pour le hors ligne) */
   { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), NK = "diapo:nom:" + album; let bas = "", lien = u, mot = "";

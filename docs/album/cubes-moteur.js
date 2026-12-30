@@ -1,7 +1,7 @@
 /* 📦 Mur de cubes : le moteur, sans interface (utilisé par cubes.js et par scripts/essai-cubes.js).
    Tout se calcule dans le navigateur. Un cube repéré = les 4 coins de son bord extérieur, en fractions de la photo :
    haut-gauche, haut-droit, bas-droit, bas-gauche. */
-export const BORD = .105;   // épaisseur du cadre dans une case, en fraction de la case
+export let BORD = .105; export const bord = v => { BORD = Math.max(.105, v || 0); };   // épaisseur du cadre dans une case, en fraction de la case
 
 /* ---------- plan du mur : combien de colonnes et de rangées, où vont le titre et les cases libres ---------- */
 export const FORMATS = { libre: 0, carre: 1, p32: 3 / 2, p23: 2 / 3, a4p: 1 / Math.SQRT2, a4l: Math.SQRT2, ecran: 16 / 9 };
@@ -87,6 +87,21 @@ function kraft(d, n){
   for(let i = 0, o = 0; i < n; i++, o += 4){ const r = d[o], g = d[o + 1], b = d[o + 2]; if(r < 50 || r <= g || g <= b) continue; const c = r - b, h = 60 * (g - b) / c, s = c / r; if(h >= 13 && h <= 44 && s >= .24 && s <= .85) m[i] = 1; }
   return m;
 }
+/* cube d'une autre couleur : appris sur UNE photo où les quatre coins ont été placés à la main. On compare ce qui est dans le cadre à tout le reste de l'image :
+   table teinte (r, v) × lumière, étalée pour supporter les changements d'éclairage. Rend { t : table, bord : épaisseur du cadre }. */
+const NC = 40, NL = 10, casier = (r, g, b) => { const s = r + g + b + 24; return [(r + 8) / s * NC, (g + 8) / s * NC, Math.sqrt((r * .3 + g * .59 + b * .11) / 256) * NL]; };
+export function apprend(src, q){
+  const { width: W, height: H, data: D } = src, P = homo(q.map(([x, y]) => [x * W, y * H])), px = (u, v) => { const [x, y] = proj(P, u, v), o = (Math.min(H - 1, Math.max(0, y | 0)) * W + Math.min(W - 1, Math.max(0, x | 0))) * 4; return [D[o], D[o + 1], D[o + 2]]; };
+  const cote = [(t, d) => [d, t], (t, d) => [t, d], (t, d) => [1 - d, t]], med = L => [0, 1, 2].map(k => L.map(c => c[k]).sort((a, b) => a - b)[L.length >> 1]);   // gauche, haut, droite : le bas est souvent caché par des mains
+  /* épaisseur : jusqu'où, vers l'intérieur, la couleur reste celle du bord */
+  const ep = cote.map(f => { const ligne = d => Array.from({ length: 41 }, (_, i) => px(...f(.15 + .7 * i / 40, d))), c = med([.015, .025, .035].flatMap(ligne)); let d = .04; for(; d < .22; d += .005){ const l = ligne(d), ok = l.filter(z => { const a = casier(...z), b = casier(...c); return Math.hypot(a[0] - b[0], a[1] - b[1]) < 2.2 && Math.abs(a[2] - b[2]) < 1.9; }).length; if(ok < 21) break; } return d; }).sort((a, b) => a - b), bord = Math.max(.04, ep[1]);
+  const F = new Float32Array(NC * NC * (NL + 1)), A = F.slice(), met = (T, c) => { const [a, b, l] = casier(...c); T[(Math.min(NL, l | 0) * NC + Math.min(NC - 1, b | 0)) * NC + Math.min(NC - 1, a | 0)]++; }; let nf = 0, na = 0;
+  const cadre = new Uint8Array(W * H); for(let j = 0; j < 500; j++) for(let i = 0; i < 500; i++){ const u = (i + .5) / 500, v = (j + .5) / 500, m = Math.min(u, v, 1 - u, 1 - v); if(m > bord * 1.25) continue; const [x, y] = proj(P, u, v); if(x >= 0 && y >= 0 && x < W && y < H) cadre[(y | 0) * W + (x | 0)] = 1; if(m > .008 && m < bord * .92 && (v < 1 - bord || u < bord || u > 1 - bord)){ met(F, px(u, v)); nf++; } }
+  for(let y = 0; y < H; y += 2) for(let x = 0; x < W; x += 2) if(!cadre[y * W + x]){ const o = (y * W + x) * 4; met(A, [D[o], D[o + 1], D[o + 2]]); na++; }
+  const etale = T => { for(const [pas, n, k] of [[1, NC, 2], [NC, NC, 2], [NC * NC, NL + 1, 1]]) for(let z = 0; z < k; z++){ const C = T.slice(); for(let i = 0; i < T.length; i++){ const c = Math.floor(i / pas) % n; T[i] = .5 * C[i] + .25 * (c ? C[i - pas] : C[i]) + .25 * (c < n - 1 ? C[i + pas] : C[i]); } } }; etale(F); etale(A);
+  return { q, t: Uint8Array.from(F, (f, i) => f / nf > 2e-4 && f / nf > .6 * A[i] / na ? 1 : 0), bord };
+}
+function masque(d, n, t){ const m = new Uint8Array(n); for(let i = 0, o = 0; i < n; i++, o += 4){ const [a, b, l] = casier(d[o], d[o + 1], d[o + 2]); m[i] = t[(Math.min(NL, l | 0) * NC + Math.min(NC - 1, b | 0)) * NC + Math.min(NC - 1, a | 0)]; } return m; }
 function droite(P, tol){   // P : [t, v] ; v = a t + b, la droite qui a le plus de points à moins de tol
   let b = null, bn = 0; const n = P.length; if(n < 8) return null;
   for(let i = 0; i < n; i += 1) for(let j = i + Math.ceil(n / 4); j < n; j += 2){ const a = (P[j][1] - P[i][1]) / (P[j][0] - P[i][0]); if(!isFinite(a) || Math.abs(a) > .12) continue; const c = P[i][1] - a * P[i][0]; let k = 0; for(const p of P) if(Math.abs(p[1] - a * p[0] - c) <= tol) k++; if(k > bn){ bn = k; b = [a, c]; } }
@@ -94,24 +109,24 @@ function droite(P, tol){   // P : [t, v] ; v = a t + b, la droite qui a le plus 
   const a = st ? sv / st : 0; return { a, b: mv - a * mt, part: k / n };
 }
 export const SUR = 1.3;   // au-dessus : cube certain (essais du 30/12 : 1,52 au moins avec cube, 1,11 au plus sans) ; entre 1,05 et 1,3 : à confirmer
-export function trouve(src){
-  const { width: W, height: H, data } = src, M = kraft(data, W * H), I = new Uint32Array((W + 1) * (H + 1));
+export function trouve(src, mod){   // mod : cube appris (apprend) ; sans lui, le cube en papier kraft
+  const { width: W, height: H, data } = src, M = mod ? masque(data, W * H, mod.t) : kraft(data, W * H), bd = mod ? mod.bord : BORD, I = new Uint32Array((W + 1) * (H + 1));
   for(let y = 0; y < H; y++){ let s = 0; for(let x = 0; x < W; x++){ s += M[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; } }
   const part = (x0, y0, x1, y1) => { x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); x1 = Math.min(W, Math.round(x1)); y1 = Math.min(H, Math.round(y1)); const a = (x1 - x0) * (y1 - y0); return a > 0 ? (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / a : 0; };
   const m = Math.min(W, H), pas = Math.max(2, m / 90); let B = null;
   for(let s = m * .3; s <= m * 1.02; s += pas) for(let y = -s * .03; y + s <= H * 1.04; y += pas) for(let x = -s * .03; x + s <= W * 1.03; x += pas){
-    const e = s * .09, c = s * .15, L = [part(x, y + c, x + e, y + s - c), part(x + s - e, y + c, x + s, y + s - c), part(x + c, y, x + s - c, y + e), part(x + c, y + s - e, x + s - c, y + s)], mn = Math.min(...L); if(mn < .45) continue;
-    const f = s * .035, dehors = (part(x - 2 * f, y + c, x - f, y + s * .6) + part(x + s + f, y + c, x + s + 2 * f, y + s * .6) + part(x + c, y - 2 * f, x + s - c, y - f)) / 3, dedans = part(x + s * .18, y + s * .18, x + s * .82, y + s * .82);
+    const e = s * (mod ? bd * .8 : .09), c = s * .15, L = [part(x, y + c, x + e, y + s - c), part(x + s - e, y + c, x + s, y + s - c), part(x + c, y, x + s - c, y + e), part(x + c, y + s - e, x + s - c, y + s)], mn = Math.min(...L); if(mn < .45) continue;
+    const f = s * .035, dehors = (part(x - 2 * f, y + c, x - f, y + s * .6) + part(x + s + f, y + c, x + s + 2 * f, y + s * .6) + part(x + c, y - 2 * f, x + s - c, y - f)) / 3, di = mod ? bd + .06 : .18, dedans = part(x + s * di, y + s * di, x + s * (1 - di), y + s * (1 - di));
     const n = (L[0] + L[1] + L[2] + L[3]) / 4 + mn - dehors - dedans * .7; if(!B || n > B.n) B = { n, x, y, s, mn, dehors, dedans };
   }
   if(!B || B.n < 1.05) return null;
   /* bords : transitions kraft / autre le long de lignes perpendiculaires à chaque côté */
-  const { x: X, y: Y, s: S } = B, at = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 0 : M[(y | 0) * W + (x | 0)], N = 60, rmax = S * .19, ex = [], inn = [], r = Math.max(2, S * .012);
+  const { x: X, y: Y, s: S } = B, at = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 0 : M[(y | 0) * W + (x | 0)], N = 60, rmax = S * (mod ? bd + .08 : .19), ex = [], inn = [], r = Math.max(2, S * .012);
   for(const [cote, hor, base, sens] of [["g", 0, X, 1], ["h", 1, Y, 1], ["d", 0, X + S, -1], ["b", 1, Y + S, -1]]){
     const PE = [], PI = [];
     for(let k = 0; k < N; k++){ const t = (hor ? X : Y) + S * (.17 + .66 * k / (N - 1)), v = q => hor ? at(t, base + sens * q) : at(base + sens * q, t);
       let me = 0, qe = null; for(let q = -S * .06; q < S * .07; q++){ let a = 0, b = 0; for(let i = 1; i <= r * 2; i++){ a += 1 - v(q - i); b += v(q + i - 1); } if(a + b > me){ me = a + b; qe = q; } }
-      let mi = 0, qi = null; for(let q = S * .07; q < rmax; q++){ let a = 0, b = 0; for(let i = 1; i <= r * 2; i++){ a += v(q - i); b += 1 - v(q + i - 1); } if(a + b > mi){ mi = a + b; qi = q; } }
+      let mi = 0, qi = null; for(let q = S * (mod ? Math.min(.07, bd * .6) : .07); q < rmax; q++){ let a = 0, b = 0; for(let i = 1; i <= r * 2; i++){ a += v(q - i); b += 1 - v(q + i - 1); } if(a + b > mi){ mi = a + b; qi = q; } }
       if(me > r * 3.2) PE.push([t, base + sens * qe]); if(mi > r * 3.2) PI.push([t, base + sens * qi]); }
     ex.push(droite(PE, S * .008)); inn.push(droite(PI, S * .009)); ex[ex.length - 1] && (ex[ex.length - 1].n = PE.length); inn[inn.length - 1] && (inn[inn.length - 1].n = PI.length);
   }
@@ -122,7 +137,9 @@ export function trouve(src){
   /* c'est un cube : jamais plus haut que large. Le support (tonneau, table) a parfois la même couleur que le papier et tire le bas trop loin. */
   const q = quad(E), large = (q[1][0] - q[0][0] + q[2][0] - q[3][0]) / 2 * W;
   for(const [h, b] of [[0, 3], [1, 2]]){ const t = .985 * large / ((q[b][1] - q[h][1]) * H); if(t < 1) q[b] = [q[h][0] + (q[b][0] - q[h][0]) * t, q[h][1] + (q[b][1] - q[h][1]) * t]; }
-  return { q, note: +B.n.toFixed(2), sur: B.n >= SUR };
+  /* cube appris : l'appareil et le cube bougent peu dans la soirée, un cadre au même endroit que sur la photo modèle est plus crédible ; ailleurs, on est plus exigeant */
+  const pres = mod && q.every((z, k) => Math.hypot(z[0] - mod.q[k][0], (z[1] - mod.q[k][1]) * H / W) < .06);
+  return { q, note: +B.n.toFixed(2), sur: B.n >= (mod ? pres ? 1.1 : 1.45 : SUR) };
 }
 
 /* ---------- dessin du mur ---------- */

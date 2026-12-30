@@ -2,12 +2,13 @@
    puis rejoint le mur. Repérage et découpe par cubes-moteur.js, sur l'ordinateur de l'écran ; aucun changement côté service.
    Photobooth : l'écran reçoit le montage avec cadre ; la prise d'origine, entière et sans cadre, est lue ici dans « Photobooth (originaux) ».
    Elle ne passe que si son montage est à l'écran : une photo masquée ou en attente de validation n'entre donc jamais dans le mur. */
-import * as M from "./cubes-moteur.js?v=3";
+import * as M from "./cubes-moteur.js?v=4";
+import * as P0 from "./cubes-reglage.js?v=1";
 const S = 420, MUR = [[5, 3, 1], [8, 4, 2], [10, 6, 2], [14, 8, 2]];   // colonnes, rangées, titre : le mur s'agrandit quand il est plein
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
   const VU = new Map(), T = [], PB = { orig: [], mont: new Map(), t: 0 }; let debut = true, actif = false, occupe = false, sig = "", videC = null, file = [];
-  const LS = "cubes:" + o.album; let memo = {}; try{ memo = JSON.parse(localStorage.getItem(LS) || "{}") || {}; }catch(e){}   // déjà analysées : après un rechargement, le mur revient tout de suite
-  const retient = (id, v) => { memo[id] = v; const k = Object.keys(memo); if(k.length > 1500) k.slice(0, 500).forEach(x => delete memo[x]); try{ localStorage.setItem(LS, JSON.stringify(memo)); }catch(e){} };
+  const LS = "cubes:" + o.album; let memo = {}, REG = { mod: null, q: new Map() }, MOD = null, cle = "", tReg = 0; const relit = () => { try{ memo = JSON.parse(localStorage.getItem(LS + cle) || "{}") || {}; }catch(e){ memo = {}; } }; relit();   // déjà analysées : après un rechargement, le mur revient tout de suite
+  const retient = (id, v) => { memo[id] = v; const k = Object.keys(memo); if(k.length > 1500) k.slice(0, 500).forEach(x => delete memo[x]); try{ localStorage.setItem(LS + cle, JSON.stringify(memo)); }catch(e){} };
   const st = document.createElement("style"); st.textContent = `#cub{position:fixed;inset:2.5vh 2.5vw;z-index:1}#cub[hidden]{display:none}body.bandeau #cub{bottom:7vh}#cub>div{position:absolute;transition:left 1.3s cubic-bezier(.3,.8,.3,1),top 1.3s cubic-bezier(.3,.8,.3,1),width 1.3s cubic-bezier(.3,.8,.3,1),height 1.3s cubic-bezier(.3,.8,.3,1);overflow:hidden}#cub canvas{width:100%;height:100%;display:block}
     #cub .neuf{z-index:4;box-shadow:0 0 0 .5vh #f2dfc0,0 2vh 9vh #000;animation:cubin .7s ease}@keyframes cubin{from{transform:scale(.3);opacity:0}}#cub .brut{background:#0a0908;border:solid #b98452;border-width:min(1.6vw,2.4vh);box-sizing:border-box;box-shadow:inset 0 0 3vh #000}
     #cub .txt{position:absolute;inset:14%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f2dfc0;font:600 1em/1.08 "Carte titre",Georgia,serif}#cub .txt small{font:400 .42em/1.25 "Carte texte",system-ui,sans-serif;margin-top:.6em;opacity:.85}#cub .q{background:#fff;border-radius:1vh;display:flex;align-items:center;justify-content:center;container-type:size}#cub .q>.cqr{width:min(100cqw,85cqh)}`;
@@ -18,6 +19,9 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
     try{ if(!PB.ids){ const D = await api(`'${o.album}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, "files(id,name)"), de = n => (D.find(x => x.name.trim().toLowerCase() === n) || {}).id, a = de("photobooth (originaux)"), b = de("photobooth"); if(!a || !b) return; PB.ids = [a, b]; }
       const [a, b] = await Promise.all(PB.ids.map(id => api(`'${id}' in parents and trashed=false`, "files(id,name,description)"))); PB.mont = new Map(); b.forEach(x => { const m = /photobooth-(\d{10,})\.jpe?g$/i.exec(x.name); if(m) PB.mont.set(+m[1], x.id); });
       PB.orig = a.map(x => { const m = /booth-(\d{10,})\.jpe?g$/i.exec(x.name); let d = {}; try{ d = JSON.parse(x.description || "{}"); }catch(e){} return m && !d.prive ? { id: x.id, h: +m[1] } : null; }).filter(Boolean); }catch(e){ console.warn("cubes : originaux", e); } }
+  /* 📐 cube placé à la main par Alexis (photo modèle, photos ajoutées) : relu toutes les 10 s ; un nouveau modèle fait tout réexaminer */
+  async function reglage(){ if(Date.now() - tReg < 10000) return; tReg = Date.now(); try{ const n = await P0.lire(o.album, o.cle), k = n.mod ? ":" + n.mod.id + n.mod.t : ""; let mod = MOD; if(k !== cle && n.mod) mod = M.apprend((await lit(n.mod.id))(960), n.mod.q); REG = n;
+      if(k !== cle){ MOD = n.mod ? mod : null; cle = k; M.bord(MOD && MOD.bord); relit(); VU.clear(); T.splice(0).forEach(x => x.el.remove()); peindre(true); debut = true; } }catch(e){ console.warn("cubes : réglage", e); } }
   function permises(){ const L = o.liste().filter(x => !x.txt && !x.v), ids = new Set(L.map(x => x.id)), P = L.filter(x => x.k !== "photobooth" && x.k !== "binome").map(x => ({ id: x.id, h: Date.parse(String(x.le || "").replace(/ (\d\d)h(\d\d)(?:m(\d\d))?$/, (m, a, b, c) => `T${a}:${b}:${c || "00"}`)) || 0 }));
     PB.orig.forEach(x => { for(let n = 1; n <= 8; n++){ const m = PB.mont.get(x.h + n); if(m){ if(ids.has(m)) P.push(x); return; } } }); return P.sort((a, b) => a.h - b.h); }
   const toile = im => { const c = document.createElement("canvas"); c.width = c.height = im.width; c.getContext("2d").putImageData(im, 0, 0); return c; };
@@ -36,11 +40,11 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
     if(P.q){ const e = document.createElement("div"); e.className = "fixe q"; e.innerHTML = o.qr(); box.appendChild(e); met(e, P.c - 1, P.r - 1, 1); } }
   const dort = ms => new Promise(r => setTimeout(r, ms));
   async function tour(){ if(!actif || occupe) return; occupe = true;
-    try{ await dossiers(); const P = permises(), ok = new Set(P.map(x => x.id)), av = T.length; for(let i = T.length - 1; i >= 0; i--) if(!ok.has(T[i].id)){ T[i].el.remove(); T.splice(i, 1); }   // masquée depuis la télécommande : elle quitte le mur
-      if(T.length !== av) peindre(true); const premier = debut, neufs = P.filter(x => !VU.has(x.id) || (VU.get(x.id) === 1 && !T.some(t => t.id === x.id))); poser(); let lot = 0;
-      for(const x of neufs){ if(!actif) break; const m = memo[x.id]; if(m === 0){ VU.set(x.id, 0); continue; }
+    try{ await Promise.all([dossiers(), reglage()]); const P = permises(), ok = new Set(P.map(x => x.id)), av = T.length; for(let i = T.length - 1; i >= 0; i--) if(!ok.has(T[i].id)){ T[i].el.remove(); T.splice(i, 1); }   // masquée depuis la télécommande : elle quitte le mur
+      if(T.length !== av) peindre(true); const premier = debut, neufs = P.filter(x => !VU.has(x.id) || (REG.q.has(x.id) && !T.some(t => t.id === x.id)) || (VU.get(x.id) === 1 && !T.some(t => t.id === x.id))); poser(); let lot = 0;
+      for(const x of neufs){ if(!actif) break; const m = REG.q.get(x.id) || memo[x.id]; if(m === 0){ VU.set(x.id, 0); continue; }
         const essai = VU.get(x.id + "!") || { n: 0, t: 0 }; if(essai.n && Date.now() - essai.t < Math.min(60000, 4000 * essai.n)) continue;
-        try{ const px = await lit(x.id), r = m ? { q: m, sur: true } : M.trouve(px(960)); if(!r || !r.sur){ VU.set(x.id, 0); retient(x.id, 0); await dort(30); continue; }
+        try{ const px = await lit(x.id), r = m ? { q: m, sur: true } : M.trouve(px(960), MOD); if(!r || !r.sur){ VU.set(x.id, 0); retient(x.id, 0); await dort(30); continue; }
           VU.set(x.id, 1); retient(x.id, r.q.map(p => p.map(v => +v.toFixed(5)))); const brut = M.decoupe(px(1600), r.q, S), e = { id: x.id, h: x.h, brut, t: M.teinteCadre(brut), el: document.createElement("div"), grand: !premier && !o.arret() };
           T.push(e); T.sort((a, b) => a.h - b.h); if(e.grand){ peindre(); poser(); await dort(4200); e.grand = false; poser(); await dort(1500); } else if(++lot % 6 === 0){ peindre(); poser(); await dort(30); } }
         catch(err){ VU.set(x.id + "!", { n: essai.n + 1, t: Date.now() }); } }   // pas encore prête chez Google, ou coupure : on réessaie

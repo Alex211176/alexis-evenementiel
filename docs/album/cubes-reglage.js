@@ -1,0 +1,14 @@
+/* 📐 Cubes photos : ce qu'Alexis a placé à la main, partagé entre son téléphone, son Mac et l'écran de la soirée, sans changer le service.
+   Chaque réglage est une petite image rangée dans le dossier caché « _cubes » de l'album ; tout est dans son nom :
+     cube-m-<heure>-<photo>-<8 nombres>.jpg   m : photo modèle, ses quatre coins apprennent le cube de cette soirée (la plus récente compte)
+     cube-p-<heure>-<photo>-<8 nombres>.jpg   p : photo ajoutée à la main, avec ses coins (en dix-millièmes de la largeur et de la hauteur) */
+export const DOS = "_cubes", CLE = "AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo";
+export const nom = (type, id, q, t = Date.now()) => `cube-${type}-${t}-${id}-${q.flat().map(v => Math.round(v * 1e4)).join("_")}.jpg`;
+export function decode(noms){ const L = noms.map(n => /^cube-([mp])-(\d+)-([\w-]{10,80})-((?:-?\d+_){7}-?\d+)\.jpg$/.exec(n)).filter(Boolean).map(m => { const v = m[4].split("_").map(x => x / 1e4); return { type: m[1], t: +m[2], id: m[3], q: [0, 2, 4, 6].map(i => [v[i], v[i + 1]]) }; }).sort((a, b) => a.t - b.t);
+  const q = new Map(); L.forEach(x => q.set(x.id, x.q)); return { mod: L.filter(x => x.type === "m").pop() || null, q }; }
+const DOSS = new Map();
+export async function lire(album, cle = CLE){
+  const api = async (q, f) => { const out = []; let pt = ""; do{ const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: `nextPageToken,files(${f})`, pageSize: "1000", key: cle, supportsAllDrives: "true", includeItemsFromAllDrives: "true", ...(pt ? { pageToken: pt } : {}) })); if(!r.ok) throw new Error("réglages"); const j = await r.json(); out.push(...(j.files || [])); pt = j.nextPageToken; }while(pt); return out; };
+  if(!DOSS.has(album)){ const d = (await api(`'${album}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, "id,name")).find(x => x.name === DOS); if(!d) return decode([]); DOSS.set(album, d.id); }
+  return decode((await api(`'${DOSS.get(album)}' in parents and trashed=false`, "name")).map(x => x.name));
+}
