@@ -1057,6 +1057,7 @@ export async function openEditor(photo){
   document.body.appendChild(root); document.body.style.overflow = "hidden";
   const q = s => root.querySelector(s), stage = q(".stage"), cv = q(".stage canvas"), msg = q(".msg"), tag = q(".tag"), tools = q(".tools");
   const isAdmin = A().BO.role === "admin";
+  const zonesOk = !!A().BO.role;   /* zones et changement de fond : Alexis et clients, pas les invités */
   if(isAdmin) q('[data-a="hist"]').hidden = false;
 
   ED = { P: fresh(), undo: [], redo: [], tab: "adj", tool: "expo", photo, cmp: false };
@@ -1289,7 +1290,7 @@ export async function openEditor(photo){
     tag.hidden = true;
     if(ED.tab === "adj"){
       const row = el("div", { class: "row" }); if(ED.zone && !zoneAdj()) ED.zone = ""; const Z = zoneAdj();
-      if(isAdmin) tools.appendChild(el("div", { class: "row mil zones", role: "group", "aria-label": "Zone à régler" }, [["", "Toute la photo"], ["sujet", "Premier plan"], ["fond", "Arrière-plan"]].map(([t, n]) => el("button", { class: "chip" + ((ED.zone || "") === t ? " on" : ""), "aria-pressed": String((ED.zone || "") === t), text: n + (t && (ED.P.masques || []).some(m => m.t === t && masqueOn(m)) ? " •" : ""), on: { click: () => choisirZone(t) } }))));
+      if(zonesOk) tools.appendChild(el("div", { class: "row mil zones", role: "group", "aria-label": "Zone à régler" }, [["", "Toute la photo"], ["sujet", "Premier plan"], ["fond", "Arrière-plan"]].map(([t, n]) => el("button", { class: "chip" + ((ED.zone || "") === t ? " on" : ""), "aria-pressed": String((ED.zone || "") === t), text: n + (t && (ED.P.masques || []).some(m => m.t === t && masqueOn(m)) ? " •" : ""), on: { click: () => choisirZone(t) } }))));
       if(ED.tool === "style" && !ED.P.courbe) ED.tool = "expo";
       if(ED.P.courbe && !Z) row.appendChild(el("button", { class: "tb" + (ED.tool === "style" ? " on" : ""), title: "Style appris (avant / après)", on: { click: () => { ED.tool = "style"; buildTools(); } } }, [el("i", { text: "🎨" }), el("span", { text: "Style" })]));
       if(!Z) row.appendChild(el("button", { class: "tb" + (ED.tool === "ciel" ? " on" : "") + (cielOn(ED.P) ? " set" : ""), title: "Couleur du ciel", on: { click: () => { ED.tool = "ciel"; buildTools(); } } }, [el("i", { text: "☁︎" }), el("span", { text: "Ciel" })]));
@@ -1362,7 +1363,7 @@ export async function openEditor(photo){
       carte("auto", "✨", "Couleur et lumière", ED.autoOn, () => auto());
       carte("sujet", "◎", "Sujet en valeur", sujetOn(P), () => { if(occupe) return; snap(); if(sujetOn(P)) delete ED.P.sujet; else { ED.P.sujet = { k: .5 }; ED.sansCarte = false; } buildTools(); redraw(); });
       carte("flou", "◍", "Flou d'arrière-plan", flouOn(P), () => { if(occupe) return; snap(); if(flouOn(P)) delete ED.P.flou; else { ED.P.flou = { k: .45, zone: .2, avant: false }; ED.sansCarte = false; if(CARTES[srcK()]) miseAuPoint(ED.P.flou); } buildTools(); redraw(); });
-      if(isAdmin) carte("decor", "🏞", "Changer le fond", decorOn(P), () => { ED.tab = "decor"; if(!GENS[srcK()] && !occupe){ ED.sansGens = false; setTimeout(preparerGens, 0); } buildTools(); redraw(); });
+      if(zonesOk) carte("decor", "🏞", "Changer le fond", decorOn(P), () => { ED.tab = "decor"; if(!GENS[srcK()] && !occupe){ ED.sansGens = false; setTimeout(preparerGens, 0); } buildTools(); redraw(); });
       carte("ciel", "☁︎", "Améliorer le ciel", cielOn(P), () => { ED.tab = "adj"; ED.tool = "ciel"; ED.sansCarte = false; buildTools(); });
       carte("gomme", "⌫", "Gommer un objet", gommeOn(P), () => { if(!isRaw()) setTimeout(() => ED && visagesGomme(), 60); ED.tab = "gomme"; buildTools(); redraw(); montreRond(1500); });
       carte("portrait", "☺︎", ED.sansVisage ? "Portrait (aucun visage)" : "Portrait", visageOn(P), () => { ED.tab = "visage"; if(!visageOn(P)){ snap(); ED.P.visage = { peau: .35, yeux: .25, dents: .25 }; ED.sansVisage = false; } buildTools(); redraw(); });
@@ -1410,7 +1411,7 @@ export async function openEditor(photo){
     else if(ED.tab === "masque"){
       root.querySelector('.tab[data-t="rap"]').classList.add("on"); const L = ED.P.masques || []; if(ED.mq == null || !L[ED.mq]) ED.mq = L.length ? L.length - 1 : null; const m = L[ED.mq], puce = (t, on, f, ti) => el("button", { class: "chip" + (on ? " on" : ""), text: t, title: ti || t, on: { click: f } });
       const maj = f => { ED.P.masques = ED.P.masques.map((x, i) => i === ED.mq ? f({ ...x, adj: { ...x.adj } }) : x); }, a = pvSrc.width / pvSrc.height;
-      const plus = t => { snap(); const o = { t, adj: {}, a, ...(isAdmin && !ED.sansGens && (t === "sujet" || t === "fond") ? { p: 1 } : {}) }; if(t === "cercle") Object.assign(o, { x: .5, y: .45, r: .22, e: 1, doux: .6 }); if(t === "degrade") Object.assign(o, { x: .5, y: 0, x2: .5, y2: .5 }); if(t === "pinceau") o.traits = []; if(t === "couleur") Object.assign(o, { pts: [], tol: 50 });
+      const plus = t => { snap(); const o = { t, adj: {}, a, ...(zonesOk && !ED.sansGens && (t === "sujet" || t === "fond") ? { p: 1 } : {}) }; if(t === "cercle") Object.assign(o, { x: .5, y: .45, r: .22, e: 1, doux: .6 }); if(t === "degrade") Object.assign(o, { x: .5, y: 0, x2: .5, y2: .5 }); if(t === "pinceau") o.traits = []; if(t === "couleur") Object.assign(o, { pts: [], tol: 50 });
         if(t === "ciel"){ const d = cropCanvas(geo, ED.P), x = d.getContext("2d").getImageData(0, 0, d.width, d.height); ED.cielBlanc = !cielZone(x); } ED.sansCarte = false; ED.P.masques = [...(ED.P.masques || []), o]; ED.mq = ED.P.masques.length - 1; ED.mvoir = false; ED.mef = false; buildTools(); redraw(); };
       const r1 = el("div", { class: "row" }, [...L.map((x, i) => puce(MASQ[x.t][1] + " " + MASQ[x.t][0] + (L.filter(z => z.t === x.t).length > 1 ? " " + (L.slice(0, i + 1).filter(z => z.t === x.t).length) : ""), i === ED.mq, () => { ED.mq = i; buildTools(); redraw(); })), ...Object.entries(MASQ).filter(([t]) => !MAUTO[t] || !L.some(x => x.t === t)).map(([t, [n]]) => puce("＋ " + n, false, () => plus(t), "Ajouter un masque : " + n))]); tools.appendChild(r1);
       if(!m) tools.appendChild(el("p", { style: "margin:10px 22px;color:#aaa;font-size:13px;line-height:1.4;text-align:center", text: "Choisissez la zone à régler : le reste de la photo ne changera pas." }));
