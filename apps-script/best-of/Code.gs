@@ -2168,9 +2168,12 @@ function impGalOuvert_(album, c) {
 }
 function impDemG_(album, req) {
   const c = impConf_(album), admin = req.pw && String(req.pw) === props_().getProperty('ADMIN_PW');
-  if (!admin && !impGalOuvert_(album, c)) return { ok: false, error: 'impression fermée' };
+  /* 📸 depuis les miniatures du photobooth (pb + clé du lien invités) : permis dès que le photobooth imprime, même si « Depuis la galerie » est coupé ; seulement ses montages, la limite par personne compte toujours */
+  const booth = !admin && req.pb === 1 && c.mode !== 'off' && !!req.k && String(req.k) === props_().getProperty('gst_' + album) && pbOn_(album), ouvert = admin || impGalOuvert_(album, c);
+  if (!ouvert && !booth) return { ok: false, error: 'impression fermée' };
   const id = String(req.id || ''); if (!/^[\w-]{10,}$/.test(id)) return { ok: false, error: 'photo' };
   const f = inAlbum_(id, album); if (!f || !/^image\/(jpeg|png|webp)$/i.test(f.getMimeType())) return { ok: false, error: 'photo' };
+  if (!ouvert && !/^(Photobooth|Binôme) - /.test(f.getName())) return { ok: false, error: 'impression fermée' };
   if (impQ_().some(x => x.a === album && x.id === id)) return { ok: false, error: 'déjà en cours' };
   const who = String(req.name || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Galerie';
   const n = admin ? Math.max(1, Math.min(10, Math.floor(+req.n || 1))) : c.libre ? Math.max(1, Math.min(c.max, Math.floor(+req.n || 1))) : c.nb;
