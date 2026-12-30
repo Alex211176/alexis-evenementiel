@@ -342,6 +342,7 @@ function handle_(req) {
   if (req.action === 'putthumbs') return role === 'admin' ? putThumbs_(album, req.items || []) : { ok: false, error: 'admin' };   // aperçus des négatifs, plusieurs envois à la fois
   if (req.action === 'rawth') return rawTh_(album, req.ids || []);
   if (req.action === 'part') return part_(album, req, role);
+  if (req.action === 'galvide') return role === 'admin' ? galVide_(album, req) : { ok: false, error: 'admin' };   // 🗑 vider la galerie (Alexis seul), hors verrou : les envois des autres événements n'attendent pas
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1505,6 +1506,86 @@ function evDelete_(album) {
   delete idx[album]; props_().setProperty('ESPACE_IDX', JSON.stringify(idx));
   props_().deleteProperty('pw_' + album); evAv_(album, '');
   return { ok: true };
+}
+/* 🗑 Vider la galerie (Alexis seul, après des essais). Les fichiers vont à la corbeille du Drive (récupérables 30 jours, puis effacés par Google) :
+   photos, vidéos, messages audio, anciennes versions (_historique), aperçus, selfies, photos de la révélation. Les traces repartent de zéro : cœurs, commentaires,
+   chat, petits mots, activité, commandes, derniers tirages, binômes distribués, gagnants du tirage au sort.
+   Gardés : fiche, réglages, codes, liens et QR, onglets, templates photobooth, photo modèle du portrait-robot, message d'accueil du livre d'or, codes promo.
+   op « » = inventaire ; « go » = un passage de suppression (la page relance tant qu'il en reste) ; « fin » = remise à zéro des traces. */
+const VID_LOT = 20, VID_GARDE = /^(_templates\.json|_ia\.json|_tirages\.json|_chat\.json|Template photobooth - .*|Modèle portrait - .*)$/;
+/* lecture stricte : une erreur de Drive ou un fichier illisible arrête tout, jamais pris pour « vide » */
+function vidDrive_(q) {
+  const out = []; let pt = '';
+  do { const r = UrlFetchApp.fetch(RV_API + '?pageSize=1000&q=' + encodeURIComponent(q + ' and trashed = false') + '&fields=' + encodeURIComponent('nextPageToken,files(id,name,mimeType)') + (pt ? '&pageToken=' + encodeURIComponent(pt) : ''), { headers: rvH_(), muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('drive ' + r.getResponseCode());
+    const j = JSON.parse(r.getContentText()); pt = j.nextPageToken || ''; (j.files || []).forEach(f => out.push(f)); } while (pt);
+  return out;
+}
+function vidJson_(fo, nom) { const it = fo ? fo.getFilesByName(nom) : null; return it && it.hasNext() ? JSON.parse(it.next().getBlob().getDataAsString() || '{}') : null; }
+function vidApercus_(album) { const it = DriveApp.getFolderById(album).getFoldersByName('_apercus'); return it.hasNext() ? it.next() : null; }
+/* tout ce qui part à la corbeille ; c = compte par sorte */
+function vidListe_(album) {
+  const garde = {}, ogm = ogmFile_(album), ap = vidApercus_(album), T = vidJson_(ap, '_templates.json'), ef = espFile_(album, false), d = ef ? JSON.parse(ef.getBlob().getDataAsString()) : {};
+  ((T || {}).items || []).forEach(t => garde[t.id] = 1); (((d.jeux || {}).portrait || {}).hotes || []).forEach(h => { if (h && h.ref) garde[h.ref] = 1; }); if (ogm) garde[ogm.getId()] = 1;
+  const l = [], c = { photos: 0, videos: 0, audios: 0, anciennes: 0, autres: 0 }, FO = 'application/vnd.google-apps.folder';
+  const lit = (id, sorte) => vidDrive_("'" + id + "' in parents").forEach(f => {
+    if (f.mimeType === FO) { lit(f.id, sorte || (id === album && f.name === '_apercus' ? 'apercus' : f.name === HIST_NAME ? 'anciennes' : f.name === BEST_NAME || f.name === '_apercus' ? 'autres' : '')); return; }
+    if (garde[f.id] || (sorte === 'apercus' && VID_GARDE.test(f.name)) || (ogm && f.name === '_livredor.json') || (f.name === JOURNAL && sorte === 'anciennes' && journal_(album).every(x => x.action === 'galerie vidée'))) return;   // le journal d'une galerie déjà vidée n'est pas un contenu
+    l.push(f.id); const m = f.mimeType || '';
+    c[sorte === 'anciennes' ? (f.name === JOURNAL ? 'autres' : 'anciennes') : sorte ? 'autres' : /^image\//.test(m) || RAW_FILE.test(f.name) ? 'photos' : /^video\//.test(m) ? 'videos' : /^audio\//.test(m) ? 'audios' : 'autres']++; });
+  lit(album, ''); return { l: l, c: c, ogm: ogm };
+}
+/* dossiers privés de l'album, rangés hors de lui : selfies de la recherche par visage, photos de la révélation (et ses anciens essais) */
+function vidPrives_(album) {
+  const out = []; [SELFIE_ROOT, RV_ROOT].forEach(n => { const r = DriveApp.getRootFolder().getFoldersByName(n); if (!r.hasNext()) return;
+    vidDrive_("'" + r.next().getId() + "' in parents").forEach(f => { if (f.name === album || f.name.indexOf(album + ' (') === 0) out.push({ id: f.id, n: vidDrive_("'" + f.id + "' in parents").filter(x => /^image\//.test(x.mimeType || '')).length }); }); });
+  return out;
+}
+function vidEtat_(album, L) {
+  const ap = vidApercus_(album), c = L.c, li = vidJson_(ap, LIKES) || {}, co = vidJson_(ap, COMS) || {}, ch = vidJson_(ap, '_chat.json') || {}, ec = vidJson_(ap, '_eclairs.json') || {}, ti = vidJson_(ap, '_tirages.json') || {}, e = evtGet_(album), now = Date.now();
+  c.prives = vidPrives_(album).reduce((s, x) => s + x.n, 0);
+  c.coeurs = Object.keys(li.u || {}).reduce((s, k) => s + (li.u[k].ids || []).length, 0); c.coms = Object.keys(co.c || {}).reduce((s, k) => s + co.c[k].length, 0);
+  c.chat = (ch.l || []).length; c.mots = (ec.l || []).length; c.cmd = (ti.cmd || []).length; c.panier = ((ti.panier || {}).l || []).length; c.best = state_(album).favs.length; c.file = impQ_().filter(x => x.a === album).length;
+  c.tirages = impHist_(album).length; c.cartes = binEtat_(album).p.length; c.gagnes = pbpLis_('pbg_' + album, []).length;
+  return { ok: true, nom: DriveApp.getFolderById(album).getName(), n: L.l.length, c: c, ogm: !!L.ogm, encours: !!(e && now >= Date.parse(e.from) && now <= Date.parse(e.to)) };
+}
+function galVide_(album, req) {
+  const op = String(req.op || ''), ps = DriveApp.getFolderById(album).getParents();
+  if (!ps.hasNext() || ps.next().getId() !== PHOTOS_ID) return { ok: false, error: 'pas un album' };
+  if (op && req.conf !== 'VIDER') return { ok: false, error: 'confirmation' };
+  const L = vidListe_(album);
+  if (!op) return vidEtat_(album, L);
+  if (op === 'go') {
+    if (req.debut && L.l.length !== Math.floor(+req.n)) return Object.assign(vidEtat_(album, L), { ok: false, error: 'change' });   // photos arrivées depuis l'affichage : Alexis revoit le compte
+    const t0 = Date.now(); let fait = 0, i = 0;
+    for (; i < L.l.length && Date.now() - t0 < 40000; i += VID_LOT) UrlFetchApp.fetchAll(L.l.slice(i, i + VID_LOT).map(id => ({ url: RV_API + '/' + id + '?fields=id', method: 'patch', contentType: 'application/json', headers: rvH_(), muteHttpExceptions: true, payload: '{"trashed":true}' })))
+      .forEach(r => { if (r.getResponseCode() === 200) fait++; else console.warn('vider', r.getResponseCode(), r.getContentText().slice(0, 200)); });
+    return { ok: true, fait: fait, reste: L.l.length - fait };
+  }
+  if (op === 'fin') return vidFin_(album, L, Math.max(0, Math.floor(+req.n) || 0));
+  return { ok: false, error: 'action' };
+}
+function vidFin_(album, L, n) {
+  const lk = LockService.getScriptLock(); lk.waitLock(25000);
+  try {
+    const P = props_(), c = CacheService.getScriptCache(), ap = vidApercus_(album);
+    vidPrives_(album).forEach(x => DriveApp.getFolderById(x.id).setTrashed(true));
+    /* 🖨 et 🛒 : plus rien en attente d'impression pour cet album */
+    const q = impQ_(), q2 = q.filter(x => x.a !== album); if (q2.length !== q.length) impQSave_(q2);
+    if (tirFile_(album, false)) { const d = tirData_(album); d.cmd.forEach(x => { if (x.liv) P.deleteProperty(tirAdrCle_(album, x.no)); }); d.cmd = []; d.panier = { l: [], mot: '' }; d.promos.forEach(p => { delete p.act; delete p.par; }); tirSave_(album, d); try { tirPompe_(); } catch (e) { console.warn('commande', e); } }
+    ['imph_', 'impl_', 'pbg_', 'rvn_'].forEach(k => P.deleteProperty(k + album));
+    if (P.getProperty('rv_' + album)) rvSave_(album, { ko: [] });
+    if (P.getProperty('bn_' + album)) { binSauve_(album, { v: binEtat_(album).v || 0, e: '', p: [] }); binNomme_(album); }
+    /* 💬 chat vidé ; invités bloqués et chat fermé le restent */
+    const fc = ap ? ap.getFilesByName('_chat.json') : null; if (fc && fc.hasNext()) { const f = fc.next(), d = JSON.parse(f.getBlob().getDataAsString() || '{}'); f.setContent(JSON.stringify(Object.assign({ v: (d.v || 0) + 1, l: [], bl: d.bl || {} }, d.off ? { off: true } : {}))); }
+    /* 🎙 il ne reste que le message d'accueil : sa transcription aussi */
+    if (L.ogm) { const it = L.ogm.getParents().next().getFilesByName('_livredor.json'); if (it.hasNext()) { const f = it.next(), d = JSON.parse(f.getBlob().getDataAsString() || '{}'), id = L.ogm.getId(), x = (d.items || {})[id]; d.items = {}; if (x) d.items[id] = x; d.log = []; f.setContent(JSON.stringify(d)); } }
+    /* 📺 l'écran garde ses réglages ; photos et mots validés ou masqués oubliés, une fois les petits mots partis */
+    if (P.getProperty('ecr_' + album)) { c.remove('ecr_' + album); const e = ecrEtat_(album); e.ok = []; e.ko = []; P.setProperty('ecr_' + album, JSON.stringify(e)); }
+    ['ch_', 'cm_', 'dr_', 'ec_', 'ecr_', 'ga_', 'gl_', 'iap_', 'md5_', 'mr_', 'nv_', 'rvc_', 'rvf_', 'rvs_', 'tp_'].forEach(k => c.remove(k + album));
+    log_(album, { le: stamp_(), par: 'Alexis', role: 'admin', action: 'galerie vidée', n: n });
+    return { ok: true, reste: L.l.length };
+  } finally { lk.releaseLock(); }
 }
 function urgNet_(u) { const net = {}; Object.keys(u || {}).forEach(k => { const n = parseInt(u[k], 10); if (/^[a-z0-9:_]{1,24}$/i.test(k) && n >= 0 && n <= 3) net[k] = n; }); return net; }
 function urgGlobal_() { try { return JSON.parse(props_().getProperty('URG') || '{}'); } catch (e) { return {}; } }
