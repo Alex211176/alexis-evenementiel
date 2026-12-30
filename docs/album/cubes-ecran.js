@@ -3,6 +3,7 @@
    Photobooth : l'écran reçoit le montage avec cadre ; la prise d'origine, entière et sans cadre, est lue ici dans « Photobooth (originaux) ».
    Elle ne passe que si son montage est à l'écran : une photo masquée ou en attente de validation n'entre donc jamais dans le mur. */
 import * as M from "./cubes-moteur.js?v=5";
+import { efface } from "./cubes-equerres.js?v=1";
 import * as P0 from "./cubes-reglage.js?v=1";
 const S = 420, MUR = [[5, 3, 1], [8, 4, 2], [10, 6, 2], [14, 8, 2]];   // colonnes, rangées, titre : le mur s'agrandit quand il est plein
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
@@ -54,7 +55,7 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
       for(const x of neufs){ if(!actif) break; const m = REG.q.get(x.id) || memo[x.id]; if(m === 0){ VU.set(x.id, 0); note(x, 0); continue; }
         const essai = VU.get(x.id + "!") || { n: 0, t: 0 }; if(essai.n && Date.now() - essai.t < Math.min(60000, 4000 * essai.n)) continue;
         try{ const px = await lit(x.id), r = m ? { q: m, sur: true } : M.trouve(px(960), MOD); if(!r || !r.sur){ VU.set(x.id, 0); retient(x.id, 0); note(x, 0); await dort(30); continue; }
-          VU.set(x.id, 1); note(x, 1); retient(x.id, r.q.map(p => p.map(v => +v.toFixed(5)))); const brut = M.decoupe(px(1600), r.q, S), e = { id: x.id, h: x.h, brut, t: M.teinteCadre(brut), el: document.createElement("div"), grand: false }, grand = !premier && !o.arret(); e.att = grand && !visible;
+          VU.set(x.id, 1); note(x, 1); retient(x.id, r.q.map(p => p.map(v => +v.toFixed(5)))); const brut = efface(M.decoupe(px(1600), r.q, S)), e = { id: x.id, h: x.h, brut, t: M.teinteCadre(brut), el: document.createElement("div"), grand: false }, grand = !premier && !o.arret(); e.att = grand && !visible;
           T.push(e); T.sort((a, b) => a.h - b.h); if(grand && visible){ e.grand = true; peindre(); await enGrand(e); } else if(++lot % 6 === 0){ peindre(); poser(); await dort(30); } }
         catch(err){ VU.set(x.id + "!", { n: essai.n + 1, t: Date.now() }); } }   // pas encore prête chez Google, ou coupure : on réessaie
       if(lot) peindre(true); poser(); if(o.pret()) debut = false; }

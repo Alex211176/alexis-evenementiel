@@ -6,13 +6,13 @@ const QR = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js";
 const PAGE = "diapo-page-v2", IMG = "diapo-img-v1", MAX_IMG = 2000;   // ~2000 photos gardées, les plus anciennes sont oubliées
 
 self.addEventListener("install", e => { self.skipWaiting();
-  e.waitUntil(caches.open(PAGE).then(c => Promise.all(["./diaporama.html", "/court.js?v=1", "/album/carte-qr.js?v=2", "/album/cubes-ecran.js?v=6", "/album/cubes-moteur.js?v=5", "/album/cubes-reglage.js?v=1", "/album/polices/carte-titre.woff2", "/album/polices/carte-texte.woff2", QR].map(u => c.add(u).catch(() => {}))))); });
+  e.waitUntil(caches.open(PAGE).then(c => Promise.all(["./diaporama.html", "/court.js?v=1", "/album/carte-qr.js?v=2", "/album/cubes-ecran.js?v=7", "/album/cubes-moteur.js?v=5", "/album/cubes-equerres.js?v=1", "/album/cubes-reglage.js?v=1", "/album/polices/carte-titre.woff2", "/album/polices/carte-texte.woff2", QR].map(u => c.add(u).catch(() => {}))))); });
 self.addEventListener("activate", e => e.waitUntil((async () => {
   const garder = [PAGE, IMG]; for(const n of await caches.keys()) if(n.startsWith("diapo-") && !garder.includes(n)) await caches.delete(n);
   await self.clients.claim(); })()));
 
 const estPhoto = u => u.hostname === "lh3.googleusercontent.com" && u.pathname.startsWith("/d/");
-const estAnnexe = p => p === "/court.js" || p === "/album/carte-qr.js" || /^\/album\/cubes-(ecran|moteur)\.js$/.test(p) || p.startsWith("/album/polices/");   // ce que la page charge à côté
+const estAnnexe = p => p === "/court.js" || p === "/album/carte-qr.js" || /^\/album\/cubes-(ecran|moteur|equerres|reglage)\.js$/.test(p) || p.startsWith("/album/polices/");   // ce que la page charge à côté
 const estPage = u => u.origin === location.origin && (/\/album\/diaporama(\.html)?$/.test(u.pathname) || estAnnexe(u.pathname));
 const estLib = u => u.hostname === "cdn.jsdelivr.net";
 
