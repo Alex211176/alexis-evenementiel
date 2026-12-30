@@ -101,7 +101,8 @@ window.OPTIONS = (() => {
             ${fondsHtml()}<label class="btn" style="display:inline-block;cursor:pointer;margin-top:10px">＋ Importer des fonds<input type="file" id="opfonds" accept="image/jpeg,image/png" multiple hidden></label> <button class="btn" id="oprep" style="margin-top:10px">📑 Reprendre d'un autre événement</button> <small id="opfst"></small></div>`
             : (FONDS && FONDS.length ? `<div class="card"><h2>✓ Votre cadre est prêt</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Préparé par Alexis : les photos de vos invités y seront mises en page.</small>${fondsHtml()}</div>` : "")}
           ${admin ? `<div class="card priv"><h2>🔒 Lien photobooth verrouillé</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Pour l'iPad laissé aux convives : ouvre directement le photobooth, sans bouton Quitter.</small><button class="btn" id="opver">Afficher le lien et le QR code</button></div>
-          <div class="card priv"><h2>✨ Photobooth IA</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Tes invités transforment leur photo avec les thèmes que tu as choisis.</small><div id="opia0"></div></div>` : ""}
+          <div class="card priv"><h2>✨ Photobooth IA</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Tes invités transforment leur photo avec les thèmes que tu as choisis.</small><div id="opia0"></div></div>
+          <div class="card priv"><h2>🎉 Animations du photobooth</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">À activer pour cet événement. Tes clients ne voient pas cette carte.</small><div id="opplus"></div></div>` : ""}
           <div class="card"><h2>Le texte sur les photos</h2><small style="display:block;color:var(--soft);margin:-4px 0 8px">Ex. : « Les 40 ans de Julie · 19.12.2026 ». Laissez vide si vous préférez sans texte.</small>
             <input id="optx" value="${E.esc(R.pb_texte || "")}" placeholder="Vos prénoms, l'occasion, la date…" maxlength="120"${dis}></div>
           <div class="card"><h2>Impression</h2>${chips("pb_impr", IMPR)}</div>
@@ -110,6 +111,7 @@ window.OPTIONS = (() => {
         const g = document.getElementById("opgal"); g && (g.onclick = galerie);
         const fi = document.getElementById("opfonds"); fi && (fi.onchange = () => { const F = [...fi.files]; fi.value = ""; importer(F); });
         const oi = document.getElementById("opia0"); oi && PBIAREG.carte(E, j, oi);
+        const op = document.getElementById("opplus"); op && window.PBPLUSREG && PBPLUSREG.carte(E, j, op);
         const ve = document.getElementById("opver"); ve && (ve.onclick = () => PBVERROU.ouvrir(E, j));
         const rp = document.getElementById("oprep"); rp && (rp.onclick = () => reprendre());
         document.getElementById("optx").oninput = e => save("pb_texte", e.target.value, 700);
