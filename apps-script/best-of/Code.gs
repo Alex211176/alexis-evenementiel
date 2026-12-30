@@ -189,7 +189,7 @@ function handle_(req) {
       return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: JSON.stringify({ v: B.v, dirs: dirs, tags: B.tags || [], t: t, map: {} }) };
     }
     const cd = props_().getProperty('MUS_COURSE');   // musique de course par défaut d'Alexis (pour tous ses clients)
-    return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] } };
+    return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] }, sons: JSON.parse(props_().getProperty('MUS_SONS') || '{}') };
   }
   /* 🎧 Écoute depuis Dropbox (Alexis) : il colle lui-même la clé et le secret de son appli Dropbox, puis le code d'autorisation */
   if (req.action === 'dbxsetup') {   // connexion PKCE : Dropbox renvoie le code sur /espace/dropbox.html, personne ne recopie rien
@@ -212,6 +212,16 @@ function handle_(req) {
       headers: { Authorization: 'Bearer ' + t }, payload: JSON.stringify({ path: p }) });
     const j = JSON.parse(r.getContentText() || '{}');
     return j.link ? { ok: true, link: j.link } : { ok: false, error: (j.error_summary || r.getResponseCode() + '').slice(0, 120) };
+  }
+  /* 📅 jeu des 12 mois dans la galerie (docs/album/jeu12.html), Alexis seul */
+  if (req.action === 'j12sig') return role === 'admin' ? j12Sig_(album, req) : { ok: false, error: 'admin' };
+  if (req.action === 'dbxpart') return role === 'admin' ? dbxPart_(req) : { ok: false, error: 'admin' };
+  if (req.action === 'sonsdef') {   // « ⭐ Mes sons habituels » du jeu des 12 mois, proposés pour les prochains événements
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const o = {}, un = m => ({ p: String(m.p).slice(0, 400), titre: String(m.titre || '').slice(0, 120), artiste: String(m.artiste || '').slice(0, 120), d: Math.max(0, +m.d || 0) });
+    ['intro', 'annonce', 'elimination', 'gage', 'transition', 'finale', 'bonne', 'mauvaise'].forEach(k => { const m = (req.sons || {})[k]; if (m && m.p) o[k] = un(m); });
+    const txt = JSON.stringify(o); if (txt.length > 8500) return { ok: false, error: 'trop long' };
+    props_().setProperty('MUS_SONS', txt); return { ok: true, n: Object.keys(o).length };
   }
   if (req.action === 'musidees') {   // suggestions de moments (écran Musique) : la liste d'Alexis, modifiable par lui seul
     if (req.idees) {
@@ -611,6 +621,31 @@ function dbxToken_() {
     payload: { grant_type: 'refresh_token', refresh_token: rt, client_id: DBX_APP } });
   const j = JSON.parse(r.getContentText() || '{}'); if (!j.access_token) return '';
   c.put('dbx_at', j.access_token, 3 * 3600); return j.access_token;
+}
+/* Présente le téléphone et l'ordinateur du jeu l'un à l'autre (liaison directe WebRTC) : rien n'est gardé plus de 5 minutes */
+function j12Sig_(album, req) {
+  const c = CacheService.getScriptCache(), id = String(req.id || ''), sdp = String(req.sdp || ''), kO = 'j12o_' + album, kR = 'j12r_' + album + '_' + id;
+  const offres = () => JSON.parse(c.get(kO) || '[]').filter(x => Date.now() - x.ms < 60000);
+  if (req.op === 'lire') return { ok: true, l: offres().map(x => ({ id: x.id, sdp: x.sdp })) };
+  if (!/^[a-z0-9]{4,12}$/.test(id)) return { ok: false, error: 'id' };
+  if (req.op === 'reponse') return { ok: true, sdp: c.get(kR) || '' };
+  if (!/^v=0/.test(sdp) || sdp.length > 20000) return { ok: false, error: 'sdp' };
+  if (req.op === 'offre') { c.put(kO, JSON.stringify(offres().filter(x => x.id !== id).concat({ id: id, sdp: sdp, ms: Date.now() }).slice(-4)), 120); return { ok: true }; }
+  if (req.op === 'repond') { c.put(kR, sdp, 300); return { ok: true }; }
+  return { ok: false, error: 'op' };
+}
+/* Un morceau de la Dropbox par tranches, quand le navigateur ne peut pas le lire directement */
+function dbxPart_(req) {
+  const p = String(req.p || ''); if (!/^\//.test(p) || /(^|\/)\.\.(\/|$)/.test(p) || !/\.(mp3|m4a|mp4|aac|wav|flac|ogg)$/i.test(p)) return { ok: false, error: 'chemin' };
+  const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
+  const de = Math.max(0, Math.floor(+req.de || 0)), n = Math.min(8388608, Math.max(1, Math.floor(+req.n || 4194304)));
+  const arg = JSON.stringify({ path: p }).replace(/[\u007f-\uffff]/g, x => '\\u' + ('000' + x.charCodeAt(0).toString(16)).slice(-4));
+  const r = UrlFetchApp.fetch('https://content.dropboxapi.com/2/files/download', { method: 'post', muteHttpExceptions: true, contentType: 'application/octet-stream',
+    headers: { Authorization: 'Bearer ' + t, 'Dropbox-API-Arg': arg, Range: 'bytes=' + de + '-' + (de + n - 1) } }), k = r.getResponseCode();
+  if (k !== 200 && k !== 206) return { ok: false, error: 'Dropbox ' + k };
+  const b = r.getBlob().getBytes(), H = r.getHeaders(), cr = String(H['Content-Range'] || H['content-range'] || '').split('/')[1];
+  if (k === 200 && de > 0) return { ok: false, error: 'tranche' };
+  return { ok: true, total: +cr || de + b.length, data: Utilities.base64Encode(b) };
 }
 function props_() { return PropertiesService.getScriptProperties(); }
 
