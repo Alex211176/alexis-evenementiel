@@ -121,8 +121,8 @@ body.ecran{background:#111312;color:#ecebe8;height:100svh;overflow:hidden}
 <main id="m"><p class="brand">Alexis Événementiel 81</p><h1 id="ti">Vos photos</h1><p class="date" id="da"></p><p class="lead" id="ld">Chargement…</p></main>
 <script src="defis-nb.js?v=1"></script>
 <script src="defis-booth.js?v=1"></script>
-<script src="photobooth-plus.js?v=1"></script>
-<script src="qr-perso.js?v=1"></script>
+<script src="photobooth-plus.js?v=2"></script>
+<script src="qr-perso.js?v=2"></script>
 <script>
 {
 const CONFIG = {
@@ -1206,7 +1206,7 @@ async function pbCam(){
    Photobooth verrouillé, partagé par tous les convives : la case se recoche après chaque montage. */
 const PBVU = 5;   // secondes pour regarder une pose et la refaire
 /* 📲 QR personnel (qr-perso.js) */
-const pbQrO = (haut, fin) => ({ album, haut, fin, horsLigne: h => !PBID[h.tk] && netKo() });
+const pbQrO = (haut, fin) => ({ album, haut, fin, qr: PBPLUS.qr(), air: PBPLUS.airdrop(pbVerrou()), horsLigne: h => !PBID[h.tk] && netKo() });
 const pbVerrou = () => P.get("verrou") === "1";
 const pbAuto = () => pbVerrou() ? !PB.manuel : store.get("pb_enchaine") !== "0";
 const pbAutoSet = on => { if(pbVerrou()) PB.manuel = !on; else store.set("pb_enchaine", on ? "1" : "0"); };
@@ -1414,7 +1414,7 @@ function pbHist(t, i0){
   }
   function vue(i){ veille(); const h = PB.hist[i]; if(!h) return; if(h.vid) return vueVid(i, h);
     $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbHv"><img class="res" draggable="false" style="-webkit-user-drag:none;user-select:none;-webkit-user-select:none" src="${h.c.toDataURL("image/jpeg", .85)}" alt=""></div>
-      ${pbBar(`<button type="button" class="b" id="pbBa">📸 Retour</button>${window.qrcode && !h.bin ? `<button type="button" class="b" id="pbHq">📲 QR</button>` : ""}${window.IMP ? `<button type="button" class="b" id="pbHi">🖨 Imprimer</button>` : ""}<button type="button" class="b" id="pbHs">📥 Enregistrer dans la galerie</button>`)}</div><p class="msg" id="pbM"></p>`;
+      ${pbBar(`<button type="button" class="b" id="pbBa">📸 Retour</button>${h.bin ? "" : window.qrcode && PBPLUS.qr() ? `<button type="button" class="b" id="pbHq">📲 QR</button>` : pbVerrou() && PBPLUS.airdrop(true) ? `<button type="button" class="b" id="pbHq">📡 AirDrop</button>` : ""}${window.IMP ? `<button type="button" class="b" id="pbHi">🖨 Imprimer</button>` : ""}<button type="button" class="b" id="pbHs">📥 Enregistrer dans la galerie</button>`)}</div><p class="msg" id="pbM"></p>`;
     $("pbCt").onclick = pbCote; $("pbBa").onclick = retour; $("pbHv").onclick = veille;
     if($("pbHq")) $("pbHq").onclick = () => { clearTimeout(PB.idle); PBQR.grand(h, pbQrO(false, () => { if($("pbHv")) veille(); })); };
     glisse($("pbHv"), i);   // 👆 glisser à gauche / à droite : suivante / précédente

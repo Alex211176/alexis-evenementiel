@@ -5,6 +5,8 @@ window.PBPLUS = (() => {
   const $ = x => document.getElementById(x), attend = ms => new Promise(ok => setTimeout(ok, ms));
   const essai = (new URLSearchParams(location.search).get("plus") || "").split(",").filter(Boolean);
   let C = {};
+  /* 📲 QR personnel et 📡 AirDrop : ouverts sauf réglage contraire. Photobooth verrouillé : AirDrop seulement si Alexis l'a permis (le menu de partage est une sortie pour les convives). */
+  const qr = () => C.qr !== false, airdrop = verrou => verrou ? C.airdrop !== false && C.advr === true || essai.includes("advr") : C.airdrop !== false;
   const regle = c => { C = c && typeof c === "object" ? c : {}; }, ouvert = k => !!C[k] || (k !== "tirage" && essai.includes(k));
 
   const css = () => { if($("plcss")) return; document.head.insertAdjacentHTML("beforeend", `<style id="plcss">
@@ -87,5 +89,5 @@ window.PBPLUS = (() => {
     d.querySelector("img").onerror = e => e.target.remove();
     o.appendChild(d); const tm = setTimeout(() => d.remove(), 40000); d.querySelector("button").onclick = () => { clearTimeout(tm); d.remove(); }; }
 
-  return { regle, ouvert, applique, bouton, possible, menu, oublie, boucle, ticket, FILTRES };
+  return { regle, ouvert, qr, airdrop, applique, bouton, possible, menu, oublie, boucle, ticket, FILTRES };
 })();
