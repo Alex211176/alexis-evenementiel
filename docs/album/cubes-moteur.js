@@ -70,12 +70,17 @@ export const gains = (t, cible, force = .85) => t.map((v, k) => Math.min(1.5, Ma
 export function teinter(t, g){ const o = new ImageData(new Uint8ClampedArray(t.data), t.width, t.height), D = o.data, L = courbes(g); for(let i = 0; i < D.length; i += 4) for(let k = 0; k < 3; k++) D[i + k] = L[k][D[i + k]]; return o; }
 
 /* ---------- cube vide : le vrai cadre (médiane de toutes les photos, les mains disparaissent) et un fond noir ---------- */
+/* profondeur du cadre sur chaque côté (gauche, haut, droite, bas) : jusqu'où la couleur du bord continue vers l'intérieur, loin des coins (équerres) */
+function profondeurs(t){
+  const S = t.width, D = t.data, px = (u, v) => { const o = (Math.min(S - 1, v * S | 0) * S + Math.min(S - 1, u * S | 0)) * 4; return [D[o], D[o + 1], D[o + 2]]; }, med = L => [0, 1, 2].map(k => L.map(c => c[k]).sort((a, b) => a - b)[L.length >> 1]);
+  return [(a, d) => [d, a], (a, d) => [a, d], (a, d) => [1 - d, a], (a, d) => [a, 1 - d]].map(f => { const ligne = d => Array.from({ length: 41 }, (_, i) => px(...f(.24 + .52 * i / 40, d))), c = casier(...med([.03, .04, .05, .06].flatMap(ligne))); let d = .06;
+    for(; d < .24; d += .004) if(ligne(d).filter(z => { const a = casier(...z); return Math.hypot(a[0] - c[0], a[1] - c[1]) < 1.7 && Math.abs(a[2] - c[2]) < 3; }).length < 21) break; return d >= .24 ? .14 : Math.max(.12, d); });   // jamais plus fin que le cadre en kraft : ses parois changent vite de teinte
+}
 export function cubeVide(tuiles){
-  const S = tuiles[0].width, out = new ImageData(S, S), O = out.data, L = tuiles.length > 25 ? tuiles.filter((_, i) => i % Math.ceil(tuiles.length / 25) === 0) : tuiles, B = BORD * S, tmp = new Array(L.length), peu = L.length < 7;   // trop peu de photos pour effacer les bras posés en bas : on y reflète le haut du cadre
-  for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, m = Math.min(i, j, S - 1 - i, S - 1 - j);
-    if(m > B * 1.45){ const d = Math.hypot(i / S - .5, j / S - .42), f = 10 + 14 * Math.max(0, 1 - d * 2) ** 2; O[o] = f + 1; O[o + 1] = f; O[o + 2] = f; }
-    else { const c = Math.min(1, Math.max(0, (m - B) / (B * .45))); const a = peu && S - 1 - j < B * 1.45 ? ((S - 1 - j) * S + i) * 4 : o; for(let k = 0; k < 3; k++){ for(let z = 0; z < L.length; z++) tmp[z] = L[z].data[a + k]; tmp.sort((a, b) => a - b); O[o + k] = tmp[L.length >> 1] * (1 - c) + 10 * c; } }
-    O[o + 3] = 255; }
+  const S = tuiles[0].width, out = new ImageData(S, S), O = out.data, L = tuiles.length > 25 ? tuiles.filter((_, i) => i % Math.ceil(tuiles.length / 25) === 0) : tuiles, tmp = new Array(L.length), peu = L.length < 7;   // trop peu de photos pour effacer les bras posés en bas : on y reflète le haut du cadre
+  for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, m = Math.min(i, j, S - 1 - i, S - 1 - j); if(m > S * .25) continue; const a = peu && S - 1 - j < S * .16 ? ((S - 1 - j) * S + i) * 4 : o; for(let k = 0; k < 3; k++){ for(let z = 0; z < L.length; z++) tmp[z] = L[z].data[a + k]; tmp.sort((a, b) => a - b); O[o + k] = tmp[L.length >> 1]; } O[o + 3] = 255; }
+  const P = out.bords = profondeurs(out), w = .014 * S;   // l'intérieur devient noir, avec un bord à peine fondu
+  for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, e = Math.min(i - P[0] * S, j - P[1] * S, S - 1 - i - P[2] * S, S - 1 - j - P[3] * S), c = Math.min(1, Math.max(0, e / w + 1)); if(!c) continue; const d = Math.hypot(i / S - .5, j / S - .42), f = 10 + 14 * Math.max(0, 1 - d * 2) ** 2; for(let k = 0; k < 3; k++) O[o + k] = O[o + k] * (1 - c) + (f + (k ? 0 : 1)) * c; O[o + 3] = 255; }
   return out;
 }
 
@@ -96,10 +101,11 @@ export function apprend(src, q){
   /* épaisseur : jusqu'où, vers l'intérieur, la couleur reste celle du bord */
   const ep = cote.map(f => { const ligne = d => Array.from({ length: 41 }, (_, i) => px(...f(.15 + .7 * i / 40, d))), c = med([.015, .025, .035].flatMap(ligne)); let d = .04; for(; d < .22; d += .005){ const l = ligne(d), ok = l.filter(z => { const a = casier(...z), b = casier(...c); return Math.hypot(a[0] - b[0], a[1] - b[1]) < 2.2 && Math.abs(a[2] - b[2]) < 1.9; }).length; if(ok < 21) break; } return d; }).sort((a, b) => a - b), bord = Math.max(.04, ep[1]);
   const F = new Float32Array(NC * NC * (NL + 1)), A = F.slice(), met = (T, c) => { const [a, b, l] = casier(...c); T[(Math.min(NL, l | 0) * NC + Math.min(NC - 1, b | 0)) * NC + Math.min(NC - 1, a | 0)]++; }; let nf = 0, na = 0;
-  const cadre = new Uint8Array(W * H); for(let j = 0; j < 500; j++) for(let i = 0; i < 500; i++){ const u = (i + .5) / 500, v = (j + .5) / 500, m = Math.min(u, v, 1 - u, 1 - v); if(m > bord * 1.25) continue; const [x, y] = proj(P, u, v); if(x >= 0 && y >= 0 && x < W && y < H) cadre[(y | 0) * W + (x | 0)] = 1; if(m > .008 && m < bord * .92 && (v < 1 - bord || u < bord || u > 1 - bord)){ met(F, px(u, v)); nf++; } }
+  const cadre = new Uint8Array(W * H); for(let j = 0; j < 500; j++) for(let i = 0; i < 500; i++){ const u = (i + .5) / 500, v = (j + .5) / 500, m = Math.min(u, v, 1 - u, 1 - v); if(m > bord * 1.25) continue; const [x, y] = proj(P, u, v); if(x >= 0 && y >= 0 && x < W && y < H) cadre[(y | 0) * W + (x | 0)] = 1; if(m > .008 && m < bord * .92 && (v < 1 - bord || u < bord || u > 1 - bord) && Math.max(m, Math.min(Math.max(u, 1 - u), Math.max(v, 1 - v))) < .86){ met(F, px(u, v)); nf++; } }
   for(let y = 0; y < H; y += 2) for(let x = 0; x < W; x += 2) if(!cadre[y * W + x]){ const o = (y * W + x) * 4; met(A, [D[o], D[o + 1], D[o + 2]]); na++; }
   const etale = T => { for(const [pas, n, k] of [[1, NC, 2], [NC, NC, 2], [NC * NC, NL + 1, 1]]) for(let z = 0; z < k; z++){ const C = T.slice(); for(let i = 0; i < T.length; i++){ const c = Math.floor(i / pas) % n; T[i] = .5 * C[i] + .25 * (c ? C[i - pas] : C[i]) + .25 * (c < n - 1 ? C[i + pas] : C[i]); } } }; etale(F); etale(A);
-  return { q, t: Uint8Array.from(F, (f, i) => f / nf > 2e-4 && f / nf > .6 * A[i] / na ? 1 : 0), bord };
+  const auto = chercher(src);   // déjà reconnu sans réglage ? alors la recherche automatique garde la main (voir trouve)
+  return { q, auto: !!auto && auto.sur && auto.q.every((z, k) => Math.hypot(z[0] - q[k][0], (z[1] - q[k][1]) * H / W) < .05), t: Uint8Array.from(F, (f, i) => f / nf > 2e-4 && f / nf > .6 * A[i] / na ? 1 : 0), bord };
 }
 function masque(d, n, t){ const m = new Uint8Array(n); for(let i = 0, o = 0; i < n; i++, o += 4){ const [a, b, l] = casier(d[o], d[o + 1], d[o + 2]); m[i] = t[(Math.min(NL, l | 0) * NC + Math.min(NC - 1, b | 0)) * NC + Math.min(NC - 1, a | 0)]; } return m; }
 function droite(P, tol){   // P : [t, v] ; v = a t + b, la droite qui a le plus de points à moins de tol
@@ -109,7 +115,11 @@ function droite(P, tol){   // P : [t, v] ; v = a t + b, la droite qui a le plus 
   const a = st ? sv / st : 0; return { a, b: mv - a * mt, part: k / n };
 }
 export const SUR = 1.3;   // au-dessus : cube certain (essais du 30/12 : 1,52 au moins avec cube, 1,11 au plus sans) ; entre 1,05 et 1,3 : à confirmer
-export function trouve(src, mod){   // mod : cube appris (apprend) ; sans lui, le cube en papier kraft
+export function trouve(src, mod){   // mod : cube appris (apprend) ; sans lui, papier kraft et bois clair
+  if(!mod) return chercher(src); if(!mod.auto) return chercher(src, mod);
+  const a = chercher(src); if(a && a.sur) return a; const b = chercher(src, mod); return a || (b && { ...b, sur: false });   // cube déjà reconnu tout seul : l'appris ne fait que proposer, à confirmer
+}
+function chercher(src, mod){
   const { width: W, height: H, data } = src, M = mod ? masque(data, W * H, mod.t) : kraft(data, W * H), bd = mod ? mod.bord : BORD, I = new Uint32Array((W + 1) * (H + 1));
   for(let y = 0; y < H; y++){ let s = 0; for(let x = 0; x < W; x++){ s += M[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; } }
   const part = (x0, y0, x1, y1) => { x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); x1 = Math.min(W, Math.round(x1)); y1 = Math.min(H, Math.round(y1)); const a = (x1 - x0) * (y1 - y0); return a > 0 ? (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / a : 0; };
@@ -153,8 +163,8 @@ function lignes(g, texte, larg, haut, police, maxi){   // le plus grand corps qu
 /* tuiles : ImageData carrées de même côté S ; o : { titre, sous, libres: "vide" | "noir" | "mot", mots: [], fond : cube vide déjà calculé (sur plus de photos que ce mur) } */
 export function mur(tuiles, P, o = {}){
   const S = tuiles[0].width, M = Math.round(S * .05), c = document.createElement("canvas"); c.width = P.c * S + 2 * M; c.height = P.r * S + 2 * M; const g = c.getContext("2d");
-  g.fillStyle = "#0a0908"; g.fillRect(0, 0, c.width, c.height); const vide = toile(o.fond || cubeVide(tuiles)); let nm = 0;
-  const ecrit = (x, y, k, t, s) => { const L = k * S * (1 - 2.75 * BORD - (k > 1 ? .02 : .04)), cx = x + k * S * .505, cy = y + k * S * .5, f = q => `600 ${q}px "Carte titre", Georgia, serif`, f2 = q => `400 ${q}px "Carte texte", system-ui, sans-serif`;
+  g.fillStyle = "#0a0908"; g.fillRect(0, 0, c.width, c.height); const fond = o.fond || cubeVide(tuiles), vide = toile(fond), pr = fond.bords; let nm = 0;
+  const ecrit = (x, y, k, t, s) => { const L = k * S * (1 - Math.max(pr[0] + pr[2], pr[1] + pr[3]) - (k > 1 ? .03 : .05)), cx = x + k * S * (.5 + (pr[0] - pr[2]) / 2), cy = y + k * S * (.5 + (pr[1] - pr[3]) / 2), f = q => `600 ${q}px "Carte titre", Georgia, serif`, f2 = q => `400 ${q}px "Carte texte", system-ui, sans-serif`;
     g.fillStyle = "#f2dfc0"; g.textAlign = "center"; g.textBaseline = "middle"; const a = lignes(g, t, L * .92, L * (s ? .6 : .78), f, k * S * .3), b = s ? lignes(g, s, L * .86, L * .2, f2, a.t * .42) : { t: 0, l: [] }, hA = a.l.length * a.t * 1.08, hB = b.l.length * b.t * 1.2, e = s ? L * .05 : 0; let yy = cy - (hA + e + hB) / 2;
     g.font = f(a.t); a.l.forEach((l, i) => g.fillText(l, cx, yy + a.t * 1.08 * (i + .5))); yy += hA + e; g.globalAlpha = .85; g.font = f2(b.t); b.l.forEach((l, i) => g.fillText(l, cx, yy + b.t * 1.2 * (i + .5))); g.globalAlpha = 1; };
   for(const z of P.cells){ const x = M + z.x * S, y = M + z.y * S;

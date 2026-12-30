@@ -2,7 +2,7 @@
    puis rejoint le mur. Repérage et découpe par cubes-moteur.js, sur l'ordinateur de l'écran ; aucun changement côté service.
    Photobooth : l'écran reçoit le montage avec cadre ; la prise d'origine, entière et sans cadre, est lue ici dans « Photobooth (originaux) ».
    Elle ne passe que si son montage est à l'écran : une photo masquée ou en attente de validation n'entre donc jamais dans le mur. */
-import * as M from "./cubes-moteur.js?v=4";
+import * as M from "./cubes-moteur.js?v=5";
 import * as P0 from "./cubes-reglage.js?v=1";
 const S = 420, MUR = [[5, 3, 1], [8, 4, 2], [10, 6, 2], [14, 8, 2]];   // colonnes, rangées, titre : le mur s'agrandit quand il est plein
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
@@ -36,7 +36,7 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
     vus.forEach((x, i) => { if(!x.el.isConnected) box.appendChild(x.el); if(x.grand){ x.el.className = "neuf"; x.el.style.left = (W - g) / 2 + "px"; x.el.style.top = (H - g) / 2 + "px"; x.el.style.width = x.el.style.height = g + "px"; } else { x.el.className = ""; met(x.el, ...P.L[i], 1); } });
     const [t, sous] = o.titre(), n = [P.c, vus.length, s, X, Y, t, sous, !!videC, P.q && o.qr(), vus.findIndex(x => x.grand)].join("|"); if(n === sig) return; sig = n;
     box.querySelectorAll(".fixe").forEach(x => x.remove()); const vide = () => { const e = document.createElement("div"); e.className = "fixe" + (videC ? "" : " brut"); if(videC) e.appendChild(toile(videC)); box.prepend(e); return e; };
-    P.L.forEach((z, i) => { if(!vus[i] || vus[i].grand) met(vide(), ...z, 1); }); const e = vide(); met(e, P.tx, P.ty, P.t); const x = document.createElement("div"); x.className = "txt"; x.textContent = T.length ? t : "Glissez-vous dans le cube !"; const mot = Math.max(...x.textContent.split(/\s+/).map(m => m.length), 5); x.style.fontSize = Math.min(P.t * s * .72 / (mot * .5), P.t * s * .72 / (Math.ceil(x.textContent.length * .5 / 5) * 1.1 + 1), P.t * s * .17) + "px"; if(sous && T.length){ const b = document.createElement("small"); b.textContent = sous; x.appendChild(b); } e.appendChild(x);
+    P.L.forEach((z, i) => { if(!vus[i] || vus[i].grand) met(vide(), ...z, 1); }); const e = vide(); met(e, P.tx, P.ty, P.t); const x = document.createElement("div"); x.className = "txt"; if(videC && videC.bords) x.style.inset = [1, 2, 3, 0].map(i => (videC.bords[i] + .02) * 100 + "%").join(" "); x.textContent = T.length ? t : "Glissez-vous dans le cube !"; const mot = Math.max(...x.textContent.split(/\s+/).map(m => m.length), 5); x.style.fontSize = Math.min(P.t * s * .72 / (mot * .5), P.t * s * .72 / (Math.ceil(x.textContent.length * .5 / 5) * 1.1 + 1), P.t * s * .17) + "px"; if(sous && T.length){ const b = document.createElement("small"); b.textContent = sous; x.appendChild(b); } e.appendChild(x);
     if(P.q){ const e = document.createElement("div"); e.className = "fixe q"; e.innerHTML = o.qr(); box.appendChild(e); met(e, P.c - 1, P.r - 1, 1); } }
   const dort = ms => new Promise(r => setTimeout(r, ms));
   async function tour(){ if(!actif || occupe) return; occupe = true;
