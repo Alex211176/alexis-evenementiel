@@ -74,12 +74,17 @@ export function teinter(t, g){ const o = new ImageData(new Uint8ClampedArray(t.d
 function profondeurs(t){
   const S = t.width, D = t.data, px = (u, v) => { const o = (Math.min(S - 1, v * S | 0) * S + Math.min(S - 1, u * S | 0)) * 4; return [D[o], D[o + 1], D[o + 2]]; }, med = L => [0, 1, 2].map(k => L.map(c => c[k]).sort((a, b) => a - b)[L.length >> 1]);
   return [(a, d) => [d, a], (a, d) => [a, d], (a, d) => [1 - d, a], (a, d) => [a, 1 - d]].map(f => { const ligne = d => Array.from({ length: 41 }, (_, i) => px(...f(.24 + .52 * i / 40, d))), c = casier(...med([.03, .04, .05, .06].flatMap(ligne))); let d = .06;
-    for(; d < .24; d += .004) if(ligne(d).filter(z => { const a = casier(...z); return Math.hypot(a[0] - c[0], a[1] - c[1]) < 1.7 && Math.abs(a[2] - c[2]) < 3; }).length < 21) break; return d >= .24 ? .14 : Math.max(.12, d); });   // jamais plus fin que le cadre en kraft : ses parois changent vite de teinte
+    const autre = z => { const a = casier(...z); return Math.hypot(a[0] - c[0], a[1] - c[1]) >= 1.7 || Math.abs(a[2] - c[2]) >= 3; }; for(; d < .24; d += .004) if(ligne(d).filter(autre).length > 20) break;
+    if(d >= .24) return .14; const dedans = med(ligne(d + .02)), bois = med(ligne(.05)), clair = z => z[0] + z[1] + z[2]; if(clair(dedans) < clair(bois)) return Math.max(.12, d);   // fond sombre : jamais plus fin que le cadre en kraft, ses parois changent vite de teinte
+    while(d > .06 && ligne(d).filter(autre).length > 2) d -= .004; return d; });   // mur clair derrière : on s'arrête au premier point du mur, sinon un liseré blanc reste
 }
 export function cubeVide(tuiles){
-  const S = tuiles[0].width, out = new ImageData(S, S), O = out.data, L = tuiles.length > 25 ? tuiles.filter((_, i) => i % Math.ceil(tuiles.length / 25) === 0) : tuiles, tmp = new Array(L.length), peu = L.length < 7;   // trop peu de photos pour effacer les bras posés en bas : on y reflète le haut du cadre
-  for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, m = Math.min(i, j, S - 1 - i, S - 1 - j); if(m > S * .25) continue; const a = peu && S - 1 - j < S * .16 ? ((S - 1 - j) * S + i) * 4 : o; for(let k = 0; k < 3; k++){ for(let z = 0; z < L.length; z++) tmp[z] = L[z].data[a + k]; tmp.sort((a, b) => a - b); O[o + k] = tmp[L.length >> 1]; } O[o + 3] = 255; }
-  const P = out.bords = profondeurs(out), w = .014 * S;   // l'intérieur devient noir, avec un bord à peine fondu
+  const S = tuiles[0].width, out = new ImageData(S, S), O = out.data, L = tuiles.length > 25 ? tuiles.filter((_, i) => i % Math.ceil(tuiles.length / 25) === 0) : tuiles, tmp = new Array(L.length);
+  for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, m = Math.min(i, j, S - 1 - i, S - 1 - j); if(m > S * .28) continue; for(let k = 0; k < 3; k++){ for(let z = 0; z < L.length; z++) tmp[z] = L[z].data[o + k]; tmp.sort((a, b) => a - b); O[o + k] = tmp[L.length >> 1]; } O[o + 3] = 255; }
+  const P = out.bords = profondeurs(out), w = .014 * S;
+  /* trop peu de photos pour effacer les bras posés en bas : la paroi du bas (elle seule, jusqu'aux angles) reprend celle du haut */
+  if(L.length < 7){ const r = P[1] / P[3]; for(let j = Math.floor(S * (1 - P[3])); j < S; j++) for(let i = 0; i < S; i++){ const t = (S - 1 - j) / P[3]; if(t > i / P[0] || t > (S - 1 - i) / P[2]) continue; const a = (Math.min(S - 1, Math.round((S - 1 - j) * r)) * S + i) * 4, o = (j * S + i) * 4; for(let k = 0; k < 3; k++) O[o + k] = O[a + k]; } }
+  /* l'intérieur devient noir, avec un bord à peine fondu */
   for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, e = Math.min(i - P[0] * S, j - P[1] * S, S - 1 - i - P[2] * S, S - 1 - j - P[3] * S), c = Math.min(1, Math.max(0, e / w + 1)); if(!c) continue; const d = Math.hypot(i / S - .5, j / S - .42), f = 10 + 14 * Math.max(0, 1 - d * 2) ** 2; for(let k = 0; k < 3; k++) O[o + k] = O[o + k] * (1 - c) + (f + (k ? 0 : 1)) * c; O[o + 3] = 255; }
   return out;
 }
