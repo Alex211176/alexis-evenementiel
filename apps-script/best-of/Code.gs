@@ -340,6 +340,7 @@ function handle_(req) {
   if (req.action === 'raws') return raws_(album);          // négatifs fermés au public : liste, aperçus et fichiers servis aux seules personnes connectées
   if (req.action === 'histth') return role === 'admin' ? histTh_(album, req.ids || []) : { ok: false, error: 'admin' };   // vignettes des anciennes versions (_historique peut être fermé au public)
   if (req.action === 'putthumbs') return role === 'admin' ? putThumbs_(album, req.items || []) : { ok: false, error: 'admin' };   // aperçus des négatifs, plusieurs envois à la fois
+  if (req.action === 'putvid') return role === 'admin' ? putVid_(album, req) : { ok: false, error: 'admin' };   // 🎬 vidéos du jeu des 12 mois envoyées par le programme du Mac
   if (req.action === 'rawth') return rawTh_(album, req.ids || []);
   if (req.action === 'part') return part_(album, req, role);
   if (req.action === 'galvide') return role === 'admin' ? galVide_(album, req) : { ok: false, error: 'admin' };   // 🗑 vider la galerie (Alexis seul), hors verrou : les envois des autres événements n'attendent pas
@@ -1010,6 +1011,23 @@ function putFiles_(album, req) {
     const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(it.data), 'image/jpeg', fname)); out.push({ name: fname, id: f.getId() });
   });
   return { ok: true, folderId: folder.getId(), items: out };
+}
+
+/** Vidéo envoyée par un programme d'Alexis (jeu des 12 mois) dans un sous-dossier de l'album : donne une adresse d'envoi direct vers le Drive.
+    Un nom déjà présent n'est pas renvoyé. */
+function putVid_(album, req) {
+  const mime = String(req.mime || ''), size = Math.floor(+req.size || 0), name = String(req.name || '').replace(/[\/\\]/g, '-').slice(0, 120);
+  if (!/^video\//.test(mime)) return { ok: false, error: 'type' };
+  if (!name || !(size > 0) || size > 4e9) return { ok: false, error: 'taille' };
+  const dossier = String(req.folderName || 'Jeu des 12 mois').replace(/[\/\\]/g, '-').slice(0, 60);
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, dossier); } finally { lk.releaseLock(); } }
+  if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
+    method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size) },
+    payload: JSON.stringify({ name: name, parents: [folder.getId()] }) });
+  const h = r.getHeaders(), loc = h.Location || h.location;
+  return r.getResponseCode() === 200 && loc ? { ok: true, url: loc, name: name } : { ok: false, error: 'drive ' + r.getResponseCode() };
 }
 
 /** Photo envoyée par un invité (lien « Vos photos ») : rangée dans le sous-dossier « Vos photos », créé au premier envoi.
