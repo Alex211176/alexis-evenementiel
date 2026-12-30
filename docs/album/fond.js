@@ -38,8 +38,13 @@ export async function decoupe(src, st){
   passe(0, 0, w, h, 1); await souffle(); const q = Math.min(w, h), n = Math.max(w, h) / q; if(n > 1.15) for(let i = 0, T = n > 1.9 ? 3 : 2; i < T; i++){ const d = Math.round((Math.max(w, h) - q) * i / (T - 1)); w > h ? passe(d, 0, q, q, 1.5) : passe(0, d, q, q, 1.5); await souffle(); }
   const im = g.getImageData(0, 0, w, h), d = im.data, I = new Float32Array(w * h); for(let i = 0; i < w * h; i++){ S[i] /= P[i]; I[i] = (.2126 * d[i * 4] + .7152 * d[i * 4 + 1] + .0722 * d[i * 4 + 2]) / 255; }
   nettoie(S, d, w, h);
-  const G = guide(I, S, w, h, Math.max(3, Math.round(Math.max(w, h) / 160)), 1e-3); let som = 0; for(let i = 0; i < w * h; i++){ let v = (G[i] - .32) / .4; v = v < 0 ? 0 : v > 1 ? 1 : v * v * (3 - 2 * v); som += v; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 0; d[i * 4 + 3] = Math.round(v * 255); }
-  g.putImageData(im, 0, 0); const o = cnv(W0, H0), og = o.getContext("2d"); og.imageSmoothingQuality = "high"; og.drawImage(c, 0, 0, W0, H0); og.globalCompositeOperation = "source-in"; og.drawImage(src, 0, 0, W0, H0); o.place = som / (w * h); return o; }
+  const G = guide(I, S, w, h, Math.max(3, Math.round(Math.max(w, h) / 160)), 1e-3); let som = 0; const A = new Float32Array(w * h), N = new Float32Array(w * h); for(let i = 0; i < w * h; i++){ let v = (G[i] - .36) / .42; v = v < 0 ? 0 : v > 1 ? 1 : v * v * (3 - 2 * v); som += v; A[i] = v; }
+  /* liseré : au bord, la couleur du vrai fond déteint sur les cheveux et les vêtements ; elle est remplacée peu à peu par celle de la personne juste à côté */
+  const B = boite(A, w, h, 2); for(let i = 0; i < w * h; i++) N[i] = B[i] > .985 ? 1 : 0; const r = Math.max(4, Math.round(Math.max(w, h) / 130)), n1 = boite(N, w, h, r), bord = cnv(w, h), bg = bord.getContext("2d"), bi = bg.createImageData(w, h), b = bi.data, T = new Float32Array(w * h);
+  for(let e = 0; e < 3; e++){ for(let i = 0; i < w * h; i++) T[i] = N[i] * d[i * 4 + e]; const m = boite(T, w, h, r); for(let i = 0; i < w * h; i++) if(n1[i] > .004) b[i * 4 + e] = m[i] / n1[i]; }
+  for(let i = 0; i < w * h; i++){ b[i * 4 + 3] = n1[i] > .004 ? Math.round(255 * Math.min(1, Math.max(0, (.985 - B[i]) * 1.7))) : 0; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 0; d[i * 4 + 3] = Math.round(A[i] * 255); }
+  bg.putImageData(bi, 0, 0);
+  g.putImageData(im, 0, 0); const o = cnv(W0, H0), og = o.getContext("2d"); og.imageSmoothingQuality = "high"; og.drawImage(c, 0, 0, W0, H0); og.globalCompositeOperation = "source-in"; og.drawImage(src, 0, 0, W0, H0); og.globalCompositeOperation = "source-atop"; og.drawImage(bord, 0, 0, W0, H0); o.place = som / (w * h); return o; }
 
 /* ---------- les décors : dessinés à la taille demandée ; hasard fixe, pour que l'aperçu soit identique à la photo ---------- */
 const des = n => () => (n = (n * 16807) % 2147483647) / 2147483647;
