@@ -1,6 +1,6 @@
 /* 📦 Cubes photos (Alexis seul) : retrouve dans l'album les photos prises dans le cube, les découpe et compose le mur.
    Chargé à la demande depuis « Gérer l'album » ; parle à la galerie par window.ALB. Tout se calcule sur l'appareil ; rien n'est ajouté à l'album sans le bouton. */
-import * as M from "./cubes-moteur.js?v=1";
+import * as M from "./cubes-moteur.js?v=2";
 const A = window.ALB, esc = A.escD, s_ = n => n > 1 ? "s" : "", DOSSIER = "Cubes photos", APERCU = 240, MAXPX = 16e6;   // 16 millions de pixels : la limite d'une image sur iPhone
 const pause = () => new Promise(r => setTimeout(r));
 async function lit(id, w){   // pixels d'une photo de l'album, à la largeur demandée
@@ -26,7 +26,7 @@ export async function ouvrir(){
   /* 1. repérage, trois photos à la fois ; l'onglet des murs déjà faits et le Best of (des copies) sont laissés de côté */
   /* photobooth : le montage avec cadre (pb, orig) est écarté, sa prise d'origine sans cadre est dans « Photobooth (originaux) » ; versions IA et noir et blanc : mêmes photos, écartées aussi */
   const desc = p => { try{ return JSON.parse(p.description || "{}") || {}; }catch(e){ return {}; } }, tous = A.styleSets().filter(x => x.name !== DOSSIER && !/^photobooth\s+ia$/i.test(x.name)), coul = tous.filter(x => !/^n(oir)?\s*(&|et)?\s*b(lanc)?\b/i.test(x.name));
-  const vus = new Set(), L = (coul.length ? coul : tous).flatMap(x => x.photos).filter(p => { const d = desc(p); if(vus.has(p.id) || A.gedInfo(p).copieDe || (d.pb && d.orig) || d.pbia) return false; vus.add(p.id); return true; }), file = L.slice(); let n = 0, rate = 0;
+  const vus = new Set(), L = (coul.length ? coul : tous).flatMap(x => x.photos).filter(p => { const d = desc(p); if(vus.has(p.id) || A.gedInfo(p).copieDe || (d.pb && d.orig) || d.pbia || /photobooth-\d{10,}\.jpe?g$/i.test(p.name)) return false; vus.add(p.id); return true; }), file = L.slice(); let n = 0, rate = 0;
   const un = async () => { while(file.length && m.isConnected){ const p = file.shift(); if(!VU.has(p.id)) try{ const im = await lit(p.id, 960), r = M.trouve(im); VU.set(p.id, r ? { p, ...r, brut: M.decoupe(im, r.q, APERCU), on: r.sur } : null); await pause(); }catch(e){ rate++; console.warn("cube", p.name, e); }
     n++; st(`Recherche des photos prises dans le cube… ${n} sur ${L.length}`); } };
   await Promise.all([un(), un(), un()]); if(!m.isConnected) return;

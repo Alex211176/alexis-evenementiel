@@ -82,7 +82,8 @@ a{color:var(--acc)}
     $("ong12").onclick = () => { location.href = "jeu12.html?g=" + encodeURIComponent(album) + "&tel=1"; }; }catch(e){} })();
   let ECL = [];
   let k = "", E = {}, R = [], PARTIES = [], flt = "tout", pause = false;
-  const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"]];
+  const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"], ["cubes", "📦 Mur de cubes"]];
+  const modeVu = () => (E.src || {}).sans_cubes === false ? "cubes" : E.mode;   /* 📦 rangé avec les catégories : le script n'a pas à connaître ce mode */
   const THEMES = [["nuit", "🌙 Nuit"], ["or", "✨ Or"], ["blanc", "🤍 Blanc"], ["fete", "🎉 Fête"]];
   const set = async (b, msg) => { if(b.set && !b.set.src){ Object.assign(E, b.set); draw(); }   /* affichage immédiat, confirmé par le serveur */
     if(b.id){ E.ok = (E.ok || []).filter(x => x !== b.id); E.ko = (E.ko || []).filter(x => x !== b.id); if(b.v === "ok") E.ok.push(b.id); if(b.v === "ko") E.ko.push(b.id); const x = R.find(y => y.id === b.id); if(x) x.ko = b.v === "ko"; draw(); }
@@ -96,7 +97,7 @@ a{color:var(--acc)}
     $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false;
       return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "" : "🚫 "}${l}${nb[k] ? " · " + nb[k] : ""}</button>`; }).join("")
       + (nb.lv_audio ? `<button data-bnd="1" class="${(E.src || {}).audio_plein === false ? "on" : ""}">🎙 Vocaux en bandeau sous les photos</button>` : "");   /* option : les messages vocaux défilent en bas de l'écran au lieu de passer en plein écran */
-    $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
+    $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${modeVu() === v ? "on" : ""}">${l}</button>`).join("");
     $("theme").innerHTML = THEMES.map(([v, l]) => `<button data-theme="${v}" class="${E.theme === v ? "on" : ""}">${l}</button>`).join("");
     $("pcard").hidden = !PARTIES.length;
     $("partie").innerHTML = [["", "Toute la fête"]].concat(PARTIES.map(p => [p.k, p.l])).map(([v, l]) => `<button data-partie="${v}" class="${(E.partie || "") === v ? "on" : ""}">${esc(l)}</button>`).join("");
@@ -128,7 +129,8 @@ a{color:var(--acc)}
     if(b.id === "son") return set({ set: { son: !E.son } }, E.son ? "🔇 Son coupé" : "🔊 Son activé");
     if(b.id === "pp"){ pause = !pause; return set({ cmd: { a: pause ? "pause" : "play" } }, pause ? "⏸ Pause" : "▶ Reprise"); }
     if(b.id === "annok"){ const t = $("ann").value.trim(); if(!t) return; $("ann").value = ""; return set({ cmd: { a: "ann", txt: t } }, "📣 Affiché"); }
-    if(d.mode) return set({ set: { mode: d.mode } }, "Mode changé");
+    if(d.mode){ const cu = d.mode === "cubes"; E.src = Object.assign({}, E.src, { sans_cubes: false }); if(!cu){ delete E.src.sans_cubes; E.mode = d.mode; } draw();
+      return set({ set: Object.assign({ src: { sans_cubes: !cu } }, cu ? {} : { mode: d.mode }) }, cu ? "📦 Mur de cubes" : "Mode changé"); }
     if(d.theme) return set({ set: { theme: d.theme } }, "Thème changé");
     if(d.partie != null) return set({ set: { partie: d.partie } }, "Partie : " + (b.textContent));
     if(d.t) return set({ set: { [d.t]: !E[d.t] } });
