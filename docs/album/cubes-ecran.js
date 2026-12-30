@@ -6,7 +6,7 @@ import * as M from "./cubes-moteur.js?v=5";
 import * as P0 from "./cubes-reglage.js?v=1";
 const S = 420, MUR = [[5, 3, 1], [8, 4, 2], [10, 6, 2], [14, 8, 2]];   // colonnes, rangées, titre : le mur s'agrandit quand il est plein
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
-  const VU = new Map(), T = [], PB = { orig: [], mont: new Map(), t: 0 }; let debut = true, actif = false, occupe = false, sig = "", videC = null, file = [];
+  const VU = new Map(), T = [], PB = { orig: [], mont: new Map(), t: 0 }; let debut = true, actif = false, occupe = false, visible = false, sig = "", videC = null, file = [];
   const LS = "cubes:" + o.album; let memo = {}, REG = { mod: null, q: new Map() }, MOD = null, cle = "", tReg = 0; const relit = () => { try{ memo = JSON.parse(localStorage.getItem(LS + cle) || "{}") || {}; }catch(e){ memo = {}; } }; relit();   // déjà analysées : après un rechargement, le mur revient tout de suite
   const retient = (id, v) => { memo[id] = v; const k = Object.keys(memo); if(k.length > 1500) k.slice(0, 500).forEach(x => delete memo[x]); try{ localStorage.setItem(LS + cle, JSON.stringify(memo)); }catch(e){} };
   const st = document.createElement("style"); st.textContent = `#cub{position:fixed;inset:2.5vh 2.5vw;z-index:1}#cub[hidden]{display:none}body.bandeau #cub{bottom:7vh}#cub>div{position:absolute;transition:left 1.3s cubic-bezier(.3,.8,.3,1),top 1.3s cubic-bezier(.3,.8,.3,1),width 1.3s cubic-bezier(.3,.8,.3,1),height 1.3s cubic-bezier(.3,.8,.3,1);overflow:hidden}#cub canvas{width:100%;height:100%;display:block}
@@ -21,9 +21,11 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
       PB.orig = a.map(x => { const m = /booth-(\d{10,})\.jpe?g$/i.exec(x.name); let d = {}; try{ d = JSON.parse(x.description || "{}"); }catch(e){} return m && !d.prive ? { id: x.id, h: +m[1] } : null; }).filter(Boolean); }catch(e){ console.warn("cubes : originaux", e); } }
   /* 📐 cube placé à la main par Alexis (photo modèle, photos ajoutées) : relu toutes les 10 s ; un nouveau modèle fait tout réexaminer */
   async function reglage(){ if(Date.now() - tReg < 10000) return; tReg = Date.now(); try{ const n = await P0.lire(o.album, o.cle), k = n.mod ? ":" + n.mod.id + n.mod.t : ""; let mod = MOD; if(k !== cle && n.mod) mod = M.apprend((await lit(n.mod.id))(960), n.mod.q); REG = n;
-      if(k !== cle){ MOD = n.mod ? mod : null; cle = k; M.bord(MOD && MOD.bord); relit(); VU.clear(); T.splice(0).forEach(x => x.el.remove()); peindre(true); debut = true; } }catch(e){ console.warn("cubes : réglage", e); } }
+      if(k !== cle){ MOD = n.mod ? mod : null; cle = k; M.bord(MOD && MOD.bord); relit(); VU.clear(); SAIT.clear(); T.splice(0).forEach(x => x.el.remove()); peindre(true); debut = true; } }catch(e){ console.warn("cubes : réglage", e); } }
+  /* ce que le mur sait de chaque photo de l'écran (prise d'origine et montage du photobooth) : 1 = prise dans le cube, 0 = photo habituelle, absent = pas encore regardée */
+  const SAIT = new Map(), note = (x, v) => { const av = SAIT.get(x.id) + "|" + SAIT.get(x.m); SAIT.set(x.id, v); if(x.m && (v || SAIT.get(x.m) !== 1)) SAIT.set(x.m, v); if(av !== SAIT.get(x.id) + "|" + SAIT.get(x.m) && o.change) o.change(); };
   function permises(){ const L = o.liste().filter(x => !x.txt && !x.v), ids = new Set(L.map(x => x.id)), P = L.filter(x => x.k !== "photobooth" && x.k !== "binome").map(x => ({ id: x.id, h: Date.parse(String(x.le || "").replace(/ (\d\d)h(\d\d)(?:m(\d\d))?$/, (m, a, b, c) => `T${a}:${b}:${c || "00"}`)) || 0 }));
-    PB.orig.forEach(x => { for(let n = 1; n <= 8; n++){ const m = PB.mont.get(x.h + n); if(m){ if(ids.has(m)) P.push(x); return; } } }); return P.sort((a, b) => a.h - b.h); }
+    PB.orig.forEach(x => { for(let n = 1; n <= 8; n++){ const m = PB.mont.get(x.h + n); if(m){ if(ids.has(m)) P.push({ ...x, m }); return; } } }); return P.sort((a, b) => a.h - b.h); }
   const toile = im => { const c = document.createElement("canvas"); c.width = c.height = im.width; c.getContext("2d").putImageData(im, 0, 0); return c; };
   function peindre(tout){ if(!T.length){ videC = null; return; } if(tout || T.length < 12){ const t = T.map(x => x.t), cb = M.mediane(t); T.forEach(x => { x.im = M.teinter(x.brut, M.gains(x.t, cb)); x.el.replaceChildren(toile(x.im)); }); videC = M.cubeVide(T.map(x => x.im)); }
     else { const cb = M.mediane(T.map(x => x.t)); T.filter(x => !x.im).forEach(x => { x.im = M.teinter(x.brut, M.gains(x.t, cb)); x.el.replaceChildren(toile(x.im)); }); } sig = ""; }
@@ -39,17 +41,20 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
     P.L.forEach((z, i) => { if(!vus[i] || vus[i].grand) met(vide(), ...z, 1); }); const e = vide(); met(e, P.tx, P.ty, P.t); const x = document.createElement("div"); x.className = "txt"; if(videC && videC.bords) x.style.inset = [1, 2, 3, 0].map(i => (videC.bords[i] + .02) * 100 + "%").join(" "); x.textContent = T.length ? t : "Glissez-vous dans le cube !"; const mot = Math.max(...x.textContent.split(/\s+/).map(m => m.length), 5); x.style.fontSize = Math.min(P.t * s * .72 / (mot * .5), P.t * s * .72 / (Math.ceil(x.textContent.length * .5 / 5) * 1.1 + 1), P.t * s * .17) + "px"; if(sous && T.length){ const b = document.createElement("small"); b.textContent = sous; x.appendChild(b); } e.appendChild(x);
     if(P.q){ const e = document.createElement("div"); e.className = "fixe q"; e.innerHTML = o.qr(); box.appendChild(e); met(e, P.c - 1, P.r - 1, 1); } }
   const dort = ms => new Promise(r => setTimeout(r, ms));
+  async function enGrand(e){ e.grand = true; poser(); await dort(4200); e.grand = false; poser(); await dort(1500); }
+  /* arrivées pendant que l'écran montrait autre chose : au retour du mur, les 4 dernières passent en grand, les autres sont déjà dans leur case */
+  async function rattrape(){ const Q = T.filter(x => x.att); Q.slice(0, -4).forEach(x => { x.att = false; }); for(const x of Q.slice(-4)){ if(!visible || !actif) return; x.att = false; if(T.includes(x)) await enGrand(x); } }
   async function tour(){ if(!actif || occupe) return; occupe = true;
     try{ await Promise.all([dossiers(), reglage()]); const P = permises(), ok = new Set(P.map(x => x.id)), av = T.length; for(let i = T.length - 1; i >= 0; i--) if(!ok.has(T[i].id)){ T[i].el.remove(); T.splice(i, 1); }   // masquée depuis la télécommande : elle quitte le mur
-      if(T.length !== av) peindre(true); const premier = debut, neufs = P.filter(x => !VU.has(x.id) || (REG.q.has(x.id) && !T.some(t => t.id === x.id)) || (VU.get(x.id) === 1 && !T.some(t => t.id === x.id))); poser(); let lot = 0;
-      for(const x of neufs){ if(!actif) break; const m = REG.q.get(x.id) || memo[x.id]; if(m === 0){ VU.set(x.id, 0); continue; }
+      if(T.length !== av) peindre(true); if(visible) await rattrape(); const premier = debut, neufs = P.filter(x => !VU.has(x.id) || (REG.q.has(x.id) && !T.some(t => t.id === x.id)) || (VU.get(x.id) === 1 && !T.some(t => t.id === x.id))); poser(); let lot = 0;
+      for(const x of neufs){ if(!actif) break; const m = REG.q.get(x.id) || memo[x.id]; if(m === 0){ VU.set(x.id, 0); note(x, 0); continue; }
         const essai = VU.get(x.id + "!") || { n: 0, t: 0 }; if(essai.n && Date.now() - essai.t < Math.min(60000, 4000 * essai.n)) continue;
-        try{ const px = await lit(x.id), r = m ? { q: m, sur: true } : M.trouve(px(960), MOD); if(!r || !r.sur){ VU.set(x.id, 0); retient(x.id, 0); await dort(30); continue; }
-          VU.set(x.id, 1); retient(x.id, r.q.map(p => p.map(v => +v.toFixed(5)))); const brut = M.decoupe(px(1600), r.q, S), e = { id: x.id, h: x.h, brut, t: M.teinteCadre(brut), el: document.createElement("div"), grand: !premier && !o.arret() };
-          T.push(e); T.sort((a, b) => a.h - b.h); if(e.grand){ peindre(); poser(); await dort(4200); e.grand = false; poser(); await dort(1500); } else if(++lot % 6 === 0){ peindre(); poser(); await dort(30); } }
+        try{ const px = await lit(x.id), r = m ? { q: m, sur: true } : M.trouve(px(960), MOD); if(!r || !r.sur){ VU.set(x.id, 0); retient(x.id, 0); note(x, 0); await dort(30); continue; }
+          VU.set(x.id, 1); note(x, 1); retient(x.id, r.q.map(p => p.map(v => +v.toFixed(5)))); const brut = M.decoupe(px(1600), r.q, S), e = { id: x.id, h: x.h, brut, t: M.teinteCadre(brut), el: document.createElement("div"), grand: false }, grand = !premier && !o.arret(); e.att = grand && !visible;
+          T.push(e); T.sort((a, b) => a.h - b.h); if(grand && visible){ e.grand = true; peindre(); await enGrand(e); } else if(++lot % 6 === 0){ peindre(); poser(); await dort(30); } }
         catch(err){ VU.set(x.id + "!", { n: essai.n + 1, t: Date.now() }); } }   // pas encore prête chez Google, ou coupure : on réessaie
       if(lot) peindre(true); poser(); if(o.pret()) debut = false; }
     catch(e){ console.warn("mur de cubes", e); } finally{ occupe = false; } }
   setInterval(() => tour(), 2500); addEventListener("resize", () => { sig = ""; if(actif) poser(); });
-  return { allumer(v){ if(v === actif) return; actif = v; box.hidden = !v; if(v){ sig = ""; poser(); tour(); } }, voir(v){ box.hidden = !(v && actif); }, maj(){ if(actif) poser(); }, nb: () => T.length };
+  return { allumer(v){ if(v === actif) return; actif = v; if(!v){ visible = false; box.hidden = true; } else tour(); }, voir(v){ v = !!v && actif; if(v === visible) return; visible = v; box.hidden = !v; if(v){ sig = ""; poser(); } }, etat: id => SAIT.get(id), enCours: () => T.some(x => x.grand || x.att), maj(){ if(actif) poser(); }, nb: () => T.length };
 }

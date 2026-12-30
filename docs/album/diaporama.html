@@ -142,8 +142,19 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   const MODES = ["plein", "polaroid", "mosaique", "pellicule"];
   /* 📦 mur de cubes : réglage src.sans_cubes === false (rangé avec les catégories, le script n'a pas à connaître ce mode) ; chargé seulement si on l'allume */
   let CUB = null, cubT = null;
-  function cubes(){ const on = E.mode === "cubes"; if(CUB){ CUB.allumer(on); if(on) CUB.voir(!rvPlein() && !prioOn); return; } if(!on || cubT) return;
-    cubT = import("./cubes-ecran.js?v=4").then(m => { CUB = m.creer($("cub"), { album, cle: KEY, liste: () => L, vignette: th, arret: () => pause, pret: () => !debut, qr: () => E.qr ? $("qr").innerHTML : "",
+  /* 🔁 le mur et les photos habituelles alternent (durées choisies à la télécommande, rangées comme des catégories : src.cub_mur_… et src.cub_pho_… === false ; src.cubes_seul === false : le mur seul).
+     Seul le temps vraiment à l'écran compte : attente de la révélation, priorité, classement et pause arrêtent l'horloge. */
+  const CMIN = { un: 1, deux: 2, trois: 3, cinq: 5, dix: 10 }, cubMin = (t, d) => { for(const m in CMIN) if((E.src || {})["cub_" + t + "_" + m] === false) return CMIN[m]; return d; };
+  let BASE = E.mode, cubOn = false, cubV = true, cubA = 0, cubH = Date.now(), LM = []; const cubVu = new Map(), cubSeul = s => (s || {}).cubes_seul === false;
+  function cubPhase(v){ cubV = v; cubA = 0; E.mode = v ? "cubes" : BASE; habille(); demarrer(); }
+  setInterval(() => { const d = Math.min(3000, Date.now() - cubH); cubH = Date.now(); if(!cubOn || debut || cubSeul(E.src) || pause || prioOn || rvPlein() || !$("clt").hidden || !$("ann").hidden) return; cubA += d;
+    if(cubV){ const fin = cubMin("mur", 1) * 60000; if(cubA >= fin && L.length && (!CUB || !CUB.enCours() || cubA > fin + 30000)) cubPhase(false); }   // que des photos du cube : le mur reste
+    else { const v = cur && cur.v && document.querySelector("#s video"), fin = cubMin("pho", 3) * 60000; if(!L.length || (cubA >= fin && (!(v && !v.ended && !v.paused) || cubA > fin + 45000))) cubPhase(true); } }, 1000);   // une vidéo commencée se termine
+  /* une photo prise dans le cube est déjà dans le mur : ni elle ni son montage avec cadre ne passent avec les autres. Pas encore examinée : elle attend 40 s au plus */
+  const estCube = x => cubOn && !!CUB && CUB.etat(x.id) === 1;
+  const libre = x => { if(!cubOn || x.txt || x.v || x.k === "binome") return true; const s = CUB ? CUB.etat(x.id) : undefined; if(s !== undefined) return s === 0; if(!cubVu.has(x.id)) cubVu.set(x.id, Date.now()); return Date.now() - cubVu.get(x.id) > 40000; };
+  function cubes(){ const on = cubOn; if(CUB){ CUB.allumer(on); CUB.voir(on && E.mode === "cubes" && !rvPlein() && !prioOn); return; } if(!on || cubT) return;
+    cubT = import("./cubes-ecran.js?v=5").then(m => { CUB = m.creer($("cub"), { album, cle: KEY, liste: () => LM, change: () => filtrer(), vignette: th, arret: () => pause, pret: () => !debut, qr: () => E.qr ? $("qr").innerHTML : "",
       titre: () => { let t = ""; try{ t = localStorage.getItem("diapo:nom:" + album) || ""; }catch(e){} const i = t.lastIndexOf(" · "); return i > 0 ? [t.slice(0, i), t.slice(i + 3)] : [t, ""]; } }); cubes(); }).catch(e => { console.warn("cubes", e); setTimeout(() => { cubT = null; cubes(); }, 10000); }); }
   /* QR invités : la carte commune (carte-qr.js), avec le lien court (QR moins dense, lisible de loin), le nom et la date de l'événement (gardés pour le hors ligne) */
   { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), NK = "diapo:nom:" + album; let bas = "", lien = u, mot = "";
@@ -160,9 +171,9 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     const sc = document.createElement("script"); sc.src = "/court.js?v=1";
     sc.onload = async () => { const c = await COURT(u); if(c.qr !== u){ lien = c.qr; carte(); } }; document.head.appendChild(sc); }
   /* réglages de l'écran (venus de la télécommande) */
-  function appliquer(n){ if((n.src || {}).sans_cubes === false) n = Object.assign({}, n, { mode: "cubes" }); const avant = JSON.stringify([E.mode, E.partie, E.mod, E.src || {}]); Object.assign(E, n);
-    document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim();
-    qrVu(); if(E.mode === "mosaique" && $("mos").dataset.q !== String(!!E.qr)) mosaique(true); const v = document.querySelector("#s video"); if(v) v.muted = !E.son;
+  function habille(){ document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim(); }
+  function appliquer(n){ if(n.mode){ BASE = n.mode; if(!n.src) cubOn = false; } if(n.src){ const on = n.src.sans_cubes === false; if(on && !cubOn){ cubV = true; cubA = 0; } cubOn = on; n = Object.assign({}, n, { mode: on && (cubV || cubSeul(n.src)) ? "cubes" : BASE }); } const avant = JSON.stringify([E.mode, E.partie, E.mod, E.src || {}]); Object.assign(E, n);
+    habille(); qrVu(); if(E.mode === "mosaique" && $("mos").dataset.q !== String(!!E.qr)) mosaique(true); const v = document.querySelector("#s video"); if(v) v.muted = !E.son;
     filtrer(); if(!debut && avant !== JSON.stringify([E.mode, E.partie, E.mod, E.src || {}])){ i = -1; demarrer(); } }
   /* 🎙 option « vocaux en bandeau » (télécommande) : les messages vocaux défilent en bas de l'écran, sous les photos, au lieu de passer en plein écran */
   const enBandeau = x => x.k === "audio" && (E.src || {}).audio_plein === false;
@@ -172,7 +183,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     const sig = A.map(x => x.id).join(); document.body.classList.toggle("bandeau", A.length > 0); $("bnd").hidden = !A.length; if(sig === bndSig) return; bndSig = sig;
     const el = $("bnd").firstElementChild, txt = A.map(x => `<i>🎙</i>« ${esc(sansGuillemets(x.msg))} »${x.who ? ` — ${esc(x.who)}` : ""}`).join("");
     el.innerHTML = txt; el.style.setProperty("--d", Math.max(25, A.reduce((n, x) => n + String(x.msg || "").length + 20, 0) * .22) + "s"); el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
-  function filtrer(){ L = TOUT.filter(x => !x.att && montre(x) && !enBandeau(x) && (!E.partie || x.rv || x.p === E.partie)); file = file.filter(x => montre(x) && !enBandeau(x)); bandeau(); }
+  function filtrer(){ LM = TOUT.filter(x => !x.att && montre(x) && !enBandeau(x) && (!E.partie || x.rv || x.p === E.partie)); L = cubOn ? LM.filter(libre) : LM; file = file.filter(x => montre(x) && !enBandeau(x) && !estCube(x)); bandeau(); }
   /* 🕘 heure d'envoi d'un message (heure de Paris) : « 21h47 » ; « le » vient du script (« 2026-12-28 21h47m05 », déjà à Paris) ou de Drive (date ISO) */
   const heureMsg = le => { const m = /^\d{4}-\d\d-\d\d (\d\d)h(\d\d)/.exec(le || ""); if(m) return m[1] + "h" + m[2]; const d = new Date(le || NaN);
     return isNaN(d) ? "" : d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":", "h"); };
@@ -197,6 +208,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   const pret = (x, w) => !!x && (x.txt || (PRE.get(x.id + "@" + (w || W)) || {}).st === "ok");
   const SPL = []; let splOn = false;
   function splash(){ if(splOn || !SPL.length) return; const occupe = !$("clt").hidden || !$("ann").hidden || pause || prioOn || rvOcc(); if(occupe){ setTimeout(splash, 4000); return; }
+    if(cubOn){ for(let j = SPL.length - 1; j >= 0; j--) if(estCube(SPL[j])) SPL.splice(j, 1); if(!SPL.length) return; const j = SPL.findIndex(libre); if(j < 0){ setTimeout(splash, 1500); return; } SPL.unshift(SPL.splice(j, 1)[0]); }   // prise dans le cube : c'est le mur qui la montre en grand
     const x = SPL.shift(); if(!montre(x) || !TOUT.some(y => y.id === x.id && !y.att)) return splash();   // masquée entre-temps : on saute
     splOn = true; pre(x).then(bon => { if(!bon){ splOn = false; return splash(); }
     if(prioOn || rvOcc() || !$("clt").hidden){ SPL.unshift(x); splOn = false; return setTimeout(splash, 4000); }   // ⭐ priorité lancée entre-temps : la nouveauté attend   // pas chargée : on ne la montre pas à moitié
@@ -255,7 +267,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
       if(!local) appliquer(e); neuves(r.nv); }catch(e){ if(e.reseau) horsLigne(true); }
   }
   function commande(c){
-    if(c.a === "next"){ fermer(); pause = false; $("pz").hidden = true; if(!finPrio()) suivant(); } else if(c.a === "prev"){ fermer(); precedent(); }
+    if(c.a === "next"){ fermer(); pause = false; $("pz").hidden = true; if(!finPrio()){ if(E.mode === "cubes" && !cubSeul(E.src) && L.length) cubPhase(false); else suivant(); } } else if(c.a === "prev"){ fermer(); precedent(); }
     else if(c.a === "pause"){ pause = true; clearTimeout(tmr); $("pz").hidden = false; } else if(c.a === "play"){ pause = false; $("pz").hidden = true; suivant(); }
     else if(c.a === "cl") classement(false, suivant); else if(c.a === "pod") classement(true);
     else if(c.a === "ann") annonce("", c.txt, true); else if(c.a === "off"){ fermer(); finPrio(); }
@@ -302,7 +314,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   function suivant(){ if(E.mode === "cubes") return cubTour(); if(rvPlein()){ clearTimeout(tmr); tmr = setTimeout(suivant, 1500); return; } if(E.mode === "mosaique") return mosaique(false); if(E.mode === "pellicule") return;
     if(!L.length && !file.length){ cur = null; $("s").innerHTML = ""; $("bar").hidden = true; $("vide").hidden = false; return; }
     file.slice(0, 3).forEach(x => pre(x)); for(let k = 1; k <= Math.min(4, L.length); k++) pre(L[(i + k) % L.length]);   // on charge d'avance les suivantes (en grand : jamais l'index comme largeur)
-    const f = file.findIndex(x => pret(x)); if(f >= 0) return montrer(file.splice(f, 1)[0]);
+    const f = file.findIndex(x => libre(x) && pret(x)); if(f >= 0) return montrer(file.splice(f, 1)[0]);
     for(let k = 1, n = 0; k <= L.length; k++){ const j = (i + k) % L.length; if(pret(L[j])){ i = j; return montrer(L[j]); } if(!ko(L[j]) && ++n > 8) break; }   // hors ligne : on saute les photos impossibles à charger
     clearTimeout(tmr); tmr = setTimeout(suivant, 800); }   // rien de prêt : la photo en cours reste, on réessaie
   function precedent(){ if(!L.length || E.mode === "mosaique" || E.mode === "pellicule" || E.mode === "cubes") return; i = (i - 1 + L.length) % L.length; montrer(L[i]); }
@@ -317,7 +329,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
       box.dataset.q = q; box.style.gridTemplateColumns = `repeat(${c},1fr)`; box.style.gridTemplateRows = `repeat(${r},1fr)`;
       box.innerHTML = sel.map(x => `<div>${tuile(x)}</div>`).join("") + (q ? `<div class="mqr" style="grid-column:${c > 1 ? 2 : 1};grid-row:${r}">${$("qr").innerHTML}</div>` : ""); mosI = n + (init ? dep : 0); mosK = 0; mosDep = 0; }
     else if(ph.length > n || file.length){ file.filter(y => !y.txt).slice(0, 3).forEach(y => pre(y, 900)); for(let k = 0; k < 3; k++) pre(ph[(mosI + k) % ph.length], 900);
-      const f = file.findIndex(y => !y.txt && pret(y, 900)); let x = f >= 0 ? file.splice(f, 1)[0] : null;
+      const f = file.findIndex(y => !y.txt && libre(y) && pret(y, 900)); let x = f >= 0 ? file.splice(f, 1)[0] : null;
       if(!x){ for(let k = 0; k < Math.min(8, ph.length); k++){ const y = ph[mosI++ % ph.length]; if(pret(y, 900)){ x = y; break; } } }
       if(x) box.children[mosK++ % n].innerHTML = tuile(x); }   // pas encore chargée : la case attend le tour suivant
     if(!pause) tmr = setTimeout(prochain, 3500); }
