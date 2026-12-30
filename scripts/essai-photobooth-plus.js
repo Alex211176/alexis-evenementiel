@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Essai des options en plus du photobooth : filtres, boomerang / GIF, tirage au sort (vraies pages, fausse caméra, faux serveur ; rien n'est touché en ligne).
      node scripts/essai-photobooth-plus.js <cadre.jpg> [dossier des captures]      (il faut Playwright)
-   PARTIE=1…6 : une partie seulement, à lancer en parallèle (1 fermé par défaut et filtres, 2 boucles, 3 tirage, 4 réglages de l'espace, 5 script serveur, 6 avec le photobooth IA) */
+   CAMERA=<fichier.y4m> : une vraie image devant la fausse caméra (captures seulement). PARTIE=1…6 : une partie seulement, à lancer en parallèle (1 fermé par défaut et filtres, 2 boucles, 3 tirage, 4 réglages de l'espace, 5 script serveur, 6 avec le photobooth IA) */
 const fs = require("fs"), path = require("path"), http = require("http"), assert = require("assert"), vm = require("vm"), { chromium } = require("playwright");
 const [, , CADRE, SORTIE = "/tmp"] = process.argv, cadre = fs.readFileSync(CADRE).toString("base64"), R = path.join(__dirname, "../docs"), ALB = "ALBUM_ESSAI_01", err = [], fait = n => !process.env.PARTIE || +process.env.PARTIE === n;
 const SLOTS = { 1: [[.05, .05, .9, .75]], 3: [0, 1, 2].map(i => [.05, .03 + i * .31, .9, .29]) };
@@ -10,7 +10,7 @@ const TEL = { viewport: { width: 402, height: 714 }, deviceScaleFactor: 2, isMob
   if(fait(5)) serveur();
   const srv = http.createServer((q, r) => { let f = path.join(R, path.normalize(decodeURIComponent(q.url.split("?")[0]))); if(/\.js$/.test(f)) r.setHeader("content-type", "text/javascript"); if(/\.html$/.test(f)) r.setHeader("content-type", "text/html; charset=utf-8");
     fs.existsSync(f) && fs.statSync(f).isFile() ? r.end(fs.readFileSync(f)) : (r.statusCode = 404, r.end()); }); await new Promise(ok => srv.listen(0, ok));
-  const nav = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] }), base = `http://localhost:${srv.address().port}`;
+  const nav = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"].concat(process.env.CAMERA ? ["--use-file-for-fake-video-capture=" + process.env.CAMERA] : []) }), base = `http://localhost:${srv.address().port}`;
   const ouvre = async (n, app, o = {}) => { const envois = [], tirs = [], cx = await nav.newContext({ ...app, permissions: ["camera"] }), p = await cx.newPage(); p.on("pageerror", e => err.push(e.message)); await p.addInitScript(() => { Element.prototype.requestFullscreen = Element.prototype.webkitRequestFullscreen = undefined; });
     await cx.route(u => !/^http:\/\/localhost/.test(u.href), async rt => { const q = rt.request(), co = { "access-control-allow-origin": "*" }; if(/lh3\.google/.test(q.url())) return rt.fulfill({ status: 200, contentType: "image/jpeg", headers: co, body: fs.readFileSync(CADRE) }); if(q.method() !== "POST" || !q.postData()) return rt.abort(); const b = JSON.parse(q.postData()); let j = { ok: false, error: "x" };
       if(b.action === "guestcheck") j = { ok: true, roles: [], defis: [], imp: o.imp || null, plus: o.plus, ia: o.ia || null, tpl: [{ id: "CADRE_ESSAI_1", slots: SLOTS[n], w: 1200, h: 1800 }] }; else if(b.action === "tplget") j = { ok: true, mime: "image/jpeg", data: cadre };
