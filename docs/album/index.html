@@ -1869,6 +1869,7 @@ async function dupPanel(){
     for(let a = 0; a < sig.length; a++) for(let b = a + 1; b < sig.length; b++){ const x = sig[a], y = sig[b];
       const vx = x.mime.startsWith("video/"), vy = y.mime.startsWith("video/"); if(vx !== vy) continue;
       if(webBase(x.name) === webBase(y.name) && x.folder !== y.folder) continue;   // même photo en couleur et en N&B, ou vidéo et sa version « web »
+      const hb = f => { const m = /(photo)?booth-(\d{10,})\.jpe?g$/i.exec(f.name); return m && { m: !!m[1], h: +m[2] }; }, bx = hb(x), by = hb(y); if(bx && by && bx.m !== by.m){ const e = bx.m ? bx.h - by.h : by.h - bx.h; if(e > 0 && e <= 8) continue; }   // 📦 photo de cube du photobooth et sa prise d'origine : le mur a besoin des deux
       const h = ham(DH[x.id], DH[y.id]);
       if(vx ? (h <= 20 && Math.abs(x.dur - y.dur) <= 1500) : h <= 16) join(x, y, "≈"); }   // testé : copie recompressée ≤ 6, photos différentes (même rafale) ≥ 32
     const groups = new Map(); fs.forEach(f => { const r = find(f.id); if(!groups.has(r)) groups.set(r, []); groups.get(r).push(f); });
