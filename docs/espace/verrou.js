@@ -36,10 +36,10 @@ window.PBVERROU = (() => {
   const alerte = t => `<p style="margin:0 0 12px;color:var(--warn)">⚠️ ${t}</p>`;
   const quand = iso => new Date(iso).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const ouvrir = (E, j) => fenetre(E, "📸 Lien photobooth verrouillé", E.esc((j.fiche || {}).titre || "") + " · pour l'iPad laissé aux convives, sans bouton Quitter", async () => {
-    const [r, t] = await Promise.all([E.call({ action: "guestlink", album: E.G, pw: E.pw }), E.call({ action: "tpllist", album: E.G, pw: E.pw }).catch(() => null)]);
+    const [r, t, b] = await Promise.all([E.call({ action: "guestlink", album: E.G, pw: E.pw }), E.call({ action: "tpllist", album: E.G, pw: E.pw }).catch(() => null), E.call({ action: "boothlink", pw: E.pw }).catch(() => null)]);   // ap : l'appareil qui ouvre ce lien est un de ceux d'Alexis (tirages illimités)
     if(!r.ok) throw new Error(r.error);
     const vide = t && t.ok && !(t.tpl || []).some(x => x.slots && x.slots.length);
-    return { u: SITE + "/album/envoi.html?g=" + encodeURIComponent(E.G) + "&k=" + encodeURIComponent(r.k) + "&pb=1&verrou=1", court: 1,
+    return { u: SITE + "/album/envoi.html?g=" + encodeURIComponent(E.G) + "&k=" + encodeURIComponent(r.k) + "&pb=1&verrou=1" + (b && b.ap ? "&ap=" + b.ap : ""), court: 1,
       avant: vide ? alerte("Aucun fond photobooth dans cet événement : le photobooth ne s'ouvrira pas tant que tu n'en as pas importé un (Photobooth › Les fonds de la soirée).") : "",
       note: "Lien propre à cet événement ; un « Nouveau lien » invités l'annule. Le lien unique, valable pour tous, est dans « Mes événements »." }; });
   const unique = E => fenetre(E, "📸 Photobooth : lien unique", "Le même pour tous : l'icône ouvre l'événement en cours, ou te laisse choisir parmi ceux à venir", async () => {

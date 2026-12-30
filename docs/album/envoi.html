@@ -142,7 +142,7 @@ const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août"
 const apres = d => { if(P.get("apres") === "1") return true; const m = String(d || "").toLowerCase().match(/(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})/), i = m ? MOIS.indexOf(m[2]) : -1;
   return i >= 0 && Date.now() >= new Date(+m[3], i, +m[1] + 1, 12).getTime(); };
 let FINI = false;
-const call = async body => { const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album, k: key }, body)) }); if(!r.ok) throw new Error("Erreur " + r.status); return r.json(); };
+const call = async body => { const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album, k: key }, /^(guestcheck|impdemg)$/.test(body.action) ? { ip: ipQui() } : {}, body)) }); if(!r.ok) throw new Error("Erreur " + r.status); return r.json(); };
 
 /* ⚡ titre et réglages de l'événement gardés sur le téléphone : la page s'affiche tout de suite, la mise à jour se fait derrière */
 async function names(){
@@ -468,6 +468,8 @@ const rvNow = () => Date.now() + RV.off;
 function rvPhase(d){ const n = rvNow(); if(!d || d.oubli) return "libre"; if(d.t0 && n >= d.t0) return n >= d.gal ? "libre" : "devoile"; if(d.debut && n < d.debut) return "avant"; if(d.fin && n > d.fin) return "ferme"; return "ouvert"; }
 const RVL = () => { try{ return JSON.parse(store.get("rv_" + album) || "[]"); }catch(e){ return []; } }, rvlSet = l => store.set("rv_" + album, JSON.stringify(l.slice(-60)));
 function rvRecu(d){ if(!d) return; RV.d = d; RV.off = d.now - Date.now(); }
+/* 🖨 qui imprime : ce téléphone (le même numéro au hasard) ; ap = ouvert par un lien photobooth d'Alexis (Mobilebooth, iPad des convives), illimité sauf quota */
+const ipQui = () => ({ s: rvSec(), a: P.get("ap") || "", t: /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? "iPad" : "" });
 async function rvLire(){ try{ const r = await call({ action: "rvetat", sec: rvSec() }); if(r.ok){ if(!r.rv) return location.reload(); rvRecu(r.rv);
   if(!RV.d.pris){ const l = RVL(), k = l.filter(x => x.s !== 1 || Date.now() - parseInt(x.p.slice(0, 8), 36) < 300e3); if(k.length < l.length) rvlSet(k); }   // remise à zéro après un essai : les vignettes déjà envoyées ne comptent plus
   rvDraw(); } }catch(e){} }
@@ -640,7 +642,7 @@ async function form(){
   onglets();
   (async () => { if(!window.COURT) await new Promise(ok => { const sc = document.createElement("script"); sc.src = "/court.js?v=1"; sc.onload = sc.onerror = ok; document.head.appendChild(sc); });
     const C = window.COURT || (async u => ({ texte: u.replace(/^https:\/\//, ""), url: u }));
-    const [ici, alb] = await Promise.all([C(location.href.split("#")[0]), C(location.origin + "/album/?g=" + encodeURIComponent(album))]);
+    const [ici, alb] = await Promise.all([C(location.href.split("#")[0].replace(/([?&])ap=[^&]*&?/, "$1").replace(/[?&]$/, "")), C(location.origin + "/album/?g=" + encodeURIComponent(album))]);
     const ios = /iP(hone|ad|od)/.test(navigator.userAgent), copie = u => navigator.clipboard && navigator.clipboard.writeText(u).then(() => alert("Lien copié ✓"));
     $("gardeP").innerHTML = `<section class="moi" style="margin-top:18px"><h2>📌 Gardez ce lien</h2>
       <p>Revenez ici toute la soirée pour envoyer vos photos, puis retrouvez l'album après la fête.</p>
@@ -1441,11 +1443,11 @@ function pbHist(t, i0){
     const imp = async n => { veille(); const id = PBID[h.tk]; if(!id){ msg("⏳ Photo encore en cours d'envoi, réessayez dans un instant."); return; }
       const bar = $("pbHi").parentNode; bar.querySelectorAll("button").forEach(x => x.disabled = true); msg("⏳ Envoi à l'imprimante…");
       try{ const j = await call({ action: "impdemg", id, n, name: pbWho() });
-        msg(j.ok ? `🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"}` : j.error === "déjà en cours" ? "Cette photo est déjà en cours d'impression." : j.error === "impression fermée" ? "Impression des photos précédentes fermée (télécommande › 🖨 › « Depuis la galerie »)." : "Impression impossible pour l'instant."); }
+        if("rest" in j) pbReste(j.rest); msg(j.ok ? `🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"}` : j.error === "limite" ? pbPlus() : j.error === "déjà en cours" ? "Cette photo est déjà en cours d'impression." : j.error === "impression fermée" ? "Impression des photos précédentes fermée (télécommande › 🖨 › « Depuis la galerie »)." : "Impression impossible pour l'instant."); }
       catch(e){ msg("Pas de connexion : réessayez dans un instant."); }
       bar.querySelectorAll("button").forEach(x => x.disabled = false); };
-    if($("pbHi")) $("pbHi").onclick = () => { const I = window.IMP || {}; if(!I.libre) return imp(I.nb || 1);
-      const bar = $("pbHi").parentNode, n = Math.max(1, Math.min(5, I.max || 1)); $("pbHi").style.display = "none";
+    if($("pbHi")) $("pbHi").onclick = () => { const I = window.IMP || {}; if(pbRest() === 0) return msg(pbPlus()); if(!I.libre) return imp(I.nb || 1);
+      const bar = $("pbHi").parentNode, n = Math.max(1, Math.min(5, I.max || 1, pbRest() === null ? 5 : pbRest())); $("pbHi").style.display = "none";
       for(let i = n; i >= 1; i--){ const q = document.createElement("button"); q.type = "button"; q.className = "b"; q.textContent = "🖨 " + i; q.onclick = () => imp(i); bar.insertBefore(q, bar.firstChild); } };
   }
   PB.hist.length ? vue(i0 || 0) : pbPrise(t);
@@ -1455,21 +1457,26 @@ function pbHist(t, i0){
    nombre au choix de l'invité → le bouton ouvre 1, 2, 3… (sans choix en mode auto : le nombre prévu). Le tirage part avec la photo. */
 /* ⏱ durée de l'écran du résultat (la photo part, et s'imprime en auto, à la fin) : &delai=N dans l'adresse (secondes, gardé sur ce téléphone pour l'album),
    sinon 5 s en impression auto, 7 s à la demande, 3 s sans impression */
-const pbDelai = () => { const v = +P.get("delai") || +store.get("pbdelai_" + album); if(v >= 1) return Math.min(60, v); const I = pbImpr(); return !I ? 3 : I.mode === "auto" && !I.libre ? 5 : I.mode === "auto" ? 8 : 7; };
+const pbDelai = () => { const v = +P.get("delai") || +store.get("pbdelai_" + album); if(v >= 1) return Math.min(60, v); const I = pbImpr(); return !I ? 3 : pbRest() === 0 ? 4 : I.mode === "auto" && !I.libre ? 5 : I.mode === "auto" ? 8 : 7; };
 if(+P.get("delai") >= 1) store.set("pbdelai_" + album, String(+P.get("delai")));
+/* 👤 tirages restants pour ce téléphone : null = pas de limite (ou script pas à jour). Le serveur a toujours le dernier mot. */
+const pbRest = () => window.IMP && window.IMP.rest != null ? window.IMP.rest : null, pbReste = r => { if(window.IMP && r !== undefined) window.IMP.rest = r; };
+const pbPlus = () => window.IMP && window.IMP.app ? "🖨 Plus de tirages prévus : la photo est gardée dans l'album" : "🖨 Vos " + (window.IMP.lim > 1 ? window.IMP.lim + " tirages sont faits" : "tirage est fait") + " : la photo est gardée dans l'album";
+const pbLeft = r => r === 1 ? "encore 1 tirage" : "encore " + r + " tirages";
 function pbImp(t, delai){
-  const I = pbImpr(); if(!I || !$("pbRe")) return;
+  const I = pbImpr(); if(!I || !$("pbRe")) return; const R = pbRest();
+  if(R === 0){ const st = document.querySelector("#pbm .st"); if(st) st.insertAdjacentHTML("beforeend", `<div id="pbFi" role="status" style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:22px;padding:10px 20px;font-size:17px;line-height:1.3;max-width:92%;width:max-content;text-align:center">${pbPlus()}</div>`); return; }
   if(I.mode === "auto" && !I.libre){ const st = document.querySelector("#pbm .st"); if(!st) return;
     st.insertAdjacentHTML("beforeend", `<div id="pbAu" style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:99px;padding:10px 20px;font-size:18px;max-width:92%;width:max-content;text-align:center"></div>`);
-    let n = delai; const tic = () => { const e = $("pbAu"); if(!e) return; e.textContent = "🖨 Impression dans " + n + " s · ↺ Refaire pour recommencer"; if(n-- > 1) setTimeout(tic, 1000); }; tic(); return; }
-  const bar = $("pbSv").parentNode, b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbIm"; b.textContent = I.mode === "auto" ? "🖨 Combien ?" : "🖨 Imprimer"; bar.insertBefore(b, $("pbSv"));
-  if(I.mode === "auto") $("pbM").textContent = "🖨 Votre photo s'imprime (" + I.nb + ")";
-  const go = n => { clearTimeout(PB.idle); if(PB.attente) PB.attente.imp = n;
+    let n = delai; const tic = () => { const e = $("pbAu"); if(!e) return; e.textContent = "🖨 Impression dans " + n + " s · " + (R === null ? "↺ Refaire pour recommencer" : pbLeft(R)); if(n-- > 1) setTimeout(tic, 1000); }; tic(); return; }
+  const bar = $("pbSv").parentNode, b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbIm"; b.textContent = I.mode === "auto" ? "🖨 Combien ?" : "🖨 Imprimer"; if(R !== null) b.insertAdjacentHTML("beforeend", `<small style="display:block;font-size:13px;line-height:1.1">reste ${R}</small>`); bar.insertBefore(b, $("pbSv"));
+  if(I.mode === "auto") $("pbM").textContent = "🖨 Votre photo s'imprime (" + (R === null ? I.nb : Math.min(I.nb, R)) + ")";
+  const go = n => { if(R !== null) n = Math.min(n, R); clearTimeout(PB.idle); if(PB.attente) PB.attente.imp = n; if(R !== null) pbReste(R - n);
     bar.querySelectorAll("button").forEach(x => x.disabled = true);
     const st = document.querySelector("#pbm .st"); if(st) st.insertAdjacentHTML("beforeend", `<div style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:99px;padding:12px 22px;font-size:20px;white-space:nowrap">🖨 C'est parti ! ${n > 1 ? n + " tirages" : "Votre tirage"} arrive${n > 1 ? "nt" : ""}</div>`);
     PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 1600); };
   b.onclick = () => { if(!I.libre) return go(I.nb); clearTimeout(PB.idle);
-    const n = Math.max(1, Math.min(5, I.max || 1)); bar.querySelectorAll(".b:not(.sd)").forEach(x => x.style.display = "none");
+    const n = Math.max(1, Math.min(5, I.max || 1, R === null ? 5 : R)); bar.querySelectorAll(".b:not(.sd)").forEach(x => x.style.display = "none");
     for(let i = n; i >= 1; i--){ const q = document.createElement("button"); q.type = "button"; q.className = "b"; q.textContent = "🖨 " + i; q.onclick = () => go(i); bar.insertBefore(q, bar.firstChild); }
     PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 8000); };   // sans choix : retour en live (en auto, le nombre prévu)
 }
@@ -1506,7 +1513,7 @@ const outRang = it => it.pb ? (it.pb.fait ? 2 : 0) : 1;   // montages photobooth
 async function outPost(it, b){
   const pb = !!it.pb, max = (pb ? [25, 45, 90, 180] : [90, 180])[Math.min(OUT.ess, pb ? 3 : 1)] * 1000;
   for(let t = 0; ; t++){ const ac = new AbortController(), h = setTimeout(() => ac.abort(), max); let j; if(pb && !b.pbsrc) NET.t0 = Date.now();
-    try{ const r = await fetch(CONFIG.bestApi, { method: "POST", signal: ac.signal, body: JSON.stringify(Object.assign({ album: it.album, k: it.k }, b)) }); if(!r.ok) throw new Error("http " + r.status); j = await r.json(); }finally{ clearTimeout(h); NET.t0 = 0; }
+    try{ const r = await fetch(CONFIG.bestApi, { method: "POST", signal: ac.signal, body: JSON.stringify(Object.assign({ album: it.album, k: it.k }, pb && !b.pbsrc && !b.defi ? { ip: ipQui() } : {}, b)) }); if(!r.ok) throw new Error("http " + r.status); j = await r.json(); }finally{ clearTimeout(h); NET.t0 = 0; }
     if(j.ok) return j;
     if(j.error === "encours" && t < 8){ await new Promise(r => setTimeout(r, 3000)); continue; }
     if(it.rv && /^(lien|type|quota|ferme|taille|nom|revelation)$/.test(j.error)) return j;
@@ -1517,7 +1524,7 @@ async function outPas(it){
   if(it.b){ const j = await outPost(it, it.b); if(it.rv){ await outDel(it); rvSuite(it, j); return true; } }
   else if(it.pb){ const x = it.pb, le = x.le || it.le;   // noms fixes : un envoi arrivé mais dont la réponse s'est perdue n'est pas enregistré (ni imprimé) deux fois
     if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", ...(x.bin ? { binome: x.binN || "" } : { pb: 1, orig: x.orig || "" }), imp: x.imp || 0, data: x.c });
-      if(j && j.id && x.tk){ PBID[x.tk] = j.id; if(!x.bin) PBPLUS.ticket(call, esc, j.id, x.le); } x.fait = 1; x.c = ""; }
+      if(j && j.tirage) pbReste(j.tirage.rest); if(j && j.id && x.tk){ PBID[x.tk] = j.id; if(!x.bin) PBPLUS.ticket(call, esc, j.id, x.le); } x.fait = 1; x.c = ""; }
     else if(x.shots.length){ const j = await outPost(it, x.defi && !x.prem ? { action: "guestput", who: x.who, name: "defi-" + le + ".jpg", mime: "image/jpeg", defi: x.defi.id, defiT: x.defi.t, data: x.shots[0] }   // 🎯 la pose du défi rejoint « Les défis relevés » (votes ♥) au lieu des originaux
         : { action: "guestput", who: x.who, name: "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, mont: x.prem ? 0 : 1, data: x.shots[0] });
       if(j === null) x.shots = []; else { x.prem = 1; x.shots.shift(); } }

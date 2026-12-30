@@ -37,7 +37,7 @@ const $ = id => document.getElementById(id), c = new URLSearchParams(location.se
 const app = !!navigator.standalone || matchMedia("(display-mode: standalone)").matches;
 const lire = () => { try{ return JSON.parse(localStorage.getItem("booth_evt") || "null"); }catch(e){ return null; } };
 const dire = t => { $("x").innerHTML = "<p></p>"; $("x").firstChild.textContent = t; };
-const go = (e, choisi) => location.replace("/album/envoi.html?g=" + encodeURIComponent(e.album) + "&k=" + encodeURIComponent(e.k) + "&pb=1&verrou=1" + (choisi ? "" : "&lu=1"));
+const go = (e, choisi) => location.replace("/album/envoi.html?g=" + encodeURIComponent(e.album) + "&k=" + encodeURIComponent(e.k) + "&pb=1&verrou=1" + (e.ap ? "&ap=" + encodeURIComponent(e.ap) : "") + (choisi ? "" : "&lu=1"));
 const quand = iso => new Date(iso).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 const fin = new URLSearchParams(location.search).get("fin") === "1"; let montre = false;
 const poste = async b => { const ac = new AbortController(), h = setTimeout(() => ac.abort(), 20000); try{ return await (await fetch(API, { method: "POST", signal: ac.signal, body: JSON.stringify(Object.assign({ action: "boothnow", c }, b)) })).json(); }catch(e){ return null; } finally{ clearTimeout(h); } };
@@ -52,7 +52,7 @@ function liste(j){
 }
 async function chercher(){
   const j = await poste({ liste: fin || montre ? 0 : 1 });
-  if(j && j.ok){ const e = { album: j.album, k: j.k, to: j.to, c }; try{ localStorage.setItem("booth_evt", JSON.stringify(e)); }catch(x){} return go(e); }
+  if(j && j.ok){ const e = { album: j.album, k: j.k, to: j.to, c, ap: j.ap }; try{ localStorage.setItem("booth_evt", JSON.stringify(e)); }catch(x){} return go(e); }
   if(j && j.error === "lien") return dire("Ce lien n'est plus valable. Reprends-le dans « Mes événements ».");
   if(!j && montre) return setTimeout(chercher, 60000);
   if(!j){ const e = lire(); if(e && e.c === c && Date.now() < Date.parse(e.to)) return go(e); dire("Pas de réseau pour le moment. Nouvel essai dans quelques secondes…"); return setTimeout(chercher, 10000); }

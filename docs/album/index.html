@@ -1121,14 +1121,15 @@ async function openLb(i, list){
           w.document.close(); };
         const upd = () => { ferme(); el.style.display = ok(cur()) ? "" : "none"; };
         const envoi = async (f, n) => { bulle("⏳ Envoi à l'imprimante…");
-          try{ const j = await boCall(Object.assign({ action: "impdemg", id: f, n, name: LK.name || "" }, BO.role === "admin" ? { pw: BO.pw } : {}));
-            bulle(j.ok ? `🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"}`
-              : j.error === "déjà en cours" ? "🖨 Cette photo est déjà en cours d'impression" : j.error === "impression fermée" ? "L'impression n'est plus ouverte" : "Impression impossible pour l'instant", 3000);
+          try{ const j = await boCall(Object.assign({ action: "impdemg", ip: { s: chSec() }, id: f, n, name: LK.name || "" }, BO.role === "admin" ? { pw: BO.pw } : {}));
+            if("rest" in j) IMPG.rest = j.rest; bulle(j.ok ? `🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"}`
+              : j.error === "limite" ? "🖨 Vous avez utilisé tous vos tirages" : j.error === "déjà en cours" ? "🖨 Cette photo est déjà en cours d'impression" : j.error === "impression fermée" ? "L'impression n'est plus ouverte" : "Impression impossible pour l'instant", 3000);
           }catch(e){ bulle("Pas de connexion : réessayez dans un instant", 3000); } };
         el.addEventListener("click", async e => { e.stopPropagation(); const f = cur(); if(!ok(f)) return;
           if(!dnp()) return chezSoi();   // hors événement : l'imprimante du visiteur (fenêtre d'impression de son appareil)
           if(BO.role !== "admin" && !LK.name){ LK.name = await askName(); if(!LK.name) return; }
-          const max = BO.role === "admin" ? 5 : IMPG.libre ? Math.max(1, Math.min(5, IMPG.max || 1)) : 0;
+          const max = BO.role === "admin" ? 5 : IMPG.libre ? Math.max(1, Math.min(5, IMPG.max || 1, IMPG.rest == null ? 5 : IMPG.rest)) : 0;
+          if(BO.role !== "admin" && IMPG.rest === 0) return bulle("🖨 Vous avez utilisé tous vos tirages", 3000);
           if(!max) return envoi(f, IMPG.nb || 1);   // nombre fixe : comme le bouton « 🖨 Imprimer » du photobooth
           ov.style.display = "flex"; ov.style.background = "rgba(0,0,0,.55)"; ov.style.pointerEvents = "";
           ov.innerHTML = `<div style="text-align:center;padding:20px"><p style="margin:0 0 14px;font-size:20px">🖨 Combien de tirages ?</p><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">${Array.from({ length: max }, (_, i) => `<button type="button" data-n="${i + 1}" style="${B}">🖨 ${i + 1}</button>`).join("")}</div><button type="button" data-x style="${B};margin-top:14px;background:none">Annuler</button></div>`;
@@ -2063,7 +2064,7 @@ async function infosPhoto(p){
 /* 🖨 impression depuis la galerie : réglage relu à chaque ouverture de la visionneuse (au plus une fois par minute) */
 const IMPG = { on: false, at: 0, upd: null };
 function impgLoad(){ if(Date.now() - IMPG.at < 60e3) return; IMPG.at = Date.now();
-  boCall({ action: "impgal" }).then(j => { if(j.ok){ Object.assign(IMPG, j); if(IMPG.upd) IMPG.upd(); } }).catch(() => {}); }
+  boCall({ action: "impgal", ip: { s: chSec() } }).then(j => { if(j.ok){ Object.assign(IMPG, j); if(IMPG.upd) IMPG.upd(); } }).catch(() => {}); }
 async function toggleLike(id){
   if(!LK.name){ LK.name = await askName(); if(!LK.name) return false; await likesLoad(); }
   const on = !LK.mine.has(id); on ? LK.mine.add(id) : LK.mine.delete(id); LK.counts[id] = Math.max(0, (LK.counts[id] || 0) + (on ? 1 : -1));
