@@ -1,0 +1,69 @@
+/* 📅 Jeu des 12 mois : page de jeu (ordinateur) et commandes (ordinateur et téléphone), mêmes couleurs que la télécommande de l'écran */
+:root{--bg:#111;--fg:#f4f1ea;--soft:#a39e94;--line:#2a2826;--acc:#d9b45a;--card:#1b1a18}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body.jeu{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,"Helvetica Neue",sans-serif;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+.jeu h1{font:400 24px Georgia,serif;margin:0 0 2px}.jeu h2{font-weight:500;font-size:16px;margin:0 0 8px}
+.jeu .sub,.jeu small{color:var(--soft);font-size:14px;line-height:1.4}.jeu p{margin:4px 0 8px}
+.jeu button,.jeu .bt{font:inherit;color:inherit;background:#26241f;border:1px solid #3a372f;border-radius:12px;padding:10px 12px;font-size:16px;min-height:44px;cursor:pointer;touch-action:manipulation;text-align:center;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.jeu button:active{transform:scale(.98)}.jeu button:disabled{opacity:.4}
+.jeu .pri{background:var(--acc);color:#1a1408;border-color:var(--acc)}
+.jeu input[type=text],.jeu input[type=search],.jeu input[type=password]{font:inherit;font-size:17px;width:100%;background:#0d0c0b;color:var(--fg);border:1px solid #3a372f;border-radius:12px;padding:11px;min-height:46px}
+.jeu :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.carte{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 12px}
+.rg{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.warn{color:#f0c060}.bad{color:#ff9a8a}.good{color:#8fd6a4}
+.barre-t{height:8px;border-radius:9px;background:#2f2c27;overflow:hidden;margin:8px 0}.barre-t i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+/* ordinateur : préparation à gauche, commandes à droite */
+.regie{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:18px;max-width:1240px;margin:0 auto;padding:18px;align-items:start}
+.regie .cote{position:sticky;top:14px;height:calc(100vh - 28px);height:calc(100dvh - 28px)}
+.apercu{aspect-ratio:16/9;width:100%;border:0;border-radius:12px;background:#000;display:block;pointer-events:none}
+.onglets{display:none}
+.qr{background:#fff;border-radius:12px;padding:8px;width:170px;height:170px;flex:none}.qr svg{width:100%;height:100%;display:block}
+.jeu details summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var(--soft);font-size:15px}
+.jeu ul.l{margin:0 0 6px;padding-left:18px;font-size:15px;line-height:1.45}
+/* commandes */
+.pilote{display:flex;flex-direction:column;gap:8px;height:100%;min-height:0;user-select:none;-webkit-user-select:none}
+.p-haut{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--mois,#3a372f);border-radius:14px;padding:9px 12px;flex:none}
+.p-l1{display:flex;gap:8px;align-items:center;color:var(--soft);font-size:14px;min-height:22px}.p-l1 .chr{margin-left:auto;font-size:22px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums}
+.bdg{background:var(--acc);color:#1a1408;border-radius:7px;padding:1px 7px;font-size:12px;font-weight:700}
+.p-act{font-size:19px;font-weight:600;line-height:1.25;margin:2px 0}.p-pro{font-size:15px}.p-pro span{color:var(--soft)}
+.jeu .p-mus{width:100%;margin-top:6px;min-height:40px;padding:6px 10px;font-size:15px;justify-content:space-between;background:#0d0c0b}
+.p-mus span,.jeu .p-g small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.p-mus b{color:var(--acc);font-weight:600;flex:none}
+.jeu .p-suiv{flex:1 1 90px;min-height:84px;font-size:30px;font-weight:700;background:var(--acc);color:#1a1408;border-color:var(--acc);border-radius:18px;flex-direction:column;gap:2px}
+.p-suiv small{color:#4a3a10!important;font-weight:500;font-size:14px!important}
+.jeu .p-suiv.non{background:#b3372b;color:#fff;border-color:#b3372b}.p-suiv.non small{color:#fff!important}
+.p-r{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;flex:none}.jeu .p-r button{padding:8px 3px;min-width:0;font-size:15px}
+.p-gs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:none}
+.p-gs>*{min-width:0}.jeu .p-g{flex-direction:column;align-items:stretch;text-align:left;gap:4px;background:#33294a;border-color:#4b3d6b;padding:8px 10px;justify-content:flex-start}
+.p-g .t{font-size:16px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.p-g small{color:#d5c8f5!important;font-size:13px!important}
+.jeu .p-g.on{background:#7b2cbf;border-color:#fff}.jeu .p-g.trois{grid-column:1/-1;border-style:dashed}
+.jeu .ok{background:#1f6f4a}.jeu .ko{background:#8a2430}.jeu .on2{background:var(--acc);color:#1a1408}.jeu .coupe{background:#c0392b;color:#fff}
+.p-vol{display:flex;align-items:center;gap:10px;flex:none;min-height:40px}.p-vol input{flex:1;accent-color:var(--acc);height:36px;min-width:0}.p-vol span{min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
+.jeu .bandeau{background:#c0392b;color:#fff;border:0;width:100%;flex:none}.jeu .bandeau.or{background:var(--acc);color:#1a1408}
+.msg{font-size:14px;color:#f0c060;flex:none}
+/* fenêtres */
+.voile{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+.fen{background:var(--card);border:1px solid #3a372f;border-radius:18px;padding:14px;width:100%;max-width:460px;max-height:100%;display:flex;flex-direction:column;gap:10px}
+.fen .tete{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:17px}
+.liste{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
+.jeu .liste button{justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;gap:0;flex:none}.jeu .liste button.on{border-color:var(--acc)}
+.vig{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;overflow:auto}.jeu .vig button{padding:0;aspect-ratio:1;overflow:hidden}.jeu .vig button.on{outline:3px solid var(--acc)}.vig img{width:100%;height:100%;object-fit:cover}
+.toast{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);background:#f4f1ea;color:#111;border-radius:12px;padding:10px 16px;font-size:15px;z-index:99;max-width:90vw;opacity:0;transition:opacity .25s;pointer-events:none}.toast.on{opacity:1}
+.entree{max-width:460px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 16px 30px}.entree button,.entree .bt{width:100%;margin-top:8px}
+/* téléphone */
+.plein{position:fixed;inset:0;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));overflow:auto}
+.plein{display:flex;flex-direction:column;gap:8px}.plein>#pil{flex:1;min-height:0}.plein .pilote{height:100%}
+.tabs{display:flex;gap:6px;flex:none}.jeu .tabs button{flex:1;min-height:40px;padding:6px;font-size:15px}.jeu .tabs .on{background:var(--acc);color:#1a1408;border-color:var(--acc)}
+.plein iframe{flex:1;width:100%;border:0;border-radius:12px;background:#111}
+@media (max-width:900px){
+  .regie{display:block;padding:max(8px,env(safe-area-inset-top)) 10px calc(76px + env(safe-area-inset-bottom))}
+  .regie .cote{position:static;height:calc(100dvh - 92px - env(safe-area-inset-bottom) - env(safe-area-inset-top))}
+  .regie.v-jeu .prep,.regie.v-prep .cote{display:none}
+  .onglets{display:flex;gap:8px;position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#111;border-top:1px solid var(--line);z-index:20}.onglets button{flex:1}.jeu .onglets .on{background:var(--acc);color:#1a1408}
+}
+/* téléphone couché : l'essentiel à gauche, les réglages à droite */
+@media (max-height:520px) and (orientation:landscape){
+  .pilote{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:dense;align-content:start;gap:6px 10px;height:auto;min-height:100%}
+  .pilote>*{grid-column:2}.pilote>.p-haut,.pilote>.p-suiv,.pilote>.p-vol{grid-column:1}.p-vol{min-height:32px}.p-vol input{height:30px}.tabs{display:none}.pilote>.bandeau,.pilote>.msg{grid-column:1/-1}
+  .jeu .p-suiv{min-height:120px;grid-row:span 3}.p-g .t{-webkit-line-clamp:2}.jeu .p-r button{min-height:42px}
+}

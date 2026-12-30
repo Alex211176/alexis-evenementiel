@@ -1,0 +1,200 @@
+/* 📺 Écran du jeu des 12 mois (projection) : tailles en vmin, lisibles de loin en 16/9 comme en 4/3 */
+body.ecran {
+  --couleur-mois: #1a1d26;
+  margin: 0; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; cursor: none; overflow: hidden; user-select: none;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--couleur-mois) 55%, #000) 0%, #07080b 75%);
+  transition: background .6s;
+}
+.vue {
+  position: fixed; inset: 0; display: none;
+  flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 4vmin 6vmin; gap: 2vmin;
+}
+.vue.active { display: flex; animation: fondu .4s ease-out; }
+@keyframes fondu { from { opacity: 0; } to { opacity: 1; } }
+.numero, .sur-titre { font-size: 4.5vmin; color: rgba(255, 255, 255, .75); letter-spacing: .06em; text-transform: uppercase; }
+.titre-geant { font-size: 12vmin; margin: 0; font-weight: 800; line-height: 1.05; }
+.regle { font-size: 4vmin; max-width: 80vw; color: rgba(255, 255, 255, .85); line-height: 1.35; }
+.emoji-geant { font-size: 22vmin; line-height: 1; }
+.mois { font-size: 16vmin; margin: 0; font-weight: 800; line-height: 1; color: var(--couleur-mois); filter: brightness(1.5) saturate(1.2); }
+/* Thème à 2 couleurs : accent = couleur secondaire, affichée telle quelle (sans éclaircir) */
+body.avec-accent .mois, body.avec-accent .gage b { color: var(--accent-ecran); filter: none; }
+body.avec-accent .barre div { background: var(--accent-ecran); filter: none; }
+.objet { font-size: 8vmin; font-weight: 700; line-height: 1.15; max-width: 90vw; }
+#ann-objet { visibility: hidden; }
+#ann-objet.visible { visibility: visible; }
+.objet.anime { animation: apparait .5s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes apparait { from { opacity: 0; transform: scale(.6) translateY(4vmin); } to { opacity: 1; transform: none; } }
+.objet-geant { font-size: 12vmin; }
+.chrono { font-size: 20vmin; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+.chrono.urgent { color: #ffd166; animation: battement 1s infinite; }
+.chrono.fini { color: #e63946; font-size: 12vmin; }
+@keyframes battement { 50% { transform: scale(1.06); } }
+.barre { width: 70vw; height: 2vmin; background: rgba(255, 255, 255, .15); border-radius: 1vmin; overflow: hidden; }
+.barre div { height: 100%; background: var(--couleur-mois); filter: brightness(1.4); transition: width .1s linear; }
+.gages { display: flex; flex-direction: column; gap: 3vmin; width: 85vw; }
+.gage {
+  display: flex; align-items: center; gap: 3vmin; text-align: left;
+  background: rgba(255, 255, 255, .08); border-radius: 3vmin; padding: 3vmin 4vmin;
+  font-size: 6vmin; font-weight: 700; transition: all .4s;
+}
+.gage b { font-size: 9vmin; color: var(--couleur-mois); filter: brightness(1.5); min-width: 8vmin; }
+.gage.retenu { background: rgba(255, 255, 255, .18); font-size: 8vmin; transform: scale(1.03); }
+.gage.ecarte { opacity: .2; font-size: 4vmin; }
+.perdant { font-size: 5vmin; color: rgba(255, 255, 255, .8); }
+.trophee { font-size: 16vmin; line-height: 1; }
+.encore { font-size: 6vmin; font-weight: 800; }
+.gagnant { font-size: 14vmin; font-weight: 800; }
+.cadeau { font-size: 6vmin; }
+.pause-ecran {
+  display: none; position: fixed; top: 3vmin; right: 4vmin;
+  font-size: 4vmin; font-weight: 800; background: rgba(0, 0, 0, .5); padding: 1vmin 3vmin; border-radius: 2vmin;
+}
+.pause-ecran.visible { display: block; }
+#flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+#flash.on { animation: flash .15s ease-out; }
+@keyframes flash { from { opacity: .35; } to { opacity: 0; } }
+
+/* ── Style « Doré chic » (soirée des 50 ans d'Alexis : thème doré, dress code chic) ──
+   Noir profond, halo chaud, titres en Didot / Bodoni (polices installées sur le Mac,
+   donc disponibles hors ligne), texte en dégradé d'or, filets et cadres dorés fins,
+   emojis teintés or pour ne pas casser l'harmonie. Les couleurs par mois sont ignorées. */
+body.ecran.style-dore {
+  --or-fonce: #8c6a1f; --or: #d4af37; --or-clair: #f5d78e; --champagne: #f7e7ce;
+  --serif: "Didot", "Bodoni 72", "Bodoni MT", "Playfair Display", "Times New Roman", serif;
+  --or-degrade: linear-gradient(120deg, #8c6a1f 0%, #f5d78e 30%, #d4af37 48%, #fff1c1 62%, #b8860b 100%);
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(212, 175, 55, .16) 0%, rgba(212, 175, 55, 0) 55%),
+    radial-gradient(ellipse at center, #17120a 0%, #050403 75%);
+  color: var(--champagne);
+}
+/* cadre doré fin tout autour de l'écran */
+.style-dore [hidden] { display: none !important; }
+body.ecran.style-dore::before {
+  content: ""; position: fixed; inset: 2.2vmin; pointer-events: none; z-index: 1;
+  border: 1px solid rgba(212, 175, 55, .55); outline: 1px solid rgba(212, 175, 55, .2); outline-offset: .8vmin;
+}
+.style-dore .titre-geant, .style-dore .mois, .style-dore .objet, .style-dore .chrono,
+.style-dore .gagnant, .style-dore .encore, .style-dore .gage span {
+  font-family: var(--serif); font-weight: 700; letter-spacing: .01em;
+}
+.style-dore .titre-geant, .style-dore .mois, .style-dore .chrono:not(.fini), .style-dore .gagnant,
+.style-dore .gage b, .style-dore .trophee {
+  background: var(--or-degrade); -webkit-background-clip: text; background-clip: text;
+  color: transparent; filter: drop-shadow(0 .3vmin .6vmin rgba(0, 0, 0, .6));
+}
+.style-dore .mois { font-size: 17vmin; }
+.style-dore .gage b { font-family: var(--serif); }
+.style-dore .objet { color: var(--champagne); font-weight: 500; font-style: italic; }
+.style-dore .objet-geant { font-size: 11vmin; }
+/* petits titres : capitales espacées entre deux filets dorés */
+.style-dore .numero, .style-dore .sur-titre {
+  color: var(--or); font-size: 3.4vmin; letter-spacing: .35em; display: flex; align-items: center; gap: 2.5vmin;
+}
+.style-dore .numero::before, .style-dore .numero::after,
+.style-dore .sur-titre::before, .style-dore .sur-titre::after {
+  content: ""; width: 9vmin; height: 1px; background: linear-gradient(90deg, transparent, var(--or), transparent);
+}
+.style-dore .emoji-geant, .style-dore .numero, .style-dore .recap li {
+  /* emojis teintés or */
+  filter: sepia(1) saturate(1.8) hue-rotate(-8deg) brightness(1.05);
+}
+.style-dore .emoji-geant { font-size: 16vmin; }
+.style-dore .regle { color: var(--champagne); font-family: var(--serif); font-style: italic; font-size: 4.2vmin; }
+.style-dore .barre { background: rgba(212, 175, 55, .15); height: 1.2vmin; }
+.style-dore .barre div { background: var(--or-degrade); filter: none; }
+.style-dore .chrono.urgent { animation: battement 1s infinite; }
+.style-dore .chrono.fini { color: var(--or-clair); font-family: var(--serif); font-style: italic; }
+.style-dore .gage {
+  background: rgba(212, 175, 55, .05); border: 1px solid rgba(212, 175, 55, .45); border-radius: .6vmin;
+  color: var(--champagne);
+}
+.style-dore .gage.retenu { background: rgba(212, 175, 55, .12); border-color: var(--or); box-shadow: 0 0 4vmin rgba(212, 175, 55, .25); }
+.style-dore .perdant, .style-dore .cadeau { color: var(--champagne); font-family: var(--serif); font-style: italic; }
+.style-dore .recap { color: var(--champagne); }
+.style-dore .encore { color: var(--or-clair); }
+.style-dore .pause-ecran { border: 1px solid var(--or); color: var(--or-clair); background: rgba(0, 0, 0, .6); }
+
+/* ── Écran : éclair bonne / mauvaise réponse ────────────────────────────── */
+#eclair { position: fixed; inset: 0; pointer-events: none; z-index: 5; display: flex; align-items: center; justify-content: center; opacity: 0; }
+#eclair span { font-size: 30vmin; font-weight: 800; line-height: 1; }
+#eclair.ok { box-shadow: inset 0 0 18vmin rgba(46, 204, 113, .75); }
+#eclair.ok span { color: #2ecc71; }
+#eclair.ko { box-shadow: inset 0 0 18vmin rgba(230, 57, 70, .75); }
+#eclair.ko span { color: #e63946; }
+#eclair.on { animation: eclair 1.3s ease-out; }
+@keyframes eclair { 0% { opacity: 0; transform: scale(1.08); } 12% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Éclair bonne / mauvaise réponse : symbole discret en bas, lueur sur les bords */
+#eclair { align-items: flex-end; padding-bottom: 5vmin; }
+#eclair span { font-size: 14vmin; }
+/* Écran : photo du perdant (gage) / du gagnant (finale) */
+.corps-gage { display: flex; align-items: center; gap: 5vmin; width: 88vw; justify-content: center; }
+.corps-gage .gages { flex: 1; width: auto; }
+.portrait { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 1.5vmin; }
+.portrait[hidden] { display: none; }
+.portrait img {
+  width: 30vmin; height: 36vmin; object-fit: cover; border-radius: 2vmin;
+  border: .6vmin solid rgba(255, 255, 255, .85); box-shadow: 0 2vmin 5vmin rgba(0, 0, 0, .5);
+}
+.portrait figcaption { font-size: 6vmin; font-weight: 800; }
+.portrait.anime { animation: apparait .6s cubic-bezier(.2, 1.4, .4, 1); }
+.portrait-geant img { width: 40vmin; height: 40vmin; border-radius: 50%; }
+#v-finale.avec-photo { gap: 1.2vmin; }
+#v-finale.avec-photo .titre-geant { font-size: 9vmin; }
+#v-finale.avec-photo .gagnant { font-size: 10vmin; }
+.trophee.petit { font-size: 8vmin; }
+/* Doré chic : cadre d'or */
+.style-dore .portrait img { border: .5vmin solid #d4af37; box-shadow: 0 0 0 .4vmin rgba(212, 175, 55, .25), 0 2vmin 5vmin rgba(0, 0, 0, .6); }
+.style-dore .portrait figcaption { font-family: var(--serif); background: var(--or-degrade); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Écran : récapitulatif en grille de 12 cartes (ordre d'appel) */
+#v-transition { gap: 2.2vmin; padding-top: 3vmin; padding-bottom: 3vmin; }
+.recap-grille {
+  display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 1.6vmin;
+  width: 92vw; height: 66vh;
+}
+.recap-carte {
+  background: rgba(255, 255, 255, .07); border-radius: 1.6vmin; padding: 1.4vmin 1.8vmin;
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr; column-gap: 1.6vmin;
+  align-content: start; text-align: left; overflow: hidden; border: 2px solid transparent;
+}
+.recap-carte .recap-mois { grid-column: 1 / -1; font-size: 2.6vmin; color: rgba(255, 255, 255, .7); text-transform: uppercase; letter-spacing: .08em; margin-bottom: .6vmin; }
+.recap-carte img { grid-row: 2 / 4; width: 9vmin; height: 9vmin; object-fit: cover; border-radius: 50%; border: .3vmin solid rgba(255, 255, 255, .8); }
+.recap-carte .recap-nom { font-size: 3.6vmin; font-weight: 800; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recap-carte .recap-gage {
+  font-size: 2.2vmin; line-height: 1.25; color: rgba(255, 255, 255, .78); margin-top: .4vmin;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.recap-carte:not(:has(img)) .recap-nom, .recap-carte:not(:has(img)) .recap-gage { grid-column: 1 / -1; }
+.recap-carte.a-venir { opacity: .28; }
+.recap-carte.a-venir .recap-mois { margin: auto 0; font-size: 2.8vmin; }
+.recap-carte.derniere { border-color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .13); }
+.style-dore .recap-carte { background: rgba(212, 175, 55, .06); border: 1px solid rgba(212, 175, 55, .3); border-radius: .6vmin; }
+.style-dore .recap-carte .recap-mois { color: var(--or); filter: sepia(1) saturate(1.8) hue-rotate(-8deg); }
+.style-dore .recap-carte .recap-nom { font-family: var(--serif); color: var(--champagne); }
+.style-dore .recap-carte .recap-gage { color: rgba(247, 231, 206, .75); font-style: italic; }
+.style-dore .recap-carte img { border-color: #d4af37; }
+.style-dore .recap-carte.derniere { border-color: #d4af37; background: rgba(212, 175, 55, .14); box-shadow: 0 0 3vmin rgba(212, 175, 55, .2); }
+
+.splash { position: fixed; inset: 0; z-index: 60; background: #000; opacity: 0; transition: opacity .6s ease; display: grid; place-items: center; }
+.splash[hidden] { display: none; }
+.splash.visible { opacity: 1; }
+.splash-fond { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(30px) brightness(.45); }
+.splash img, .splash video { position: relative; max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 0 60px rgba(0,0,0,.6); }
+.repetition-ecran { position: fixed; top: 1.2vmin; right: 1.6vmin; z-index: 40; background: rgba(255,159,28,.85); color: #1a1200;
+  font-weight: 800; font-size: 1.6vmin; padding: .4vmin 1.2vmin; border-radius: 1vmin; letter-spacing: .05em; }
+.repetition-ecran[hidden] { display: none; }
+.aide-plein-ecran { position: fixed; bottom: 2vmin; left: 50%; transform: translateX(-50%); z-index: 50;
+  background: rgba(0,0,0,.65); color: #fff; padding: .8vmin 2vmin; border-radius: 1vmin; font-size: 1.8vmin; }
+.aide-plein-ecran[hidden] { display: none; }
+body.ecran.curseur { cursor: default; }
+
+.ecran [hidden] { display: none !important; }
+.splash img { width: 100%; height: 100%; object-fit: contain; box-shadow: none; }
+.diapo { position: fixed; inset: 0; z-index: 55; background: #000; opacity: 0; transition: opacity .6s; }
+.diapo.visible { opacity: 1; }
+.diapo iframe { width: 100%; height: 100%; border: 0; }
+html:has(body.ecran), body.ecran { height: 100%; }
+/* 🎲 un emoji ne prend pas le dégradé doré */
+.style-dore #g-3 b { background: none; color: #fff; -webkit-text-fill-color: currentColor; filter: none; }
+.recap-carte .recap-gage { align-self: start; } .recap-carte:has(img) .recap-gage { -webkit-line-clamp: 2; }
