@@ -142,6 +142,14 @@ const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août"
 const apres = d => { if(P.get("apres") === "1") return true; const m = String(d || "").toLowerCase().match(/(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})/), i = m ? MOIS.indexOf(m[2]) : -1;
   return i >= 0 && Date.now() >= new Date(+m[3], i, +m[1] + 1, 12).getTime(); };
 let FINI = false;
+/* 📖 créneau de l'événement terminé (fin réglée dans « Code événement » ; sans créneau : lendemain midi) : la carte QR des invités mène à la galerie.
+   Restent ici : photobooth, livre d'or, écran, selfie, liens vers une activité (#…), « Ajouter mes photos » de la galerie (rester=1), et un téléphone qui a encore des envois en attente. */
+const finie = (c, n) => { const m = String(n.date || "").toLowerCase().match(/(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})/), i = m ? MOIS.indexOf(m[2]) : -1;
+  if(i >= 0 && Date.now() < new Date(+m[3], i, +m[1]).getTime()) return false;   // événement reporté, ancien créneau resté en place
+  return c.fini ? true : c.fin ? Date.now() > Date.parse(c.fin) : apres(n.date); };
+const aGalerie = !["pb", "livre", "ecran", "moi", "rester", "apres"].some(k => P.get(k)) && !location.hash;
+async function versGalerie(c, n){ if(!aGalerie || !key || !finie(c, n) || (await outAll()).some(x => x.album === album)) return false;
+  store.set("inv_" + album, key); store.set("mon_evt", JSON.stringify({ g: album, k: key })); location.replace("./?g=" + encodeURIComponent(album)); return true; }
 const call = async body => { const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album, k: key }, /^(guestcheck|impdemg)$/.test(body.action) ? { ip: ipQui() } : {}, body)) }); if(!r.ok) throw new Error("Erreur " + r.status); return r.json(); };
 
 /* ⚡ titre et réglages de l'événement gardés sur le téléphone : la page s'affiche tout de suite, la mise à jour se fait derrière */
@@ -613,9 +621,10 @@ async function form(){
   if(P.get("moi") === "1" && !key){ document.title = "Où j'apparais · " + n.title;
     $("da").insertAdjacentHTML("afterend", `<a class="alink" href="./?g=${encodeURIComponent(album)}#moi">← Retour à l'album</a>`);
     $("ld").textContent = "Les photos où vous apparaissez s'ajouteront à l'onglet « Où j'apparais » de l'album, sur ce téléphone."; $("ld").insertAdjacentHTML("afterend", '<div id="pr"></div>'); moi(); return; }
+  if(P.get("fini") && await versGalerie({ fini: 1 }, n)) return;   // déjà vérifié par le lien court
   const CK = "chk_" + album; let chk = null; try{ chk = JSON.parse(store.get(CK) || "null"); }catch(e){}
   const garde = f => { if(f && f.ok){ try{ store.set(CK, JSON.stringify(Object.assign({}, f, { at: Date.now() }))); }catch(e){} } };
-  if(chk && chk.ok && Date.now() - (chk.at || 0) < 12 * 3600e3){   // déjà venu : on affiche avec les réglages connus, on vérifie derrière
+  if(chk && chk.ok && Date.now() - (chk.at || 0) < 12 * 3600e3 && !(aGalerie && finie(chk, n))){   // déjà venu : on affiche avec les réglages connus, on vérifie derrière
     const avant = chk;
     chkP.then(f => { if(f.ok){ garde(f); avant.roles = f.roles; if($("accM")) $("accM").textContent = accMetiers(f.roles);   // fiche modifiée : le mot d'accueil suit aussitôt
       if(!!f.rev !== !!avant.rev && !$("pbm")){ location.reload(); return; } if(f.rev && RV.d){ rvRecu(f.rev); rvDraw(); }   // ✨ révélation activée ou retirée depuis la dernière visite
@@ -626,6 +635,7 @@ async function form(){
       if(sig(f.tpl) !== sig(window.TPLG)){ window.TPLG = f.tpl || []; TPLIMG.clear(); if($("pbm") && !PB.busy){ PB.t = null; pbChoix(); } } }
       else if(f.error === "lien"){ store.set(CK, ""); location.reload(); } }); }
   else { chk = await chkP; garde(chk); }
+  if(chk.ok && await versGalerie(chk, n)) return;
   window.TPLG = (chk && chk.tpl) || [];   // 🖼 fonds photobooth de l'événement
   window.IMP = (chk && chk.imp) || null;   // 🖨 impression : null (pas d'impression), { mode: auto | demande, nb, libre, max }
   window.IA = (chk && chk.ia) || null;   // ✨ photobooth IA : null (désactivée) ou { themes, opts }

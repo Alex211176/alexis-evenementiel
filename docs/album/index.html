@@ -124,7 +124,8 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .msg{max-width:640px;margin:12vh auto;text-align:center;color:var(--soft)}
 .msg h2{font:400 32px/1.1 Cormorant,Georgia,serif;color:var(--ink);margin:0 0 12px}
 .msg code{background:var(--line);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
-footer .site{text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px}footer .site:hover{color:var(--ink);border-color:var(--acc)}
+.moiAlex{display:flex;flex-wrap:wrap;gap:8px 10px;margin:0}.moiAlex a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;font-size:15px;color:var(--ink);text-decoration:none;white-space:nowrap}
+.cover .moiAlex{justify-content:center;margin-top:22px}.cover .moiAlex a{color:#fff;background:rgba(0,0,0,.38);border-color:rgba(255,255,255,.45)}footer b{font-weight:500;color:var(--ink);font-size:15px}footer .moiAlex{justify-content:center;margin:12px 0 16px}
 footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px;border-top:1px solid var(--line)}
 .cell{position:relative}
 /* 📋 coller les réglages : sélection des photos */
@@ -163,7 +164,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 .autobw img{filter:grayscale(1) contrast(1.08)}
 .bestnote{max-width:760px;margin:0 auto 18px;color:var(--soft);font-size:14px;text-align:center;line-height:1.55}
 .bom{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:safe center;padding:16px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
-.bom[hidden],.bom [hidden],#bo[hidden]{display:none!important}
+.bom[hidden],.bom [hidden],#bo[hidden],#invB[hidden]{display:none!important}
 .bom form{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(420px,100%);display:grid;gap:12px}
 .bom h3{font:400 30px/1.1 Cormorant,Georgia,serif;margin:0}
 .bom details.sec{border:1px solid var(--line);border-radius:10px;padding:0 12px}
@@ -195,7 +196,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   .lk::before,.hrt::before,.mode::before{content:"";position:absolute;inset:-8px}
   .mode::before{top:0}.hrt::before{bottom:0}
 }
-@media (max-height:480px){.cover{min-height:0}.cover .txt{padding-bottom:7vh}.cover .brand{margin-bottom:8px}.cover h1{font-size:44px}.date{margin-top:6px}.down{margin-top:16px}}
+@media (max-height:480px){.cover{min-height:0}.cover .txt{padding-bottom:7vh}.cover .brand{margin-bottom:8px}.cover h1{font-size:44px}.date{margin-top:6px}.down{margin-top:16px}.cover .moiAlex{margin-top:12px}}
 /* iPhone : sous 16 px, Safari zoome tout seul dans la page dès qu'on touche un champ */
 @media (pointer:coarse){input,select,textarea{font-size:max(16px,1em)!important}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -225,6 +226,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
     <h1 id="title">Galerie</h1>
     <p class="date" id="date"></p>
     <a class="down" href="#photos">Découvrir les photos</a>
+    <p class="moiAlex" id="covC"></p>
   </div>
 </header>
 <nav id="photos"><div class="bar">
@@ -232,6 +234,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <span class="count" id="count"></span>
   <div class="dens" role="group" aria-label="Photos par ligne"><span>Photos par ligne</span><button class="btn" id="dMinus" aria-label="Moins de photos par ligne">−</button><b id="dVal"></b><button class="btn" id="dPlus" aria-label="Plus de photos par ligne">+</button></div>
   <a class="btn" id="moiB" href="#" title="Un selfie suffit : retrouvez les photos où vous apparaissez">🙂 Où j'apparais</a>
+  <a class="btn" id="invB" hidden>➕ Ajouter mes photos</a>
   <button class="btn" id="bo" hidden>🔑 Espace organisateurs</button>
   <span class="svs" id="svs" hidden role="status" aria-live="polite"></span>
   <a class="btn" id="zip" href="#" target="_blank" rel="noopener">⤓ Tout télécharger</a>
@@ -271,7 +274,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
     <details class="sec"><summary>📲 Photos des invités et QR codes</summary><div id="boGs" hidden style="margin-top:10px;padding:12px;border:1px solid var(--line,#ddd);border-radius:10px;text-align:center"><b>Photos des invités</b><p style="font-size:13px;margin:4px 0 10px;opacity:.75">Les invités scannent ce code (ou ouvrent le lien) et ajoutent leurs photos, sans mot de passe. Elles apparaissent dans l'onglet « Vos photos », qui reste caché tant que personne n'a rien envoyé.</p><div class="gscap" id="boGsQr" style="background:#fff;border:1px solid var(--line,#ddd);border-radius:14px;overflow:hidden;margin:0 auto;max-width:300px;min-height:200px"></div>
     <p id="boGsCap" style="font-size:12px;opacity:.6;margin:6px 0 10px">📺 Fais une capture de ce cadre pour la projeter sur l'écran.</p><div id="boGsPl"></div>
       <div style="margin:10px 0;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--line,#ddd) 40%,transparent);text-align:left"><b>Code événement (QR du t-shirt)</b>
-        <p style="font-size:12px;margin:2px 0 8px;opacity:.75">Le QR du t-shirt mène à alexisevenementiel.fr/photos : l'invité tape ce code, valable seulement pendant le créneau. Le QR ci-dessus, lui, contient déjà tout.</p>
+        <p style="font-size:12px;margin:2px 0 8px;opacity:.75">Le QR du t-shirt mène à alexisevenementiel.fr/photos : l'invité tape ce code, valable seulement pendant le créneau. Le QR ci-dessus, lui, contient déjà tout ; à la fin du créneau, il mène directement à la galerie.</p>
         <div style="font:500 34px/1.1 Jost,system-ui;letter-spacing:.18em;text-align:center" id="boEvC">—</div>
         <div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:13px"><span>Du</span><input type="datetime-local" id="boEvF" aria-label="Début du créneau"><span>au</span><input type="datetime-local" id="boEvT" aria-label="Fin du créneau"></div>
         <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="boEvS">Enregistrer le créneau</button><button type="button" class="btn" id="boEvN">Nouveau code</button></div>
@@ -311,7 +314,7 @@ const CONFIG = {
   apiKey: "AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo",   // clé API Google (Drive API), restreinte à ton site
   brand:  "Alexis Événementiel 81",          // nom affiché en haut de la couverture
   site:   "https://alexisevenementiel.fr",       // lien du pied de page
-  contact:"",                                 // ex. "contact@monsite.fr · 06 00 00 00 00" (pied de page)
+  tel:    "06 18 85 58 92",                   // affiché sur la couverture et en bas de page (toucher = appeler)
   defaultFolder: "",                          // optionnel : dossier affiché si le lien n'en précise pas
   onesignal: "c27e9985-737b-4e49-a5d3-360cf52f2195",   // 🔔 App ID OneSignal (notifications du chat) ; vide = bouton 🔔 masqué
   bestApi: "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec"                                 // URL du script Google « Best of » (…/exec) ; vide = fonction masquée
@@ -383,7 +386,9 @@ function destAller(){
 addEventListener("hashchange", () => { DEST = destLue(); destAller(); });
 
 $("brand").textContent = CONFIG.brand;
-{ const f = $("foot"), a = document.createElement("a"); a.href = CONFIG.site; a.textContent = CONFIG.brand; a.className = "site"; f.appendChild(a); if(CONFIG.contact) f.append(" · " + CONFIG.contact); setTimeout(() => f.append(" · v" + EDV), 0); }
+/* 🌐 📞 mon site et mon téléphone : sur la couverture et en bas de page */
+{ const liens = `<a href="${CONFIG.site}" target="_blank" rel="noopener">🌐 ${CONFIG.site.replace(/^https?:\/\//, "")}</a><a href="tel:+33${CONFIG.tel.replace(/\D/g, "").slice(1)}">📞 ${CONFIG.tel}</a>`, f = $("foot");
+  $("covC").innerHTML = liens; f.innerHTML = `<b>${CONFIG.brand}</b><p class="moiAlex">${liens}</p>`; setTimeout(() => f.append("v" + EDV), 0); }
 
 function setImg(img, id, w){
   img.onerror = () => { img.onerror = null; img.src = thumb2(id, w); };
@@ -2026,6 +2031,8 @@ async function setPriv(fid, on){
 /* ===== ♥ Cœurs des visiteurs (au nom de la personne, sans mot de passe) ===== */
 const LK = { counts: {}, mine: new Set(), name: "", ok: false };
 const lkName = () => { try{ return localStorage.getItem("invite_nom") || ""; }catch(e){ return ""; } };
+/* arrivé par la carte QR après la fête : la page invités reste à portée (envoi de photos, livre d'or) */
+{ const k = store.get("inv_" + rootId); if(k){ $("invB").hidden = false; $("invB").href = "envoi.html?g=" + encodeURIComponent(rootId) + "&k=" + encodeURIComponent(k) + "&rester=1"; } }
 $("moiB").addEventListener("click", e => { e.preventDefault(); location.href = "envoi.html?g=" + encodeURIComponent(rootId) + "&moi=1"; });
 /* retour depuis la page selfie : l'onglet « Où j'apparais » se met à jour */
 addEventListener("pageshow", () => { if(typeof rootId !== "undefined" && rootId && sets.length){ rebuildMine(); rerenderKeep(); } });
