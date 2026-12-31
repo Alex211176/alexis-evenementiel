@@ -66,7 +66,7 @@ def appel(corps, delai=60):
     r = subprocess.run(["curl", "-sS", "-L", "--connect-timeout", "8", "--max-time", str(delai), "-H", "Content-Type: text/plain",
                         "--data-binary", "@-", API], input=json.dumps(corps).encode(), capture_output=True)
     if r.returncode:
-        raise RuntimeError("pas d'Internet ?")
+        raise RuntimeError("espace injoignable (Internet ?) : je garde les derniers réglages lus")
     try:
         d = json.loads(r.stdout)
     except ValueError:
@@ -139,13 +139,16 @@ def dropbox():
     return [Path(x) for x in c if x and Path(x).is_dir()]
 
 
+VIDEO = (".mp4", ".mov")
+
+
 def son_seul(video):
     """Le lecteur de secours ne lit que du son : la bande son d'une vidéo est mise à part, d'avance."""
-    if video.suffix.lower() not in (".mp4", ".mov"):
+    if video.suffix.lower() not in VIDEO:
         return video
-    son = Path(str(video) + ".wav")
+    DOSSIER.mkdir(parents=True, exist_ok=True); son = DOSSIER / (video.name + ".wav")
     if not son.exists() or son.stat().st_mtime < video.stat().st_mtime:
-        tmp = Path(str(video) + ".tmp.wav")
+        tmp = Path(str(son) + ".tmp.wav")
         r = subprocess.run([os.environ.get("MUSIQUE_AFCONVERT") or "afconvert", "-f", "WAVE", "-d", "LEI16", str(video), str(tmp)], capture_output=True, text=True)
         if r.returncode or not tmp.exists():
             dit(f"⚠️ pas de son de secours pour cette vidéo ({(r.stderr or r.stdout).strip()[:120]})"); return video
@@ -164,6 +167,10 @@ def _fichiers(c, x):
     nom = re.sub(r'[/\\:*?"<>|`\r\n]', " ", unicodedata.normalize("NFC", Path(x["p"]).stem))[:100].strip() + ext
     copie = DOSSIER / nom
     source = next((d / x["p"].lstrip("/") for d in dropbox() if (d / x["p"].lstrip("/")).is_file()), None)
+    if source and ext in VIDEO and not re.search(r'["`\r\n]', str(source)):
+        return source, source   # une vidéo est lue dans Dropbox, sans copie : seul son son est mis à part
+    if ext in VIDEO and not source:
+        raise RuntimeError("la vidéo n'est pas dans le dossier Dropbox de ce Mac (ouvre Dropbox et attends la fin de la synchronisation)")
     if source:
         if not copie.exists() or copie.stat().st_size != source.stat().st_size:
             DOSSIER.mkdir(parents=True, exist_ok=True); tmp = Path(str(copie) + ".part"); shutil.copyfile(source, tmp); tmp.replace(copie)
@@ -198,7 +205,10 @@ class Reglages:
     def preparer(self):
         for x in list(self.L):
             if not x["manque"] and x["T"] > heure() - RETARD_MAX:
-                fichiers(self.c, x)
+                try:
+                    fichiers(self.c, x)
+                except Exception as e:
+                    raise RuntimeError(f"{x['titre']} : {e}")
 
     def fil(self):
         global ECART
@@ -211,11 +221,11 @@ class Reglages:
                         ECART = e
                 self.relire(); self.preparer()
                 if self.err:
-                    dit("✓ réglages de nouveau à jour")
+                    dit("✓ tout est de nouveau en ordre")
                 self.err = ""
             except Exception as e:
                 if str(e) != self.err:
-                    dit(f"⚠️ réglages non relus ({e}) : je garde les derniers connus")
+                    dit(f"⚠️ {e}")
                 self.err = str(e)
             self.annonce(); tour += 1; time.sleep(RELIRE)
 

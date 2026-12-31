@@ -76,7 +76,9 @@ M.API = f"http://127.0.0.1:{P}/api"; C = {"pw": "x", "vdj_port": P, "vdj_mdp": "
 OSA = T / "osa"; OSA.write_text(f'#!/bin/bash\nprintf "%s\\n" "$5" "$6" "$7" > "{T}/mac.txt"\nsleep 1\n'); OSA.chmod(0o755); os.environ["MUSIQUE_OSASCRIPT"] = str(OSA)
 
 AFC = T / "afc"; AFC.write_text('#!/bin/bash\ncp "$5" "$6"\n'); AFC.chmod(0o755); os.environ["MUSIQUE_AFCONVERT"] = str(AFC)
-(T / "Dropbox/Musique/Vidéo.mp4").write_bytes(b"v" * 900); f_, s_ = M.fichiers(C, {"p": "/Musique/Vidéo.mp4", "album": "A"}); ok(f_.suffix == ".mp4" and s_.name == "Vidéo.mp4.wav" and s_.exists(), "vidéo : l'originale pour VirtualDJ, sa bande son pour le secours")
+(T / "Dropbox/Musique/Vidéo.mp4").write_bytes(b"v" * 900); f_, s_ = M.fichiers(C, {"p": "/Musique/Vidéo.mp4", "album": "A"}); ok(f_.suffix == ".mp4" and s_.name == "Vidéo.mp4.wav" and s_.exists() and s_.parent == M.DOSSIER and not (M.DOSSIER / "Vidéo.mp4").exists(), "vidéo : l'originale pour VirtualDJ, sa bande son pour le secours")
+try: M.fichiers(C, {"p": "/Musique/Absente.mp4", "album": "A"}); ok(False, "vidéo absente")
+except RuntimeError as e: ok("Dropbox" in str(e), "vidéo absente du Mac : signalée, jamais téléchargée")
 v_ = M.programmes("A", {"fiche": {"date": "2026-12-31"}, "jeux": {"musique": {"moments": [{"id": "n", "h": "J+1 00:00", "t": [{"src": "alexis", "p": "/Musique/Vidéo.mp4"}], "pg": {"on": True, "r": 301}}]}}})[0]; ok(M.hms(M.depart(v_)) == "23:54:59", "5:01 à minuit : départ à " + M.hms(M.depart(v_)))
 # heures
 ok(M.minutes("J+1 00:00") == 1440 and M.minutes("00:00") == 1440 and M.minutes("21:30") == 1290 and M.minutes("J+0 06:00") == 360 and M.minutes("") is None, "heures lues comme dans l'espace")
