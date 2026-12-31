@@ -10,7 +10,7 @@ const PB = [ph("MONTAGE_000000", `Photobooth - Photobooth - photobooth-${T}.jpg`
 PB.push(ph("COPIE_ORPHELINE", `Photobooth - Photobooth - photobooth-${T + 4e5}.jpg`, 1438, 1078, { pb: 1, orig: "x" }));   // prise d'origine supprimée
 const PO = [0, 1e5, 2e5].map((d, i) => ph("BRUTE_0000000" + i, `Photobooth - booth-${T + d - 1}.jpg`, 1920, 1080, { pbsrc: 1 }));
 PO.push(ph("BRUTE_ANCIENNE", `Photobooth - booth-${T - 5e5}.jpg`, 1920, 1080, { pbsrc: 1 }), ph("BRUTE_NOMMEE_0", `Photobooth - cube-booth-${T - 6e5}.jpg`, 1920, 1080, { pbsrc: 1 }));   // notée dans « _cubes » ; marquée par son nom
-const NOTES = [ph("NOTE_000000001", `cube-o-${T}-BRUTE_ANCIENNE.jpg`, 60, 60, {})];
+const NOTES = [ph("NOTE_000000001", `cube-o-${T}-BRUTE_ANCIENNE.jpg`, 60, 60, {}), ph("NOTE_000000002", `cube-m-${T}-MODELE_SUPPRIME-1000_1000_9000_1000_9000_9000_1000_9000.jpg`, 60, 60, {})];   // photo modèle supprimée depuis : le repérage marche sans elle
 (async () => {
   const srv = http.createServer((q, r) => { let f = path.join(R, path.normalize(decodeURIComponent(q.url.split("?")[0])).replace(/\/$/, "/index.html")); if(!fs.existsSync(f)){ r.statusCode = 404; return r.end(); } r.setHeader("content-type", /\.js$/.test(f) ? "text/javascript" : /\.html$/.test(f) ? "text/html; charset=utf-8" : "application/octet-stream"); r.end(fs.readFileSync(f)); });
   await new Promise(ok => srv.listen(0, ok)); const nav = await chromium.launch(), base = `http://localhost:${srv.address().port}`;
@@ -19,7 +19,7 @@ const NOTES = [ph("NOTE_000000001", `cube-o-${T}-BRUTE_ANCIENNE.jpg`, 60, 60, {}
     await cx.route(u => !/^(http:\/\/localhost|blob:|data:)/.test(u.href), rt => { const q = rt.request(), u = new URL(q.url()), js = j => rt.fulfill({ status: 200, contentType: "application/json", headers: co, body: JSON.stringify(j) }).catch(() => {});
       if(/googleapis\.com\/drive/.test(u.href)){ const s = u.searchParams.get("q") || ""; if(u.searchParams.get("alt") === "media") return rt.fulfill({ status: 200, contentType: "image/jpeg", headers: co, body: JPG }); if(!s) return js({ id: ALB, name: "2026-12-31 Réveillon" });
         return js({ files: /DOSSIER_PB/.test(s) ? PB : /DOSSIER_PO/.test(s) ? PO : /DOSSIER_CU/.test(s) ? NOTES : s.includes(ALB) ? [dos("DOSSIER_PB_0001", "Photobooth"), dos("DOSSIER_PO_0001", "Photobooth (originaux)"), dos("DOSSIER_CU_0001", "_cubes")] : [] }); }
-      if(/googleusercontent|drive\.google\.com\/thumb/.test(u.href)) return rt.fulfill({ status: 200, contentType: "image/jpeg", headers: co, body: JPG });
+      if(/MODELE_SUPPRIME/.test(u.href)) return rt.abort(); if(/googleusercontent|drive\.google\.com\/thumb/.test(u.href)) return rt.fulfill({ status: 200, contentType: "image/jpeg", headers: co, body: JPG });
       if(q.method() !== "POST" || !q.postData()) return rt.abort(); let b = {}; try{ b = JSON.parse(q.postData()); }catch(e){} env.push(b);
       if(b.action === "login") return js({ ok: true, role: role === "invite" ? "" : role, favs: [], bw: [] }); if(b.action === "ecrset") return js({ ok: true, ecr: { ko: ["COPIE_MARQUEE_"] } });
       if(b.action === "putfiles") return js({ ok: true, items: [] }); if(b.action === "delete") return js({ ok: true, favs: [], bw: [] }); if(b.action === "activite") return js({ ok: true, l: [] }); js({ ok: false, error: "x" }); });
