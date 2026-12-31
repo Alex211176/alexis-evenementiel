@@ -7,6 +7,9 @@ qui doit tomber à l'heure du moment. Ce programme relit ces réglages chaque mi
 - une vidéo passe en image et en son dans VirtualDJ ; le secours du Mac n'en joue que le son ;
 - après le morceau (pg.ia.apres) : Bingo Disco baisse et se met en pause au départ, puis « vdj » AutoMix IA continue avec VirtualDJ, ou « integre » Bingo Disco reprend ;
 - pg.ia.max4 : AutoMix IA ne propose pas de 5★ avant le départ ;
+- un moment à heure fixe ne bouge jamais ; les autres se décalent avec le retard déclaré, et attendent la fin d'un morceau à heure fixe ;
+- les phases de la soirée (repas, dessert, danse…) sont transmises à AutoMix IA, dans Bingo Disco, qui les suit ; ses boutons
+  « AUTOMATIQUE / TU AS LA MAIN », « Annuler », ▶ et ■ sont relus ici toutes les 2 s ;
 - avec « Le Mac directement », ou si VirtualDJ ne répond pas : le Mac le joue lui-même, sur sa sortie audio.
 Une fois les réglages lus, plus besoin d'Internet.
 
@@ -16,7 +19,7 @@ Options : --essai [secondes]  fait comme si l'heure du moment tombait dans N sec
           --config            refaire le réglage (mot de passe Alexis, port et mot de passe de VirtualDJ).
 Python 3 seul, aucune bibliothèque à installer.
 """
-import getpass, http.client, json, os, re, shutil, socket, sqlite3, ssl, struct, subprocess, sys, threading, time, unicodedata, urllib.request
+import getpass, http.client, json, os, re, shutil, socket, sqlite3, ssl, struct, subprocess, sys, threading, time, unicodedata, urllib.error, urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 try:
@@ -36,13 +39,15 @@ CONF_BINGO = Path.home() / "BingoDisco" / "config.json"      # on n'y lit que le
 PREPARER = 40      # secondes avant le départ : choix de la platine et chargement
 RETARD_MAX = 20    # au-delà de l'heure du moment, on ne lance plus
 FONDU = 3.0        # l'autre platine baisse pendant ce temps
-RELIRE = 60
+RELIRE, RELIRE_JOUR_J = 60, 12   # secondes entre deux lectures de l'espace ; plus souvent le jour de la fête
+ATTENTE_MAX = 900   # un moment mobile retenu par un moment fixe plus longtemps que ça ne part plus tout seul
 ENCHAINER, PAS = 40, 2.0   # AutoMix de VirtualDJ remis en route ENCHAINER s avant la fin du morceau ; surveillance toutes les PAS s
 FIN_MORCEAU = 15   # arrêté plus tôt que ça avant sa fin = geste d'Alexis, on ne touche plus à rien
 # moments liés au questionnaire : leur heure est celle de la question (docs/espace/liens.js, table T)
 QUESTIONS = {"mairie_e": "mairie_h", "mairie_s": "mairie_h", "eglise_e": "eglise_h", "eglise_s": "eglise_h", "laique_e": "laique_h", "laique_s": "laique_h",
              "install": "install_h", "couple": "couple_h", "groupe": "groupe_h", "apero": "vh_deb", "entree": "entree_h", "table": "table_h",
              "discours": "discours_h", "gateau": "gateau_h", "bal": "bal_h", "fin": "fin"}
+PHASES = {"accueil": "vh_deb", "repas": "table_h", "dessert": "gateau_h", "danse": "bal_h", "fin": "fin"}   # heure d'une phase sans heure à elle
 
 COPIE = threading.Lock()
 ECART = 0.0        # heure exacte - heure du Mac (serveur de temps)
@@ -119,10 +124,68 @@ def instant(date, n):
     return d.replace(tzinfo=PARIS).timestamp() if PARIS else time.mktime(d.timetuple())
 
 
-def suite(p):
+def suite(p, fixe=False):
     """Après le morceau : "vdj", "integre" ou "" (rien). Sans VirtualDJ au départ, AutoMix IA ne peut pas continuer avec lui : Bingo Disco reprend."""
-    a = p["ia"].get("apres") if isinstance(p.get("ia"), dict) else ""
+    a = p["ia"].get("apres") if isinstance(p.get("ia"), dict) else None
+    if a is None and fixe:
+        a = "integre"   # à heure fixe, Bingo Disco se tait puis reprend, sauf réglage contraire
     return ("integre" if p.get("avec") == "mac" else a) if a in ("vdj", "integre") else ""
+
+
+def morceau(m):
+    return next((x for x in m.get("t") or [] if x.get("src") in ("alexis", "fichier") and re.search(r"\.(mp3|m4a|aac|wav|flac|ogg|mp4|mov)$", str(x.get("p") or ""), re.I)), None)
+
+
+def nom_de(x):
+    return " - ".join(filter(None, [(x or {}).get("artiste"), (x or {}).get("titre")]))
+
+
+def est_fixe(m):
+    return m["fixe"] if isinstance(m.get("fixe"), bool) else m.get("lien") in ("nouvelan", "revel")
+
+
+def local(p):
+    """Chemin sur ce Mac d'un titre de la discothèque de l'espace."""
+    if not p:
+        return ""
+    D = [d / str(p).lstrip("/") for d in dropbox()]; return str(next((x for x in D if x.is_file()), D[0] if D else p))
+
+
+def phases(d):
+    """Les phases remplies dans la fiche, comme AutoMix IA les attend."""
+    f, rep, L = d.get("fiche") or {}, d.get("rep") or {}, []
+    for p in ((d.get("jeux") or {}).get("musique") or {}).get("phases") or []:
+        if not isinstance(p, dict) or p.get("id") not in PHASES or p["id"] in [x["id"] for x in L]:
+            continue
+        n = minutes(p.get("h"))
+        if n is None:
+            n = minutes(rep.get(PHASES[p["id"]])); n = n - 45 if n is not None and p["id"] == "fin" else n
+        a = p.get("a") if isinstance(p.get("a"), dict) else {}
+        L.append({"id": p["id"], "de": instant(f["date"], n) if n is not None else None, "mode": p.get("mode") if p.get("mode") in ("mix", "liste") else "ia",
+                  "styles": [str(s)[:60] for s in p.get("styles") or []][:100],
+                  "titres": [{"path": local(t["p"]), "artiste": str(t.get("artiste") or "")[:300], "titre": str(t.get("titre") or "")[:300]} for t in p.get("titres") or [] if isinstance(t, dict) and t.get("p")][:300],
+                  "a": {"ambiance": a.get("ambiance") or None, "max4": bool(a.get("max4")), "evt": str(a.get("evt") or "")[:60], "raz": bool(a.get("raz"))}})
+    return L
+
+
+def reel(d):
+    """Ce qu'Alexis a déclaré dans la fiche pendant la soirée."""
+    r = ((d.get("jeux") or {}).get("musique") or {}).get("reel"); r = r if isinstance(r, dict) else {}
+    n = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+    return {"retard": max(-720, min(720, n(r.get("retard")))), "phase": r.get("phase") if r.get("phase") in PHASES else None, "le": n(r.get("le")), "maj": n(r.get("maj")),
+            "main": r.get("main") is True, "annule": [str(i) for i in r.get("annule") or []][:60]}
+
+
+def extraits(album, d):
+    """Les moments sans heure fixe qui ont un morceau : lancés au doigt (▶ dans la régie), depuis leur point de départ."""
+    L = []
+    for m in ((d.get("jeux") or {}).get("musique") or {}).get("moments") or []:
+        x = morceau(m)
+        if x and not est_fixe(m):
+            de, p = float(x.get("d") or 0), m.get("pg") or {}
+            L.append({"cle": f"{album}|{m.get('id')}", "fete": "", "moment": m.get("l") or "", "manque": "", "T": None, "r": de, "d": de, "s": 0.0, "avec": p.get("avec") or "vdj",
+                      "apres": "integre", "max4": False, "p": x.get("p"), "titre": nom_de(x), "album": album, "libre": True, "fixe": False})
+    return L
 
 
 def programmes(album, d):
@@ -135,11 +198,11 @@ def programmes(album, d):
         if not p.get("on"):
             continue
         q = QUESTIONS.get(m.get("lien")); n = minutes(rep.get(q) if q else m.get("h"))
-        x = next((x for x in m.get("t") or [] if x.get("src") in ("alexis", "fichier") and re.search(r"\.(mp3|m4a|aac|wav|flac|ogg|mp4|mov)$", str(x.get("p") or ""), re.I)), None)
+        x, fixe = morceau(m), est_fixe(m)
         r, dep = p.get("r"), float((x or {}).get("d") or 0)
         manque = "l'heure" if n is None else "le morceau" if not x else "l'instant du morceau" if r is None or float(r) < dep else ""
-        L.append({"cle": f"{album}|{m.get('id')}", "fete": f.get("titre") or "", "moment": m.get("l") or "", "manque": manque, "T": instant(f["date"], n) if n is not None else None,
-                  "r": float(r or 0), "d": dep, "s": float(p.get("s") or 0), "avec": p.get("avec") or "vdj", "apres": suite(p), "max4": bool(isinstance(p.get("ia"), dict) and p["ia"].get("max4")), "p": (x or {}).get("p"), "titre": " - ".join(filter(None, [(x or {}).get("artiste"), (x or {}).get("titre")])), "album": album})
+        L.append({"cle": f"{album}|{m.get('id')}", "fete": f.get("titre") or "", "moment": m.get("l") or "", "manque": manque, "T": instant(f["date"], n) if n is not None else None, "fixe": fixe, "rv": bool(p.get("rv")) and m.get("lien") == "revel",
+                  "dur": float((x or {}).get("dur") or 0), "r": float(r or 0), "d": dep, "s": float(p.get("s") or 0), "avec": p.get("avec") or "vdj", "apres": suite(p, fixe), "max4": bool(isinstance(p.get("ia"), dict) and p["ia"].get("max4")), "p": (x or {}).get("p"), "titre": nom_de(x), "album": album})
     return L
 
 
@@ -201,22 +264,39 @@ class Reglages:
     """Relit l'espace en tâche de fond : une coupure ou une lenteur d'Internet ne retarde jamais un départ."""
     def __init__(self, c):
         self.c, self.L, self.albums, self.albums_le, self.vus, self.err, self.verrou = c, [], None, 0, "", "", threading.Lock()
-        m = lire_json(MEMOIRE, {}); self.L = m.get("L") or []
+        m = lire_json(MEMOIRE, {}); self.L, self.S = m.get("L") or [], m.get("S") or {}
 
     def relire(self):
         if self.albums is None or time.time() - self.albums_le > 900:
             j = datetime.now(PARIS).date(); bons = {(j + timedelta(days=k)).isoformat() for k in (-2, -1, 0, 1)}
-            self.albums = [e["id"] for e in appel({"action": "evlist", "pw": self.c["pw"]}).get("events", []) if e.get("fiche") and e.get("d") in bons]; self.albums_le = time.time()
-        L = []
-        for a in self.albums:
-            L += programmes(a, appel({"action": "espget", "album": a, "pw": self.c["pw"]}))
+            self.albums = [e["id"] for e in appel({"action": "evlist", "pw": self.c["pw"]}).get("events", []) if e.get("fiche") and e.get("d") in bons]; self.albums_le = self.tout_le = time.time()
+            quoi = self.albums
+        else:
+            quoi = self.albums if time.time() - self.tout_le > RELIRE else [a for a in self.albums if self.ce_soir(a)]
+            if quoi == self.albums:
+                self.tout_le = time.time()
+        S = {a: s for a, s in self.S.items() if a in self.albums}
+        for a in quoi:
+            d = appel({"action": "espget", "album": a, "pw": self.c["pw"]}); f = d.get("fiche") or {}
+            jour = instant(f["date"], 0) if re.match(r"^\d{4}-\d\d-\d\d$", str(f.get("date") or "")) else 0
+            S[a] = {"jour": jour, "fete": f.get("titre") or "", "L": programmes(a, d), "actions": actions(programmes(a, d), d, a), "phases": phases(d) if jour else [], "reel": reel(d), "extraits": extraits(a, d)}
         with self.verrou:
-            self.L = L
-        ecrire_json(MEMOIRE, {"L": L})
+            self.S, self.L = S, [x for a in self.albums if a in S for x in S[a]["L"]]
+        ecrire_json(MEMOIRE, {"L": self.L, "S": S})
+
+    def ce_soir(self, a):
+        """De 8 h le jour de la fête à 10 h le lendemain."""
+        j = (self.S.get(a) or {}).get("jour"); return bool(j) and j + 8 * 3600 < heure() < j + 34 * 3600
+
+    def soiree(self):
+        """L'album de la fête en cours : la plus récente, et d'abord celle qui a de la musique prévue."""
+        A = [a for a in self.S if self.ce_soir(a)]
+        return max(A, key=lambda a: (bool(self.S[a]["phases"] or self.S[a]["L"]), self.S[a]["jour"]), default=None)
 
     def preparer(self):
-        for x in list(self.L):
-            if not x["manque"] and x["T"] > heure() - RETARD_MAX:
+        a = self.soiree()
+        for x in list(self.L) + (self.S[a]["extraits"] if a else []):
+            if not x["manque"] and (x.get("libre") or x["T"] > heure() - 6 * 3600):
                 try:
                     fichiers(self.c, x)
                 except Exception as e:
@@ -224,14 +304,16 @@ class Reglages:
 
     def fil(self):
         global ECART
-        tour = 0
+        tour, prets = 0, None
         while True:
             try:
-                if tour % 10 == 0:
+                if tour % 30 == 0:
                     e = ecart_horloge()
                     if e is not None:
                         ECART = e
-                self.relire(); self.preparer()
+                self.relire()
+                if tour % 5 == 0 or self.L != prets:
+                    prets = self.L; self.preparer()
                 if self.err:
                     dit("✓ tout est de nouveau en ordre")
                 self.err = ""
@@ -239,12 +321,13 @@ class Reglages:
                 if str(e) != self.err:
                     dit(f"⚠️ {e}")
                 self.err = str(e)
-            self.annonce(); tour += 1; time.sleep(RELIRE)
+            self.annonce(); tour += 1; time.sleep(RELIRE_JOUR_J if self.soiree() else RELIRE)
 
     def annonce(self):
         L = [x for x in self.L if x["T"] is None or x["T"] > heure() - RETARD_MAX]
         t = "\n".join(f"   • {x['fete']} · {x['moment']} : " + (f"⚠️ il manque {x['manque']}" if x["manque"] else
             f"{x['titre']}\n     départ {hms(depart(x))}, {mmss(x['r'])} du morceau à {hms(x['T'])}, avec {'VirtualDJ' if x['avec'] == 'vdj' else 'le Mac'}" + (f"\n     l'autre platine baisse à {hms(relais(x))}, {mmss(x['s'])} du morceau" if x["avec"] == "vdj" and relais(x) > depart(x) else "")
+            + ("\n     à heure fixe : le retard n'y change rien" if x.get("fixe") else "\n     se décale avec le retard déclaré") + ("\n     suit la révélation photos" if x.get("rv") else "")
             + ("\n     AutoMix IA : pas de 5★ avant le départ" if x.get("max4") else "") + {"vdj": "\n     puis AutoMix IA continue avec VirtualDJ", "integre": "\n     puis Bingo Disco reprend"}.get(x.get("apres"), "")) for x in L) or "   aucun moment programmé pour aujourd'hui"
         if t != self.vus:
             self.vus = t; dit("Musiques programmées :\n" + t)
@@ -387,7 +470,9 @@ class DepartVDJ:
         if v.vrai("smart_play"):
             v.fais("smart_play off"); self.synchro = True
         t = depart(x)
-        if heure() > t - .05:   # en retard (platine occupée, programme rouvert) : on prend le morceau en route
+        if x.get("libre") and heure() > t - .3:   # ▶ : le chargement a été long, on part quand même du début choisi
+            t = heure() + .4; x["T"] = t + x["r"] - x["d"]
+        elif heure() > t - .05:   # en retard (platine occupée, programme rouvert) : on prend le morceau en route
             t = heure() + 1.0; self.caler(position(x, t))
         v.fais(f"deck {k} level 100%"); attendre(t - .002); v.fais(f"deck {k} play"); dit(f"▶ {x['titre']} : parti sur la platine {k}")
         if not v.joue(k):
@@ -417,7 +502,7 @@ class DepartVDJ:
         time.sleep(.25); self.recaler()
         if self.synchro:
             v.fais("smart_play on"); self.synchro = False
-        t = relais(x)
+        t = max(relais(x), heure()) if x.get("libre") else relais(x)
         if t > heure() + 8:
             dit(f"l'autre platine continue jusqu'à {hms(t)} ({mmss(x['s'])} du morceau)"); attendre(t - 4)
             if self.en_jeu():
@@ -469,6 +554,14 @@ class Bingo:
         try:
             with self.ouvre.open(q, timeout=4) as r:
                 return r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise Refus("cette version de Bingo Disco ne connaît pas encore cette fonction")
+            try:
+                m = str(json.loads(e.read().decode("utf-8", "replace"))["error"])[:120]
+            except Exception:
+                m = f"erreur {e.code}"
+            raise Refus(f"Bingo Disco refuse : {m}")
         except (OSError, http.client.HTTPException) as e:
             raise Refus(f"Bingo Disco ne répond pas ({getattr(e, 'code', '') or type(e).__name__})")
 
@@ -534,6 +627,7 @@ class Bingo:
 
 
 EN_RELAIS = {}      # relais en cours : { clé : fil }
+EN_COURS = {}       # les mêmes : { clé : Relais }
 
 
 def vdj_ouvert():
@@ -548,11 +642,12 @@ class Relais:
     actif = None    # clé du dernier relais lancé : un moment qui en suit un autre prend sa place
 
     def __init__(self, v, x, f, suite, mac=None):
-        self.v, self.x, self.f, self.mac, self.b, self.cle = v, x, f, mac, Bingo(), f"{x['cle']}|{x['T']:.0f}"
+        self.v, self.x, self.f, self.mac, self.b, self.cle = v, x, f, mac, Bingo(), cle_de(x)
         j = lire_json(RELAIS, {}); self.j = j if j.get("cle") == self.cle else {"cle": self.cle, "suite": suite}
         if j.get("cle") != self.cle and not j.get("fini") and j.get("bingo") == "pause" and time.time() - j.get("le", 0) < 3600:
             self.j.update(vol=j["vol"], herite=True)   # Bingo Disco est en pause à cause du moment d'avant : c'est ce relais qui le fera reprendre
         self.reste = None    # secondes de morceau restantes, à la dernière lecture
+        self.stop = False    # ■ dans la régie
         if mac:
             self.j["pid"] = mac.pid
 
@@ -562,7 +657,7 @@ class Relais:
     def demarrer(self):
         if self.j.get("fini") or self.cle in EN_RELAIS:
             return
-        self.note(); Relais.actif = self.cle; EN_RELAIS[self.cle] = t = threading.Thread(target=self.fil, daemon=True); t.start()
+        self.note(); Relais.actif = self.cle; EN_COURS[self.cle] = self; EN_RELAIS[self.cle] = t = threading.Thread(target=self.fil, daemon=True); t.start()
 
     def fil(self):
         try:
@@ -572,7 +667,7 @@ class Relais:
         except Exception as e:
             dit(f"⚠️ relais interrompu ({e}) : prévois la suite à la main")
         finally:
-            EN_RELAIS.pop(self.cle, None)
+            EN_RELAIS.pop(self.cle, None); EN_COURS.pop(self.cle, None)
 
     # --- le morceau
     def platine(self):
@@ -693,11 +788,33 @@ class Relais:
                 raise
             return False   # platines 3 et 4 absentes
 
+    def couper(self):
+        """■ : le morceau baisse et s'arrête, puis Bingo Disco reprend."""
+        if self.mac:
+            self.mac.terminate()
+        elif self.j.get("pid"):
+            if self.mac_joue():
+                subprocess.run(["kill", str(self.j["pid"])], capture_output=True)
+        else:
+            try:
+                k = self.platine()
+                if k:
+                    for i in range(1, 7):
+                        self.v.fais(f"deck {k} level {round(100 * (1 - i / 6))}%"); time.sleep(.2)
+                    self.v.fais(f"deck {k} pause"); self.v.fais(f"deck {k} level 100%")
+            except Refus as e:
+                dit(f"⚠️ {e} : arrête le morceau dans VirtualDJ")
+        self.reprise("■ arrêté depuis la régie")
+
     def surveiller(self):
         """Jusqu'à la fin du morceau, et au titre suivant."""
         v, reste, muet, autre = self.v, self.reste, 0, 0; fin = heure() + (reste or 0)
         while Relais.actif == self.cle:
-            time.sleep(PAS if reste is None or reste > ENCHAINER + 5 else min(PAS, .4))
+            t = time.time() + (PAS if reste is None or reste > ENCHAINER + 5 else min(PAS, .4))
+            while time.time() < t and not self.stop:
+                time.sleep(.1)
+            if self.stop:
+                self.couper(); return
             if self.j.get("pid"):
                 if not self.mac_joue():
                     self.reprise("le morceau joué par le Mac est fini"); return
@@ -774,7 +891,7 @@ def plafond(L):
 def controler(L, faits, vus):
     """Bingo Disco et AutoMix IA prêts ? Dit à l'ouverture, puis 15 min avant le départ : assez tôt pour corriger."""
     for x in L:
-        if not x.get("apres") or x["T"] is None or f"{x['cle']}|{x['T']:.0f}" in faits or heure() > depart(x):
+        if not x.get("apres") or x["T"] is None or cle_de(x) in faits or heure() > depart(x):
             continue
         phase = (x["cle"], heure() > depart(x) - 900)
         if phase in vus:
@@ -798,7 +915,7 @@ def reprendre(c, L):
     if not j.get("cle") or j.get("fini"):
         return
     for x in L:
-        if x["T"] is not None and f"{x['cle']}|{x['T']:.0f}" == j["cle"] and depart(x) < heure() < x["T"] + 900:
+        if x["T"] is not None and cle_de(x) == j["cle"] and depart(x) < heure() < x["T"] + 900:
             dit("je reprends le relais commencé"); Relais(VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")), x, fichiers(c, x)[0], j["suite"]).demarrer()
 
 
@@ -812,15 +929,35 @@ function run(a){ const f = a[0], pos = +a[1], quand = +a[2], T = () => $.NSDate.
   while(T() < h + .5 || p.playing) delay(.25); }"""
 
 
-def jouer_mac(x, f):
+def jouer_mac(x, f, encore=None):
     """Lance la lecture dans un programme à part : le départ exact est confié à la carte son du Mac."""
     t = max(depart(x), heure() + 1.2)
+    if x.get("libre"):
+        x["T"] = t + x["r"] - x["d"]
     p = subprocess.Popen([os.environ.get("MUSIQUE_OSASCRIPT") or "osascript", "-l", "JavaScript", "-e", JXA, str(f), f"{position(x, t):.3f}", f"{t - ECART:.3f}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     dit(f"🔊 {x['titre']} : joué par le Mac, départ {hms(t)}")
+    try:
+        patienter(t - .3, encore)
+    except Change:
+        p.terminate(); raise
     attendre(t + .6)
     if p.poll() not in (None, 0):
         raise RuntimeError("le Mac n'a pas pu jouer le morceau : " + p.stderr.read().decode(errors="replace")[:160])
     return p
+
+
+class Change(RuntimeError):
+    """Annulé ou décalé pendant la préparation : ce départ n'a plus lieu."""
+
+
+def patienter(t, encore=None):
+    """Attend l'instant t. encore() rend la raison de ne plus partir, ou "" ; relu cinq fois par seconde."""
+    while encore and heure() < t:
+        r = encore()
+        if r:
+            raise Change(r)
+        time.sleep(max(0, min(.2, t - heure())))
+    attendre(t)
 
 
 def attendre(t):
@@ -832,7 +969,7 @@ def attendre(t):
 
 
 # ---------- le déroulement ----------
-def executer(c, x):
+def executer(c, x, encore=None):
     """De la préparation (PREPARER s avant) au départ. Tout échec de VirtualDJ passe la main au Mac, en gardant le calage."""
     f, copie = fichiers(c, x)
     if x["avec"] == "vdj":
@@ -842,17 +979,17 @@ def executer(c, x):
             if dv.deja():
                 dv.suivre(); return None
             while not dv.charger(force=heure() > depart(x) - 8):
-                time.sleep(1)
+                patienter(heure() + 1, encore)
             autre = 3 - dv.k
             if relais(x) > depart(x) and v.joue(autre):
                 reste = v.nombre(f"deck {autre} get_time remain") / 1000 - (relais(x) - heure())
                 if reste < 0:
                     dit(f"⚠️ le morceau de la platine {autre} finira {-reste:.0f} s avant le relais : prévois la suite sur cette platine")
             for avant in (4, 1.8):   # touché à la main entre-temps ? on recharge
-                attendre(depart(x) - avant)
+                patienter(depart(x) - avant, encore)
                 if not dv.pret():
                     dit("la platine a changé entre-temps, je recharge"); dv.charger(force=True)
-            attendre(depart(x) - 1); dv.lancer()
+            patienter(depart(x) - 1, encore); dv.lancer()
             try:
                 dv.suivre()
             except Refus as e:
@@ -867,7 +1004,7 @@ def executer(c, x):
                     v.fais(f"deck {dv.k} pause")   # jamais deux fois le même morceau
                 except Refus:
                     pass
-    attendre(depart(x) - 5); p = jouer_mac(x, copie)
+    patienter(depart(x) - 5, encore); p = jouer_mac(x, copie, encore)
     if x.get("apres"):
         if x["apres"] == "vdj":
             dit("VirtualDJ n'a pas pris le morceau : Bingo Disco reprendra à la fin")
@@ -875,15 +1012,184 @@ def executer(c, x):
     return p
 
 
+class Revelation:
+    """Les moments « suivre la révélation » : l'heure vient de la télécommande (décalée, en pause ou lancée au bouton)."""
+    def __init__(self, c, R):
+        self.c, self.R, self.etats, self.err = c, R, {}, ""
+
+    def heure_de(self, x):
+        """Instant de la révélation ; None : en pause ou sans heure. Jamais lue, ou option inactive : l'heure du moment."""
+        rv = self.etats.get(x["album"])
+        if not rv:
+            return x["T"]
+        return rv["t0"] / 1000 if rv.get("t0") and not rv.get("pause") else None
+
+    def lire(self):
+        for a in {x["album"] for x in list(self.R.L) if x.get("rv") and self.R.ce_soir(x["album"])}:
+            self.etats[a] = appel({"action": "rvliste", "album": a, "pw": self.c["pw"]}, 15).get("rv")
+
+    def fil(self):
+        while True:
+            try:
+                self.lire()
+                if self.err:
+                    dit("✓ révélation photos de nouveau suivie")
+                self.err = ""
+            except Exception as e:
+                if not self.err:
+                    dit(f"⚠️ révélation photos illisible ({e}) : je garde la dernière heure connue")
+                self.err = str(e)
+            T = [self.heure_de(x) for x in list(self.R.L) if x.get("rv")]
+            time.sleep(3 if any(t and abs(t - heure()) < 600 for t in T) else 10)
+
+
+def actions(L, d, album):
+    """Moments qui changent les réglages d'AutoMix IA (m.ia) : réglages enregistrés à rappeler, titres à reproposer."""
+    f, rep, M = d.get("fiche") or {}, d.get("rep") or {}, {x["cle"]: x for x in L}; A = []
+    for m in ((d.get("jeux") or {}).get("musique") or {}).get("moments") or []:
+        i = m.get("ia") if isinstance(m.get("ia"), dict) else {}
+        if not i.get("on") or not (i.get("evt") or i.get("raz")):
+            continue
+        cle = f"{album}|{m.get('id')}"; q = QUESTIONS.get(m.get("lien")); n = minutes(rep.get(q) if q else m.get("h")); x = M.get(cle)
+        A.append({"cle": cle, "album": album, "moment": m.get("l") or "", "T": x["T"] if x else instant(f["date"], n) if n is not None else None, "rv": bool(x and x.get("rv")), "fixe": est_fixe(m),
+                  "musique": bool(x and not x["manque"]), "evt": str(i.get("evt") or "")[:60], "raz": bool(i.get("raz"))})
+    return A
+
+
+def regler_ia(a, b=None):
+    """À l'heure d'un moment : réglages enregistrés, puis 5★ rendus, puis titres déjà joués reproposés."""
+    b = b or Bingo()
+    if a["evt"]:
+        plat = lambda n: " ".join(unicodedata.normalize("NFKD", n).encode("ascii", "ignore").decode().lower().split())
+        noms = [e["nom"] for e in b._json("/api/automix-ia/evenements").get("evenements") or []]; nom = next((n for n in noms if plat(n) == plat(a["evt"])), None)
+        if not nom:
+            raise Refus(f"réglages « {a['evt']} » introuvables (enregistrés : {', '.join(noms) or 'aucun'})")
+        with VERROU5:
+            b._json("/api/automix-ia/evenements", {"action": "rappeler", "nom": nom}); dit(f"AutoMix IA : réglages « {nom} » rappelés")
+            if any(e["nous"] and not e.get("fini") for c, e in lire_json(PLAFOND, {}).items() if c != a["cle"]):
+                b.cinq_etoiles(False)   # un autre moment garde encore les 5★ pour plus tard
+    lever(a["cle"], b)
+    if a["raz"]:
+        b._json("/api/automix-ia/reoffrir", {}); dit("AutoMix IA : les titres déjà joués sont reproposés")
+
+
+class Lien:
+    """Liaison avec la régie de Bingo Disco : on y dépose les phases et les départs prévus, on y lit la main, le retard, les annulations, ▶ et ■.
+    Bingo Disco fermé : la fiche seule fait foi, et les départs ont lieu quand même."""
+    def __init__(self, c, R, V=None):
+        self.c, self.R, self.V, self.b = c, R, V or Revelation(c, R), Bingo()
+        self.etat, self.album, self.sig, self.depose, self.err, self.vu, self.lances, self.demande = None, None, None, 0, "", 0, {}, None
+
+    def _reel(self):
+        a = self.R.soiree(); return a, (self.R.S[a]["reel"] if a else {})
+
+    def main(self):
+        return bool(self.etat["main"] if self.etat else self._reel()[1].get("main"))
+
+    def retard(self, album):
+        a, r = self._reel(); return 0 if album != a else 60 * (self.etat["retard"] if self.etat else r.get("retard", 0))
+
+    def annule(self, cle):
+        if self.etat and any(x["cle"] == cle for x in self.etat["departs"]):
+            return next(x["annule"] for x in self.etat["departs"] if x["cle"] == cle)
+        a, r = self._reel(); return cle in [f"{a}|{i}" for i in r.get("annule", [])]
+
+    def effectif(self, x):
+        """Le moment à son heure réelle : révélation suivie, ou retard déclaré ; à heure fixe, rien ne bouge."""
+        T0 = x["T"]; T = self.V.heure_de(x) if x.get("rv") else T0 if x.get("fixe") or T0 is None else T0 + self.retard(x["album"])
+        return dict(x, T=T, T0=T0)
+
+    def raison(self, x):
+        """Pourquoi ce départ ne doit plus avoir lieu ("" = il a lieu)."""
+        if x.get("libre"):
+            return ""
+        if self.annule(x["cle"]):
+            return "annulé"
+        if self.main() and not x.get("fixe"):
+            return "tu as la main"
+        y = next((self.effectif(z) for z in list(self.R.L) if z["cle"] == x["cle"]), None)
+        if y is None or y["manque"] or y["T"] is None:
+            return "le moment a changé"
+        return "l'heure a changé" if abs(y["T"] - x["T"]) > .2 else ""
+
+    def paquet(self):
+        a = self.R.soiree()
+        if not a:
+            return None
+        s = self.R.S[a]; L = [self.effectif(x) for x in s["L"] if not x["manque"]]
+        D = [{"cle": x["cle"], "nom": x["moment"][:200] or "Moment", "titre": x["titre"][:300], "a": round(depart(x), 1), "fixe": bool(x["fixe"])} for x in L if x["T"] is not None and depart(x) > heure() - 5]
+        j = next((r.x for r in list(EN_COURS.values())), None); r = s["reel"]
+        return {"soiree": a, "jour": s["jour"], "fete": s["fete"][:200], "phases": s["phases"], "departs": D,
+                "extraits": [{"cle": x["cle"], "nom": x["moment"][:200] or "Extrait", "titre": x["titre"][:300]} for x in s["extraits"]],
+                "en_jeu": j and {"cle": j["cle"], "nom": (j["moment"] or "Morceau")[:200], "titre": j["titre"][:300]}, "reel": {**r, "annule": [f"{a}|{i}" for i in r["annule"]]}}
+
+    def passer(self):
+        p = self.paquet()
+        if p is None:
+            self.etat = self.sig = None; return
+        sig = json.dumps(p, sort_keys=True)
+        if sig != self.sig or time.time() - self.depose > 30:
+            e = self.b._json("/api/automix-ia/programme", p); self.sig, self.depose = sig, time.time()
+        else:
+            e = self.b._json("/api/automix-ia/programme")
+        self.etat = e; d = e.get("lancer")
+        if d and d["le"] > self.vu:
+            self.vu = d["le"]
+            if d.get("stop"):
+                for r in list(EN_COURS.values()):
+                    r.stop = True
+            else:
+                self.demande = d["cle"]
+
+    def fil(self):
+        while True:
+            try:
+                self.passer()
+                if self.err:
+                    dit("✓ régie de Bingo Disco reliée")
+                self.err = ""; time.sleep(1)
+            except Exception as e:
+                if str(e) != self.err:
+                    dit(f"ℹ️ {e} : je suis la fiche seule en attendant")
+                self.err, self.sig = str(e), None; time.sleep(5)
+
+    def extrait(self):
+        """L'extrait demandé par ▶, à lancer tout de suite."""
+        cle, self.demande = self.demande, None; a = self.R.soiree()
+        x = next((x for x in (self.R.S[a]["extraits"] if a else []) if x["cle"] == cle), None)
+        return x and dict(x, T=heure() + 3)
+
+
+def cle_de(x):
+    """Un départ par soirée : l'heure prévue à l'origine, pour qu'un retard ne le fasse pas partir deux fois."""
+    T = x.get("T0") or x["T"]; return f"{x['cle']}|{T:.0f}" if T is not None else x["cle"]
+
+
+def deja_parti(x, faits):
+    t = faits.get(cle_de(x)); return t is not None and (not x.get("rv") or time.time() - t < 1800)   # une répétition l'après-midi n'empêche pas le vrai départ
+
+
+def retenu(x, L, faits):
+    """Un moment mobile attend qu'un moment à heure fixe soit passé."""
+    if x.get("fixe"):
+        return False
+    return any(r.x.get("fixe") and r.x["cle"] != x["cle"] for r in list(EN_COURS.values())) or any(
+        y.get("fixe") and y["T"] is not None and not deja_parti(y, faits) and depart(y) - PREPARER - 15 < max(heure(), depart(x)) < depart(y) + 10 for y in L)
+
+
 def boucle(c, R):
-    faits, lecteurs, repris, tour, vus, err = lire_json(JOURNAL, {}), [], False, 0, set(), ""
+    faits, lecteurs, repris, tour, vus, err = lire_json(JOURNAL, {}), [], False, 0, set(), ""; S, attente, dits = getattr(R, "lien", None), {}, set()
     while True:
         with R.verrou:
             L = [x for x in R.L if not x["manque"]]
+        if S:
+            L = [S.effectif(x) for x in L]
+        L = [x for x in L if x["T"] is not None]
         if not repris:
             repris = True
             try:
-                reprendre(c, [x for x in L if f"{x['cle']}|{x['T']:.0f}" in faits or heure() > max(x["T"], relais(x)) + RETARD_MAX])
+                j = str(lire_json(RELAIS, {}).get("cle") or ""); libres = [dict(x, T=float(j.rsplit("|", 1)[1])) for s in getattr(R, "S", {}).values() for x in s["extraits"] if j.startswith(x["cle"] + "|")]
+                reprendre(c, [x for x in L if cle_de(x) in faits or heure() > max(x["T"], relais(x)) + RETARD_MAX] + libres)
             except Exception as e:
                 dit(f"⚠️ relais non repris ({e})")
         if time.time() > tour and not any(0 < depart(x) - heure() < PREPARER + 15 for x in L):   # jamais juste avant un départ
@@ -894,16 +1200,64 @@ def boucle(c, R):
                 if err != str(e) and lire_json(PLAFOND, {}):
                     dit(f"⚠️ {e} : je réessaie pour les 5★")
                 err = str(e)
+        if S and S.demande:
+            x = S.extrait()
+            if x and any(y.get("fixe") and not deja_parti(y, faits) and -10 < depart(y) - heure() < 45 for y in L):
+                dit(f"⚠️ {x['moment']} : un moment à heure fixe part dans moins d'une minute, je ne lance pas l'extrait")
+            elif x:
+                try:
+                    lecteurs.append(executer(c, x))
+                    for y in L:
+                        if y["cle"] == x["cle"]:
+                            faits[cle_de(y)] = time.time(); ecrire_json(JOURNAL, faits)   # lancé au doigt : il ne partira pas une 2e fois tout seul
+                except Exception as e:
+                    dit(f"❌ {x['moment']} : {e}. Lance le morceau à la main !")
+            continue
         for x in sorted(L, key=depart):
-            cle = f"{x['cle']}|{x['T']:.0f}"
-            if cle in faits or heure() < depart(x) - PREPARER or heure() > max(x["T"], relais(x)) + RETARD_MAX:
+            cle = cle_de(x)
+            if deja_parti(x, faits) or heure() < depart(x) - PREPARER:
+                continue
+            if heure() > max(x["T"], relais(x)) + RETARD_MAX and cle not in attente:
+                continue
+            r = S.raison(x) if S else ""
+            if r:
+                if (cle, r) not in dits:
+                    dits.add((cle, r)); dit(f"✋ {x['moment']} ne part pas : {r}")
+                attente.pop(cle, None); continue
+            if retenu(x, L, faits):
+                if cle not in attente:
+                    attente[cle] = heure(); dit(f"{x['moment']} attend la fin du moment à heure fixe")
+                if heure() - attente[cle] > ATTENTE_MAX:
+                    attente.pop(cle); faits[cle] = time.time(); dit(f"⚠️ {x['moment']} a trop attendu : lance-le avec ▶ si tu le veux encore")
                 continue
             try:
-                lecteurs.append(executer(c, x))
-                faits[cle] = time.time(); ecrire_json(JOURNAL, faits); tour = 0
+                if cle in attente:   # il part maintenant, depuis son début
+                    x = dict(x, libre=True, T=heure() + 4 + x["r"] - x["d"])
+                lecteurs.append(executer(c, x, (lambda x=x: S.raison(x)) if S else None))
+                faits[cle] = time.time(); ecrire_json(JOURNAL, faits); attente.pop(cle, None); tour = 0
+            except Change as e:
+                dit(f"✋ {x['moment']} ne part pas : {e}"); dits.add((cle, str(e)))
             except Exception as e:
                 dit(f"❌ {x['moment']} : {e}. Lance le morceau à la main !"); time.sleep(2)
             break
+        else:
+            if S:
+                for a in [S.effectif(z) for s in list(R.S.values()) for z in s.get("actions", [])]:
+                    cle = "ia|" + cle_de(a)
+                    if a["T"] is None or cle in faits or not 0 <= heure() - a["T"] < 300 or (a["musique"] and cle_de(a) not in faits):
+                        continue
+                    r = "tu as la main" if S.main() else S.annule(a["cle"]) and "annulé"
+                    try:
+                        if r:
+                            dit(f"✋ {a['moment']} : réglages d'AutoMix IA laissés comme ils sont ({r})")
+                        else:
+                            regler_ia(a)
+                    except Refus as e:
+                        if cle not in dits:
+                            dits.add(cle); dit(f"⚠️ {a['moment']} : {e}")
+                        if "ne répond pas" in str(e):
+                            continue   # nouvel essai tant que le moment a moins de 5 min
+                    faits[cle] = time.time(); ecrire_json(JOURNAL, faits)
         time.sleep(.5)
 
 
@@ -952,14 +1306,16 @@ def principal():
         ECART = ecart_horloge() or 0.0; R.relire(); L = [x for x in R.L if not x["manque"]]
         if not L:
             R.annonce(); print("Rien à essayer : complète d'abord le moment dans l'espace."); sys.exit(1)
-        x = dict(L[0], T=heure() + n); print(f"ESSAI : « {x['moment']} » comme si l'heure tombait à {hms(x['T'])}.")
+        x = dict(L[0], T=heure() + n, cle=L[0]["cle"] + "|essai", rv=False); print(f"ESSAI : « {x['moment']} » comme si l'heure tombait à {hms(x['T'])}.")
         attendre(depart(x) - PREPARER); p = executer(c, x); attendre(x["T"]); print("🎆 C'EST L'HEURE ! (l'instant choisi doit s'entendre maintenant)")
         if p:
             time.sleep(8); p.terminate()
         for t in list(EN_RELAIS.values()):
             print("Le relais continue jusqu'à la fin du morceau (Ctrl+C pour arrêter l'essai)."); t.join()
         sys.exit(0)
-    dit("Musique programmée : laisse cette fenêtre ouverte."); threading.Thread(target=R.fil, daemon=True).start()
+    dit("Musique programmée : laisse cette fenêtre ouverte."); R.lien = Lien(c, R)
+    for f in (R.fil, R.lien.V.fil, R.lien.fil):
+        threading.Thread(target=f, daemon=True).start()
     if verifier_court(c):
         dit("✓ VirtualDJ répond")
     while True:

@@ -7,7 +7,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond")
+PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente")
 if len(sys.argv) < 2:   # chaque partie a son dossier et ses faux serveurs : elles tournent ensemble
     P = [(n, subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in PARTIES]; faux = 0
     for n, p in P:
@@ -70,12 +70,14 @@ F = Faux(); ESP = {}
 class FauxBingo:
     """Lecteur intégré + AutoMix IA : mêmes routes et mêmes messages que Bingo Disco."""
     def __init__(self, joue=True, actif=True, ia=True):
-        self.joue, self.vol, self.actif, self.source, self.mode, self.ok_ia, self.log, self.sid = joue, 80, actif, "bingo", "platines", ia, [], 0; self.sans = ["no:1", "salsa"]
+        self.joue, self.vol, self.actif, self.source, self.mode, self.ok_ia, self.log, self.sid = joue, 80, actif, "bingo", "platines", ia, [], 0; self.sans = ["no:1", "salsa"]; self.prog, self.recu, self.evts = {"main": False, "retard": 0, "departs": [], "lancer": None}, [], ["Danse Forte"]
 
     def get(self, p):
         if p.startswith("/socket.io/"):
             if "sid=" in p: return '40{"sid":"b"}'
             self.sid += 1; return '0{"sid":"a%d","upgrades":[]}' % self.sid
+        if p.endswith("/programme"): return json.dumps(dict(self.prog, ok=True)) if self.prog else None
+        if p.endswith("/evenements"): return json.dumps({"ok": True, "evenements": [{"nom": n} for n in self.evts]})
         if p == "/api/state": return json.dumps({"is_playing": self.joue})
         return json.dumps({"ok": True, "actif": self.actif, "source": self.source, "reglages": {"sans": self.sans}})
 
@@ -88,6 +90,9 @@ class FauxBingo:
             return "ok"
         d = json.loads(b)
         if not self.ok_ia: return json.dumps({"ok": False, "error": "panne"})
+        if p.endswith("/programme"):
+            if not self.prog: return None
+            self.recu.append(d); A = {x["cle"]: x["annule"] for x in self.prog["departs"]}; self.prog["departs"] = [dict(x, annule=A.get(x["cle"], False)) for x in d["departs"]]; return json.dumps(dict(self.prog, ok=True))
         if p.endswith("/actif"): self.actif = d["on"]
         elif p.endswith("/reglages"): self.sans = d["sans"]
         elif p.endswith("/source"): self.source = d["source"]
@@ -103,11 +108,11 @@ class H(BaseHTTPRequestHandler):
         r = r.encode(); self.send_response(c); self.send_header("Content-Length", str(len(r))); self.end_headers(); self.wfile.write(r)
 
     def do_GET(self):
-        self.rendre(BG.get(self.path) if BG else "", 200 if BG else 503)
+        r = BG.get(self.path) if BG else ""; self.rendre(r or "", 503 if not BG else 404 if r is None else 200)
 
     def do_POST(self):
         b = self.rfile.read(int(self.headers["Content-Length"])).decode(); c = 200
-        if self.path.startswith(("/socket.io/", "/api/automix-ia/")): return self.rendre(BG.post(self.path, b) if BG else "", 200 if BG else 503)
+        if self.path.startswith(("/socket.io/", "/api/automix-ia/")): r = BG.post(self.path, b) if BG else ""; return self.rendre(r or "", 503 if not BG else 404 if r is None else 200)
         if self.path in ("/execute", "/query"):
             if F.muet: c, r = 500, ""
             elif self.headers.get("Authorization") != "Bearer secret": c, r = 401, ""
@@ -173,7 +178,8 @@ if PARTIE == "calage2":
 # ---------- relais : Bingo Disco → le morceau → la suite
 M.PAS = .3
 g = M.programmes("A", ev(moment(pg={"on": True, "r": 5, "ia": {"apres": "vdj", "max4": True}}), moment(), moment(pg={"on": True, "r": 5, "avec": "mac", "ia": {"apres": "vdj"}}), moment(pg={"on": True, "r": 5, "ia": True})))
-ok([(x["apres"], x["max4"]) for x in g] == [("vdj", True), ("", False), ("integre", False), ("", False)], "réglages de la suite lus ; absents : rien ne change")
+ok([(x["apres"], x["max4"]) for x in g] == [("vdj", True), ("integre", False), ("integre", False), ("integre", False)], "réglages de la suite lus ; absents à heure fixe : Bingo Disco reprend")
+ok([M.programmes("A", ev(moment(**k)))[0]["apres"] for k in ({"fixe": False}, {"lien": "gateau", "h": "23:00"}, {"pg": {"on": True, "r": 5, "ia": {"apres": ""}}})][0] == "", "moment mobile sans suite choisie : rien ne change")
 attends = lambda f, s=12: next((True for _ in range(int(s / .05)) if f() or time.sleep(.05)), False)
 fini = lambda: attends(lambda: not M.EN_RELAIS)
 
@@ -250,5 +256,65 @@ if PARTIE == "plafond":
     M.dit = print; raz(); BG = b = FauxBingo(); F = f = Faux(joue=())
     class RR: verrou = threading.Lock(); L = [dict(Y(22), p="/Musique/L'été à minuit.mp3", titre="L'été", album="A", manque="", s=0, r=1.0)]
     threading.Thread(target=M.boucle, args=(C, RR), daemon=True).start(); ok(attends(lambda: "no:5" in b.sans) and b.joue, "boucle : 5★ écartés au démarrage"); ok(attends(lambda: b.source == "virtualdj", 30) and "no:5" not in b.sans and not b.joue, "boucle : au départ, 5★ rendus et relais fait")
+
+# ---------- la soirée : phases, retard, main, révélation, ▶ et ■
+auj = datetime.now(M.PARIS).date().isoformat(); J0 = M.instant(auj, 0)
+piste = [{"src": "alexis", "p": "/Musique/L'été à minuit.mp3", "titre": "L'été", "artiste": "Zoé", "d": 0}]
+
+
+def lien_de(L=(), **k):
+    """Une fête en cours, sans passer par l'espace : L = moments déjà lus."""
+    R = M.Reglages(C); R.S = {"A": dict({"jour": M.heure() - 20 * 3600, "fete": "Réveillon", "L": list(L), "actions": [], "phases": [], "reel": M.reel({}), "extraits": []}, **k)}; R.L = list(L); R.lien = M.Lien(C, R); return R, R.lien
+
+
+def mo(cle, dans, fixe=False, **k):
+    return dict({"cle": "A|" + cle, "fete": "", "moment": cle, "manque": "", "T": M.heure() + dans, "r": 1.0, "d": 0.0, "s": 0.0, "dur": 200, "avec": "vdj", "apres": "integre", "max4": False, "fixe": fixe, "rv": False,
+                 "p": "/Musique/L'été à minuit.mp3", "titre": "L'été", "album": "A"}, **k)
+
+
+def tourne(R):
+    threading.Thread(target=R.lien.fil, daemon=True).start(); threading.Thread(target=M.boucle, args=(C, R), daemon=True).start()
+
+
+parti = lambda f: next((k for k in (1, 2) if "minuit" in f.D[k]["f"] and f.D[k]["t"]), None)
+if PARTIE == "soiree":
+    d = {"fiche": {"date": auj, "titre": "R"}, "rep": {"table_h": "20:00", "bal_h": "23:00", "fin": "04:00"}, "jeux": {"musique": {"moments": [
+        {"id": "n", "l": "Minuit", "lien": "nouvelan", "h": "J+1 00:00", "t": piste, "pg": {"on": True, "r": 5}}, {"id": "g", "l": "Gâteau", "lien": "gateau", "t": piste},
+        {"id": "b", "l": "Bal", "lien": "bal", "t": piste, "pg": {"on": True, "r": 5}}, {"id": "z", "l": "Ambiance", "h": "22:00", "ia": {"on": True, "evt": "danse  forte", "raz": True}}, {"id": "k", "l": "Fixe", "h": "22:10", "fixe": True, "t": piste, "pg": {"on": True, "r": 5}}],
+        "phases": [{"id": "danse", "mode": "mix", "styles": ["disco"], "titres": [{"src": "alexis", "p": "/Musique/L'été à minuit.mp3", "titre": "L'été"}, {"titre": "à trouver"}], "a": {"max4": True}}, {"id": "repas"}, {"id": "dessert", "mode": "liste"}, {"id": "fin", "mode": "?"}, {"id": "x"}],
+        "reel": {"retard": 15, "main": False, "annule": ["b"], "maj": 5}}}}
+    P_ = {p["id"]: p for p in M.phases(d)}; ok([P_[i]["de"] and round((P_[i]["de"] - J0) / 60) for i in ("repas", "dessert", "danse", "fin")] == [1200, None, 1380, 1635] and len(P_) == 4, "heures des phases : questionnaire, dessert à déclarer, fin 45 min avant")
+    ok(P_["danse"]["titres"] == [{"path": str(MP3), "artiste": "", "titre": "L'été"}] and P_["fin"]["mode"] == "ia" and P_["danse"]["a"]["max4"], "titres retrouvés dans le Dropbox du Mac, « à trouver » ignorés")
+    L = M.programmes("A", d); ok([(x["cle"], x["fixe"]) for x in L] == [("A|n", True), ("A|b", False), ("A|k", True)], "heure fixe : nouvelle année ou case cochée")
+    ok([x["cle"] for x in M.extraits("A", d)] == ["A|g", "A|b"], "extraits ▶ : moments sans heure fixe qui ont un morceau")
+    A = M.actions(L, d, "A"); ok([(a["cle"], a["evt"], a["raz"], a["musique"]) for a in A] == [("A|z", "danse  forte", True, False)], "moment sans musique qui règle AutoMix IA")
+    BG = b = FauxBingo(); R, S_ = lien_de(L, reel=M.reel(d), extraits=M.extraits("A", d), phases=M.phases(d)); E = {x["cle"]: S_.effectif(x) for x in L}
+    ok([round(E[c]["T"] - E[c]["T0"]) for c in ("A|n", "A|b", "A|k")] == [0, 900, 0], "retard de 15 min : seul le moment mobile se décale"); ok(S_.annule("A|b") and not S_.annule("A|n") and not S_.main(), "sans Bingo Disco, la fiche fait foi")
+    ok(M.cle_de(E["A|b"]) == M.cle_de(L[1]), "un retard ne fait pas partir deux fois"); b.prog["retard"] = 15; S_.passer(); p = b.recu[0]; ok(p["reel"]["annule"] == ["A|b"] and len(p["phases"]) == 4 and len(p["extraits"]) == 2 and "x" not in json.dumps(p["reel"]["main"]), "phases, départs et extraits déposés dans Bingo Disco")
+    n = len(b.recu); S_.passer(); ok(len(b.recu) == n, "rien de neuf : simple lecture"); b.prog.update(retard=30, main=True); S_.passer(); ok(S_.retard("A") == 1800 and S_.main() and S_.raison(S_.effectif(dict(L[1], cle="A|b2"))) == "tu as la main" and S_.raison(E["A|n"]) == "", "« TU AS LA MAIN » : le mobile ne part pas, l'heure fixe part")
+    b.prog = None
+    try: S_.passer(); ok(False, "ancienne version")
+    except M.Refus as e: ok("ne connaît pas encore" in str(e), "ancienne version de Bingo Disco : dit clairement, la fiche fait foi")
+    # révélation
+    x = mo("rev", 500, True, rv=True); R, S_ = lien_de([x]); T = lambda: S_.effectif(x)["T"]; ok(T() == x["T"], "révélation jamais lue : heure du moment")
+    S_.V.etats["A"] = {"t0": 1000 * (x["T"] + 300), "pause": 0}; ok(abs(T() - x["T"] - 300) < .01, "révélation décalée : la musique suit"); S_.V.etats["A"] = {"t0": 1e12, "pause": 5000}; ok(T() is None and S_.paquet()["departs"] == [], "révélation en pause : la musique attend")
+    ok(M.deja_parti(S_.effectif(dict(x, T=None)), {}) is False and M.deja_parti(x, {M.cle_de(x): time.time() - 60}) and not M.deja_parti(x, {M.cle_de(x): time.time() - 7200}), "répétition l'après-midi : le vrai départ a quand même lieu")
+    # réglages d'AutoMix IA
+    BG = b = FauxBingo(); M.regler_ia(A[0]); ok([z[0] for z in b.log] == ["evenements", "reoffrir"], "réglages rappelés, puis titres reproposés")
+    try: M.regler_ia(dict(A[0], evt="Rien")); ok(False, "inconnu")
+    except M.Refus as e: ok("Danse Forte" in str(e), "réglages introuvables : les noms enregistrés sont donnés")
+if PARTIE == "main":
+    F = f = Faux(joue=()); BG = b = FauxBingo(); R, S_ = lien_de([mo("Mobile", 8)]); tourne(R); attends(lambda: b.prog["departs"]); b.prog["departs"][0]["annule"] = True; time.sleep(9); ok(not parti(f) and b.joue, "annulé dans la régie : rien ne part")
+    b.prog["departs"] = []; R.L = R.S["A"]["L"] = [mo("Deux", 8)]; time.sleep(4.5); b.prog["main"] = True; time.sleep(4); ok(not parti(f) and b.joue, "« TU AS LA MAIN » pendant la préparation : le mobile ne part pas")
+    R.L = R.S["A"]["L"] = [mo("Fixe", 7, True)]; ok(attends(lambda: parti(f)) and attends(lambda: not b.joue), "… mais l'heure fixe part quand même")
+if PARTIE == "extrait":
+    F = f = Faux(joue=()); BG = b = FauxBingo(); m_ = mo("gateau", 3600); R, S_ = lien_de([m_], extraits=[dict(mo("gateau", 0), T=None, libre=True, d=20.0, r=20.0)]); tourne(R); attends(lambda: b.recu); t = time.time()
+    b.prog["lancer"] = {"cle": "A|gateau", "le": time.time(), "stop": False}; ok(attends(lambda: parti(f)) and time.time() - t < 6, f"▶ : l'extrait part en {time.time() - t:.0f} s"); k = parti(f); ok(abs(f.pos(f.D[k]) - 20) < 1.5, f"… depuis son point de départ ({f.pos(f.D[k]):.1f} s)")
+    ok(attends(lambda: not b.joue) and attends(lambda: b.recu[-1]["en_jeu"]), "Bingo Disco se tait, ■ s'affiche"); time.sleep(1.5); b.prog["lancer"] = {"cle": "A|gateau", "le": time.time(), "stop": True}
+    ok(attends(lambda: b.joue, 6) and not f.D[k]["t"] and b.vol == 80 and fini(), "■ : le morceau baisse, Bingo Disco reprend"); ok(M.cle_de(S_.effectif(m_)) in M.lire_json(M.JOURNAL, {}), "lancé au doigt : il ne repartira pas tout seul à son heure")
+if PARTIE == "attente":
+    F = f = Faux(joue=()); BG = b = FauxBingo(); R, S_ = lien_de([mo("Minuit", 7, True), mo("Mobile", 10)]); D_ = []; dit_ = M.dit; M.dit = lambda z: (D_.append(z), dit_(z)); tourne(R)
+    ok(attends(lambda: parti(f)) and attends(lambda: any("attend la fin" in z for z in D_), 15), "l'heure fixe est prioritaire, le mobile attend"); k = parti(f); n = sum("load" in z for z in f.log); time.sleep(4); ok(sum("load" in z for z in f.log) == n, "… il ne coupe pas le morceau")
+    va(f, k, 1); ok(attends(lambda: sum("load" in z for z in f.log) > n, 12) and attends(lambda: parti(f)), "… puis il part, depuis son début")
 
 print("\nTout est bon." if not rate else f"\n{rate} essai(s) raté(s)"); sys.exit(bool(rate))
