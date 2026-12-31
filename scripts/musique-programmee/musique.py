@@ -460,7 +460,7 @@ def court(p):
 
 class DepartVDJ:
     def __init__(self, v, x, f):
-        self.v, self.x, self.f, self.k, self.synchro = v, x, f, None, False
+        self.v, self.x, self.f, self.k, self.synchro, self.attend = v, x, f, None, False, False
 
     def platine(self, force):
         joue = {k: self.v.joue(k) for k in (1, 2)}
@@ -471,11 +471,26 @@ class DepartVDJ:
             return None
         return min((1, 2), key=lambda k: self.v.nombre(f"deck {k} get_time remain"))   # les deux jouent : celle qui finit le plus tôt
 
+    def liberer(self, force):
+        """AutoMix de VirtualDJ en route : arrêté avant le chargement, sinon il remplacerait ou lancerait trop tôt le morceau. Le titre en cours continue.
+        Si ce titre finit avant l'heure, on laisse d'abord AutoMix enchaîner : jamais de silence."""
+        v, x = self.v, self.x
+        if not v.vrai("automix"):
+            return True
+        L = [v.nombre(f"deck {k} get_time remain") / 1000 for k in (1, 2) if v.joue(k)]
+        if L and max(L) < depart(x) - heure() + 3 and not force:
+            if not self.attend:
+                self.attend = True; dit("le titre en cours finit avant l'heure : je laisse AutoMix enchaîner, puis je charge le morceau")
+            return False
+        v.fais("automix off"); x["automix"] = True; dit("AutoMix de VirtualDJ arrêté le temps du morceau, le titre en cours continue"); return True
+
     def pret(self):
         return self.k is not None and not self.v.joue(self.k) and court(self.v.lis(f"deck {self.k} get_filepath")) == court(self.f)
 
     def charger(self, force=False):
         """Charge et cale le morceau sur une platine arrêtée. False : les deux jouent encore, on réessaie."""
+        if not self.liberer(force):
+            return False
         k = self.platine(force)
         if k is None:
             return False
@@ -981,7 +996,7 @@ JXA = """ObjC.import('AVFoundation'); ObjC.import('Foundation');
 function run(a){ const f = a[0], pos = +a[1], quand = +a[2], T = () => $.NSDate.date.timeIntervalSince1970;
   const p = $.AVAudioPlayer.alloc.initWithContentsOfURLError($.NSURL.fileURLWithPath(f), null);
   if(!p || p.isNil() || !(p.duration > 0)) throw new Error('morceau illisible');
-  p.prepareToPlay; let att = quand - T(), de = pos; if(att < .3){ de += .3 - att; att = .3; }
+  p.volume = +(a[3] || 1); p.prepareToPlay; let att = quand - T(), de = pos; if(att < .3){ de += .3 - att; att = .3; }
   p.currentTime = de; p.prepareToPlay; const h = quand + (de - pos); if(!p.playAtTime(p.deviceCurrentTime + (h - T()))) throw new Error('lecture refusée');
   while(T() < h + .5 || p.playing) delay(.25); }"""
 
@@ -991,7 +1006,7 @@ def jouer_mac(x, f, encore=None):
     t = max(depart(x), heure() + 1.2)
     if x.get("libre"):
         x["T"] = t + x["r"] - x["d"]
-    p = subprocess.Popen([os.environ.get("MUSIQUE_OSASCRIPT") or "osascript", "-l", "JavaScript", "-e", JXA, str(f), f"{position(x, t):.3f}", f"{t - ECART:.3f}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    p = subprocess.Popen([os.environ.get("MUSIQUE_OSASCRIPT") or "osascript", "-l", "JavaScript", "-e", JXA, str(f), f"{position(x, t):.3f}", f"{t - ECART:.3f}", f"{x.get('gain', 1):.3f}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     dit(f"🔊 {x['titre']} : joué par le Mac, départ {hms(t)}")
     try:
         patienter(t - .3, encore)
@@ -1029,6 +1044,12 @@ def attendre(t):
 def executer(c, x, encore=None):
     """De la préparation (PREPARER s avant) au départ. Tout échec de VirtualDJ passe la main au Mac, en gardant le calage."""
     f, copie = fichiers(c, x)
+    if x["avec"] == "vdj" and x.get("fixe") and x.get("apres") and depart(x) > heure() - 2:   # un moment à heure fixe joue là où Alexis a cliqué dans AutoMix IA
+        try:   # gain : la courbe de volume de VLC est cubique, le morceau s'entend donc au niveau de Bingo Disco
+            if Bingo()._json("/api/automix-ia/etat").get("source") == "bingo":
+                x = dict(x, avec="mac", apres="integre", gain=max(.15, (Bingo().volume() / 100) ** 3)); dit(f"⏳ {x['moment']} : départ à {hms(depart(x))}. « Bingo Disco » est choisi : le Mac joue le morceau à sa place, puis il reprend")
+        except Refus as e:
+            dit(f"ℹ️ {e} : je prends VirtualDJ")
     if x["avec"] == "vdj":
         dv, dernier = None, ""
     while x["avec"] == "vdj":
@@ -1057,6 +1078,13 @@ def executer(c, x, encore=None):
                 if x.get("apres"):
                     Relais(v, x, f, x["apres"]).demarrer()
             return None
+        except Change:
+            if x.get("automix"):   # annulé pendant la préparation : AutoMix retrouve son état
+                try:
+                    v.fais("automix on"); dit("AutoMix de VirtualDJ remis en route")
+                except Refus as e:
+                    dit(f"⚠️ {e} : remets AutoMix en route dans VirtualDJ")
+            raise
         except Refus as e:
             if depart(x) - heure() > ABANDON and not isinstance(e, Interdit):   # il reste du temps : on recommence la préparation
                 if str(e) != dernier:

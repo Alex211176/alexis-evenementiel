@@ -344,6 +344,14 @@ if PARTIE == "attente":
     va(f, k, 1); ok(attends(lambda: sum("load" in z for z in f.log) > n, 12) and attends(lambda: parti(f)), "… puis il part, depuis son début")
 
 if PARTIE == "choix":
+    b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; va(f, 1, 100); BG, F = b, f; X = mo("a", 7, True); M.executer(C, X); ok(f.log.index("automix off") < next(i for i, z in enumerate(f.log) if "load" in z) and parti(f) == 2, "AutoMix en route : arrêté avant le chargement, morceau parti sur la platine libre"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
+    f = Faux(joue=(1,)); f.auto = True; va(f, 1, 4); f.D[2]["f"] = "/suivant.mp3"; BG, F = b, f
+    threading.Timer(2, lambda: (va(f, 2, 150), stop(f, 1))).start(); X = mo("b2", 12, True); M.PREPARER = 11; M.executer(C, X); ok(parti(f) == 1 and f.D[2]["t"] is None, "titre en cours trop court : AutoMix enchaîne d'abord, puis le morceau prend la platine libérée"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini(); M.PREPARER = 3
+    f = Faux(joue=(1,)); f.auto = True; va(f, 1, 100); BG, F = b, f; n = [0]
+    def non(): n[0] += 1; return "annulé" if n[0] > 3 else ""
+    try: M.executer(C, mo("c", 8, True), non); ok(False, "annulé")
+    except M.Change: ok(f.auto and f.D[1]["t"] and not parti(f), "annulé pendant la préparation : AutoMix remis, rien n'est parti")
+    b = FauxBingo(); f = Faux(joue=()); BG, F = b, f; OSA.write_text(OSA.read_text().replace('"$7" >', '"$7" "$8" >').replace("sleep 1", "sleep 9")); p = M.executer(C, mo("d", 6, True)); ok((T / "mac.txt").read_text().split("\n")[3] == "0.512", "joué au niveau de Bingo Disco"); ok(p and not f.log and attends(lambda: not b.joue), "« Bingo Disco » choisi : VirtualDJ n'est pas touché, Bingo Disco se tait"); ok(fini() and b.joue, "… puis Bingo Disco reprend")
     b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; X, k = scene(f, b, suite="integre", cle="A|c1"); ok(k == 2 and attends(lambda: M.lire_json(M.RELAIS, {}).get("ia")), "« VirtualDJ » choisi : AutoMix IA garde la suite"); time.sleep(6); va(f, 2, 20)
     ok(attends(lambda: f.auto), "AutoMix de VirtualDJ remis en route avant la fin"); f.D[1].update(f="/suivant.mp3", pos=0.0, t=time.time()); time.sleep(1.5); stop(f, 2); ok(fini() and not b.joue and b.source == "virtualdj" and not any(z[0] in ("mode", "source") for z in b.log), "Bingo Disco ne repart pas, le bouton n'a pas bougé")
     b = FauxBingo(joue=False); b.source, b.actif = "virtualdj", False; f = Faux(joue=(1,)); f.auto = True; X, k = scene(f, b, suite="integre", cle="A|c2"); time.sleep(6); va(f, 2, 20); ok(attends(lambda: f.auto), "AutoMix IA éteint : l'AutoMix de VirtualDJ, qui tournait, est quand même remis"); f.D[1].update(f="/suivant.mp3", pos=0.0, t=time.time()); time.sleep(1.5); stop(f, 2); fini()
