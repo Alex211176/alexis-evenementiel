@@ -1223,6 +1223,8 @@ def controler(L, faits, vus):
                 dit(f"🔴 {x['moment']} : AutoMix IA est ÉTEINT. Allume-le dans la régie de Bingo Disco avant {hms(depart(x))}, sinon VirtualDJ n'aura pas de suite et Bingo Disco reprendra")
             else:
                 dit(f"✓ {x['moment']} : Bingo Disco répond" + (", AutoMix IA est allumé" if x["apres"] == "vdj" else ""))
+            if phase[1]:
+                dire_sortie()
             if phase[1] and not joue:
                 dit("ℹ️ Bingo Disco ne joue rien en ce moment : il ne pourra pas reprendre après le morceau")
         except Refus as e:
@@ -1240,13 +1242,87 @@ def reprendre(c, L):
             dit("je reprends le relais commencé"); Relais(VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")), x, fichiers(c, x)[0], j["suite"]).demarrer()
 
 
+# ---------- sur quelle carte son le Mac joue ----------
+SORTIES_BINGO = Path.home() / "BingoDisco" / "audio_routing.json"   # carte de la salle et carte du casque, par leur nom ; seulement lu
+
+
+def cartes():
+    """([(nom, identifiant)] des sorties audio branchées, identifiant de la sortie par défaut du Mac), lus dans CoreAudio."""
+    import ctypes as C
+    ca = C.CDLL("/System/Library/Frameworks/CoreAudio.framework/CoreAudio"); cf = C.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    class Adresse(C.Structure):
+        _fields_ = [("quoi", C.c_uint32), ("ou", C.c_uint32), ("n", C.c_uint32)]
+    code = lambda t: int.from_bytes(t.encode(), "big"); ca.AudioObjectGetPropertyDataSize.argtypes = [C.c_uint32, C.c_void_p, C.c_uint32, C.c_void_p, C.c_void_p]
+    ca.AudioObjectGetPropertyData.argtypes = [C.c_uint32, C.c_void_p, C.c_uint32, C.c_void_p, C.c_void_p, C.c_void_p]
+    cf.CFStringGetCString.argtypes = [C.c_void_p, C.c_char_p, C.c_long, C.c_uint32]; cf.CFRelease.argtypes = [C.c_void_p]
+    def lis(objet, quoi, ou="glob"):
+        a, n = Adresse(code(quoi), code(ou), 0), C.c_uint32()
+        if ca.AudioObjectGetPropertyDataSize(objet, C.byref(a), 0, None, C.byref(n)):
+            raise OSError(quoi)
+        t = C.create_string_buffer(max(n.value, 1))
+        if ca.AudioObjectGetPropertyData(objet, C.byref(a), 0, None, C.byref(n), t):
+            raise OSError(quoi)
+        return t.raw[:n.value]
+    def texte(objet, quoi):
+        ref, t = C.c_void_p(int.from_bytes(lis(objet, quoi), sys.byteorder)), C.create_string_buffer(1024)
+        try:
+            return t.value.decode() if ref and cf.CFStringGetCString(ref, t, 1024, 0x08000100) else ""
+        finally:
+            if ref:
+                cf.CFRelease(ref)
+    nums = lis(1, "dev#"); L, defaut = [], int.from_bytes(lis(1, "dOut"), sys.byteorder); uid = ""
+    for i in range(0, len(nums), 4):
+        d = int.from_bytes(nums[i:i + 4], sys.byteorder)
+        try:
+            if not lis(d, "stm#", "outp"):   # un micro n'est pas une sortie
+                continue
+            L.append((texte(d, "lnam"), texte(d, "uid ")))
+            if d == defaut:
+                uid = L[-1][1]
+        except OSError:
+            continue                          # débranchée pendant la lecture
+    return L, uid
+
+
+def sortie():
+    """(identifiant de la carte de la salle, son nom, alerte). Identifiant vide : la sortie par défaut du Mac.
+    Bingo Disco met le casque en sortie par défaut du Mac : sans ce choix, le morceau sortirait dans le casque. Relu à chaque départ, les cartes vont et viennent."""
+    try:
+        L, defaut = cartes()
+    except Exception as e:
+        return "", "la sortie par défaut du Mac", f"cartes son illisibles ({type(e).__name__})"
+    nom = next((n for n, u in L if u == defaut), "") or "la sortie par défaut du Mac"
+    try:
+        r = json.loads(SORTIES_BINGO.read_text("utf-8")); salle, casque = r.get("main_name"), r.get("cue_name")
+    except FileNotFoundError:
+        salle = casque = None
+    except (OSError, ValueError, AttributeError):
+        return "", nom, "réglage des sorties de Bingo Disco illisible"
+    if not salle and casque and nom == casque:   # salle jamais choisie : la seule autre carte, sinon on ne devine pas
+        autres = [n for n, _ in L if n != casque]; salle = autres[0] if len(autres) == 1 else None
+        if not salle:
+            return "", nom, "sortie de la salle pas choisie dans Bingo Disco, et la sortie du Mac est le casque"
+    if not salle:
+        return "", nom, ""
+    u = next((u for n, u in L if n == salle and u), "")
+    return (u, salle, "") if u else ("", nom, f"la sortie de la salle « {salle} » n'est pas branchée" + (", et la sortie du Mac est le casque" if nom == casque else ""))
+
+
+def dire_sortie():
+    _, nom, alerte = sortie()
+    dit(f"⚠️ {alerte} : un morceau joué par le Mac sortirait sur « {nom} »" if alerte else f"✓ un morceau joué par le Mac sortirait sur « {nom} »")
+
+
 # ---------- le Mac joue lui-même (AVAudioPlayer : départ programmé par la carte son) ----------
 JXA = """ObjC.import('AVFoundation'); ObjC.import('Foundation');
 function run(a){ const f = a[0], pos = +a[1], quand = +a[2], T = () => $.NSDate.date.timeIntervalSince1970;
   const p = $.AVAudioPlayer.alloc.initWithContentsOfURLError($.NSURL.fileURLWithPath(f), null);
   if(!p || p.isNil() || !(p.duration > 0)) throw new Error('morceau illisible');
-  p.volume = +(a[3] || 1); p.prepareToPlay; let att = quand - T(), de = pos; if(att < .3){ de += .3 - att; att = .3; }
-  p.currentTime = de; p.prepareToPlay; const h = quand + (de - pos); if(!p.playAtTime(p.deviceCurrentTime + (h - T()))) throw new Error('lecture refusée');
+  p.volume = a[3] ? +a[3] : 1; const defaut = () => { console.log('SORTIE'); p.currentDevice = $(); };
+  if(a[4]) try{ p.currentDevice = $(a[4]); if(ObjC.unwrap(p.currentDevice) !== a[4]) defaut(); }catch(e){ defaut(); }
+  if(!p.prepareToPlay && a[4]){ defaut(); p.prepareToPlay; } let att = quand - T(), de = pos; if(att < .3){ de += .3 - att; att = .3; }
+  p.currentTime = de; p.prepareToPlay; const h = quand + (de - pos), part = () => p.playAtTime(p.deviceCurrentTime + (h - T()));
+  if(!part()){ if(a[4]){ defaut(); p.currentTime = de; p.prepareToPlay; } if(!a[4] || !part()) throw new Error('lecture refusée'); }
   while(T() < h + .5 || p.playing) delay(.25); }"""
 
 
@@ -1255,15 +1331,24 @@ def jouer_mac(x, f, encore=None):
     t = max(depart(x), heure() + 1.2)
     if x.get("libre"):
         x["T"] = t + x["r"] - x["d"]
-    p = subprocess.Popen([os.environ.get("MUSIQUE_OSASCRIPT") or "osascript", "-l", "JavaScript", "-e", JXA, str(f), f"{position(x, t):.3f}", f"{t - ECART:.3f}", f"{x.get('gain', 1):.3f}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    dit(f"🔊 {x['titre']} : joué par le Mac, départ {hms(t)}")
+    uid, carte, alerte = sortie(); ecrits = []
+    if alerte:
+        dit(f"⚠️ {alerte} : le morceau sort sur « {carte} »")
+    p = subprocess.Popen([os.environ.get("MUSIQUE_OSASCRIPT") or "osascript", "-l", "JavaScript", "-e", JXA, str(f), f"{position(x, t):.3f}", f"{t - ECART:.3f}", f"{x.get('gain', 1):.3f}", uid], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    def suivre():
+        for l in p.stderr:
+            l = l.decode(errors="replace").strip(); ecrits.append(l)
+            if l == "SORTIE":
+                dit(f"⚠️ la carte « {carte} » refuse le morceau : il sort sur la sortie par défaut du Mac")
+    lu = threading.Thread(target=suivre, daemon=True); lu.start()
+    dit(f"🔊 {x['titre']} : joué par le Mac, départ {hms(t)}, sur « {carte} »")
     try:
         patienter(t - .3, encore)
     except Change:
         p.terminate(); raise
     attendre(t + .6)
     if p.poll() not in (None, 0):
-        raise RuntimeError("le Mac n'a pas pu jouer le morceau : " + p.stderr.read().decode(errors="replace")[:160])
+        lu.join(1); raise RuntimeError("le Mac n'a pas pu jouer le morceau : " + " ".join(e for e in ecrits if e != "SORTIE")[:160])
     return p
 
 
@@ -1738,6 +1823,7 @@ def principal():
         threading.Thread(target=f, daemon=True).start()
     if verifier_court(c):
         dit("✓ VirtualDJ répond")
+    dire_sortie()
     if REPET:
         try:
             repetition(c, R)

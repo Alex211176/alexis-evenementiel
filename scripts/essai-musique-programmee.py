@@ -152,13 +152,32 @@ class H(BaseHTTPRequestHandler):
 
 S = ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=S.serve_forever, daemon=True).start(); P = S.server_port
 M.BINGO = f"http://127.0.0.1:{P}"; M.CONF_BINGO = T / "bingo.json"; M.CONF_BINGO.write_text('{"last_volume": 80}'); M.API = f"http://127.0.0.1:{P}/api"; C = {"pw": "x", "vdj_port": P, "vdj_mdp": "secret"}; os.environ["no_proxy"] = "127.0.0.1"
-OSA = T / "osa"; OSA.write_text(f'#!/bin/bash\nprintf "%s\\n" "$5" "$6" "$7" > "{T}/mac.txt"\nsleep 1\n'); OSA.chmod(0o755); os.environ["MUSIQUE_OSASCRIPT"] = str(OSA)
+OSA = T / "osa"; OSA.write_text(f'#!/bin/bash\nprintf "%s\\n" "$5" "$6" "$7" > "{T}/mac.txt"\nprintf "%s" "$9" > "{T}/carte.txt"\n[ "$9" = refus ] && echo SORTIE >&2\nsleep 1\n'); OSA.chmod(0o755); os.environ["MUSIQUE_OSASCRIPT"] = str(OSA)
 
 AFC = T / "afc"; AFC.write_text('#!/bin/bash\ncp "$5" "$6"\n'); AFC.chmod(0o755); os.environ["MUSIQUE_AFCONVERT"] = str(AFC)
 (T / "Dropbox/Musique/Vidéo.mp4").write_bytes(b"v" * 900); f_, s_ = M.fichiers(C, {"p": "/Musique/Vidéo.mp4", "album": "A"}); ok(f_.suffix == ".mp4" and s_.name == "Vidéo.mp4.wav" and s_.exists() and s_.parent == M.DOSSIER and not (M.DOSSIER / "Vidéo.mp4").exists(), "vidéo : l'originale pour VirtualDJ, sa bande son pour le secours")
 try: M.fichiers(C, {"p": "/Musique/Absente.mp4", "album": "A"}); ok(False, "vidéo absente")
 except RuntimeError as e: ok("Dropbox" in str(e), "vidéo absente du Mac : signalée, jamais téléchargée")
 v_ = M.programmes("A", {"fiche": {"date": "2026-12-31"}, "jeux": {"musique": {"moments": [{"id": "n", "h": "J+1 00:00", "t": [{"src": "alexis", "p": "/Musique/Vidéo.mp4"}], "pg": {"on": True, "r": 301}}]}}})[0]; ok(M.hms(M.depart(v_)) == "23:54:59", "5:01 à minuit : départ à " + M.hms(M.depart(v_)))
+# carte son : la salle de Bingo Disco, jamais le casque sans le dire
+M.SORTIES_BINGO = T / "sorties.json"; HP, SALLE, CASQUE = ("Haut-parleurs", "hp"), ("MIXSTREAM", "salle"), ("KT USB", "casque")
+def carte_(L, defaut, r):
+    M.cartes = lambda: (L, defaut); M.SORTIES_BINGO.unlink(missing_ok=True)
+    if r is not None: M.SORTIES_BINGO.write_text(r if isinstance(r, str) else json.dumps(r))
+    return M.sortie()
+r_ = {"main_name": "MIXSTREAM", "cue_name": "KT USB"}
+ok(carte_([HP, SALLE, CASQUE], "casque", r_) == ("salle", "MIXSTREAM", ""), "casque par défaut sur le Mac : le morceau sort dans la salle")
+u_, n_, a_ = carte_([HP, CASQUE], "casque", r_); ok(u_ == "" and n_ == "KT USB" and "pas branchée" in a_ and "casque" in a_, "salle débranchée : sortie du Mac, et c'est dit")
+ok(carte_([HP], "hp", None) == ("", "Haut-parleurs", "") and carte_([HP], "hp", {"main_name": None, "cue_name": None}) == ("", "Haut-parleurs", ""), "aucun réglage : sortie du Mac, sans alerte")
+ok(carte_([SALLE, CASQUE], "casque", {"cue_name": "KT USB"})[0] == "salle" and "pas choisie" in carte_([HP, SALLE, CASQUE], "casque", {"cue_name": "KT USB"})[2], "salle jamais choisie : la seule autre carte, sinon une alerte")
+ok("illisible" in carte_([HP], "hp", "{cassé")[2], "réglage illisible : sortie du Mac, et c'est dit")
+def panne_(): raise OSError("x")
+M.cartes = panne_; ok(M.sortie()[0] == "" and "illisibles" in M.sortie()[2], "CoreAudio muet : le morceau part quand même")
+dits_, dit_ = [], M.dit; M.dit = dits_.append
+for uid_, mot_ in (("salle", ""), ("refus", "refuse le morceau")):
+    carte_([(SALLE[0], uid_), CASQUE], "casque", r_); t_ = M.heure() + 1.3; dits_.clear()
+    M.jouer_mac({"titre": "x", "T": t_, "r": 0.0, "d": 0.0}, T / "x.mp3").wait(); ok((T / "carte.txt").read_text() == uid_ and any("MIXSTREAM" in d for d in dits_) and any("refuse" in d for d in dits_) == bool(mot_), "lecture confiée à la carte de la salle" if not mot_ else "carte qui refuse : repli annoncé")
+M.dit = dit_; M.cartes = lambda: ([HP], "hp"); M.SORTIES_BINGO.unlink(missing_ok=True)
 # heures
 ok(M.minutes("J+1 00:00") == 1440 and M.minutes("00:00") == 1440 and M.minutes("21:30") == 1290 and M.minutes("J+0 06:00") == 360 and M.minutes("") is None, "heures lues comme dans l'espace")
 ok(datetime.fromtimestamp(M.instant("2026-12-31", 1440), M.PARIS).isoformat() == "2027-01-01T00:00:00+01:00", "31/12, J+1 00:00 = minuit pile à Paris")
@@ -289,7 +308,7 @@ if PARTIE == "plafond":
     try: M.plafond([y]); ok(False, "panne")
     except M.Refus: ok(etat() is None, "Bingo Disco en panne : noté comme pas fait"); BG.ok_ia = True; M.plafond([y]); ok("no:5" in BG.sans, "… puis réessayé")
     dits = []; M.dit = dits.append; vus = set(); BG = FauxBingo(actif=False); M.controler([y], {}, vus); M.controler([y], {}, vus); ok(len(dits) == 1 and "ÉTEINT" in dits[0] and not BG.actif, "AutoMix IA éteint : dit à l'ouverture, une fois, sans l'allumer")
-    y2 = dict(y, T=M.heure() + 600); M.controler([y2], {}, vus); ok("ÉTEINT" in dits[1] and len(dits) == 2, "… et redit 15 min avant le départ"); BG = None; dits.clear(); M.controler([y], {}, set()); ok("Ouvre Bingo Disco" in dits[0], "Bingo Disco fermé : dit aussi")
+    y2 = dict(y, T=M.heure() + 600); M.controler([y2], {}, vus); ok("ÉTEINT" in dits[1] and len(dits) == 3 and "sortirait sur" in dits[2], "… et redit 15 min avant le départ, avec la carte son qui servirait"); BG = None; dits.clear(); M.controler([y], {}, set()); ok("Ouvre Bingo Disco" in dits[0], "Bingo Disco fermé : dit aussi")
     ok(M.controler([Y(3600, apres="")], {}, set()) is None and len(dits) == 1, "moment sans suite prévue : rien à contrôler")
     # la vraie boucle, du plafond au relais
     M.dit = print; raz(); BG = b = FauxBingo(); F = f = Faux(joue=())
