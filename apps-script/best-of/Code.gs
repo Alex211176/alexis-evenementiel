@@ -137,7 +137,7 @@ function handle_(req) {
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, fin: (evtGet_(album) || {}).to || '', faces: true, roles: rolesFiche_(album), defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album, req.ip) : null, ia: iaPub_(album), plus: pbpPub_(album), fond: pbOn_(album) && appFond_(album, req.ip) ? 1 : 0, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, fin: (evtGet_(album) || {}).to || '', faces: true, roles: rolesFiche_(album), defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album, req.ip) : null, ia: iaPub_(album), plus: pbpPub_(album), fond: pbOn_(album) && (pbpConf_(album).fond || appFond_(album, req.ip)) ? 1 : 0, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'pbtir') return pbpTirage_(album, String(req.id || ''));   // 🎁 un ticket par photo du photobooth
@@ -449,10 +449,10 @@ function handle_(req) {
       case 'tirbord':
         if (role !== 'admin') return { ok: false, error: 'admin' };
         return tirAdmin_(album, req);
-      case 'pbpget':    // 🎨 🔁 🎁 options en plus du photobooth : filtres, boucles animées, tirage au sort (Alexis seul)
+      case 'pbpget':    // 🎨 🔁 🎁 options en plus du photobooth : filtres, boucles animées, tirage au sort (Alexis ; les clients : filtres et fonds)
       case 'pbpset':
       case 'pbpremis':
-        if (role !== 'admin') return { ok: false, error: 'admin' };
+        if (role !== 'admin') return req.action === 'pbpremis' ? { ok: false, error: 'admin' } : pbpClient_(album, req.action === 'pbpset' ? req.set || {} : null);
         if (req.action === 'pbpset') return pbpSet_(album, req.set || {});
         if (req.action === 'pbpremis') return pbpRemis_(album, String(req.code || ''), req.on !== false);
         return pbpEtat_(album);
@@ -3677,15 +3677,21 @@ function iaImage_(consigne, b64, mime, ratio) {
   return im ? { ok: true, data: im.data, mime: im.mime_type || 'image/jpeg' } : { ok: false, genre: 'contenu', error: "l'IA n'a pas rendu d'image" };
 }
 /* 📸 options du photobooth. QR personnel et AirDrop ouverts par défaut, le reste fermé (advr : AirDrop aussi sur le photobooth verrouillé) :
-   pbp_<album> = { qr, airdrop, advr, filtres, boucle, tirage, ch (une photo sur ch gagne), lots: [{ n: nom, q: nombre }] }
+   pbp_<album> = { qr, airdrop, advr, filtres, fond (tous les appareils de la soirée), boucle, tirage, ch (une photo sur ch gagne), lots: [{ n: nom, q: nombre }] }
    pbg_<album> = lots gagnés [{ c: code, l: lot, id: photo, le, ok: 1 si remis }], 60 au plus (une propriété tient 9 Ko) */
 const PBP_MAX = 60;
 function pbpLis_(k, d) { try { return JSON.parse(props_().getProperty(k) || '') || d; } catch (e) { return d; } }
-function pbpConf_(album) { return Object.assign({ qr: true, airdrop: true, advr: false, filtres: false, boucle: false, tirage: false, ch: 10, lots: [] }, pbpLis_('pbp_' + album, {})); }
+function pbpConf_(album) { return Object.assign({ qr: true, airdrop: true, advr: false, filtres: false, fond: false, boucle: false, tirage: false, ch: 10, lots: [] }, pbpLis_('pbp_' + album, {})); }
 function pbpPub_(album) { const c = pbpConf_(album); return { qr: c.qr, airdrop: c.airdrop, advr: c.advr, filtres: c.filtres, boucle: c.boucle, tirage: c.tirage && c.lots.length > 0 }; }   // les lots et les chances ne partent jamais chez les invités
 function pbpEtat_(album) { return { ok: true, conf: pbpConf_(album), gagnes: pbpLis_('pbg_' + album, []) }; }
+/* les clients règlent les filtres et les fonds de leur photobooth, rien d'autre ; s = null : lecture seule */
+function pbpClient_(album, s) {
+  const d = s && espData_(album); if (d && espVerrou_(d)) return { ok: false, error: 'verrou' };
+  const o = {}; if (s) ['filtres', 'fond'].forEach(k => { if (k in s) o[k] = s[k]; });
+  const c = (s ? pbpSet_(album, o) : pbpEtat_(album)).conf; return { ok: true, conf: { filtres: c.filtres, fond: c.fond } };
+}
 function pbpSet_(album, s) {
-  const c = pbpConf_(album); ['qr', 'airdrop', 'advr', 'filtres', 'boucle', 'tirage'].forEach(k => { if (k in s) c[k] = s[k] === true; });
+  const c = pbpConf_(album); ['qr', 'airdrop', 'advr', 'filtres', 'fond', 'boucle', 'tirage'].forEach(k => { if (k in s) c[k] = s[k] === true; });
   if ('ch' in s) c.ch = Math.max(1, Math.min(200, Math.floor(+s.ch || 10)));
   if (Array.isArray(s.lots)) c.lots = s.lots.slice(0, 12).map(x => ({ n: String((x || {}).n || '').replace(/\s+/g, ' ').trim().slice(0, 60), q: Math.max(1, Math.min(PBP_MAX, Math.floor(+(x || {}).q || 1))) })).filter(x => x.n);
   props_().setProperty('pbp_' + album, JSON.stringify(c)); return pbpEtat_(album);
