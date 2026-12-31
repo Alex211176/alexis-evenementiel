@@ -1,6 +1,7 @@
 /* ⏰ Musique programmée d'un moment (Alexis seul) : le morceau part tout seul, calé pour qu'un instant précis tombe à l'heure du moment.
    m.pg = { on, r, s, avec } : r = instant du morceau (en secondes depuis le début du fichier) qui doit tomber à l'heure du moment ;
    s = instant du morceau où l'autre platine baisse (facultatif : son qui commence plus tard, ex. décompte muet ; vide = dès le départ) ;
+   fin = point de sortie (facultatif) : à cet instant du morceau, le titre suivant s'enchaîne ; vide = jusqu'au bout ;
    avec = "vdj" (VirtualDJ) ou "mac" (le Mac le joue lui-même) ;
    rv = true : suit la révélation photos en direct (décalée, en pause ou lancée au bouton) ;
    mode = "pile" (instant r calé sur l'heure) ou "auto" (l'Automix enchaîne le morceau à cette heure, depuis son point de départ : ni r, ni s) ; absent = "pile" si heure fixe ou r réglé, sinon "auto" ;
@@ -22,15 +23,18 @@ window.PROGMUS = (() => {
   const etat = (m, n) => { const x = morceau(m), p = m.pg || {}, d = x ? +x.d || 0 : 0;
     if(n == null) return { ok: false, msg: p.rv ? "Règle l'heure de la révélation photos. Au bouton, le morceau partira avec elle." : "Donne une heure à ce moment." };
     if(!x) return { ok: false, msg: (m.t || []).length ? "Ce morceau ne peut pas partir tout seul (Deezer, YouTube ou texte). Choisis-le dans ta discothèque ou joins le fichier." : "Ajoute le morceau : « ＋ Morceau », dans ta discothèque ou en joignant un fichier." };
-    if(auto(m)) return { ok: true, depart: Math.floor(n) * 60, msg: "✓ Vers " + hm(n) + ", l'Automix enchaîne ce morceau" + (d ? " à partir de " + txt(d) : " depuis le début") + ", puis continue." };
+    const f = p.fin, hors = f != null && (f <= (auto(m) || p.r == null ? d : p.r) + 1 || (x.dur && f >= x.dur)), so = f != null ? " Sortie à " + txt(f) + "." : "";
+    if(auto(m) && hors) return { ok: false, msg: "Le point de sortie doit être après le départ et avant la fin du morceau." };
+    if(auto(m)) return { ok: true, depart: Math.floor(n) * 60, msg: "✓ Vers " + hm(n) + ", l'Automix enchaîne ce morceau" + (d ? " à partir de " + txt(d) : " depuis le début") + ", puis continue." + so };
     if(p.r == null) return { ok: false, msg: "Indique l'instant du morceau qui doit tomber à " + hm(n) + "." };
     if(p.r < d) return { ok: false, msg: "Cet instant est avant le point de départ du morceau (" + txt(d) + ")." };
     if(x.dur && p.r > x.dur) return { ok: false, msg: "Cet instant est après la fin du morceau (" + txt(x.dur) + ")." };
     if(p.s != null && (p.avec || "vdj") === "vdj"){ if(p.s < d || (x.dur && p.s > x.dur)) return { ok: false, msg: "L'instant où l'autre platine baisse est en dehors du morceau." }; }
+    if(hors) return { ok: false, msg: "Le point de sortie doit être après " + txt(p.r) + " et avant la fin du morceau." };
     const bas = p.s != null && (p.avec || "vdj") === "vdj" ? " L'autre platine baisse à " + horloge(Math.floor(n) * 60 - (p.r - p.s)) + "." : "";
-    return { ok: true, depart: Math.floor(n) * 60 - (p.r - d), msg: "✓ Départ à " + horloge(Math.floor(n) * 60 - (p.r - d)) + (d ? ", à " + txt(d) + " du morceau" : ", depuis le début") + ". À " + hm(n) + " pile : " + txt(p.r) + "." + bas }; };
+    return { ok: true, depart: Math.floor(n) * 60 - (p.r - d), msg: "✓ Départ à " + horloge(Math.floor(n) * 60 - (p.r - d)) + (d ? ", à " + txt(d) + " du morceau" : ", depuis le début") + ". À " + hm(n) + " pile : " + txt(p.r) + "." + bas + (f != null ? " Sortie à " + horloge(Math.floor(n) * 60 + f - p.r) + " (" + txt(f) + ")." : "") }; };
   const css = () => { if(document.getElementById("pgcss")) return; const s = document.createElement("style"); s.id = "pgcss";
-    s.textContent = `.pg{margin:12px 0 0;padding:12px}.pg .chip{min-height:40px}.pg input[data-pgr],.pg input[data-pgs]{width:110px;min-height:44px;font-size:18px;text-align:center}.pg .btn{min-height:42px}.pg .pgm{display:block;margin-top:10px;font-size:15px}.pg .pgm.non{color:var(--warn)}.pg .pgl{display:block;margin:12px 0 6px;font-size:15px}.pg small{color:var(--soft);font-size:13px;display:block;margin-top:8px}`; document.head.appendChild(s); };
+    s.textContent = `.pg{margin:12px 0 0;padding:12px}.pg .chip{min-height:40px}.pg input[data-pgr],.pg input[data-pgs],.pg input[data-pgf]{width:110px;min-height:44px;font-size:18px;text-align:center}.pg .btn{min-height:42px}.pg .pgm{display:block;margin-top:10px;font-size:15px}.pg .pgm.non{color:var(--warn)}.pg .pgl{display:block;margin:12px 0 6px;font-size:15px}.pg small{color:var(--soft);font-size:13px;display:block;margin-top:8px}`; document.head.appendChild(s); };
   const IA = [["", "Ne rien changer"], ["integre", "S'arrête, puis reprend"], ["vdj", "Continue dans VirtualDJ"]], apres = (p, m) => { const a = (p.ia || {}).apres || (m && window.PHASES && PHASES.fixe(m) ? "integre" : ""); return a === "vdj" && (p.avec || "vdj") !== "vdj" ? "" : a; };
   const poseIa = (p, k, v) => { p.ia = Object.assign({}, p.ia); if(v) p.ia[k] = v; else delete p.ia[k]; if(!Object.keys(p.ia).length) delete p.ia; };
   const html = (E, m, key, n) => { css(); const p = m.pg || {}, x = morceau(m), s = etat(m, n);
@@ -44,6 +48,8 @@ window.PROGMUS = (() => {
         <div class="row" style="gap:6px;flex-wrap:wrap"><input id="pgs-${key}" data-pgs inputmode="text" autocomplete="off" placeholder="départ" value="${p.s == null ? "" : txt(p.s)}"><button class="btn sm" data-pgj>📍 C'est ici</button></div><small>Vide : dès le départ. À remplir si le son commence plus tard.</small></div>
         <span class="pgl">Jouer avec</span><div class="chips">${[["vdj", "VirtualDJ"], ["mac", "Le Mac directement"]].map(([k, l]) => `<label class="chip${(p.avec || "vdj") === k ? " on" : ""}"><input type="radio" name="pga-${key}" data-pga value="${k}"${(p.avec || "vdj") === k ? " checked" : ""}>${l}</label>`).join("")}</div>
         <span class="pgl">AutoMix IA après le départ</span><div class="chips">${IA.filter(([k]) => k || !(window.PHASES && PHASES.fixe(m))).map(([k, l]) => `<label class="chip${apres(p, m) === k ? " on" : ""}"${k === "vdj" && (p.avec || "vdj") !== "vdj" ? " hidden" : ""}><input type="radio" name="pgx-${key}" data-pgx value="${k}"${apres(p, m) === k ? " checked" : ""}>${l}</label>`).join("")}</div>`}
+        <label class="pgl" for="pgf-${key}">Point de sortie : le titre suivant s'enchaîne ici</label>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><input id="pgf-${key}" data-pgf inputmode="text" autocomplete="off" placeholder="la fin" value="${p.fin == null ? "" : txt(p.fin)}"><button class="btn sm" data-pge>▶ Écouter</button><button class="btn sm" data-pgk>📍 C'est ici</button></div><small>Vide : le morceau va jusqu'au bout.</small>
         <div class="chips" style="margin-top:8px"><label class="chip${(p.ia || {}).max4 ? " on" : ""}"><input type="checkbox" data-pg4${(p.ia || {}).max4 ? " checked" : ""}>Garder les 5★ pour après</label></div>
         ${m.lien === "revel" ? `<div class="chips" style="margin-top:8px"><label class="chip${p.rv ? " on" : ""}"><input type="checkbox" data-pgv${p.rv ? " checked" : ""}>Suivre la révélation photos</label></div><small>Même si tu la décales ou la lances au bouton.</small>` : ""}` : ""}
         <span class="pgm${s.ok ? "" : " non"}" role="status">${E.esc(s.msg)}</span>
@@ -65,6 +71,7 @@ window.PROGMUS = (() => {
     const maj = c => { const s = etat(c.m, o.heure(c.m)), t = c.z.querySelector(".pgm"); if(t){ t.textContent = s.msg; t.classList.toggle("non", !s.ok); } };
     const poser = (c, r, champ) => { if(r == null) delete c.p.r; else c.p.r = Math.max(0, arr(r)); if(champ){ const i = c.z.querySelector("[data-pgr]"); i.value = r == null ? "" : txt(c.p.r); } o.save(c.m, "repère " + (r == null ? "vidé" : txt(c.p.r))); maj(c); };
     const poserS = (c, v) => { if(v == null) delete c.p.s; else c.p.s = Math.max(0, arr(v)); c.z.querySelector("[data-pgs]").value = v == null ? "" : txt(c.p.s); o.save(c.m, "autre platine baissée " + (v == null ? "dès le départ" : "à " + txt(c.p.s))); maj(c); };
+    const poserF = (c, v) => { if(v == null) delete c.p.fin; else c.p.fin = Math.max(0, arr(v)); c.z.querySelector("[data-pgf]").value = v == null ? "" : txt(c.p.fin); o.save(c.m, "point de sortie " + (v == null ? "vidé" : txt(c.p.fin))); maj(c); };
     return {
       change: e => { const t = e.target; if(!t.closest || !t.closest("[data-pg]")) return false; const c = de(e); if(!c) return true;
         if(t.dataset.iaon != null){ c.m.ia = Object.assign({}, c.m.ia); if(t.checked) c.m.ia.on = true; else delete c.m.ia.on; o.save(c.m, t.checked ? "AutoMix IA changé à cette heure" : "AutoMix IA inchangé"); o.redessine(); }
@@ -79,12 +86,15 @@ window.PROGMUS = (() => {
         else if(t.dataset.pg4 != null){ poseIa(c.p, "max4", t.checked); o.save(c.m, t.checked ? "5★ gardés pour après" : "5★ permis avant"); o.redessine(); }
         else if(t.dataset.pgv != null){ if(t.checked) c.p.rv = true; else delete c.p.rv; o.save(c.m, t.checked ? "suit la révélation" : "à l'heure du moment"); o.redessine(); }
         else if(t.dataset.pgs != null){ const v = lire(t.value); if(Number.isNaN(v)){ E.toast("Format attendu : 4:09 ou 4:09,5"); t.value = c.p.s == null ? "" : txt(c.p.s); } else poserS(c, v); }
+        else if(t.dataset.pgf != null){ const v = lire(t.value); if(Number.isNaN(v)){ E.toast("Format attendu : 3:20 ou 3:20,5"); t.value = c.p.fin == null ? "" : txt(c.p.fin); } else poserF(c, v); }
         else if(t.dataset.pgr != null){ const r = lire(t.value); if(Number.isNaN(r)){ E.toast("Format attendu : 1:23 ou 1:23,5"); t.value = c.p.r == null ? "" : txt(c.p.r); } else poser(c, r, true); }
         return true; },
       click: e => { if(!e.target.closest("[data-pg]")) return false; const b = e.target.closest("button"); if(!b) return true; const c = de(e); if(!c) return true;
         if(b.dataset.pgn) poser(c, (c.p.r || 0) + +b.dataset.pgn, true);
         else if(b.dataset.pgp != null){ const x = morceau(c.m); o.jouer(Object.assign({}, x, { d: c.p.r == null ? +x.d || 0 : Math.max(0, c.p.r - 5) }), c.key); }
         else if(b.dataset.pgi != null){ const a = o.audio(c.key); if(a == null) E.toast("Touche d'abord ▶ Écouter, puis 📍 au bon instant"); else { poser(c, a, true); E.toast("📍 " + txt(c.p.r)); } }
+        else if(b.dataset.pge != null){ const x = morceau(c.m); o.jouer(Object.assign({}, x, { d: c.p.fin != null ? Math.max(0, c.p.fin - 5) : c.p.r != null && !auto(c.m) ? c.p.r : +x.d || 0 }), c.key); }
+        else if(b.dataset.pgk != null){ const a = o.audio(c.key); if(a == null) E.toast("Touche d'abord ▶ Écouter, puis 📍 au bon instant"); else { poserF(c, a); E.toast("📍 " + txt(c.p.fin)); } }
         else if(b.dataset.pgj != null){ const a = o.audio(c.key); if(a == null) E.toast("Touche d'abord ▶ Écouter, puis 📍 au bon instant"); else { poserS(c, a); E.toast("📍 " + txt(c.p.s)); } }
         return true; } }; };
   return { html: (E, m, key, n) => html(E, m, key, n) + ecran(E, m, key, n) + regie(E, m, key, n), brancher, etat, heure, morceau, lire, txt, horloge };

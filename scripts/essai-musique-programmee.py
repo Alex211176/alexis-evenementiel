@@ -7,7 +7,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus", "repet", "choix", "bascule", "auto")
+PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus", "repet", "choix", "bascule", "auto", "dans", "sortie")
 if len(sys.argv) < 2:   # chaque partie a son dossier et ses faux serveurs : elles tournent ensemble
     P = [(n, subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in PARTIES]; faux = 0
     for n, p in P:
@@ -80,16 +80,30 @@ F = Faux(); ESP = {}; UNE, N = threading.Lock(), [0, 0]
 class FauxBingo:
     """Lecteur intégré + AutoMix IA : mêmes routes et mêmes messages que Bingo Disco."""
     def __init__(self, joue=True, actif=True, ia=True):
-        self.joue, self.vol, self.actif, self.source, self.mode, self.ok_ia, self.log, self.sid = joue, 80, actif, "bingo", "platines", ia, [], 0; self.sans = ["no:1", "salsa"]; self.titre, self.reste = "A", 100.0; self.prog, self.recu, self.evts = {"main": False, "retard": 0, "departs": [], "lancer": None}, [], ["Danse Forte"]
+        self.joue, self.vol, self.actif, self.source, self.mode, self.ok_ia, self.log, self.sid = joue, 80, actif, "bingo", "platines", ia, [], 0; self.sans = ["no:1", "salsa"]; self.titre, self.reste = "A", 100.0; self.prog, self.recu, self.evts = {"main": False, "retard": 0, "departs": [], "lancer": None}, [], ["Danse Forte"]; self.automix, self.cours, self.apres, self.cue, self.posts, self.delai, self.liste, self.muet = False, ["/Musique/en cours.mp3", 0.0, time.time(), 200.0], None, 0, [], .45, ["/Musique/en cours.mp3"], False
+
+    def place(self):   # relue deux fois par seconde seulement, comme le vrai
+        return self.cours[1] + (int(time.time() / .5) * .5 - self.cours[2] if self.joue else 0)
+
+    def annonce(self):
+        t = self.place(); return "42" + json.dumps(["update_status", {"app_mode": "automix" if self.automix else "bingo", "is_playing": self.joue, "automix_mode": "fade_tight", "automix_duration": 1, "current_file_path": self.cours[0], "next_rel_path": (self.apres or "").rsplit("/", 1)[-1],
+            "next_song": "", "time_ms": int(t * 1000), "length_ms": 200000, "remaining_time": self.cours[3] - t}])
+
+    def enchaine(self):
+        if self.muet: return
+        f, cue, t = self.apres or "/Musique/autre.mp3", self.cue, time.time() + self.delai; self.apres, self.cue = None, 0; self.sorties = getattr(self, "sorties", []) + [(time.time(), self.cours[1] + time.time() - self.cours[2])]
+        def fait(): self.cours = [f, cue / 1000, t, 200.0]; self.titre += "+"; self.log.append(("next",))
+        threading.Timer(1, fait).start()
 
     def get(self, p):
         if p.startswith("/socket.io/"):
-            if "sid=" in p: return '40{"sid":"b"}'
+            if "sid=" in p: time.sleep(.1); return '40{"sid":"b"}\x1e2\x1e' + self.annonce()
             self.sid += 1; return '0{"sid":"a%d","upgrades":[]}' % self.sid
         if p.endswith("/programme"): return json.dumps(dict(self.prog, ok=True)) if self.prog else None
+        if p.endswith("/automix/list"): return json.dumps({"ok": True, "paths": self.liste})
         if p.endswith("/evenements"): return json.dumps({"ok": True, "evenements": [{"nom": n} for n in self.evts]})
-        if p == "/api/state": return json.dumps({"is_playing": self.joue, "current_song": self.titre, "remaining_time": self.reste})
-        if p.endswith("/liste"): return json.dumps({"ok": True, "vdj_mode": "automix"})
+        if p == "/api/state": return json.dumps({"is_playing": self.joue, "current_song": self.titre, "remaining_time": self.cours[3] - self.place() if self.automix else self.reste})
+        if p.endswith("/liste"): return json.dumps({"ok": True, "vdj_mode": "automix", "items": [{"path": "/Musique/proposé.mp3"}]})
         return json.dumps({"ok": True, "actif": self.actif, "source": self.source, "reglages": {"sans": self.sans}})
 
     def post(self, p, b):
@@ -97,10 +111,16 @@ class FauxBingo:
             if b.startswith("42"):
                 n, d = json.loads(b[2:])
                 if n == "admin_set_volume": self.vol = d["volume"]; self.log.append(("vol", d["volume"], self.joue))
+                elif d == {"cmd": "next"} and self.automix: self.enchaine()
+                elif n == "admin_set_next_start_cue": self.cue = d["ms"]
+                elif n == "admin_seek_to": self.cours[1:3] = [d["ts"], time.time()]; self.log.append(("saut",))
                 elif d == {"cmd": "next"}: self.joue, self.titre = True, self.titre + "+"; self.log.append(("next",))
                 elif d == {"cmd": "play_pause"}: self.joue = not self.joue; self.log.append(("lecture" if self.joue else "pause",))
             return "ok"
         d = json.loads(b)
+        if p.endswith("/play_next"):
+            self.posts.append(d["path"]); self.liste.append(d["path"]); threading.Timer(.8, lambda: setattr(self, "apres", d["path"])).start(); return json.dumps({"ok": True, "title": "T"})
+        if p.endswith("/automix/remove"): self.liste.remove(d["path"]); return '{"ok": true}'
         if not self.ok_ia: return json.dumps({"ok": False, "error": "panne"})
         if p.endswith("/programme"):
             if not self.prog: return None
@@ -134,7 +154,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         b = self.rfile.read(int(self.headers["Content-Length"])).decode(); c = 200
-        if self.path.startswith(("/socket.io/", "/api/automix-ia/")): r = BG.post(self.path, b) if BG else ""; return self.rendre(r or "", 503 if not BG else 404 if r is None else 200)
+        if self.path.startswith(("/socket.io/", "/api/automix-ia/", "/api/biblio/", "/api/automix/")): r = BG.post(self.path, b) if BG else ""; return self.rendre(r or "", 503 if not BG else 404 if r is None else 200)
         if self.path in ("/execute", "/query"):
             seul = UNE.acquire(blocking=False)   # le vrai VirtualDJ refuse (400) une question posée pendant une autre
             N[0] += 1; time.sleep(.002)
@@ -269,7 +289,7 @@ if PARTIE == "relais":
     n = len(b.log); M.reprendre(C, [X]); M.Relais(M.VDJ(P, "secret"), X, MP3, "vdj").demarrer(); time.sleep(.5); ok(len(b.log) == n and not M.EN_RELAIS, "programme rouvert ensuite : rien n'est refait")
 
     f, b = Faux(joue=()), FauxBingo(); f.liste = 0; X, k = scene(f, b); attends(lambda: M.heure() > X["T"] + 5); va(f, k, 8); time.sleep(3); ok(not f.auto and not b.joue, "aucun titre prêt : AutoMix pas lancé dans le vide")
-    ok(attends(lambda: b.joue) and f.pos(f.D[k]) < 200.3 and b.vol == 80 and fini() and b.source == "bingo", "aucun titre prêt : Bingo Disco reprend avant la fin, sans silence, au bon volume")
+    ok(attends(lambda: b.joue) and f.pos(f.D[k]) < 200.3 and fini() and b.vol == 80 and b.source == "bingo", "aucun titre prêt : Bingo Disco reprend avant la fin, sans silence, au bon volume")
 
 if PARTIE == "relais2":
     f, b = Faux(joue=()), FauxBingo(); X, k = scene(f, b); attends(lambda: b.source == "virtualdj"); M.Relais.actif = "x"; fini(); n = pauses(b); M.reprendre(C, [X]); time.sleep(1); ok(M.EN_RELAIS and pauses(b) == n and not b.joue, "programme rouvert après minuit : reprend le relais sans rebasculer Bingo Disco")
@@ -289,7 +309,7 @@ if PARTIE == "secours":
     f, b = Faux(joue=()), None; X, k = scene(f, b); ok(fini() and f.D[k]["t"], "Bingo Disco fermé : le morceau part quand même")
 if PARTIE == "secours2":
     OSA.write_text(OSA.read_text().replace("sleep 1", "sleep 7"))   # le Mac joue 7 s
-    f, b = Faux(joue=()), FauxBingo(); f.muet = True; scene(f, b); ok(attends(lambda: not b.joue), "VirtualDJ muet : le Mac joue, Bingo Disco baisse et se met en pause"); ok(attends(lambda: b.joue) and b.vol == 80 and fini() and b.source == "bingo", "… et reprend à la fin du morceau")
+    f, b = Faux(joue=()), FauxBingo(); f.muet = True; scene(f, b); ok(attends(lambda: not b.joue), "VirtualDJ muet : le Mac joue, Bingo Disco baisse et se met en pause"); ok(attends(lambda: b.joue) and fini() and b.vol == 80 and b.source == "bingo", "… et reprend à la fin du morceau")
     f, b = Faux(joue=()), FauxBingo(); scene(f, b, suite="integre", avec="mac"); ok(attends(lambda: not b.joue) and not f.log, "« Le Mac » + Bingo Disco reprend : pause au départ, VirtualDJ pas touché")
     M.Relais.actif = "x"; fini(); b_ = M.lire_json(M.RELAIS, {}); ok(M.Relais(None, {"cle": "A|ia", "T": float(b_["cle"].split("|")[2])}, "", "integre").confirme() in (True, False), "relais du Mac relu après réouverture")
     f, b = Faux(joue=()), FauxBingo(); scene(f, b, suite="integre", avec="mac", cle="A|n2"); attends(lambda: not b.joue); ok(attends(lambda: b.joue) and b.vol == 80 and fini(), "… puis reprise à son volume")
@@ -370,7 +390,7 @@ if PARTIE == "extrait":
     F = f = Faux(joue=()); BG = b = FauxBingo(); m_ = mo("gateau", 3600); R, S_ = lien_de([m_], extraits=[dict(mo("gateau", 0), T=None, libre=True, d=20.0, r=20.0)]); tourne(R); attends(lambda: b.recu); t = time.time()
     b.prog["lancer"] = {"cle": "A|gateau", "le": time.time(), "stop": False}; ok(attends(lambda: parti(f)) and time.time() - t < 6, f"▶ : l'extrait part en {time.time() - t:.0f} s"); k = parti(f); ok(abs(f.pos(f.D[k]) - 20) < 1.5, f"… depuis son point de départ ({f.pos(f.D[k]):.1f} s)")
     ok(attends(lambda: not b.joue) and attends(lambda: b.recu[-1]["en_jeu"]), "Bingo Disco se tait, ■ s'affiche"); time.sleep(1.5); b.prog["lancer"] = {"cle": "A|gateau", "le": time.time(), "stop": True}
-    ok(attends(lambda: b.joue, 6) and not f.D[k]["t"] and b.vol == 80 and fini(), "■ : le morceau baisse, Bingo Disco reprend"); ok(M.cle_de(S_.effectif(m_)) in M.lire_json(M.JOURNAL, {}), "lancé au doigt : il ne repartira pas tout seul à son heure")
+    ok(attends(lambda: b.joue, 6) and not f.D[k]["t"] and fini() and b.vol == 80, "■ : le morceau baisse, Bingo Disco reprend"); ok(M.cle_de(S_.effectif(m_)) in M.lire_json(M.JOURNAL, {}), "lancé au doigt : il ne repartira pas tout seul à son heure")
 if PARTIE == "attente":
     F = f = Faux(joue=()); BG = b = FauxBingo(); b.source = "virtualdj"; R, S_ = lien_de([mo("Minuit", 7, True), mo("Mobile", 10)]); D_ = []; dit_ = M.dit; M.dit = lambda z: (D_.append(z), dit_(z)); tourne(R)
     ok(attends(lambda: parti(f)) and attends(lambda: any("attend la fin" in z for z in D_), 15), "l'heure fixe est prioritaire, le mobile attend"); k = parti(f); n = sum("load" in z for z in f.log); time.sleep(4); ok(sum("load" in z for z in f.log) == n, "… il ne coupe pas le morceau")
@@ -413,6 +433,30 @@ if PARTIE == "choix":
     ok(attends(lambda: f.auto), "AutoMix de VirtualDJ remis en route avant la fin"); f.D[1].update(f="/suivant.mp3", pos=0.0, t=time.time()); time.sleep(1.5); stop(f, 2); ok(fini() and not b.joue and b.source == "virtualdj" and not any(z[0] in ("mode", "source") for z in b.log), "Bingo Disco ne repart pas, le bouton n'a pas bougé")
     b = FauxBingo(joue=False); b.source, b.actif = "virtualdj", False; f = Faux(joue=(1,)); f.auto = True; X, k = scene(f, b, suite="integre", cle="A|c2"); time.sleep(6); va(f, 2, 20); ok(attends(lambda: f.auto), "AutoMix IA éteint : l'AutoMix de VirtualDJ, qui tournait, est quand même remis"); f.D[1].update(f="/suivant.mp3", pos=0.0, t=time.time()); time.sleep(1.5); stop(f, 2); fini()
     b = FauxBingo(); b.source = "virtualdj"; f = Faux(joue=()); X, k = scene(f, b, suite="integre", cle="A|c3"); ok(attends(lambda: not b.joue), "Bingo Disco jouait encore : il se tait"); b.source = "bingo"; ok(attends(lambda: M.lire_json(M.RELAIS, {}).get("suite") == "integre") or M.lire_json(M.RELAIS, {}).get("ia"), "rebasculé pendant le morceau"); f.liste = 0; va(f, k, 2); ok(fini() and b.joue, "aucun titre prêt dans VirtualDJ : Bingo Disco reprend, jamais de silence")
+if PARTIE == "dans":
+    def dans_(b, X, encore=None):
+        global BG, F
+        F, BG = Faux(joue=()), b; b.automix = True; M.DansBingo.AVANT, M.DansBingo.POSER = 11, 9; return M.executer(C, X, encore)
+    vrai_ = lambda b: b.cours[1] + time.time() - b.cours[2]; ecart_ = lambda b, X: vrai_(b) - M.position(X, M.heure())
+    b = FauxBingo(); X = mo("a", 40, True, r=30.0, d=2.0, fin=45.0); p = dans_(b, X); ok(p is None and "minuit" in b.cours[0] and not F.log and b.joue, "« Bingo Disco » choisi : le morceau passe dans son Automix, ni Mac ni VirtualDJ")
+    ok(abs(ecart_(b, X)) < .35, f"départ à l'heure, à 0:02 (écart {ecart_(b, X) * 1000:+.0f} ms avant apprentissage)"); R, S_ = lien_de(); ok("sortie à 0:45" in S_.paquet()["en_jeu"]["titre"], "affiché dans la régie, avec sa sortie")
+    ok(attends(lambda: M.DansBingo.MEMO.exists(), 9), "délai mesuré"); v = json.loads(M.DansBingo.MEMO.read_text())["delai"]; ok(abs(v - .45) < .07, f"délai appris : {v} s pour 0,45 s vrai")
+    while vrai_(b) < 41: time.sleep(.1)
+    ok("minuit" in b.cours[0], "avant la sortie, le morceau joue toujours"); ok(attends(lambda: "autre" in b.cours[0], 8) and abs(b.sorties[-1][1] + .45 - 45) < .15, f"point de sortie : suivant enchaîné à {b.sorties[-1][1] + .45:.2f} s"); ok(fini() and b.liste == ["/Musique/en cours.mp3"], "suivi terminé, liste Automix rendue comme avant")
+    b = FauxBingo(); X = mo("b", 20, True, r=8.0); dans_(b, X); time.sleep(1); ok(abs(ecart_(b, X)) < .08, f"essai suivant, délai connu : {ecart_(b, X) * 1000:+.0f} ms"); next(iter(M.EN_COURS.values())).stop = True; ok(attends(lambda: "autre" in b.cours[0], 12) and fini(), "■ : titre suivant")
+    b = FauxBingo(); b.cours[3] = 12.0; X = mo("c", 15, True, r=1.0); dans_(b, X); ok(len(b.sorties) == 2 and "minuit" in b.cours[0], "titre en cours trop court : le suivant passe avant, le morceau part à l'heure"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
+    b = FauxBingo(); b.automix = True; X = mo("d", 5, auto=True, d=20.0, r=20.0); dans_(b, X); ok(vrai_(b) > 20 and "minuit" in b.cours[0], "« enchaîné par l'Automix » : au point de départ"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
+if PARTIE == "sortie":
+    M.DansBingo.AVANT, M.DansBingo.POSER = 11, 9
+    b = FauxBingo(); b.automix = b.muet = True; F, BG = Faux(joue=()), b; OSA.write_text(OSA.read_text().replace("sleep 1", "sleep 9")); p = M.executer(C, mo("a", 16, True, r=1.0)); ok(p and attends(lambda: not b.joue), "Bingo Disco n'enchaîne pas : le Mac joue le morceau"); b.muet = False; ok(b.posts[-1] == "/Musique/proposé.mp3", "le morceau ne reste pas en titre suivant"); ok(fini() and b.joue, "… puis Bingo Disco reprend")
+    n = [0]
+    def non(): n[0] += 1; return "annulé" if n[0] > 40 else ""
+    b = FauxBingo(); b.automix = True; BG = b
+    try: M.executer(C, mo("b", 16, True), non); ok(False, "annulé")
+    except M.Change: ok(b.posts[-1] == "/Musique/proposé.mp3" and "minuit" not in b.cours[0], "annulé : rien n'est parti, titre suivant rendu")
+    b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; f.suivant = "/apres.mp3"; BG, F = b, f; X = mo("c", 7, True, fin=14.0); M.executer(C, X); k = parti(f); ok(k and attends(lambda: "automix_skip" in f.log, 25) and 13 < f.pos(f.D[k]) < 15.5, f"VirtualDJ : à la sortie, l'Automix enchaîne ({f.pos(f.D[k]):.1f} s)"); fini()
+    b = FauxBingo(); f = Faux(joue=()); BG, F = b, f; b.source = "bingo"; X = mo("d", 5, False, fin=9.0); M.executer(C, X); k = parti(f); ok(k and attends(lambda: b.joue and not f.D[k]["t"], 25), "VirtualDJ sans Automix : à la sortie, Bingo Disco reprend"); fini()
+    g = lambda **pg: M.programmes("A", ev(moment(pg=dict({"on": True, "r": 83.5}, **pg))))[0]["fin"]; ok([g(), g(fin=180), g(fin=60), g(fin="x")] == [0, 180, 0, 0], "sortie lue dans la fiche ; avant minuit, ignorée")
 if PARTIE == "repet":
     M.appel_ = M.appel; ESP.clear(); ESP.update({"fiche": {"date": datetime.now(M.PARIS).date().isoformat(), "titre": "R"}, "rep": {}, "jeux": {"musique": {"moments": [moment()]}}}); ESP["jeux"]["musique"]["moments"][0]["pg"]["r"] = 1.0
     RV["vrai"] = RV["t0"] = 1000 * int(M.heure() + 40000); BG = b = FauxBingo(); b.source = "virtualdj"; F = f = Faux(joue=()); vrai = lambda: [x["T"] for x in M.programmes("A", ESP)]; T_ = vrai()
