@@ -23,3 +23,13 @@ Un moment du déroulé peut lancer sa musique tout seul, calée pour qu'un insta
 - L'heure vient d'un serveur de temps, pas seulement de l'horloge du Mac.
 
 Autres options : `python3 musique.py --verifier` (liaison VirtualDJ), `--config` (mots de passe, port). Essais simulés : `scripts/essai-musique-programmee.py`, `scripts/essai-programmer.js`.
+
+## Après le morceau
+Dans l'espace, « AutoMix IA après le départ » :
+- **Ne rien changer** : Bingo Disco et AutoMix IA ne sont pas touchés.
+- **S'arrête, puis reprend** : Bingo Disco baisse et se met en pause au départ, puis reprend à son volume à la fin du morceau.
+- **Continue dans VirtualDJ** : même départ, puis AutoMix IA alimente VirtualDJ. L'AutoMix de VirtualDJ n'est remis en route que 40 s avant la fin du morceau, et seulement s'il a un titre prêt. Sinon Bingo Disco reprend.
+
+**Garder les 5★ pour après** : écartés d'AutoMix IA jusqu'au départ, puis rendus. Si tu les remets à la main avant, ils restent.
+
+Bingo Disco doit être ouvert et AutoMix IA allumé : la fenêtre le vérifie à l'ouverture, puis 15 minutes avant le départ.
