@@ -303,7 +303,7 @@ a{color:var(--acc)}
       $("ouvrir").href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
       $("ti").textContent = P.get("t") || "Écran en direct"; $("app").hidden = false;
       try{ const c = await call({ action: "guestcheck", k }); const H = (c.portrait || {}).hotes || []; $("ptcard").hidden = !H.length;
-        window.PTH = H; ptDraw(); }catch(e){} rvLire(); await lire(); chLire(); imLire(); caLire(); import("./cubes-seuls.js?v=1").then(m => m.lance({ album, pw, appel: call, attente: 30000, pause: 5000, relit: 180000 })).catch(e => console.warn("cubes seuls", e)); setInterval(() => { if(!document.hidden) caLire(); }, 60000); biLire().then(() => { if(location.hash === "#binomes") $("bncard").scrollIntoView(); }); setInterval(() => { if(!document.hidden && (!BI || BI.num)) biLire(); }, 8000); setInterval(() => { if(!document.hidden){ lire(); chLire(); imLire(); } }, 10000); setInterval(() => { if(!document.hidden) rvLire(); }, 5000);
+        window.PTH = H; ptDraw(); }catch(e){} rvLire(); await lire(); chLire(); imLire(); caLire(); import("./cubes-seuls.js?v=2").then(m => m.lance({ album, pw, appel: call, attente: 30000, pause: 5000, relit: 180000 })).catch(e => console.warn("cubes seuls", e)); setInterval(() => { if(!document.hidden) caLire(); }, 60000); biLire().then(() => { if(location.hash === "#binomes") $("bncard").scrollIntoView(); }); setInterval(() => { if(!document.hidden && (!BI || BI.num)) biLire(); }, 8000); setInterval(() => { if(!document.hidden){ lire(); chLire(); imLire(); } }, 10000); setInterval(() => { if(!document.hidden) rvLire(); }, 5000);
     }catch(e){ $("ti").textContent = "Accès impossible (" + e.message + ")."; }
   })();
 })();

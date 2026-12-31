@@ -18,7 +18,8 @@ const photo = i => ({ id: "PHOTO_ESSAI_" + String(i).padStart(3, "0"), name: `Ph
     await p.goto(base + "/vide"); return { p, cx, va: (relit = 0) => p.evaluate(([ALB, relit]) => import("/album/cubes-seuls.js").then(m => m.lance({ album: ALB, pw: "mdp", appel: b => window.service(b), attente: 0, pause: 0, relit })), [ALB, relit]) }; };
   const seuls = () => D["Cubes individuels"] || [];
   try{
-    const n = F.length - 1; for(let i = 0; i < n; i++) D["Photobooth (originaux)"].push(photo(i)); D["Photobooth (originaux)"].push({ id: "PHOTO_ESSAI_990", name: "Photobooth - booth-1798749000000.jpg", createdTime: "2026-12-31T18:00:00Z" });
+    const n = F.length - 1; for(let i = 0; i < n; i++) D["Photobooth (originaux)"].push(photo(i)); D["Photobooth (originaux)"].push({ ...photo(995), name: "Lea - cube-booth-1798745615889.jpg" });   // selfie pris avec la vignette « cube », sans cube
+    D["Photobooth (originaux)"].push({ id: "PHOTO_ESSAI_990", name: "Photobooth - booth-1798749000000.jpg", createdTime: "2026-12-31T18:00:00Z" });
     const a = await page(); panne = 1; await a.va(); assert.equal(seuls().length, n - 1, "une coupure n'arrête pas les autres"); await a.va(); assert.equal(seuls().length, n, "la photo ratée est reprise");
     assert.deepEqual([envois[0].action, envois[0].folderName, envois[0].items.length, envois[1].action, envois[1].ecran, envois[1].visages], ["putfiles", "Cubes individuels", 0, "tabopt", false, false], "retiré de l'écran avant la première image"); assert(envois.every(b => b.pw === "mdp")); assert.equal(D._cubes.length, n);
     seuls().forEach((x, i) => { assert.match(x.name, /^Cube 2026-12-31 \d\dh\d\dm\d\d .{6}\.jpg$/); fs.writeFileSync(path.join(SORTIE, `seul-${String(i).padStart(2, "0")}.jpg`), Buffer.from(x.data, "base64")); }); console.log(`✓ ${n} prises : ${n} images, la photo habituelle est laissée`);
