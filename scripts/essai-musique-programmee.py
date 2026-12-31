@@ -7,7 +7,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus", "repet", "choix", "bascule", "auto", "dans", "sortie")
+PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus", "repet", "choix", "bascule", "auto", "dans", "sortie", "dansvdj", "dansvdj2")
 if len(sys.argv) < 2:   # chaque partie a son dossier et ses faux serveurs : elles tournent ensemble
     P = [(n, subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in PARTIES]; faux = 0
     for n, p in P:
@@ -30,7 +30,7 @@ class Faux:
     """Deux platines qui avancent en temps réel ; chargement après 1,7 s de silence sauté ; départ avec un retard."""
     def __init__(self, retard=.12, joue=(1,)):
         self.D = {k: {"f": "/autre.mp3" if k in joue else "", "pos": 30.0 if k in joue else 0.0, "t": time.time() if k in joue else None, "level": 1.0, "pitch": 1.03} for k in (1, 2, 3, 4)}
-        self.retard, self.xf, self.smart, self.auto, self.log, self.muet, self.liste, self.sourd, self.refus = retard, 0.0, True, False, [], False, 1, False, 0
+        self.retard, self.xf, self.smart, self.auto, self.log, self.muet, self.liste, self.sourd, self.refus = retard, 0.0, True, False, [], False, 1, False, 0; self.nd, self.active, self.fondu, self.cues, self.seule = 2, 1, 1.5, {"8": ["5ms", "Alexis"]}, False
 
     def pos(self, d):
         return d["pos"] + (max(0, time.time() - d["t"]) * d["pitch"] if d["t"] else 0)
@@ -40,7 +40,10 @@ class Faux:
             self.log.append(s)
         for d in self.D.values():   # une platine s'arrête à la fin de son titre
             if d["t"] and self.pos(d) >= 200: d.update(pos=200.0, t=None)
+        if s == "get_decks": return str(self.nd)
         m = re.match(r"deck (\d) (.*)", s)
+        if m and int(m[1]) > self.nd: s = f"deck {self.active} {m[2]}"; m = re.match(r"deck (\d) (.*)", s)   # comme le vrai : la platine active répond
+        if m and ex and (m[2] == "play" or m[2].startswith("load")): self.active = int(m[1])
         if not m:
             v = s.split(" ")
             if v[0] == "crossfader" and len(v) > 1: self.xf = float(v[1][:-1]) / 100
@@ -48,10 +51,13 @@ class Faux:
             elif v[0] == "automix_add_next": self.suivant = s.split('"')[1]; return "off" if self.sourd else "true"
             elif v[0] == "automix_skip":
                 if getattr(self, "suivant", "") and not self.sourd:
-                    a = next(k for k in (1, 2) if self.D[k]["t"]); self.D[3 - a].update(f=self.suivant, pos=2.0, t=time.time(), pitch=1.0); self.suivant = ""
-                    threading.Timer(1.5, lambda: self.D[a].update(pos=self.pos(self.D[a]), t=None)).start()
+                    a = next(k for k in (1, 2) if self.D[k]["t"])
+                    if self.seule: self.D[a].update(f=self.suivant, pos=2.0, t=time.time(), pitch=1.0); self.suivant = ""; return "true"   # le vrai VirtualDJ d'Alexis : l'AutoMix reste sur une platine
+                    self.D[3 - a].update(f=self.suivant, pos=2.0, t=time.time(), pitch=1.0); self.suivant = ""
+                    self.active = 3 - a; threading.Timer(self.fondu, lambda: self.D[a].update(pos=self.pos(self.D[a]), t=None)).start()
             elif v[0] == "file_count": return str(self.liste)
             elif v[0] == "automix":
+                if ex and v[1:] == ["on"] and not self.auto and not self.sourd and PARTIE.startswith("dansvdj") and getattr(self, "suivant", ""): self.auto = True; return self.script("automix_skip", True)   # rallumé : passe au titre de sa liste
                 self.auto = (v[1] == "on" and not self.sourd) if len(v) > 1 else self.auto
                 if ex and self.auto and getattr(self, "demarre", "") and not any(d["t"] for d in self.D.values()): self.D[1].update(f=self.demarre, pos=0.0, t=time.time(), pitch=1.0)
                 return "on" if self.auto else "off"
@@ -63,6 +69,13 @@ class Faux:
         if a == "pause": d["pos"], d["t"] = self.pos(d), None
         elif a.startswith("load "): d.update(f=a[6:-1], pos=1.7, t=None)
         elif a == "goto_start": d["pos"] = 0.0
+        elif a.startswith("has_cue "): return "yes" if a[8:] in self.cues else "no"
+        elif a.startswith("set_cue "): self.cues["1"] = [a.split(" ")[2], ""]   # le vrai range sous le premier numéro libre
+        elif a.startswith("cue_pos "): return str(int(self.cues[a[8:]][0][:-2]) / 2000)
+        elif a.startswith("cue_name "):
+            n = a.split(" ")
+            if ex: self.cues[n[1]][1] = n[2].strip('"')
+            else: return self.cues.get(n[1], ["", ""])[1]
         elif a.startswith("goto "): x = int(a[5:-2]) / 1000; d["pos"] = max(0, self.pos(d) + x); d["t"] = time.time() if d["t"] else None
         elif a.startswith("pitch "): d["pitch"] = float(a[6:-1]) / 100
         elif a.startswith("level "): d["level"] = float(a[6:-1]) / 100
@@ -352,6 +365,10 @@ def mo(cle, dans, fixe=False, **k):
                  "p": "/Musique/L'été à minuit.mp3", "titre": "L'été", "album": "A"}, **k)
 
 
+if not PARTIE.startswith("dansvdj"):
+    M.DansVDJ.possible = lambda self: False   # ici : la méthode de secours, platine à platine
+
+
 def tourne(R):
     threading.Thread(target=R.lien.fil, daemon=True).start(); threading.Thread(target=M.boucle, args=(C, R), daemon=True).start()
 
@@ -449,6 +466,34 @@ if PARTIE == "dans":
     b = FauxBingo(); b.cours[3] = 200.0; b.pil = "Tu as choisi la suite : je ne touche à rien."; b.apres = str(T / "Dropbox/Musique/Choisi.mp3"); b.liste.append(b.apres); X = mo("e", 15, True, r=1.0, puis={"p": "/Musique/Vidéo.mp4", "titre": "Suite"}); dans_(b, X); time.sleep(2); ok("minuit" in b.cours[0] and b.posts[-1].endswith("Choisi.mp3"), "« Ensuite » touché avant minuit : le choix passe juste après le morceau"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     b = FauxBingo(); b.cours[3] = 12.0; X = mo("c", 15, True, r=1.0); dans_(b, X); ok(len(b.sorties) == 2 and "minuit" in b.cours[0], "titre en cours trop court : le suivant passe avant, le morceau part à l'heure"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     b = FauxBingo(); b.automix = True; X = mo("d", 5, auto=True, d=20.0, r=20.0); dans_(b, X); ok(vrai_(b) > 20 and "minuit" in b.cours[0], "« enchaîné par l'Automix » : au point de départ"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
+if PARTIE == "dansvdj":
+    # minuit dans l'AutoMix de VirtualDJ, qui reste allumé
+    P2 = {"p": "/Musique/Vidéo.mp4", "titre": "Suite"}
+    def neuf(**k):
+        global BG, F
+        b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; f.__dict__.update(k); BG, F = b, f; return b, f
+    joue_ = lambda f, n: next((k for k in (1, 2) if n in f.D[k]["f"] and f.D[k]["t"]), None)
+    bon = lambda f, X, k: abs(f.pos(f.D[k]) - M.position(X, M.heure()))
+    b, f = neuf(); X = mo("v1", 9, True, r=3.0, fin=16.0, puis=P2); M.executer(C, X); k = parti(f); ok(k == 2 and "automix off" not in f.log and f.auto, "enchaîné par l'AutoMix, jamais éteint")
+    ok(attends(lambda: M.heure() > X["T"], 9) and bon(f, X, k) < .06, f"à l'heure dite, l'instant choisi tombe juste ({bon(f, X, k) * 1000:.0f} ms)")
+    ok(attends(lambda: joue_(f, "Vidéo"), 25) and abs(f.pos(f.D[k]) - 16) < 1.2 and "automix off" not in f.log, f"point de sortie : l'AutoMix enchaîne sur le titre prévu ({f.pos(f.D[k]):.1f} s)")
+    ok(f.cues == {"8": ["5ms", "Alexis"], "1": ["16000ms", "SORTIE"]}, "repère SORTIE posé, celui d'Alexis intact"); time.sleep(2); f.D[3 - k]["pos"], f.D[3 - k]["t"] = 197.0, time.time(); time.sleep(1); f.D[k].update(f="/ia.mp3", pos=0.0, t=time.time()); ok(fini(), "puis il continue avec les titres de l'IA")
+    b, f = neuf(); X = mo("v2", 9, True, r=3.0, fin=16.0, puis=P2); M.executer(C, X); k = parti(f); time.sleep(5); b.vsuite = [{"nom": "Sien", "auto": False}]; f.script('automix_add_next "/sien.mp3"', True); time.sleep(1.5); ok(f.D[k]["t"] and "minuit" in f.D[k]["f"], "un titre envoyé par Alexis pendant le morceau ne le coupe pas")
+    ok(attends(lambda: joue_(f, "sien"), 20) and abs(f.pos(f.D[k]) - 16) < 1.2, "il passe à la sortie, à la place du titre prévu"); ok(fini(), "relais fini")
+    b, f = neuf(auto=False); X = mo("v3", 9, True, r=3.0); X["T"] += 3; X["r"] += 3; M.executer(C, X); k = parti(f); ok(k and f.auto, "AutoMix oublié : mis en route"); time.sleep(1); f.D[k]["pos"], f.D[k]["t"] = f.pos(f.D[k]), None; ok(attends(lambda: f.D[k]["t"] and bon(f, X, k) < .06, 6), "arrêté par mégarde avant l'heure : relancé, recalé"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; f.suivant = "/ia.mp3"; ok(fini(), "■ : titre suivant")
+if PARTIE == "dansvdj2":
+    # minuit dans l'AutoMix de VirtualDJ, qui reste allumé
+    P2 = {"p": "/Musique/Vidéo.mp4", "titre": "Suite"}
+    def neuf(**k):
+        global BG, F
+        b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; f.__dict__.update(k); BG, F = b, f; return b, f
+    joue_ = lambda f, n: next((k for k in (1, 2) if n in f.D[k]["f"] and f.D[k]["t"]), None)
+    bon = lambda f, X, k: abs(f.pos(f.D[k]) - M.position(X, M.heure()))
+    b, f = neuf(sourd=True); X = mo("v4", 9, True, r=3.0); M.executer(C, X); k = parti(f); ok(k and bon(f, X, k) < .3 and attends(lambda: not f.D[3 - k]["t"], 6) and f.D[k]["t"], "liste refusée : platine libre, le morceau n'est pas arrêté par la « platine 3 »"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
+    b, f = neuf(); X = mo("v5", 9, True, r=3.0, puis=P2); M.executer(C, X); k = parti(f); time.sleep(5); f.D[k].update(pos=195.0, t=time.time()); ok(attends(lambda: joue_(f, "Vidéo"), 20), "rien derrière à la fin : secours"); fini()
+    b, f = neuf(seule=True); X = mo("v6", 9, True, r=5.0, fin=14.0, puis=P2); M.executer(C, X); time.sleep(1); k = parti(f); z = next(iter(M.EN_COURS.values())); ok(k == 1 and "SORTIE à 0:14" in z.ensuite() and "Suite" in z.ensuite(), "une seule platine : " + z.ensuite()); attends(lambda: M.heure() > X["T"], 9)
+    ok(bon(f, X, 1) < .06 and attends(lambda: "Vidéo" in f.D[1]["f"], 14), "minuit juste, puis sortie sur la même platine"); f.auto = False; f.D[1].update(pos=185.0, t=time.time()); f.suivant = "/ia.mp3"; ok(attends(lambda: f.D[1]["f"] == "/ia.mp3" and f.auto, 8) and fini(), "AutoMix éteint à la main : remis avant la fin du deuxième titre")
+
 if PARTIE == "sortie":
     M.DansBingo.AVANT, M.DansBingo.POSER = 11, 9
     b = FauxBingo(); b.automix = b.muet = True; F, BG = Faux(joue=()), b; OSA.write_text(OSA.read_text().replace("sleep 1", "sleep 9")); p = M.executer(C, mo("a", 16, True, r=1.0)); ok(p and attends(lambda: not b.joue), "Bingo Disco n'enchaîne pas : le Mac joue le morceau"); b.muet = False; ok(b.posts[-1] == "/Musique/proposé.mp3", "le morceau ne reste pas en titre suivant"); ok(fini() and b.joue, "… puis Bingo Disco reprend")
@@ -457,7 +502,7 @@ if PARTIE == "sortie":
     b = FauxBingo(); b.automix = True; BG = b
     try: M.executer(C, mo("b", 16, True), non); ok(False, "annulé")
     except M.Change: ok(b.posts[-1] == "/Musique/proposé.mp3" and "minuit" not in b.cours[0], "annulé : rien n'est parti, titre suivant rendu")
-    b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; f.suivant = "/apres.mp3"; BG, F = b, f; X = mo("c", 7, True, fin=20.0, puis={"p": "/Musique/Vidéo.mp4", "titre": "Suite"}); M.executer(C, X); k = parti(f); ok(k and attends(lambda: f.D[3 - k]["f"].endswith("Vidéo.mp4"), 20) and f.D[k]["t"] and not f.D[3 - k]["t"], "VirtualDJ : le titre choisi est prêt sur l'autre platine"); ok(attends(lambda: f.D[3 - k]["t"], 25) and abs(f.pos(f.D[k]) - 20) < 1, f"à la sortie, il part ({f.pos(f.D[k]):.1f} s)"); ok(attends(lambda: not f.D[k]["t"] and f.auto, 12) and f.D[3 - k]["t"], "le morceau baisse, l'Automix repart sur le nouveau titre"); f.D[k].update(f="/apres.mp3", pos=0.0, t=time.time()); time.sleep(1.5); stop(f, 3 - k); ok(fini(), "puis l'Automix continue")
+    b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; f.suivant = "/apres.mp3"; BG, F = b, f; X = mo("c", 7, True, fin=20.0, puis={"p": "/Musique/Vidéo.mp4", "titre": "Suite"}); M.executer(C, X); k = parti(f); ok(k and attends(lambda: f.D[3 - k]["f"].endswith("Vidéo.mp4"), 20) and f.D[k]["t"] and not f.D[3 - k]["t"], "VirtualDJ : le titre choisi est prêt sur l'autre platine"); ok(attends(lambda: f.D[3 - k]["t"], 25) and abs(f.pos(f.D[k]) - 20) < 1, f"à la sortie, il part ({f.pos(f.D[k]):.1f} s)"); attends(lambda: not f.D[k]["t"], 8); time.sleep(1); f.D[3 - k].update(pos=170.0, t=time.time()); ok(attends(lambda: f.auto, 12) and f.D[3 - k]["t"], "le morceau baisse, l'Automix repart vers la fin du nouveau titre"); f.D[k].update(f="/apres.mp3", pos=0.0, t=time.time()); time.sleep(1.5); stop(f, 3 - k); ok(fini(), "puis l'Automix continue")
     f = Faux(joue=(1,)); f.auto = True; BG, F = b, f; X = mo("g", 7, True, r=12.0, fin=60.0, puis={"p": "/Musique/Vidéo.mp4", "titre": "Suite"}); X["T"] += 11; M.executer(C, X); k = parti(f); time.sleep(2); f.auto = True; f.D[k]["pos"], f.D[k]["t"] = f.pos(f.D[k]), None; ok(attends(lambda: f.D[k]["t"], 14) and not f.auto and attends(lambda: abs(f.pos(f.D[k]) - M.position(X, M.heure())) < .2, 3), "AutoMix rallumé à la main, morceau arrêté : relancé et recalé avant minuit"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     P2 = {"p": "/Musique/Vidéo.mp4", "titre": "Suite"}; b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); BG, F = b, f; X = mo("h", 7, True, puis=P2); M.executer(C, X); k = parti(f); time.sleep(4); f.sourd = True; f.liste = 0; f.D[k].update(pos=192.0, t=time.time()); ok(attends(lambda: any(f.D[n]["t"] and f.D[n]["f"].endswith("Vidéo.mp4") for n in (1, 2)), 15) and not b.joue, "plus rien ne joue : secours, VirtualDJ repart sur le titre prévu"); fini(); time.sleep(2)
     f = Faux(joue=()); f.retard = 99; BG, F = b, f; r = M.Relais(M.VDJ(8090, ""), mo("i", -60, True, puis={"f": P2["p"], "titre": "Suite"}), M.Path("/Musique/x.mp3"), "vdj"); r.note(bingo="muet"); f.script = lambda s, ex: "no"; r.reprise("essai"); ok(b.joue and b.posts and b.posts[-1].endswith("Vidéo.mp4"), "VirtualDJ ne repart pas : Bingo Disco joue la suite")
