@@ -67,7 +67,7 @@ function handle_(req) {
     if (req.action === 'likes') return Object.assign(likes_(al, String(req.name || '')), { ged: gedOn_(al) });   // + retouche ouverte aux invités ?
     if (req.action === 'gedit') return gedSave_(al, req);   // ✎ retouche d'un invité : toujours enregistrée en copie dans « Retouches des invités »
     if (req.action === 'activite') return actGet_(al, role_(al, String(req.pw || '')));   // 🕘 onglet « Activité » : tout le monde ; les invités ne voient pas les suppressions, le masquage ni les retouches des autres invités
-    if (req.action === 'impgal') { const c = impConf_(al); return Object.assign({ ok: true, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }, impReste_(impPers_(al, req.ip))); }   // 🖨 bouton Imprimer de la galerie
+    if (req.action === 'impgal') { const c = impConf_(al); return Object.assign({ ok: true, cadres: 2, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }, impReste_(impPers_(al, req.ip))); }   // 🖨 bouton Imprimer de la galerie
     if (req.action === 'impdemg') return impDemG_(al, req);
     if (req.action === 'chatvue') return chatGet_(al, req, false);   // 💬 le chat vit dans la galerie (onglet « Chat ») : lecture…
     if (/^gchat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(al, Object.assign({}, req, { action: req.action.slice(1) }), false); } finally { lk.releaseLock(); } }   // … et écriture, comme depuis la page invités
@@ -2145,12 +2145,12 @@ function impSet_(album, p) {
 function impQ_() { try { return JSON.parse(props_().getProperty('IMPQ') || '[]'); } catch (e) { return []; } }
 function impQSave_(q) { props_().setProperty('IMPQ', JSON.stringify(q)); CacheService.getScriptCache().put('impn', String(q.length), 21600); }
 function impHist_(album) { try { return JSON.parse(props_().getProperty('imph_' + album) || '[]'); } catch (e) { return []; } }
-function impAdd_(album, id, n, who, pers) {
+function impAdd_(album, id, n, who, pers, cadre) {   // cadre : 1 = blanc, 2 = noir (5 mm)
   const lk = LockService.getScriptLock(); lk.waitLock(20000);
   try { const q = impQ_(); if (q.length >= IMP_MAXQ) return { ok: false, error: 'file pleine' };
     const d = pers ? impLis_('impl_' + album) : null, lim = pers ? pers.lim : 0; let rest = lim ? Math.max(0, lim - (d[pers.id] || 0)) : null;   // recompté sous le verrou : deux envois à la fois ne dépassent pas
     n = Math.max(1, Math.min(10, n || 1)); if (rest === 0) return { ok: false, error: 'limite', n: 0, rest: 0 }; if (rest !== null) n = Math.min(n, rest);
-    const x = Object.assign({ j: Utilities.getUuid().replace(/-/g, '').slice(0, 10), a: album, id: id, n: n, who: String(who || '').slice(0, 40) + (pers && pers.app ? ' · ' + pers.app : ''), le: stamp_() }, pers ? { p: pers.id } : {});
+    const x = Object.assign({ j: Utilities.getUuid().replace(/-/g, '').slice(0, 10), a: album, id: id, n: n, who: String(who || '').slice(0, 40) + (pers && pers.app ? ' · ' + pers.app : ''), le: stamp_() }, pers ? { p: pers.id } : {}, cadre ? { b: cadre } : {});
     q.push(x); impQSave_(q);
     if (pers) try { d[pers.id] = (d[pers.id] || 0) + n; props_().setProperty('impl_' + album, JSON.stringify(d)); if (rest !== null) rest -= n; } catch (e) { console.warn('compteur', e); }
     return { ok: true, j: x.j, n: n, rest: rest };
@@ -2174,7 +2174,10 @@ function impDemG_(album, req) {
   if (impQ_().some(x => x.a === album && x.id === id)) return { ok: false, error: 'déjà en cours' };
   const who = String(req.name || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Galerie';
   const n = admin ? Math.max(1, Math.min(10, Math.floor(+req.n || 1))) : c.libre ? Math.max(1, Math.min(c.max, Math.floor(+req.n || 1))) : c.nb;
-  const r = impAdd_(album, id, n, (admin ? 'Alexis' : who) + ' (galerie)', admin ? null : impPers_(album, req.ip)); return r.ok ? { ok: true, n: r.n, rest: r.rest } : r;
+  const b = admin && (+req.cadre === 1 || +req.cadre === 2) ? +req.cadre : 0;   // 🖼 cadre blanc ou noir : choix d'Alexis seulement
+  const r = impAdd_(album, id, n, (admin ? 'Alexis' : who) + ' (galerie)', admin ? null : impPers_(album, req.ip), b); if (!r.ok) return r;
+  let vu = null; if (b) try { vu = JSON.parse(CacheService.getScriptCache().get('imp_vu') || 'null'); } catch (e) {}
+  return Object.assign({ ok: true, n: r.n, rest: r.rest }, vu && (vu.bn || 0) < b ? { maj: 1 } : {});   // maj : le programme du Mac ne connaît pas ce cadre, le tirage l'attend
 }
 /* le Mac : « je suis là » (état de l'imprimante) + les tirages à faire, et les albums dont il garde une copie locale */
 /* 🎚 réglages de chaque DNP (numéro de série) : IMP_REG = { série: { lum 0-50, d, h (mm vers la droite / le haut de la feuille debout), le (ms), essai: { id, t, d, h, lum } } }.
@@ -2211,11 +2214,11 @@ function impRegSet_(req) {
 }
 function impNext_(req) {
   const c = CacheService.getScriptCache(); let G = { rep: {} }; if (req.dnp) try { G = impRegMac_(req); } catch (e) { console.warn('réglages DNP', e); }   // jamais au prix d'un tirage
-  c.put('imp_vu', JSON.stringify({ le: Date.now(), etat: String(req.etat || '').slice(0, 200), imp: String(req.imprimante || '').slice(0, 80), bord: !!req.bord, br: G.br, vues: G.vues }), 21600);
+  c.put('imp_vu', JSON.stringify({ le: Date.now(), etat: String(req.etat || '').slice(0, 200), imp: String(req.imprimante || '').slice(0, 80), bord: !!req.bord, bn: +req.bord || 0, br: G.br, vues: G.vues }), 21600);
   let A = {}; try { A = JSON.parse(props_().getProperty('IMP_ALB') || '{}'); } catch (e) {}
   if (c.get('impn') === '0') return Object.assign({ ok: true, q: [], albums: A }, G.rep);
-  const q = impQ_().filter(x => !x.b || req.bord).slice(0, 10), m = q.length ? c.getAll(q.map(x => 'impm_' + x.id)) : {};   // nom et taille du fichier : le Mac le télécharge directement, sans passer par ce service
-  /* x.b = bord blanc : gardé en file tant que le programme du Mac ne sait pas le faire (il l'imprimerait sans bord) */
+  const q = impQ_().filter(x => (x.b || 0) <= (+req.bord || 0)).slice(0, 10), m = q.length ? c.getAll(q.map(x => 'impm_' + x.id)) : {};   // nom et taille du fichier : le Mac le télécharge directement, sans passer par ce service
+  /* x.b = 1 bord blanc, 2 cadre noir (req.bord = le plus haut que le programme sait faire) : gardé en file tant que le programme du Mac ne sait pas le faire (il l'imprimerait sans bord) */
   return Object.assign({ ok: true, q: q.map(x => { let i = {}; try { i = JSON.parse(m['impm_' + x.id] || '{}'); } catch (e) {} return Object.assign({}, x, i); }), albums: A }, G.rep);
 }
 function impFait_(req) {
