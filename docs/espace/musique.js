@@ -2,7 +2,6 @@
    Trois façons de choisir un morceau : la discothèque d'Alexis (écoute complète), Deezer (extrait de 30 s), ou l'écrire.
    Tout s'enregistre en tâche de fond (action espjeu, g = "musique"). */
 window.MUSIQUE = (() => {
-  const STYLES = window.STYLES_MUS;   // liste partagée avec la page avant devis (questions.js)
   const MOMENTS = {
     mariage: ["Entrée des mariés dans la salle", "Ouverture de bal (première danse)", "Repas - Dessert", "Dernière chanson de la soirée"],
     bapteme: ["Église : entrée", "Église : sortie", "Cérémonie : entrée", "Cérémonie : sortie"],
@@ -70,7 +69,7 @@ window.MUSIQUE = (() => {
       const hv = lien ? R[lien.h] || "" : m.h || "", ht = LM.dtTxt(hv);
       const dt = lien ? LM.dtHtml(`data-mh="${lien.h}" title="Date et heure (les mêmes que dans le questionnaire)"`, R[lien.h] || "", dis) : LM.dtHtml(`data-mk="${key}" title="Date et heure (facultatives)"`, m.h || "", dis);
       const st = !r.sec && window.URG && m.id ? (k => URG.etoiles(j, k, k.startsWith("a:") ? !((j.urgE || {})[k] > 0) : m.t.length > 0))(URG.cleMoment(m)) : "";   /* notation du moment (comme partout) */
-      const ic = (m.t.length ? `<span title="${m.t.length} musique(s)">🎵${m.t.length > 1 ? m.t.length : ""}</span>` : "") + (admin && m.pg && m.pg.on ? '<span title="Musique lancée automatiquement">⏰</span>' : "") + (admin && m.dc && m.dc.on ? '<span title="Décompte sur l\'écran">📺</span>' : "") + (admin && m.ia && m.ia.on ? '<span title="Change AutoMix IA à cette heure">🎛</span>' : "") + (m.c ? '<span title="Commentaire">💬</span>' : "") + (m.ninv ? '<span title="Caché aux invités">🙈</span>' : "");
+      const ic = (admin && !r.sec && PHASES.fixe(m) ? '<span title="Heure fixe">📌</span>' : "") + (m.t.length ? `<span title="${m.t.length} musique(s)">🎵${m.t.length > 1 ? m.t.length : ""}</span>` : "") + (admin && m.pg && m.pg.on ? '<span title="Musique lancée automatiquement">⏰</span>' : "") + (admin && m.dc && m.dc.on ? '<span title="Décompte sur l\'écran">📺</span>' : "") + (admin && m.ia && m.ia.on ? '<span title="Change AutoMix IA à cette heure">🎛</span>' : "") + (m.c ? '<span title="Commentaire">💬</span>' : "") + (m.ninv ? '<span title="Caché aux invités">🙈</span>' : "");
       return `<div class="mo-l${open ? " on" : ""}" id="mo-${E.esc(okey(r) || key)}" style="border-top:1px solid var(--line)${r.sec ? ";background:rgba(160,82,45,.07);border-radius:8px;padding-left:6px;padding-right:6px" : ""}">
         <div class="row" data-open="${E.esc(okey(r) || "")}" style="flex-wrap:nowrap;gap:8px;padding:11px 0;cursor:pointer"><span style="flex:none;width:68px;color:var(--soft);font-size:14px">${ht || "—"}</span><span style="flex:1">${r.sec ? "🔒 " : ""}${E.esc(m.l)} <small style="color:var(--soft)">${ic}</small></span>${st}<span style="color:var(--soft);flex:none">${open ? "▾" : "›"}</span></div>
         ${open ? `<div style="padding:0 0 12px">
@@ -78,6 +77,7 @@ window.MUSIQUE = (() => {
         ${r.sec ? '<small style="color:#a0522d;display:block;margin-top:4px">Masqué au client</small>' : ""}
         ${m.lien === "groupe" ? (G => G.length ? `<div style="margin-top:8px"><small style="color:var(--soft)">📋 Groupes à photographier (liste des invités) :</small><div class="chips">${G.map(([g, n]) => `<span class="chip">${E.esc(g)} · ${n}</span>`).join("")}</div></div>` : '<small style="color:var(--soft);display:block;margin-top:6px">📋 Les groupes de la liste des invités s\'afficheront ici.</small>')(LM.groupesPhoto(j)) : m.lien === "prepa" && R.prep_hl ? `<small style="color:var(--soft);display:block;margin-top:6px">📍 ${E.esc(R.prep_hl)}</small>` : ""}
         ${m.t.map((x, k) => trk(x, `${key}.${k}`)).join("") || '<small style="color:var(--soft);display:block;margin-top:6px">Sans musique pour l\'instant.</small>'}
+        ${admin && !r.sec && LM.cle(m, R) != null ? `<label class="chip${PHASES.fixe(m) ? " on" : ""}" style="margin-top:10px;min-height:42px"><input type="checkbox" data-mfx="${key}"${PHASES.fixe(m) ? " checked" : ""}>📌 Heure fixe, ne se décale pas</label>` : ""}
         ${admin && !r.sec && window.PROGMUS ? PROGMUS.html(E, m, key, PROGMUS.heure(m, R)) : ""}
         ${r.sec ? "" : `<textarea data-mc="${key}" rows="2" placeholder="Commentaire (facultatif) : qui, comment, une précision…" style="width:100%;margin-top:8px"${dis}>${E.esc(m.c || "")}</textarea>`}</div>` : ""}</div>`; };
     const ajoutHTML = () => lock ? "" : (() => { const S = IDE || IDEES, deja = new Set(J.moments.map(m => norm(m.l))), I = (S[typ] || []).concat(S.tous || []).filter(x => !deja.has(norm(x)));
@@ -87,6 +87,10 @@ window.MUSIQUE = (() => {
           ${TYPES_I.map(([k, l]) => `<p class="jx-ph">${l}</p><div class="chips">${((IDE || IDEES)[k] || []).map((x, i) => `<span class="chip on" style="gap:6px"><span data-iren="${k}|${i}" style="cursor:pointer" title="Toucher pour renommer">${E.esc(x)}</span><button type="button" data-idel="${k}|${i}" aria-label="Retirer" style="border:0;background:none;color:var(--soft);font-size:16px;cursor:pointer;padding:0 0 0 4px">✕</button></span>`).join("")}</div>
           <div class="jx-add"><input id="miad_${k}" placeholder="Ajouter (${l.toLowerCase()})"><button class="btn sm" data-iadd="${k}">Ajouter</button></div>`).join("")}
           <p style="margin:12px 0 0"><button class="btn sm" id="mireset">↺ Revenir à la liste d'origine</button></p></div>`;
+    const PH = PHASES.creer(E, { j, J, R, admin, lock, save: x => save(x), redessine: haut => { const y = scrollY; draw(); scrollTo(0, haut ? 0 : y); }, jouer: x => jouer(x, "ph"), picker: w => picker(w), base: () => base(E),
+      rep: c => { Object.assign(R, c); E.call({ action: "esprep", album: E.G, pw: E.pw, rep: c, who: f.prenoms || "" }).catch(() => {}); },
+      moment: id => { fermer(); view(Object.assign({}, E, { back: () => { app.onchange = app.onclick = app.oninput = null; view(E, j, "", "soiree"); } }), j, "deroule", id); } });
+    const fermer = () => { PH.fin(); if(tmr){ clearTimeout(tmr); if(JSON.stringify(J) !== last) E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: J, resume: "musique", who: f.prenoms || "" }).catch(() => {}); } };
     const draw = () => {
       if(mode === "deroule"){ const O = ordre();
         app.innerHTML = `<button class="btn sm" id="muback">← Votre espace</button> <button class="btn sm" id="mudprint">👁 Récapitulatif / imprimer</button><h1 style="margin-top:14px">🗓 Déroulé</h1>
@@ -95,19 +99,19 @@ window.MUSIQUE = (() => {
           ${admin ? suggestionsHTML() : ""}
           <audio id="muau" controls preload="none" style="width:100%;display:none;position:sticky;bottom:8px"></audio>`;
         wire(); return; }
-      app.innerHTML = `<button class="btn sm" id="muback">← Votre espace</button><h1 style="margin-top:14px">🎵 Musique</h1>
-        <p class="sub">Choisissez les morceaux des moments importants, et dites-moi ce que vous aimez (ou pas). Je compose le reste de la soirée à partir de là. <span class="saved" id="musv"></span></p>
-        <div class="card"><h2>Vos styles préférés</h2><div class="chips">${STYLES.map(s => `<label class="chip${J.styles.includes(s) ? " on" : ""}"><input type="checkbox" data-sty value="${E.esc(s)}"${J.styles.includes(s) ? " checked" : ""}${dis}>${E.esc(s)}</label>`).join("")}</div></div>
-        <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Vos coups de cœur</h2>${lock ? "" : '<button class="btn sm" data-add="c">＋ Morceau</button>'}</div><p class="sub" style="margin:4px 0 6px">Les morceaux qui vous ressemblent, à passer pendant la soirée.</p>${J.coeur.map((x, k) => trk(x, `c.${k}`)).join("")}</div>
-        <div class="card"><h2>À éviter</h2><textarea id="muev" placeholder="Artistes, morceaux ou styles à ne pas passer"${dis}>${E.esc(J.eviter)}</textarea></div>
-        <div class="card"><h2>Danse ou chorégraphie préparée ?</h2><div class="chips" id="mucho">${["Non", "Oui, musique prête", "Oui, besoin d'un montage audio"].map(o => `<label class="chip${(j.rep || {}).choree === o ? " on" : ""}"><input type="radio" name="mucho" value="${E.esc(o)}"${(j.rep || {}).choree === o ? " checked" : ""}${lock ? " disabled" : ""}> ${E.esc(o)}</label>`).join("")}</div>
+      if(PH.ouvert()){ app.innerHTML = PH.html(); wire(); return; }
+      app.innerHTML = `<button class="btn sm" id="muback">← Votre espace</button><h1 style="margin-top:14px">🎵 Musique <span class="saved" id="musv"></span></h1>
+        ${PH.html()}
+        <details class="card"${J.eviter || J.notes || PL().some(u => u.trim()) || /^Oui/.test(R.choree || "") ? " open" : ""}><summary style="cursor:pointer;font-size:19px;min-height:44px;display:flex;align-items:center">Autres souhaits (facultatif)</summary>
+        <div style="margin-top:12px"><h2>À éviter</h2><textarea id="muev" placeholder="Artistes, morceaux ou styles à ne pas passer"${dis}>${E.esc(J.eviter)}</textarea></div>
+        <div style="margin-top:18px"><h2>Danse ou chorégraphie préparée ?</h2><div class="chips" id="mucho">${["Non", "Oui, musique prête", "Oui, besoin d'un montage audio"].map(o => `<label class="chip${(j.rep || {}).choree === o ? " on" : ""}"><input type="radio" name="mucho" value="${E.esc(o)}"${(j.rep || {}).choree === o ? " checked" : ""}${lock ? " disabled" : ""}> ${E.esc(o)}</label>`).join("")}</div>
           ${/^Oui/.test((j.rep || {}).choree || "") ? `<label class="f" for="muchl">Lien de la musique (ou le titre)</label><input id="muchl" value="${E.esc((j.rep || {}).choree_lien || "")}"${lock ? " disabled" : ""}>` : ""}</div>
-        <div class="card"><h2>Playlists partagées</h2><p class="sub" style="margin:0 0 6px">Facultatif : les liens de vos playlists Deezer, Spotify ou YouTube (YouTube Music), une par partie de la fête si vous voulez (vin d'honneur, repas, soirée…). Elles apparaissent dans votre déroulé.</p>
+        <div style="margin-top:18px"><h2>Playlists partagées</h2><p class="sub" style="margin:0 0 6px">Facultatif : les liens de vos playlists Deezer, Spotify ou YouTube (YouTube Music), une par partie de la fête si vous voulez (vin d'honneur, repas, soirée…). Elles apparaissent dans votre déroulé.</p>
           ${PL().map((u, i) => `<select data-plp="${i}"${dis} style="margin:${i ? "12px" : "4px"} 0 4px;width:auto;max-width:100%">${parties(j).map(([k, n]) => `<option value="${E.esc(k)}"${(J.plp || [])[i] === k || (!(J.plp || [])[i] && k === "tout") ? " selected" : ""}>${E.esc(n)}</option>`).join("")}<option value="+">＋ Autre partie…</option></select><div class="row" style="flex-wrap:nowrap;margin-bottom:6px"><input data-pl="${i}" placeholder="https://…" value="${E.esc(u)}"${dis} style="flex:1">${lock || PL().length < 2 ? "" : `<button class="jx-mu" data-pldel="${i}" aria-label="Retirer">✕</button>`}${u && /^https?:/.test(u) ? `<a class="btn sm" href="${E.esc(u)}" target="_blank" rel="noopener">Ouvrir</a>` : ""}</div>`).join("")}
           ${lock ? "" : '<button class="btn sm" data-pladd="1">＋ Ajouter une playlist</button>'}
-          <label class="f" for="muno">Un mot pour Alexis</label><textarea id="muno" placeholder="Ambiance souhaitée, moments à éviter, dédicaces…"${dis}>${E.esc(J.notes)}</textarea></div>
+          <label class="f" for="muno">Un mot pour Alexis</label><textarea id="muno" placeholder="Ambiance souhaitée, moments à éviter, dédicaces…"${dis}>${E.esc(J.notes)}</textarea></div></details>
         <div class="card"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><div><h2 style="margin:0">Les moments clés</h2><small style="color:var(--soft)">${J.moments.length} moment${J.moments.length > 1 ? "s" : ""} · ${J.moments.filter(m => m.t.length).length} avec musique</small></div><button class="btn sm" id="mudr">🗓 Ouvrir le déroulé</button></div></div>
-        ${admin ? `<div class="card priv"><b style="font-weight:400">📋 Liste à préparer</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Tous les morceaux choisis (moments et coups de cœur), à copier pour ton téléchargeur Deezer.</small><div class="row"><button class="btn sm" id="mucopy">Copier la liste</button><button class="btn sm" id="mumanq">🛒 Copier les manquants</button><button class="btn sm" id="mudz">⤓ Liens des manquants (Deezer, YouTube…)</button><button class="btn sm" id="mum3u">⤓ Playlist M3U dans Dropbox</button></div>
+        ${admin ? `<div class="card priv"><b style="font-weight:400">📋 Liste à préparer</b><small style="display:block;color:var(--soft);margin:4px 0 8px">Tous les morceaux choisis (moments et phases), à copier pour ton téléchargeur Deezer.</small><div class="row"><button class="btn sm" id="mucopy">Copier la liste</button><button class="btn sm" id="mumanq">🛒 Copier les manquants</button><button class="btn sm" id="mudz">⤓ Liens des manquants (Deezer, YouTube…)</button><button class="btn sm" id="mum3u">⤓ Playlist M3U dans Dropbox</button></div>
             <details style="margin-top:10px"><summary style="cursor:pointer;color:var(--soft);font-size:14px">🔑 Clé YouTube (recherche YouTube)</summary><small id="muytst" style="display:block;color:var(--soft);margin:6px 0">Collez votre clé « YouTube Data API v3 » (elle commence par AIza). Elle reste sur le serveur.</small>
               <div class="row" style="flex-wrap:nowrap"><input id="muytk" placeholder="AIza…" autocomplete="off" style="flex:1"><button class="btn sm" id="muytok">Enregistrer</button></div></details></div>` : ""}
         <audio id="muau" controls preload="none" style="width:100%;display:none;position:sticky;bottom:8px"></audio>`;
@@ -119,7 +123,7 @@ window.MUSIQUE = (() => {
         if(!src) throw new Error("pas d'extrait"); au.style.display = "block"; au.preload = "auto"; au.src = src; au.onloadedmetadata = () => { au.currentTime = x.d || 0; au.play().catch(() => {}); }; }
       catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } };
     function wire(){
-      document.getElementById("muback").onclick = () => { if(tmr){ clearTimeout(tmr); if(JSON.stringify(J) !== last) E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: J, resume: "musique", who: f.prenoms || "" }).catch(() => {}); } E.back(); };   // n'enregistre que s'il reste une modification
+      { const bk = document.getElementById("muback"); bk && (bk.onclick = () => { fermer(); E.back(); }); }   // n'enregistre que s'il reste une modification
       const repSave = (k, v) => { (j.rep = j.rep || {})[k] = v; clearTimeout(repSave[k]); repSave[k] = setTimeout(() => E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [k]: v }, who: f.prenoms || "" }).catch(() => E.toast("Non enregistré, réessayez")), 600); };   // questions du questionnaire reprises ici
       /* iPhone : le sélecteur date-heure envoie des « change » pendant qu'on fait tourner les roues ; redessiner à ce moment-là
          détruisait le champ ouvert (heure perdue). On enregistre tout de suite, et on ne range la page qu'une fois le champ refermé. */
@@ -131,7 +135,8 @@ window.MUSIQUE = (() => {
       app.onfocusout = e => { if(e.target.classList && e.target.classList.contains("dtg")) setTimeout(() => { if(!(document.activeElement && document.activeElement.classList.contains("dtg"))) rangerMaintenant(); }, 250); };
       const PG = admin && window.PROGMUS ? PROGMUS.brancher(E, { moment: k => J.moments[+k.slice(1)], heure: m => PROGMUS.heure(m, R), save: (m, x) => save("⏰ " + m.l + " : " + x), redessine: () => { const y = scrollY; draw(); scrollTo(0, y); },
         jouer: (x, k) => jouer(x, "pg" + k), audio: k => { const au = document.getElementById("muau"); return enCours === "pg" + k && au.src && au.readyState > 0 ? au.currentTime : null; } }) : null;
-      app.onchange = e => { const t = e.target; if(PG && PG.change(e)) return;
+      app.onchange = e => { const t = e.target; if(PG && PG.change(e)) return; if(PH.change(e)) return;
+        if(t.dataset.mfx){ const m = J.moments[+t.dataset.mfx.slice(1)]; m.fixe = t.checked; save((t.checked ? "📌 heure fixe : " : "heure mobile : ") + m.l); const y = scrollY; draw(); scrollTo(0, y); return; }
         const g = t.classList && t.classList.contains("dtg") ? t : null;
         if(g && g.dataset.mk){ const key = g.dataset.mk, v = LM.dtVal(g), m = key[0] === "s" ? SX[+key.slice(1)] : J.moments[+key.slice(1)];   /* heure propre (moment libre, jeu, note 🔒) */
           if(v) m.h = v; else delete m.h; if(key[0] === "s") saveSx(); else save("heure : " + m.l + " = " + (v || "—")); rangerPlusTard(); return; }
@@ -143,8 +148,7 @@ window.MUSIQUE = (() => {
           if(v === "+"){ const n = (prompt("Nom de la partie (ex. : Brunch du lendemain, Cocktail, Après-midi enfants…)") || "").trim().slice(0, 40); if(!n){ const y = scrollY; draw(); scrollTo(0, y); return; }
             J.partiesPlus = (J.partiesPlus || []).filter(x => x !== n).concat(n); v = "x:" + n; }
           while(J.plp.length < PL().length) J.plp.push(""); J.plp[i] = v === "tout" ? "" : v; save("playlist " + (i + 1) + " : " + partieNom(j, v)); const y = scrollY; draw(); scrollTo(0, y); return; }
-        if(t.name === "mucho"){ repSave("choree", t.value); const y = scrollY; draw(); scrollTo(0, y); return; }
-        if(t.dataset.sty != null){ J.styles = [...app.querySelectorAll("[data-sty]:checked")].map(x => x.value); t.closest(".chip").classList.toggle("on", t.checked); save("styles : " + J.styles.join(", ")); (j.rep = j.rep || {}).mstyles = J.styles.slice(); E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { mstyles: J.styles }, who: f.prenoms || "" }).catch(() => {}); } };
+        if(t.name === "mucho"){ repSave("choree", t.value); const y = scrollY; draw(); scrollTo(0, y); return; } };
       app.oninput = e => {
         if(e.target.dataset.mc){ const m = J.moments[+e.target.dataset.mc.slice(1)]; if(m){ const v = e.target.value.slice(0, 1000); if(v.trim()) m.c = v; else delete m.c; save("commentaire : " + m.l); } return; }
         if(e.target.id === "mumom"){ const q = norm(e.target.value), z = document.getElementById("mumatch"); if(!z) return;
@@ -152,7 +156,7 @@ window.MUSIQUE = (() => {
           z.innerHTML = O.length ? `<small style="color:var(--soft);display:block;margin-top:6px">Existe déjà : touchez pour l'ouvrir</small><div class="chips">${O.map(x => `<button type="button" class="chip" data-goto="${E.esc(okey(x))}">${E.esc((LM.dtTxt(x.m.lien && LM.T.find(t => t.id === x.m.lien) ? R[LM.T.find(t => t.id === x.m.lien).h] : x.m.h) || "") + " ")}${x.sec ? "🔒 " : ""}${E.esc(x.m.l)}</button>`).join("")}</div>` : q.length >= 2 ? '<small style="color:var(--soft);display:block;margin-top:6px">Aucun moment de ce nom : « Ajouter » le crée.</small>' : "";
           document.querySelectorAll("[data-idee]").forEach(b => b.style.display = !q || norm(b.dataset.idee).includes(q) ? "" : "none"); return; }
         if(e.target.id === "muchl") return repSave("choree_lien", e.target.value); if(e.target.dataset.pl != null){ PL()[+e.target.dataset.pl] = e.target.value.trim(); plSync(); return save("playlists"); } const t = e.target, k = { muev: "eviter", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
-      app.onclick = e => { if(PG && PG.click(e)) return;
+      app.onclick = e => { if(PG && PG.click(e)) return; if(mode !== "deroule" && PH.click(e)) return;
         if(e.target.closest("[data-pladd]")){ PL().push(""); const y = scrollY; draw(); scrollTo(0, y); const L = app.querySelectorAll("[data-pl]"); L[L.length - 1].focus(); return; }
         const pd = e.target.closest("[data-pldel]"); if(pd){ PL().splice(+pd.dataset.pldel, 1); if(J.plp) J.plp.splice(+pd.dataset.pldel, 1); plSync(); save("playlists"); const y = scrollY; draw(); scrollTo(0, y); return; }
         const a = e.target.closest("[data-add]"); if(a) return picker(a.dataset.add);
@@ -234,9 +238,9 @@ window.MUSIQUE = (() => {
       const ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
       let onglet = "alexis"; const au = new Audio();
       const close = () => { au.pause(); ov.remove(); document.body.style.overflow = ""; };
-      const sx = where[0] === "s", o = where === "c" ? null : sx ? SX[+where.slice(1)] : J.moments[+where.slice(1)];
-      const cible = where === "c" ? J.coeur : sx ? (o.mus = o.mus || []) : o.t, titre = where === "c" ? "Coup de cœur" : sx ? "🔒 " + o.t : o.l;
-      const add = x => { cible.push(x); persist(where, "＋ " + x.titre + " (" + titre + ")"); close(); const y = scrollY; draw(); scrollTo(0, y); };
+      const ph = where.startsWith("p:") ? PH.cible(where.slice(2)) : null, sx = where[0] === "s", o = where === "c" || ph ? null : sx ? SX[+where.slice(1)] : J.moments[+where.slice(1)];
+      const cible = ph ? ph : where === "c" ? J.coeur : sx ? (o.mus = o.mus || []) : o.t, titre = ph ? ph.titre : where === "c" ? "Coup de cœur" : sx ? "🔒 " + o.t : o.l;
+      const add = x => { cible.push(x); if(!ph) persist(where, "＋ " + x.titre + " (" + titre + ")"); close(); const y = scrollY; draw(); scrollTo(0, y); };
       ov.innerHTML = `<div class="jx-pc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">🎵 ${E.esc(titre)}</b><button class="btn sm" data-x="1">Fermer</button></div>
         <div class="chips" style="margin-top:8px" id="muong">${[["alexis", "🎧 Discothèque d'Alexis"], ["deezer", "🔎 Deezer"], ["youtube", "▶ YouTube"], ["fichier", "📎 Mon fichier (mp3, mp4…)"], ["libre", "✎ Autre (texte ou lien)"]].map(([k, l]) => `<label class="chip${k === onglet ? " on" : ""}"><input type="radio" name="muo" value="${k}"${k === onglet ? " checked" : ""}>${l}</label>`).join("")}</div>
         <input class="jx-ps" placeholder="Titre, artiste…" autocomplete="off"><div class="jx-pr"></div></div>`;
@@ -287,7 +291,7 @@ window.MUSIQUE = (() => {
           if(/^https?:\/\//i.test(v)){ const yt = /youtu\.?be/i.test(v); return add({ src: "lien", titre: yt ? "Vidéo YouTube" : "Lien", artiste: "", lien: v.slice(0, 400) }); }
           const [ti, ar] = v.split(/\s+-\s+/); return add({ src: "libre", titre: (ti || "").trim().slice(0, 120), artiste: (ar || "").trim().slice(0, 120) }); } };
     }
-    draw(); scrollTo(0, 0); if(focus){ const el = document.getElementById("mo-" + focus); el && setTimeout(() => el.scrollIntoView({ block: "center" }), 50); } if(lie0){ last = ""; save("moments rangés selon le questionnaire"); }
+    if(focus === "soiree"){ ouv = null; if(admin) PH.va("", "soiree"); } draw(); scrollTo(0, 0); if(focus){ const el = document.getElementById("mo-" + focus); el && setTimeout(() => el.scrollIntoView({ block: "center" }), 50); } if(lie0){ last = ""; save("moments rangés selon le questionnaire"); }
     if(!IDE_LU) E.call({ action: "musidees", album: E.G, pw: E.pw }).then(r => { IDE_LU = true; if(r.ok && r.idees){ IDE = r.idees; const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
   }
   /* choisir un morceau dans la discothèque d'Alexis (ex. moment secret des notes) */
