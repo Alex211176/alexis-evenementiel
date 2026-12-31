@@ -94,7 +94,7 @@ export function cubeVide(tuiles){
    3. chaque bord est suivi point par point puis ajusté par une droite qui ignore les mains et les bras. Renvoie null s'il n'y a pas de cube. */
 function kraft(d, n){
   const m = new Uint8Array(n);
-  for(let i = 0, o = 0; i < n; i++, o += 4){ const r = d[o], g = d[o + 1], b = d[o + 2]; if(r < 50 || r <= g || g <= b) continue; const c = r - b, h = 60 * (g - b) / c, s = c / r; if(h >= 13 && h <= 44 && s >= .24 && s <= .85) m[i] = 1; }
+  for(let i = 0, o = 0; i < n; i++, o += 4){ const r = d[o], g = d[o + 1], b = d[o + 2]; if(r < 50 || r <= g || g <= b) continue; const c = r - b, h = 60 * (g - b) / c, s = c / r; if(h >= 13 && h <= 48 && s >= .24 && s <= .85) m[i] = 1; }
   return m;
 }
 /* cube d'une autre couleur : appris sur UNE photo où les quatre coins ont été placés à la main. On compare ce qui est dans le cadre à tout le reste de l'image :
@@ -119,6 +119,23 @@ function droite(P, tol){   // P : [t, v] ; v = a t + b, la droite qui a le plus 
   if(!b) return null; const Q = P.filter(p => Math.abs(p[1] - b[0] * p[0] - b[1]) <= tol), k = Q.length, mt = Q.reduce((s, p) => s + p[0], 0) / k, mv = Q.reduce((s, p) => s + p[1], 0) / k; let st = 0, sv = 0; for(const p of Q){ st += (p[0] - mt) ** 2; sv += (p[0] - mt) * (p[1] - mv); }
   const a = st ? sv / st : 0; return { a, b: mv - a * mt, part: k / n };
 }
+/* même appareil, même cube : un bras ou un verre qui sort du cube cache un côté et la recherche complète échoue. On regarde alors si le cube est
+   toujours à une place déjà vue de façon certaine (à quelques pour cent près). L : [{ q, r : largeur / hauteur }]. */
+export function memePlace(src, L, brut){
+  const { width: W, height: H, data } = src; let M = null, B = null;
+  for(const { q, r } of L){ if(Math.abs(r / (W / H) - 1) > .02) continue; M = M || kraft(data, W * H);
+    const P = homo(q.map(([x, y]) => [x * W, y * H])), pts = (f, D) => D.flatMap(d => Array.from({ length: 40 }, (_, i) => proj(P, ...f(.13 + .74 * i / 39, d)))), F = [(t, d) => [d, t], (t, d) => [t, d], (t, d) => [1 - d, t], (t, d) => [t, 1 - d]], IN = F.map(f => pts(f, [.012, .03, .05])), OUT = F.map(f => pts(f, [-.025, -.04])), DED = pts((t, d) => [t, d], [.42, .5, .58]), c = Math.hypot((q[1][0] - q[0][0]) * W, (q[1][1] - q[0][1]) * H), pas = c * .006;
+    const part = (A, dx, dy) => { let n = 0; for(const [x, y] of A){ const a = x + dx | 0, b = y + dy | 0; if(a >= 0 && b >= 0 && a < W && b < H && M[b * W + a]) n++; } return n / A.length; };
+    for(let j = -5; j <= 5; j++) for(let i = -5; i <= 5; i++){ const dx = i * pas, dy = j * pas, I = IN.map(A => part(A, dx, dy)), O = OUT.map(A => part(A, dx, dy)), k = I.map((v, z) => v - O[z]).sort((a, b) => b - a), n = I.reduce((a, b) => a + b) / 4 + k[1] + k[2] * .5 - (Math.abs(i) + Math.abs(j)) * .004; if(!B || n > B.n) B = { n, I, O, k, d: part(DED, dx, dy), q: q.map(([x, y]) => [x + dx / W, y + dy / H]) }; } }
+  if(!B || brut) return B;
+  return B.k[2] > .6 && B.k[3] > -.1 && Math.min(...B.I) > .3 && B.d < .85 ? { q: B.q, note: +B.n.toFixed(2), sur: true, place: true, k: B.k[3] } : null;
+}
+/* places du cube déjà vues de façon certaine pendant cet événement, gardées sur l'appareil ; n : change à chaque nouvelle place */
+export function places(album){ const K = "cubq:" + album; let L = []; try{ L = JSON.parse(localStorage.getItem(K) || "[]"); if(!Array.isArray(L)) L = []; }catch(e){}
+  return { L, n: 0, ajoute(q, r){ if(L.some(x => Math.abs(x.r / r - 1) < .02 && x.q.every((z, k) => Math.hypot(z[0] - q[k][0], (z[1] - q[k][1]) / r) < .012))) return; L.push({ q: q.map(z => z.map(v => +v.toFixed(5))), r }); if(L.length > 12) L.shift(); this.n++; try{ localStorage.setItem(K, JSON.stringify(L)); }catch(e){} } }; }
+/* recherche complète, puis aux places connues */
+export function cherche(src, mod, pl){ const r = trouve(src, mod); if(r && r.sur){ pl.ajoute(r.q, src.width / src.height); return r; } const p = memePlace(src, pl.L); if(p) return p;
+  if(r){ const m = memePlace(src, [{ q: r.q, r: src.width / src.height }]); if(m && m.k > .6){ pl.ajoute(r.q, src.width / src.height); return { ...r, sur: true }; } } return r; }   // cadre moins net, mais ses quatre côtés sont bien là
 export const SUR = 1.3;   // au-dessus : cube certain (essais du 30/12 : 1,52 au moins avec cube, 1,11 au plus sans) ; entre 1,05 et 1,3 : à confirmer
 export function trouve(src, mod){   // mod : cube appris (apprend) ; sans lui, papier kraft et bois clair
   if(!mod) return chercher(src); if(!mod.auto) return chercher(src, mod);
@@ -146,7 +163,7 @@ function chercher(src, mod){
     ex.push(droite(PE, S * .008)); inn.push(droite(PI, S * .009)); ex[ex.length - 1] && (ex[ex.length - 1].n = PE.length); inn[inn.length - 1] && (inn[inn.length - 1].n = PI.length);
   }
   const defaut = i => ({ a: 0, b: [X, Y, X + S, Y + S][i] }), sur = l => l && l.n >= N * .3 && l.part >= .35;
-  const vus = ex.filter(sur).length, vusI = inn.filter(sur).length; if(vus < 3 || vusI < 2) return null;
+  const vus = ex.filter(sur).length, vusI = inn.filter(sur).length; if(vus < 3 || vusI < 2 && !(vusI && B.n >= SUR && ex.every(l => l && l.n >= N * .6 && l.part >= .5))) return null;   // appareil tout près : le fond du cube est trop loin des bords pour être suivi, les quatre bords extérieurs bien nets suffisent
   const E = ex.map((l, i) => sur(l) ? l : defaut(i));
   const coin = (v, h) => { const y = (h.a * v.b + h.b) / (1 - h.a * v.a); return [(v.a * y + v.b) / W, y / H]; }, quad = l => [coin(l[0], l[1]), coin(l[2], l[1]), coin(l[2], l[3]), coin(l[0], l[3])];
   /* c'est un cube : jamais plus haut que large. Le support (tonneau, table) a parfois la même couleur que le papier et tire le bas trop loin. */

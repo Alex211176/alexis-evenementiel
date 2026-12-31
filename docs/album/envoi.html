@@ -1329,12 +1329,12 @@ function pbVoir(t, f, W, H, k, n, parti){ return new Promise(ok => {
    Au moindre souci (hors réseau, module absent, analyse trop longue) : photobooth habituel, avec le cadre. */
 const PBCUBE = { M: null, mod: null, cle: "", le: 0,
   pret(){ if(Date.now() - this.le < 60000) return; this.le = Date.now(); this.charge().catch(e => { this.le = Date.now() - 50000; console.warn("cube", e); }); },
-  async charge(){ if(!this.M) this.M = await import("./cubes-moteur.js?v=5");
+  async charge(){ if(!this.M){ const M = await import("./cubes-moteur.js?v=6"); this.L = M.places(album); this.M = M; }
     const R = await import("./cubes-reglage.js?v=1"), m = (await R.lire(album)).mod, cle = m ? m.id + m.t : ""; if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
     if(!m){ this.mod = null; this.cle = ""; return; } const r = await fetch("https://drive.google.com/thumbnail?id=" + encodeURIComponent(m.id) + "&sz=w1600"); if(!r.ok) throw new Error("photo modèle"); this.mod = this.M.apprend(this.px(await createImageBitmap(await r.blob())), m.q); this.cle = cle; },
   px(src){ const L = src.naturalWidth || src.width, H = src.naturalHeight || src.height, z = Math.min(1, 960 / Math.max(L, H)), c = document.createElement("canvas"); c.width = Math.round(L * z); c.height = Math.round(H * z); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); },
   async vu(src){ if(!this.M) return false; await new Promise(ok => setTimeout(ok, 60));   // l'éclair du flash s'affiche avant l'analyse
-    try{ const r = this.M.trouve(this.px(src), this.mod); return !!(r && r.sur); }catch(e){ console.warn("cube", e); return false; } } };
+    try{ const r = this.M.cherche(this.px(src), this.mod, this.L); return !!(r && r.sur); }catch(e){ console.warn("cube", e); return false; } } };
 /* résultat d'une photo de cube : la photo entière, sans cadre. Elle suit le chemin habituel (album, écran, partage, tirage) ; le mur la découpe. */
 function pbCube(t, fond){
   pbStop(); const s = PB.shots[0], c = document.createElement("canvas"); c.width = (s.naturalWidth || s.width) - 2; c.height = (s.naturalHeight || s.height) - 2; c.getContext("2d").drawImage(s, -1, -1);   // 1 px de moins au bord : jamais le même fichier que la prise d'origine (sinon « 🧹 Doublons » les rapproche)

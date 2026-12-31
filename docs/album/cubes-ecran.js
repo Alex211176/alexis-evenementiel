@@ -2,8 +2,8 @@
    puis rejoint le mur. Repérage et découpe par cubes-moteur.js, sur l'ordinateur de l'écran ; aucun changement côté service.
    Photobooth : l'écran reçoit le montage avec cadre ; la prise d'origine, entière et sans cadre, est lue ici dans « Photobooth (originaux) ».
    Elle ne passe que si son montage est à l'écran : une photo masquée ou en attente de validation n'entre donc jamais dans le mur. */
-import * as M from "./cubes-moteur.js?v=5";
-import { efface } from "./cubes-equerres.js?v=1";
+import * as M from "./cubes-moteur.js?v=6";
+import { efface } from "./cubes-equerres.js?v=2";
 import * as P0 from "./cubes-reglage.js?v=1";
 const S = 420, MUR = [[5, 3, 1], [8, 4, 2], [10, 6, 2], [14, 8, 2]];   // colonnes, rangées, titre : le mur s'agrandit quand il est plein
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
@@ -15,7 +15,7 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
     #cub .txt{position:absolute;inset:14%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f2dfc0;font:600 1em/1.08 "Carte titre",Georgia,serif}#cub .txt small{font:400 .42em/1.25 "Carte texte",system-ui,sans-serif;margin-top:.6em;opacity:.85}#cub .q{background:#fff;border-radius:1vh;display:flex;align-items:center;justify-content:center;container-type:size}#cub .q>.cqr{width:min(100cqw,85cqh)}`;
   document.head.appendChild(st);
   async function lit(id){ const r = await fetch(o.vignette(id, 1600)); if(!r.ok) throw new Error("photo"); const bm = await createImageBitmap(await r.blob()), px = w => { const z = Math.min(1, w / Math.max(bm.width, bm.height)), c = document.createElement("canvas"); c.width = Math.round(bm.width * z); c.height = Math.round(bm.height * z); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(bm, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); }; return px; }
-  const FAITS = new Set();
+  const PL = M.places(o.album), FAITS = new Set();
   /* photobooth : noms des montages et des prises d'origine (« … photobooth-<heure>.jpg » ↔ « … booth-<heure moins 1 à 4>.jpg ») */
   async function dossiers(){ if(Date.now() - PB.t < 6000) return; PB.t = Date.now(); const api = async (q, f) => { const L = []; let pt = ""; do{ const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: "nextPageToken," + f, pageSize: "1000", orderBy: "createdTime", key: o.cle, supportsAllDrives: "true", includeItemsFromAllDrives: "true", ...(pt ? { pageToken: pt } : {}) })); if(!r.ok) throw new Error("dossier"); const j = await r.json(); L.push(...(j.files || [])); pt = j.nextPageToken; }while(pt); return L; };
     /* montages déjà faits (onglet « Cubes photos ») : des photos habituelles pour l'écran, jamais des cubes à découper */
@@ -54,7 +54,8 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
       if(T.length !== av) peindre(true); if(visible) await rattrape(); const premier = debut, neufs = P.filter(x => !VU.has(x.id) || (REG.q.has(x.id) && !T.some(t => t.id === x.id)) || (VU.get(x.id) === 1 && !T.some(t => t.id === x.id))); poser(); let lot = 0;
       for(const x of neufs){ if(!actif) break; const m = REG.q.get(x.id) || memo[x.id]; if(m === 0){ VU.set(x.id, 0); note(x, 0); continue; }
         const essai = VU.get(x.id + "!") || { n: 0, t: 0 }; if(essai.n && Date.now() - essai.t < Math.min(60000, 4000 * essai.n)) continue;
-        try{ const px = await lit(x.id), r = m ? { q: m, sur: true } : M.trouve(px(960), MOD); if(!r || !r.sur){ VU.set(x.id, 0); retient(x.id, 0); note(x, 0); await dort(30); continue; }
+        try{ const px = await lit(x.id), r = m ? { q: m, sur: true } : M.cherche(px(960), MOD, PL); if(PL.n){ PL.n = 0; P.forEach(y => { if(y.id !== x.id && VU.get(y.id) === 0 && !FAITS.has(y.id) && Math.abs(y.h - x.h) < 27e5){ VU.delete(y.id); delete memo[y.id]; } }); }   /* nouvelle place du cube : les photos voisines, peut-être manquées à cause d'un bras, sont relues une fois */
+          if(!r || !r.sur){ VU.set(x.id, 0); retient(x.id, 0); note(x, 0); await dort(30); continue; }
           VU.set(x.id, 1); note(x, 1); retient(x.id, r.q.map(p => p.map(v => +v.toFixed(5)))); const brut = efface(M.decoupe(px(1600), r.q, S)), e = { id: x.id, h: x.h, brut, t: M.teinteCadre(brut), el: document.createElement("div"), grand: false }, grand = !premier && !o.arret(); e.att = grand && !visible;
           T.push(e); T.sort((a, b) => a.h - b.h); if(grand && visible){ e.grand = true; peindre(); await enGrand(e); } else if(++lot % 6 === 0){ peindre(); poser(); await dort(30); } }
         catch(err){ VU.set(x.id + "!", { n: essai.n + 1, t: Date.now() }); } }   // pas encore prête chez Google, ou coupure : on réessaie
