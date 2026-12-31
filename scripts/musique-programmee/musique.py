@@ -1578,6 +1578,45 @@ class Bascule:
             time.sleep(.3 if self.vers else 1)
 
 
+class Garde:
+    """VirtualDJ choisi dans AutoMix IA mais muet (« Network Control » s'éteint à chaque fermeture de VirtualDJ) : dit tout de suite, dans la fenêtre et dans la régie."""
+    CLE = "garde"
+
+    def __init__(self, c, R):
+        self.c, self.R, self.stop, self.n = c, R, False, 0
+        self.x = {"cle": self.CLE, "moment": "🔴 VirtualDJ ne répond pas", "titre": "rallume « Network Control » dans les effets du MASTER de VirtualDJ"}
+
+    def ensuite(self):
+        return ""
+
+    def pas(self):
+        bientot = any(x.get("fixe") and x.get("avec") == "vdj" and x["T"] is not None and 0 < depart(x) - heure() < 1800 for x in list(self.R.L))
+        try:
+            voulu = Bingo()._json("/api/automix-ia/etat").get("source") == "virtualdj"
+        except Refus:
+            voulu = False
+        ok = True
+        if voulu or bientot:
+            try:
+                VDJ(self.c.get("vdj_port") or 80, self.c.get("vdj_mdp")).lis("deck 1 play")
+            except Refus:
+                ok = False
+        self.n = 0 if ok else self.n + 1
+        if self.n == 2:
+            EN_COURS[self.CLE] = self; dit(f"{self.x['moment']} : {self.x['titre']}")
+        elif ok and EN_COURS.pop(self.CLE, None):
+            dit("✓ VirtualDJ répond de nouveau")
+
+    def fil(self):
+        while True:
+            if not any(0 < depart(x) - heure() < PREPARER + 5 for x in list(self.R.L) if x["T"] is not None):   # jamais pendant une préparation
+                try:
+                    self.pas()
+                except Exception:
+                    pass
+            time.sleep(8)
+
+
 # --- les 5★ gardés pour après le départ
 VERROU5 = threading.RLock()
 
@@ -2495,7 +2534,7 @@ def principal():
             print("Le relais continue jusqu'à la fin du morceau (Ctrl+C pour arrêter l'essai)."); t.join()
         sys.exit(0)
     dit("Musique programmée : laisse cette fenêtre ouverte."); R.lien = Lien(c, R)
-    for f in (R.fil, R.lien.V.fil, R.lien.fil, Bascule(c, R).fil):
+    for f in (R.fil, R.lien.V.fil, R.lien.fil, Bascule(c, R).fil, Garde(c, R).fil):
         threading.Thread(target=f, daemon=True).start()
     if verifier_court(c):
         dit("✓ VirtualDJ répond")

@@ -429,6 +429,8 @@ if PARTIE == "bascule":
     b = FauxBingo(); BG = b; B2 = M.Bingo(); B2.regler_volume(64); B2.taire(); time.sleep(1); b.joue, b.titre = True, "B"; ok(attends(lambda: not b.joue, 4), "pause tombée pendant un enchaînement de Bingo Disco : le titre entrant est aussi mis en pause")
     b.titre = "C"; B2.taire(); B2.bascule(True); b.titre = "D"; time.sleep(2); ok(b.joue, "reprise demandée juste après : elle n'est jamais annulée")
     b = FauxBingo(); b.source = "virtualdj"; f = Faux(joue=()); f.demarre = "/suivant.mp3"; BG, F = b, f; B2 = M.Bascule(C, R); B.pas = lambda: None; M.EN_COURS.clear(); B2.pas(); ok("bascule" in M.EN_COURS and b.joue, "VirtualDJ déjà choisi à l'ouverture, Bingo Disco joue : passage prévu à la fin du titre")
+    M.EN_COURS.clear(); b = FauxBingo(); b.source = "virtualdj"; f = Faux(); vrai_ = f.script; BG, F = b, f; G = M.Garde(dict(C, vdj_port=1), R); G.pas(); un = not M.EN_COURS; G.pas(); G.pas(); ok(un and "Network Control" in S_.paquet()["en_jeu"]["titre"], "VirtualDJ choisi mais muet : alerte rouge dans la régie"); G.c = C; G.pas(); ok(not M.EN_COURS, "il répond : l'alerte s'efface")
+    b.source = "bingo"; G.c = dict(C, vdj_port=1); G.pas(); G.pas(); ok(not M.EN_COURS, "Bingo Disco choisi : pas d'alerte")
 if PARTIE == "auto":
     M.relire_fondu(); a = M.FONDU; M.REGLAGES_VDJ = T / "settings.xml"; M.REGLAGES_VDJ.write_text("<settings>\n <fadeLength>2.0</fadeLength>\n</settings>"); M.relire_fondu(); ok((a, M.FONDU) == (3.0, 2.0), "fondu relu dans VirtualDJ, 3 s s'il est illisible")
     m_ = lambda **k: M.programmes("A", ev(moment(**dict({"lien": "gateau", "h": "23:00", "pg": {"on": True}}, **k))))
