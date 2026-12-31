@@ -140,9 +140,9 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   const montre = x => (E.src || {})[cat(x)] !== false;
   const MODES = ["plein", "polaroid", "mosaique", "pellicule"];
-  /* 📦 mur de cubes : réglage src.sans_cubes === false (rangé avec les catégories, le script n'a pas à connaître ce mode) ; chargé seulement si on l'allume */
+  /* 📦 mur de cubes : coché = src.sans_cubes === false ; chargé seulement si on l'allume */
   let CUB = null, cubT = null;
-  /* 📦 le mur est un affichage comme les autres, sans réglage : 1 min de mur, puis un tour des photos cochées (3 min au plus), et ainsi de suite.
+  /* 📦 le mur se coche à la télécommande comme une catégorie (défis, photobooth…), quel que soit l'affichage des photos : 1 min de mur, puis un tour des photos cochées (3 min au plus), et ainsi de suite.
      Seul le temps vraiment à l'écran compte : attente de la révélation, priorité, classement et pause arrêtent l'horloge. */
   const CUB_MUR = 60000, CUB_PHOTOS = 180000;
   let BASE = E.mode, cubOn = false, cubV = true, cubA = 0, cubN = 0, cubH = Date.now(), LM = []; const cubVu = new Map();   // cubN : photos passées depuis la fin du mur
@@ -174,8 +174,8 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   function habille(){ document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim(); }
   const CATS = ["photos", "videos", "defi", "mission", "binome", "photobooth", "alexis", "lv_ecrit", "lv_audio", "lv_video", "portrait"], change = src => CATS.some(c => (src[c] === false) !== ((E.src || {})[c] === false));
   const remises = src => CATS.forEach(c => { if((E.src || {})[c] === false && src[c] !== false){ PCAT.delete(c); TOUT.forEach(x => { if(cat(x) === c) PASSE.delete(x.id); }); } });   // catégorie remise : elle passe tout de suite
-  function appliquer(n){ if(n.mode){ BASE = n.mode; if(!n.src) cubOn = false; } if(n.src){ const on = n.src.sans_cubes === false; if(on && !cubOn){ cubV = true; cubA = 0; } else if(on && !debut && cubV && change(n.src)){ cubV = false; cubA = cubN = 0; }   /* une catégorie touchée pendant le mur : on voit le résultat tout de suite */
-      cubOn = on; n = Object.assign({}, n, { mode: on && cubV ? "cubes" : BASE }); if(!debut) remises(n.src); } const avant = JSON.stringify([E.mode, E.partie, E.mod, E.src || {}]); Object.assign(E, n);
+  function appliquer(n){ { const src = n.src || E.src || {}, neuf = !!n.mode && n.mode !== BASE, on = src.sans_cubes === false; if(n.mode) BASE = n.mode; if(on && !cubOn){ cubV = true; cubA = 0; } else if(on && !debut && cubV && (neuf || change(src))){ cubV = false; cubA = cubN = 0; }   /* une catégorie ou l'affichage des photos touché pendant le mur : on voit le résultat tout de suite */
+      cubOn = on; n = Object.assign({}, n, { mode: on && cubV ? "cubes" : BASE }); if(!debut) remises(src); } const avant = JSON.stringify([E.mode, E.partie, E.mod, E.src || {}]); Object.assign(E, n);
     habille(); qrVu(); if(E.mode === "mosaique" && $("mos").dataset.q !== String(!!E.qr)) mosaique(true); const v = document.querySelector("#s video"); if(v) v.muted = !E.son;
     filtrer(); if(!debut && avant !== JSON.stringify([E.mode, E.partie, E.mod, E.src || {}])) demarrer(); }
   /* 🎙 option « vocaux en bandeau » (télécommande) : les messages vocaux défilent en bas de l'écran, sous les photos, au lieu de passer en plein écran */
@@ -407,7 +407,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     else if(c === "s"){ E.son = !E.son; const v = document.querySelector("#s video"); if(v) v.muted = !E.son; }
     else if(c === "c") classement(false, suivant); else if(c === "p") classement(true);
     else if(c === "q"){ E.qr = !E.qr; qrVu(); if(E.mode === "mosaique") mosaique(true); }
-    else if(c === "m"){ local = true; appliquer({ mode: MODES[(MODES.indexOf(E.mode) + 1) % MODES.length] }); } });
+    else if(c === "m"){ local = true; appliquer({ mode: MODES[(MODES.indexOf(BASE) + 1) % MODES.length] }); } });
   document.addEventListener("dblclick", () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}));
   let mv = 0; document.addEventListener("mousemove", () => { document.body.classList.add("souris"); clearTimeout(mv); mv = setTimeout(() => document.body.classList.remove("souris"), 2500); });
   try{ navigator.wakeLock && navigator.wakeLock.request("screen").catch(() => {}); }catch(e){}

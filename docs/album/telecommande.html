@@ -57,8 +57,8 @@ a{color:var(--acc)}
     <div class="chips" id="chOn" style="margin-bottom:8px"></div><div id="chL" style="max-height:30vh;overflow-y:auto"></div><div id="chBl"></div></div>
   <div class="card" id="ptcard" hidden><b>🎨 PORTRAIT-ROBOT</b><div class="row" id="ptbtn"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Affiche la vraie photo au milieu des portraits des invités. Retouche le bouton pour la retirer de l'écran.</small></div>
   <div class="card" id="bncard" hidden><b>🎭 BINÔMES SUR TÉLÉPHONE</b><div id="bnEt" style="font-size:15px;line-height:1.45" aria-live="polite"></div><div id="bnPc" hidden style="margin-top:10px"></div><div class="row" id="bnBt" style="margin-top:10px"></div><details id="bnDt" style="margin-top:10px"><summary style="cursor:pointer;color:var(--soft);font-size:14px;padding:6px 0">👀 Qui doit trouver qui</summary><div id="bnL"></div></details><div class="row" id="bnFin" style="margin-top:8px"></div></div>
-  <div class="card"><b>1 · CE QUI PASSE À L'ÉCRAN</b><div class="chips" id="src"></div><small style="display:block;color:var(--soft);font-size:13px;margin-top:8px">Doré : ça passe, chacun à son tour. Touche pour retirer ou remettre (tout reste dans l'album).</small></div>
-  <div class="card"><b>2 · AFFICHAGE</b><div class="chips" id="mode"></div><small style="display:block;color:var(--soft);font-size:13px;margin-top:8px" id="modeT" aria-live="polite"></small><div style="font-size:14px;color:var(--soft);margin:12px 0 6px">Couleurs</div><div class="chips" id="theme"></div></div>
+  <div class="card"><b>1 · CE QUI PASSE À L'ÉCRAN</b><div class="chips" id="src"></div><small style="display:block;color:var(--soft);font-size:13px;margin-top:8px">Doré : ça passe, chacun à son tour. Touche pour retirer ou remettre (tout reste dans l'album). Le mur de cubes revient 1 min entre deux tours de photos.</small></div>
+  <div class="card"><b>2 · AFFICHAGE DES PHOTOS</b><div class="chips" id="mode"></div><small style="display:block;color:var(--soft);font-size:13px;margin-top:8px" id="modeT" aria-live="polite"></small><div style="font-size:14px;color:var(--soft);margin:12px 0 6px">Couleurs</div><div class="chips" id="theme"></div></div>
   <div class="card" id="pcard" hidden><b>PARTIE DE LA FÊTE</b><div class="chips" id="partie"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Rangées d'après les heures du déroulé. Ex. : repasser le vin d'honneur pendant le repas.</small></div>
   <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
   <div class="card"><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
@@ -82,8 +82,8 @@ a{color:var(--acc)}
     $("ong12").onclick = () => { location.href = "jeu12.html?g=" + encodeURIComponent(album) + "&tel=1"; }; }catch(e){} })();
   let ECL = [];
   let k = "", E = {}, R = [], PARTIES = [], flt = "tout", pause = false;
-  const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"], ["cubes", "📦 Mur de cubes"]];
-  const modeVu = () => (E.src || {}).sans_cubes === false ? "cubes" : E.mode;   /* 📦 rangé avec les catégories : le script n'a pas à connaître ce mode */
+  const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"]];
+  const cubOn = () => (E.src || {}).sans_cubes === false;   /* 📦 le mur se coche comme une catégorie ; éteint par défaut, d'où la clé à l'envers (le script ne garde que les « false ») */
   const THEMES = [["nuit", "🌙 Nuit"], ["or", "✨ Or"], ["blanc", "🤍 Blanc"], ["fete", "🎉 Fête"]];
   const set = async (b, msg) => { if(b.set && !b.set.src){ Object.assign(E, b.set); draw(); }   /* affichage immédiat, confirmé par le serveur */
     if(b.id){ E.ok = (E.ok || []).filter(x => x !== b.id); E.ko = (E.ko || []).filter(x => x !== b.id); if(b.v === "ok") E.ok.push(b.id); if(b.v === "ko") E.ko.push(b.id); const x = R.find(y => y.id === b.id); if(x) x.ko = b.v === "ko"; draw(); }
@@ -96,11 +96,11 @@ a{color:var(--acc)}
     const nb = {}; R.forEach(x => { if(!x.ko){ const c = cat(x); nb[c] = (nb[c] || 0) + 1; } }); nb.eclair = ECL.length;
     $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false;
       return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "✓ " : "🚫 "}${l}${nb[k] ? " · " + nb[k] : on ? " · 0" : ""}</button>`; }).join("")
+      + `<button data-cub="1" class="${cubOn() ? "on" : ""}">${cubOn() ? "✓ " : "🚫 "}📦 Mur de cubes</button>`
       + (nb.lv_audio ? `<button data-bnd="1" class="${(E.src || {}).audio_plein === false ? "on" : ""}">🎙 Vocaux en bandeau sous les photos</button>` : "");   /* option : les messages vocaux défilent en bas de l'écran au lieu de passer en plein écran */
-    $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${modeVu() === v ? "on" : ""}">${l}</button>`).join("");
+    $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
     /* une phrase pour l'affichage choisi : ce qu'on voit vraiment sur l'écran */
-    $("modeT").textContent = { plein: "Une photo à la fois, en grand.", polaroid: "Une photo à la fois, dans un cadre polaroïd.", mosaique: "Plusieurs photos ensemble, une case change toutes les 3 s. Le livre d'or écrit et vocal n'y passe pas.", pellicule: "Une bande de 30 photos qui défile. Le livre d'or écrit et vocal n'y passe pas.",
-      cubes: "Le mur 1 min, puis ce qui est coché en 1, et ainsi de suite. Les photos prises dans le cube restent dans le mur. ⏭ passe tout de suite aux photos." }[modeVu()] || "";
+    $("modeT").textContent = { plein: "Une photo à la fois, en grand.", polaroid: "Une photo à la fois, dans un cadre polaroïd.", mosaique: "Plusieurs photos ensemble, une case change toutes les 3 s. Le livre d'or écrit et vocal n'y passe pas.", pellicule: "Une bande de 30 photos qui défile. Le livre d'or écrit et vocal n'y passe pas." }[E.mode] || "";
     $("theme").innerHTML = THEMES.map(([v, l]) => `<button data-theme="${v}" class="${E.theme === v ? "on" : ""}">${l}</button>`).join("");
     $("pcard").hidden = !PARTIES.length;
     $("partie").innerHTML = [["", "Toute la fête"]].concat(PARTIES.map(p => [p.k, p.l])).map(([v, l]) => `<button data-partie="${v}" class="${(E.partie || "") === v ? "on" : ""}">${esc(l)}</button>`).join("");
@@ -132,8 +132,8 @@ a{color:var(--acc)}
     if(b.id === "son") return set({ set: { son: !E.son } }, E.son ? "🔇 Son coupé" : "🔊 Son activé");
     if(b.id === "pp"){ pause = !pause; return set({ cmd: { a: pause ? "pause" : "play" } }, pause ? "⏸ Pause" : "▶ Reprise"); }
     if(b.id === "annok"){ const t = $("ann").value.trim(); if(!t) return; $("ann").value = ""; return set({ cmd: { a: "ann", txt: t } }, "📣 Affiché"); }
-    if(d.mode){ const cu = d.mode === "cubes"; E.src = Object.assign({}, E.src, { sans_cubes: false }); if(!cu){ delete E.src.sans_cubes; E.mode = d.mode; } draw();
-      return set({ set: Object.assign({ src: { sans_cubes: !cu } }, cu ? {} : { mode: d.mode }) }, cu ? "📦 Mur de cubes" : "Mode changé"); }
+    if(d.mode) return set({ set: { mode: d.mode } }, "Affichage des photos : " + b.textContent.replace(/^\S+ /, ""));
+    if(d.cub){ const on = cubOn(); E.src = Object.assign({}, E.src, { sans_cubes: false }); if(on) delete E.src.sans_cubes; draw(); return set({ set: { src: { sans_cubes: on } } }, (on ? "🚫 Retiré de l'écran" : "✓ À l'écran") + " : Mur de cubes"); }
     if(d.theme) return set({ set: { theme: d.theme } }, "Thème changé");
     if(d.partie != null) return set({ set: { partie: d.partie } }, "Partie : " + (b.textContent));
     if(d.t) return set({ set: { [d.t]: !E[d.t] } });
