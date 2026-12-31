@@ -370,6 +370,7 @@ if PARTIE == "bascule":
     b.titre = "C"; B2.taire(); B2.bascule(True); b.titre = "D"; time.sleep(2); ok(b.joue, "reprise demandée juste après : elle n'est jamais annulée")
     b = FauxBingo(); b.source = "virtualdj"; f = Faux(joue=()); f.demarre = "/suivant.mp3"; BG, F = b, f; B2 = M.Bascule(C, R); B.pas = lambda: None; M.EN_COURS.clear(); B2.pas(); ok("bascule" in M.EN_COURS and b.joue, "VirtualDJ déjà choisi à l'ouverture, Bingo Disco joue : passage prévu à la fin du titre")
 if PARTIE == "auto":
+    M.relire_fondu(); a = M.FONDU; M.REGLAGES_VDJ = T / "settings.xml"; M.REGLAGES_VDJ.write_text("<settings>\n <fadeLength>2.0</fadeLength>\n</settings>"); M.relire_fondu(); ok((a, M.FONDU) == (3.0, 2.0), "fondu relu dans VirtualDJ, 3 s s'il est illisible")
     m_ = lambda **k: M.programmes("A", ev(moment(**dict({"lien": "gateau", "h": "23:00", "pg": {"on": True}}, **k))))
     d = ev(moment(lien="", h="23:00", pg={"on": True})); d["jeux"]["musique"]["moments"][0]["t"][1]["d"] = 54; g = M.programmes("A", d)[0]; ok(g["auto"] and not g["manque"] and M.hms(M.depart(g)) == "23:00:00" and g["d"] == 54 and g["apres"] == "integre", "moment mobile : enchaîné par l'Automix, à l'heure, depuis 0:54, aucun instant demandé")
     ok([M.programmes("A", ev(moment(**k)))[0]["auto"] for k in ({}, {"pg": {"on": True, "r": 5, "mode": "auto"}}, {"lien": "", "h": "22:00", "pg": {"on": True, "r": 5}}, {"lien": "", "h": "22:00", "pg": {"on": True, "r": 5, "mode": "pile"}})] == [False, True, False, False], "nouvelle année et instants déjà réglés : pile à l'heure")

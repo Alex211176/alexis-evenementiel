@@ -40,7 +40,8 @@ CONF_BINGO = Path.home() / "BingoDisco" / "config.json"      # on n'y lit que le
 PREPARER = 40      # secondes avant le départ : choix de la platine et chargement
 ABANDON = 12       # VirtualDJ refuse encore à ce moment-là : le Mac prend le relais ; avant, on recommence
 RETARD_MAX = 20    # au-delà de l'heure du moment, on ne lance plus
-FONDU = 3.0        # l'autre platine baisse pendant ce temps
+FONDU = 3.0        # l'autre platine baisse pendant ce temps : durée de fondu de l'Automix de VirtualDJ, relue avant chaque départ (3 s si illisible)
+REGLAGES_VDJ = Path.home() / "Library/Application Support/VirtualDJ/settings.xml"
 RELIRE, RELIRE_JOUR_J = 60, 12   # secondes entre deux lectures de l'espace ; plus souvent le jour de la fête
 ATTENTE_MAX = 900   # un moment mobile retenu par un moment fixe plus longtemps que ça ne part plus tout seul
 ENCHAINER, PAS = 40, 2.0   # AutoMix de VirtualDJ remis en route ENCHAINER s avant la fin du morceau ; surveillance toutes les PAS s
@@ -70,6 +71,15 @@ def lire_json(p, defaut):
         return json.loads(Path(p).read_text())
     except Exception:
         return defaut
+
+
+def relire_fondu():
+    """Le fondu réglé par Alexis dans VirtualDJ (fadeLength, en secondes) sert aussi quand c'est ce programme qui baisse le son. Fichier seulement lu."""
+    global FONDU
+    try:
+        m = re.search(r"<fadeLength[^>]*>\s*([\d.]+)\s*<", REGLAGES_VDJ.read_text(errors="replace")); FONDU = max(.5, min(10.0, float(m[1])))
+    except (OSError, TypeError, ValueError):
+        FONDU = 3.0
 
 
 def ecrire_json(p, d, prive=False):
@@ -1059,7 +1069,7 @@ class Bascule:
 
     def clic(self, vers):
         """Le bouton vient de changer."""
-        self.vers, self.stop, self.auto, self.x, self.essais = vers, False, False, {}, 0
+        self.vers, self.stop, self.auto, self.x, self.essais = vers, False, False, {}, 0; relire_fondu()
         s = self.b._json("/api/state"); self.titre = s.get("current_song")
         if vers == "virtualdj":
             if not s.get("is_playing"):
@@ -1282,7 +1292,7 @@ def attendre(t):
 # ---------- le déroulement ----------
 def executer(c, x, encore=None):
     """De la préparation (PREPARER s avant) au départ. Tout échec de VirtualDJ passe la main au Mac, en gardant le calage."""
-    f, copie = fichiers(c, x)
+    f, copie = fichiers(c, x); relire_fondu()
     if x["avec"] == "vdj" and ((x.get("fixe") and x.get("apres")) or x.get("auto")) and depart(x) > heure() - 2:   # un moment à heure fixe joue là où Alexis a cliqué dans AutoMix IA
         try:   # gain : la courbe de volume de VLC est cubique, le morceau s'entend donc au niveau de Bingo Disco
             if Bingo()._json("/api/automix-ia/etat").get("source") == "bingo":
