@@ -80,7 +80,7 @@ F = Faux(); ESP = {}; UNE, N = threading.Lock(), [0, 0]
 class FauxBingo:
     """Lecteur intégré + AutoMix IA : mêmes routes et mêmes messages que Bingo Disco."""
     def __init__(self, joue=True, actif=True, ia=True):
-        self.joue, self.vol, self.actif, self.source, self.mode, self.ok_ia, self.log, self.sid = joue, 80, actif, "bingo", "platines", ia, [], 0; self.sans = ["no:1", "salsa"]; self.titre, self.reste = "A", 100.0; self.prog, self.recu, self.evts = {"main": False, "retard": 0, "departs": [], "lancer": None}, [], ["Danse Forte"]; self.automix, self.cours, self.apres, self.cue, self.posts, self.delai, self.liste, self.muet = False, ["/Musique/en cours.mp3", 0.0, time.time(), 200.0], None, 0, [], .45, ["/Musique/en cours.mp3"], False
+        self.joue, self.vol, self.actif, self.source, self.mode, self.ok_ia, self.log, self.sid = joue, 80, actif, "bingo", "platines", ia, [], 0; self.sans = ["no:1", "salsa"]; self.titre, self.reste = "A", 100.0; self.prog, self.recu, self.evts = {"main": False, "retard": 0, "departs": [], "lancer": None}, [], ["Danse Forte"]; self.automix, self.cours, self.apres, self.cue, self.posts, self.delai, self.liste, self.muet, self.pil, self.vsuite = False, ["/Musique/en cours.mp3", 0.0, time.time(), 200.0], None, 0, [], .45, ["/Musique/en cours.mp3"], False, "", []
 
     def place(self):   # relue deux fois par seconde seulement, comme le vrai
         return self.cours[1] + (int(time.time() / .5) * .5 - self.cours[2] if self.joue else 0)
@@ -103,7 +103,7 @@ class FauxBingo:
         if p.endswith("/automix/list"): return json.dumps({"ok": True, "paths": self.liste})
         if p.endswith("/evenements"): return json.dumps({"ok": True, "evenements": [{"nom": n} for n in self.evts]})
         if p == "/api/state": return json.dumps({"is_playing": self.joue, "current_song": self.titre, "remaining_time": self.cours[3] - self.place() if self.automix else self.reste})
-        if p.endswith("/liste"): return json.dumps({"ok": True, "vdj_mode": "automix", "items": [{"path": "/Musique/proposé.mp3"}]})
+        if p.endswith("/liste"): return json.dumps({"ok": True, "vdj_mode": "automix", "items": [{"path": "/Musique/proposé.mp3"}], "pilote": {"on": True, "message": self.pil}, "vdj_suite": self.vsuite})
         return json.dumps({"ok": True, "actif": self.actif, "source": self.source, "reglages": {"sans": self.sans}})
 
     def post(self, p, b):
@@ -445,6 +445,7 @@ if PARTIE == "dans":
     while vrai_(b) < 41: time.sleep(.1)
     ok("minuit" in b.cours[0], "avant la sortie, le morceau joue toujours"); ok(attends(lambda: "Vidéo" in b.cours[0], 8) and abs(b.sorties[-1][1] + .45 - 45) < .15, f"point de sortie : suivant enchaîné à {b.sorties[-1][1] + .45:.2f} s"); ok(fini() and [x.rsplit("/", 1)[-1] for x in b.liste] == ["en cours.mp3", "Vidéo.mp4", "Choisi.mp3", "Vidéo.mp4"], "suivi terminé, liste Automix rendue comme avant")
     b = FauxBingo(); X = mo("b", 20, True, r=8.0); dans_(b, X); time.sleep(1); ok(abs(ecart_(b, X)) < .08, f"essai suivant, délai connu : {ecart_(b, X) * 1000:+.0f} ms"); next(iter(M.EN_COURS.values())).stop = True; ok(attends(lambda: "autre" in b.cours[0], 12) and fini(), "■ : titre suivant")
+    b = FauxBingo(); b.cours[3] = 200.0; b.pil = "Tu as choisi la suite : je ne touche à rien."; b.apres = str(T / "Dropbox/Musique/Choisi.mp3"); b.liste.append(b.apres); X = mo("e", 15, True, r=1.0, puis={"p": "/Musique/Vidéo.mp4", "titre": "Suite"}); dans_(b, X); time.sleep(2); ok("minuit" in b.cours[0] and b.posts[-1].endswith("Choisi.mp3"), "« Ensuite » touché avant minuit : le choix passe juste après le morceau"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     b = FauxBingo(); b.cours[3] = 12.0; X = mo("c", 15, True, r=1.0); dans_(b, X); ok(len(b.sorties) == 2 and "minuit" in b.cours[0], "titre en cours trop court : le suivant passe avant, le morceau part à l'heure"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     b = FauxBingo(); b.automix = True; X = mo("d", 5, auto=True, d=20.0, r=20.0); dans_(b, X); ok(vrai_(b) > 20 and "minuit" in b.cours[0], "« enchaîné par l'Automix » : au point de départ"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
 if PARTIE == "sortie":
@@ -456,6 +457,7 @@ if PARTIE == "sortie":
     try: M.executer(C, mo("b", 16, True), non); ok(False, "annulé")
     except M.Change: ok(b.posts[-1] == "/Musique/proposé.mp3" and "minuit" not in b.cours[0], "annulé : rien n'est parti, titre suivant rendu")
     b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; f.suivant = "/apres.mp3"; BG, F = b, f; X = mo("c", 7, True, fin=14.0, puis={"p": "/Musique/Vidéo.mp4", "titre": "Suite"}); M.executer(C, X); k = parti(f); attends(lambda: f.D[3 - k]["f"].endswith("Vidéo.mp4") and "automix_skip" not in f.log, 25); ok(f.D[3 - k]["f"].endswith("Vidéo.mp4") and any("automix_add_next" in z and "Vidéo" in z for z in f.log), "VirtualDJ : le titre choisi est prêt derrière le morceau"); ok(k and attends(lambda: "automix_skip" in f.log, 25) and 13 < f.pos(f.D[k]) < 15.5, f"VirtualDJ : à la sortie, l'Automix enchaîne ({f.pos(f.D[k]):.1f} s)"); fini()
+    b = FauxBingo(joue=False); b.source = "virtualdj"; b.vsuite = [{"nom": "Sien", "auto": False}]; f = Faux(joue=(1,)); f.auto = True; f.suivant = "/apres.mp3"; BG, F = b, f; M.executer(C, mo("f", 7, True, fin=12.0, puis={"p": "/Musique/Vidéo.mp4", "titre": "Suite"})); ok(attends(lambda: "automix_skip" in f.log, 25) and not any("Vidéo" in z for z in f.log), "VirtualDJ : le titre choisi par Alexis passe avant celui de la fiche"); fini()
     b = FauxBingo(); f = Faux(joue=()); BG, F = b, f; b.source = "bingo"; X = mo("d", 5, False, fin=9.0); M.executer(C, X); k = parti(f); ok(k and attends(lambda: b.joue and not f.D[k]["t"], 25), "VirtualDJ sans Automix : à la sortie, Bingo Disco reprend"); fini()
     g = lambda **pg: M.programmes("A", ev(moment(pg=dict({"on": True, "r": 83.5}, **pg))))[0]["fin"]; ok([M.programmes("A", ev(moment(t=[{"src": "alexis", "p": "/a.mp3"}, {"src": "deezer", "titre": "x"}, {"src": "alexis", "p": "/b.mp3", "titre": "B"}])))[0]["puis"], x["puis"]] == [{"p": "/b.mp3", "titre": "B"}, None], "deuxième morceau du moment : la suite"); ok([g(), g(fin=180), g(fin=60), g(fin="x")] == [0, 180, 0, 0], "sortie lue dans la fiche ; avant minuit, ignorée")
 if PARTIE == "repet":
