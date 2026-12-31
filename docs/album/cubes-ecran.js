@@ -5,7 +5,15 @@
 import * as M from "./cubes-moteur.js?v=6";
 import { efface } from "./cubes-equerres.js?v=2";
 import * as P0 from "./cubes-reglage.js?v=1";
-const S = 420, MUR = [[5, 3, 1], [8, 4, 2], [10, 6, 2], [14, 8, 2]];   // colonnes, rangées, titre : le mur s'agrandit quand il est plein
+const S = 420;
+/* 📐 colonnes, rangées et titre pour n photos dans un espace W × H (q : une case pour le QR) : les cubes les plus grands possibles, un mur qui remplit l'espace,
+   un titre au milieu et lisible. Jamais plus haut que la moitié de l'écran (la découpe serait floue), jamais plus petit qu'un neuvième (au-delà : les photos les plus récentes). */
+export function grille(n, W, H, q = 0){
+  const m = Math.min(W, H); let b = null; n = Math.min(Math.max(n, 5 - q), 250);
+  for(; !b && n > 0; n--) for(let c = 1; c <= 30; c++) for(let r = 1; r <= 30; r++) for(const t of [1, 2]){ const vides = c * r - t * t - q - n; if(vides < 0 || t > c || t > r) continue;
+    const s = Math.min(W / c, H / r, m / 2); if(s < m / 9 - .5 || t * s < m * .2) continue;
+    const k = s * s / (W * H), note = k * (n + .45 * vides + .8 * t * t) - ((c - t) % 2 ? .07 : 0) - ((r - t) % 2 ? .03 : 0); if(!b || note > b.note + 1e-9) b = { c, r, t, note }; }
+  return b || { c: 5, r: 3, t: 1 }; }
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
   const VU = new Map(), T = [], PB = { orig: [], mont: new Map(), t: 0 }; let debut = true, actif = false, occupe = false, visible = false, sig = "", videC = null, file = [];
   const LS = "cubes:" + o.album; let memo = {}, REG = { mod: null, q: new Map() }, MOD = null, cle = "", tReg = 0; const relit = () => { try{ memo = JSON.parse(localStorage.getItem(LS + cle) || "{}") || {}; }catch(e){ memo = {}; } }; relit();   // déjà analysées : après un rechargement, le mur revient tout de suite
@@ -35,13 +43,13 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
   function peindre(tout){ if(!T.length){ videC = null; return; } if(tout || T.length < 12){ const t = T.map(x => x.t), cb = M.mediane(t); T.forEach(x => { x.im = M.teinter(x.brut, M.gains(x.t, cb)); x.el.replaceChildren(toile(x.im)); }); videC = M.cubeVide(T.map(x => x.im)); }
     else { const cb = M.mediane(T.map(x => x.t)); T.filter(x => !x.im).forEach(x => { x.im = M.teinter(x.brut, M.gains(x.t, cb)); x.el.replaceChildren(toile(x.im)); }); } sig = ""; }
   /* cases du centre vers les bords : les cubes vides restent autour, en attente */
-  function plan(){ const q = o.qr() ? 1 : 0, cap = ([c, r, t]) => c * r - t * t - q, G = MUR.find(m => cap(m) >= T.length) || MUR[MUR.length - 1], [c, r, t] = G, tx = (c - t) / 2, ty = (r - t) / 2, L = [];
+  function plan(W, H){ const q = o.qr() ? 1 : 0, { c, r, t } = grille(T.length, W, H, q), tx = Math.floor((c - t) / 2), ty = Math.floor((r - t) / 2), L = [];
     for(let y = 0; y < r; y++) for(let x = 0; x < c; x++) if(!(x >= tx && x < tx + t && y >= ty && y < ty + t) && !(q && x === c - 1 && y === r - 1)) L.push([x, y]);
-    const d = ([x, y]) => Math.max(Math.abs(x + .5 - c / 2) * r / c, Math.abs(y + .5 - r / 2)) + Math.hypot(x + .5 - c / 2, y + .5 - r / 2) * .01; L.sort((a, b) => d(a) - d(b)); return { c, r, t, tx, ty, L, q }; }
-  function poser(){ const W = box.clientWidth, H = box.clientHeight; if(!W) return; const P = plan(), s = Math.floor(Math.min(W / P.c, H / P.r)), X = (W - s * P.c) / 2, Y = (H - s * P.r) / 2, met = (el, x, y, k) => { el.style.left = X + x * s + "px"; el.style.top = Y + y * s + "px"; el.style.width = el.style.height = k * s + "px"; };
+    const d = ([x, y]) => Math.max(Math.abs(x + .5 - tx - t / 2) * r / c, Math.abs(y + .5 - ty - t / 2)) + Math.hypot(x + .5 - tx - t / 2, y + .5 - ty - t / 2) * .01; L.sort((a, b) => d(a) - d(b)); return { c, r, t, tx, ty, L, q }; }
+  function poser(){ const W = box.clientWidth, H = box.clientHeight; if(!W) return; const P = plan(W, H), s = Math.floor(Math.min(W / P.c, H / P.r, Math.min(W, H) / 2)), X = (W - s * P.c) / 2, Y = (H - s * P.r) / 2, met = (el, x, y, k) => { el.style.left = X + x * s + "px"; el.style.top = Y + y * s + "px"; el.style.width = el.style.height = k * s + "px"; };
     const vus = T.slice(-P.L.length), g = s * P.r * .62; T.forEach(x => { if(!vus.includes(x)) x.el.remove(); });
     vus.forEach((x, i) => { if(!x.el.isConnected) box.appendChild(x.el); if(x.grand){ x.el.className = "neuf"; x.el.style.left = (W - g) / 2 + "px"; x.el.style.top = (H - g) / 2 + "px"; x.el.style.width = x.el.style.height = g + "px"; } else { x.el.className = ""; met(x.el, ...P.L[i], 1); } });
-    const [t, sous] = o.titre(), n = [P.c, vus.length, s, X, Y, t, sous, !!videC, P.q && o.qr(), vus.findIndex(x => x.grand)].join("|"); if(n === sig) return; sig = n;
+    const [t, sous] = o.titre(), n = [P.c, P.r, P.t, vus.length, s, X, Y, t, sous, !!videC, P.q && o.qr(), vus.findIndex(x => x.grand)].join("|"); if(n === sig) return; sig = n;
     box.querySelectorAll(".fixe").forEach(x => x.remove()); const vide = () => { const e = document.createElement("div"); e.className = "fixe" + (videC ? "" : " brut"); if(videC) e.appendChild(toile(videC)); box.prepend(e); return e; };
     P.L.forEach((z, i) => { if(!vus[i] || vus[i].grand) met(vide(), ...z, 1); }); const e = vide(); met(e, P.tx, P.ty, P.t); const x = document.createElement("div"); x.className = "txt"; if(videC && videC.bords) x.style.inset = [1, 2, 3, 0].map(i => (videC.bords[i] + .02) * 100 + "%").join(" "); x.textContent = T.length ? t : "Glissez-vous dans le cube !"; const mot = Math.max(...x.textContent.split(/\s+/).map(m => m.length), 5); x.style.fontSize = Math.min(P.t * s * .72 / (mot * .5), P.t * s * .72 / (Math.ceil(x.textContent.length * .5 / 5) * 1.1 + 1), P.t * s * .17) + "px"; if(sous && T.length){ const b = document.createElement("small"); b.textContent = sous; x.appendChild(b); } e.appendChild(x);
     if(P.q){ const e = document.createElement("div"); e.className = "fixe q"; e.innerHTML = o.qr(); box.appendChild(e); met(e, P.c - 1, P.r - 1, 1); } }
