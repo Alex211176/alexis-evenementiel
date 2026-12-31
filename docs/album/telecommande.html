@@ -55,12 +55,12 @@ a{color:var(--acc)}
   <div class="card"><b>📣 ANNONCE À L'ÉCRAN</b><div class="row" style="flex-wrap:nowrap"><input id="ann" placeholder="Ex. : Le gâteau arrive ! 🎂" maxlength="200"><button id="annok" style="flex:none">Afficher</button></div></div>
   <div class="card" id="chcard" hidden><b>💬 CHAT DES INVITÉS</b><div class="row" style="flex-wrap:nowrap;margin-bottom:8px"><input id="chT" placeholder="Écrire en tant qu'Alexis…" maxlength="300"><button id="chB" style="flex:none">Envoyer</button></div>
     <div class="chips" id="chOn" style="margin-bottom:8px"></div><div id="chL" style="max-height:30vh;overflow-y:auto"></div><div id="chBl"></div></div>
-  <div class="card"><b>CE QUI PASSE À L'ÉCRAN</b><div class="chips" id="src"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Touche pour montrer ou retirer une catégorie (elle reste dans l'album).</small></div>
   <div class="card" id="ptcard" hidden><b>🎨 PORTRAIT-ROBOT</b><div class="row" id="ptbtn"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Affiche la vraie photo au milieu des portraits des invités. Retouche le bouton pour la retirer de l'écran.</small></div>
   <div class="card" id="bncard" hidden><b>🎭 BINÔMES SUR TÉLÉPHONE</b><div id="bnEt" style="font-size:15px;line-height:1.45" aria-live="polite"></div><div id="bnPc" hidden style="margin-top:10px"></div><div class="row" id="bnBt" style="margin-top:10px"></div><details id="bnDt" style="margin-top:10px"><summary style="cursor:pointer;color:var(--soft);font-size:14px;padding:6px 0">👀 Qui doit trouver qui</summary><div id="bnL"></div></details><div class="row" id="bnFin" style="margin-top:8px"></div></div>
-  <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
-  <div class="card"><b>AFFICHAGE</b><div class="chips" id="mode"></div><div id="cubr" hidden style="margin-top:10px;padding:10px 12px;border:1px solid var(--acc);border-radius:12px"></div><div class="chips" id="theme" style="margin-top:8px"></div></div>
+  <div class="card"><b>1 · CE QUI PASSE À L'ÉCRAN</b><div class="chips" id="src"></div><small style="display:block;color:var(--soft);font-size:13px;margin-top:8px">Doré : ça passe, chacun à son tour. Touche pour retirer ou remettre (tout reste dans l'album).</small></div>
+  <div class="card"><b>2 · AFFICHAGE</b><div class="chips" id="mode"></div><small style="display:block;color:var(--soft);font-size:13px;margin-top:8px" id="modeT" aria-live="polite"></small><div style="font-size:14px;color:var(--soft);margin:12px 0 6px">Couleurs</div><div class="chips" id="theme"></div></div>
   <div class="card" id="pcard" hidden><b>PARTIE DE LA FÊTE</b><div class="chips" id="partie"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Rangées d'après les heures du déroulé. Ex. : repasser le vin d'honneur pendant le repas.</small></div>
+  <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
   <div class="card"><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
     <div class="sw"><div>▦ QR code à l'écran</div><button class="tg" data-t="qr"></button></div></div>
   <div class="card"><b id="lt">PHOTOS</b><div class="chips" id="flt" style="margin-bottom:8px"></div><div class="grid" id="grid"></div>
@@ -83,25 +83,24 @@ a{color:var(--acc)}
   let ECL = [];
   let k = "", E = {}, R = [], PARTIES = [], flt = "tout", pause = false;
   const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"], ["cubes", "📦 Mur de cubes"]];
-  const CMIN = [["un", 1], ["deux", 2], ["trois", 3], ["cinq", 5], ["dix", 10]];
   const modeVu = () => (E.src || {}).sans_cubes === false ? "cubes" : E.mode;   /* 📦 rangé avec les catégories : le script n'a pas à connaître ce mode */
   const THEMES = [["nuit", "🌙 Nuit"], ["or", "✨ Or"], ["blanc", "🤍 Blanc"], ["fete", "🎉 Fête"]];
   const set = async (b, msg) => { if(b.set && !b.set.src){ Object.assign(E, b.set); draw(); }   /* affichage immédiat, confirmé par le serveur */
     if(b.id){ E.ok = (E.ok || []).filter(x => x !== b.id); E.ko = (E.ko || []).filter(x => x !== b.id); if(b.v === "ok") E.ok.push(b.id); if(b.v === "ko") E.ko.push(b.id); const x = R.find(y => y.id === b.id); if(x) x.ko = b.v === "ko"; draw(); }
     try{ const r = await call(Object.assign({ action: "ecrset", pw }, b)); if(!r.ok) throw new Error(r.error); E = r.ecr; draw(); if(msg) toast(msg); }catch(e){ toast("⚠️ " + e.message); } };
-  const SRC = [["photos", "📸 Photos"], ["videos", "🎥 Vidéos"], ["defi", "📸 Défis"], ["mission", "🎯 Missions"], ["binome", "🎭 Binômes"], ["photobooth", "🎞 Photobooth"], ["alexis", "📷 Photos de l'album"], ["lv_ecrit", "💌 Livre d'or écrit"], ["lv_audio", "🎙 Livre d'or vocal (texte)"], ["lv_video", "📹 Livre d'or vidéo"], ["eclair", "⚡ Messages éclairs"], ["portrait", "🎨 Portraits-robots"]];
+  const SRC = [["photos", "📸 Photos des invités"], ["videos", "🎥 Vidéos"], ["defi", "📸 Défis"], ["mission", "🎯 Missions"], ["binome", "🎭 Binômes"], ["photobooth", "🎞 Photobooth"], ["alexis", "📷 Tes photos et montages"], ["lv_ecrit", "💌 Livre d'or écrit"], ["lv_audio", "🎙 Livre d'or vocal (texte)"], ["lv_video", "📹 Livre d'or vidéo"], ["eclair", "⚡ Messages éclairs"], ["portrait", "🎨 Portraits-robots"]];
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   function drawEcl(){ const ko = new Set(E.ko || []), okk = new Set(E.ok || []); $("eccard").hidden = !ECL.length;
     $("eclist").innerHTML = ECL.slice(0, 30).map(x => `<div class="sw"><div style="min-width:0"><b style="font-weight:600">${esc(x.n)}</b> <span style="color:var(--soft)">${esc(x.t)}</span>${E.mod && !okk.has(x.id) ? ' <small style="color:#e0a030">⏳ à valider</small>' : ""}</div><div style="display:flex;gap:4px;flex:none">${E.mod ? `<button data-v="ok" data-id="${esc(x.id)}" style="padding:6px 10px">✓</button>` : ""}<button data-v="${ko.has(x.id) ? "" : "ko"}" data-id="${esc(x.id)}" style="padding:6px 10px">🙈</button></div></div>`).join(""); }
   function draw(){
     const nb = {}; R.forEach(x => { if(!x.ko){ const c = cat(x); nb[c] = (nb[c] || 0) + 1; } }); nb.eclair = ECL.length;
     $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false;
-      return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "" : "🚫 "}${l}${nb[k] ? " · " + nb[k] : ""}</button>`; }).join("")
+      return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "✓ " : "🚫 "}${l}${nb[k] ? " · " + nb[k] : on ? " · 0" : ""}</button>`; }).join("")
       + (nb.lv_audio ? `<button data-bnd="1" class="${(E.src || {}).audio_plein === false ? "on" : ""}">🎙 Vocaux en bandeau sous les photos</button>` : "");   /* option : les messages vocaux défilent en bas de l'écran au lieu de passer en plein écran */
     $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${modeVu() === v ? "on" : ""}">${l}</button>`).join("");
-    /* 📦 mur de cubes : alternance avec les photos habituelles (celles du cube n'y passent pas). Rangé avec les catégories, comme le mode */
-    { const S = E.src || {}, on = S.sans_cubes === false, seul = S.cubes_seul === false, nom = (MODES.find(m => m[0] === E.mode) || MODES[0])[1], ch = (t, L, d) => { const a = CMIN.filter(([k]) => S["cub_" + t + "_" + k] === false).map(x => x[1])[0] || d; return `<div class="chips" style="margin-top:6px">${CMIN.filter(x => L.includes(x[1])).map(([k, m]) => `<button data-cubt="${t}" data-cubm="${m === d ? "" : k}" class="${a === m ? "on" : ""}">${m} min</button>`).join("")}</div>`; };
-      $("cubr").hidden = !on; $("cubr").innerHTML = on ? `<div class="sw" style="padding-top:0"><div>🔁 Alterner avec les photos habituelles<small>Les photos prises dans le cube restent sur le mur, elles ne repassent pas ici</small></div><button class="tg${seul ? "" : " on"}" data-cuba="1"></button></div>${seul ? "" : `<div style="margin-top:8px">📦 Mur de cubes pendant</div>${ch("mur", [1, 2, 3, 5], 1)}<div style="margin-top:10px">${esc(nom.slice(0, nom.indexOf(" ")))} Photos habituelles pendant</div>${ch("pho", [1, 3, 5, 10], 3)}<small style="display:block;color:var(--soft);font-size:12px;margin-top:8px">⏭ passe tout de suite aux photos. Affichage des photos : ${esc(nom.slice(nom.indexOf(" ") + 1))} (le dernier choisi).</small>`}` : ""; }
+    /* une phrase pour l'affichage choisi : ce qu'on voit vraiment sur l'écran */
+    $("modeT").textContent = { plein: "Une photo à la fois, en grand.", polaroid: "Une photo à la fois, dans un cadre polaroïd.", mosaique: "Plusieurs photos ensemble, une case change toutes les 3 s. Le livre d'or écrit et vocal n'y passe pas.", pellicule: "Une bande de 30 photos qui défile. Le livre d'or écrit et vocal n'y passe pas.",
+      cubes: "Le mur 1 min, puis ce qui est coché en 1, et ainsi de suite. Les photos prises dans le cube restent dans le mur. ⏭ passe tout de suite aux photos." }[modeVu()] || "";
     $("theme").innerHTML = THEMES.map(([v, l]) => `<button data-theme="${v}" class="${E.theme === v ? "on" : ""}">${l}</button>`).join("");
     $("pcard").hidden = !PARTIES.length;
     $("partie").innerHTML = [["", "Toute la fête"]].concat(PARTIES.map(p => [p.k, p.l])).map(([v, l]) => `<button data-partie="${v}" class="${(E.partie || "") === v ? "on" : ""}">${esc(l)}</button>`).join("");
@@ -135,13 +134,11 @@ a{color:var(--acc)}
     if(b.id === "annok"){ const t = $("ann").value.trim(); if(!t) return; $("ann").value = ""; return set({ cmd: { a: "ann", txt: t } }, "📣 Affiché"); }
     if(d.mode){ const cu = d.mode === "cubes"; E.src = Object.assign({}, E.src, { sans_cubes: false }); if(!cu){ delete E.src.sans_cubes; E.mode = d.mode; } draw();
       return set({ set: Object.assign({ src: { sans_cubes: !cu } }, cu ? {} : { mode: d.mode }) }, cu ? "📦 Mur de cubes" : "Mode changé"); }
-    if(d.cuba){ const seul = (E.src || {}).cubes_seul === false; E.src = Object.assign({}, E.src, { cubes_seul: false }); if(seul) delete E.src.cubes_seul; draw(); return set({ set: { src: { cubes_seul: seul } } }, seul ? "🔁 Mur et photos en alternance" : "📦 Mur de cubes seul"); }
-    if(d.cubt){ const s = {}; CMIN.forEach(([k]) => { s["cub_" + d.cubt + "_" + k] = k !== d.cubm; }); E.src = Object.assign({}, E.src); Object.keys(s).forEach(k => { if(s[k]) delete E.src[k]; else E.src[k] = false; }); draw(); return set({ set: { src: s } }, "Durée changée"); }
     if(d.theme) return set({ set: { theme: d.theme } }, "Thème changé");
     if(d.partie != null) return set({ set: { partie: d.partie } }, "Partie : " + (b.textContent));
     if(d.t) return set({ set: { [d.t]: !E[d.t] } });
     if(d.src){ const on = (E.src || {})[d.src] !== false; E.src = Object.assign({}, E.src, { [d.src]: on ? false : true }); if(!on) delete E.src[d.src]; draw();
-      return set({ set: { src: { [d.src]: on ? false : true } } }, (on ? "🚫 Retiré de l'écran : " : "✓ À l'écran : ") + b.textContent.replace(/^🚫 /, "").replace(/ · \d+$/, "")); }
+      return set({ set: { src: { [d.src]: on ? false : true } } }, (on ? "🚫 Retiré de l'écran : " : "✓ À l'écran : ") + b.textContent.replace(/^(🚫|✓) /, "").replace(/ · \d+$/, "")); }
     if(d.bnd){ const bd = (E.src || {}).audio_plein === false; E.src = Object.assign({}, E.src, { audio_plein: bd }); if(bd) delete E.src.audio_plein; draw();
       return set({ set: { src: { audio_plein: bd } } }, bd ? "🎙 Vocaux en plein écran" : "🎙 Vocaux en bandeau sous les photos"); }
     if(d.flt){ flt = d.flt; return draw(); }
