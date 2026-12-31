@@ -308,7 +308,7 @@ if PARTIE == "secours":
     f, b = Faux(joue=()), FauxBingo(); o = f.script; f.script = lambda s, ex: "no" if "is_audible" in s else o(s, ex); scene(f, b); ok(fini() and b.joue and not b.log, "morceau parti mais inaudible : Bingo Disco ni baissé ni arrêté")
     f, b = Faux(joue=()), None; X, k = scene(f, b); ok(fini() and f.D[k]["t"], "Bingo Disco fermé : le morceau part quand même")
 if PARTIE == "secours2":
-    OSA.write_text(OSA.read_text().replace("sleep 1", "sleep 7"))   # le Mac joue 7 s
+    OSA.write_text(OSA.read_text().replace("sleep 1", "sleep 9"))   # le Mac joue 9 s
     f, b = Faux(joue=()), FauxBingo(); f.muet = True; scene(f, b); ok(attends(lambda: not b.joue), "VirtualDJ muet : le Mac joue, Bingo Disco baisse et se met en pause"); ok(attends(lambda: b.joue) and fini() and b.vol == 80 and b.source == "bingo", "… et reprend à la fin du morceau")
     f, b = Faux(joue=()), FauxBingo(); scene(f, b, suite="integre", avec="mac"); ok(attends(lambda: not b.joue) and not f.log, "« Le Mac » + Bingo Disco reprend : pause au départ, VirtualDJ pas touché")
     M.Relais.actif = "x"; fini(); b_ = M.lire_json(M.RELAIS, {}); ok(M.Relais(None, {"cle": "A|ia", "T": float(b_["cle"].split("|")[2])}, "", "integre").confirme() in (True, False), "relais du Mac relu après réouverture")
