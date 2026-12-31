@@ -612,6 +612,7 @@ class DepartVDJ:
 class Bingo:
     """Bingo Disco vu de l'extérieur : ses routes et ses messages habituels, sans le modifier ni le redémarrer."""
     def __init__(self):
+        self.veille = None
         self.ouvre = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ssl._create_unverified_context()))   # certificat maison, adresse locale seulement
 
     def _http(self, chemin, corps=None, genre="application/json"):
@@ -678,8 +679,33 @@ class Bingo:
         if ("no:5" in sans) == permis:
             self._json("/api/automix-ia/reglages", {"sans": [s for s in sans if s != "no:5"] if permis else sans + ["no:5"]})
 
+    def fondu(self):
+        """Durée de l'enchaînement automatique de Bingo Disco, en secondes."""
+        d = lire_json(CONF_BINGO, {}).get("automix_duration", 5); return max(0, min(8, d)) if isinstance(d, (int, float)) else 5
+
+    def taire(self):
+        """Pause qui tient. Pendant un enchaînement, Bingo Disco ne met en pause que le titre sortant : l'entrant se remettrait à jouer juste après."""
+        t = self._json("/api/state").get("current_song"); ok = self.bascule(False)
+        if ok:
+            self.veille = object(); threading.Thread(target=self._veiller, args=(t, self.veille), daemon=True).start()
+        return ok
+
+    def _veiller(self, titre, moi):
+        fin = time.time() + self.fondu() + 5
+        while time.time() < fin and self.veille is moi:
+            time.sleep(.3)
+            try:
+                s = self._json("/api/state")
+                if s.get("is_playing") and s.get("current_song") != titre and self.veille is moi:
+                    vol = self.volume(); self.regler_volume(0); self.bascule(False); self.regler_volume(vol)
+                    dit("Bingo Disco enchaînait à cet instant : remis en pause"); return
+            except Refus:
+                pass
+
     def bascule(self, voulu):
         """Pause ou lecture. Le bouton de la régie est une bascule : on ne l'actionne que si l'état n'est pas déjà le bon."""
+        if voulu:
+            self.veille = None   # reprise demandée : la surveillance de la pause s'arrête
         for _ in range(2):
             if self.joue() == voulu:
                 return True
@@ -792,7 +818,7 @@ class Relais:
                 self.b.regler_volume(round(vol * (1 - i / 6))); time.sleep(FONDU / 8)
             if not self.confirme():
                 self.b.regler_volume(vol); dit("⚠️ le morceau s'est arrêté : Bingo Disco remonte et garde la main"); return False
-            if self.b.bascule(False):
+            if self.b.taire():
                 self.b.regler_volume(vol); dit("Bingo Disco est en pause, le morceau a la main")   # en pause : son volume est remis sans s'entendre
             else:
                 dit("⚠️ Bingo Disco ne se met pas en pause : il reste muet")
@@ -930,7 +956,7 @@ class Relais:
 class Bascule:
     """Alexis touche « VirtualDJ » ou « Bingo Disco » dans AutoMix IA : à la fin du titre en cours, ou dès ⏭, l'un baisse et l'autre démarre.
     Jamais sans son clic. Affichée dans la régie comme un morceau en cours (■ = annuler). Celui qui joue ne baisse que si l'autre joue pour de vrai."""
-    CLE, AVANT = "bascule", 6.0     # secondes avant la fin du titre en cours
+    CLE, AVANT = "bascule", 6.0     # secondes avant la fin du titre en cours (et avant l'enchaînement de Bingo Disco)
 
     def __init__(self, c, R):
         self.R, self.b, self.v = R, Bingo(), VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")); self.source, self.vers, self.stop, self.x = None, "", False, {}
@@ -973,7 +999,7 @@ class Bascule:
     def vers_vdj(self):
         s = self.b._json("/api/state"); J = self.vdj_joue(); reste = float(s.get("remaining_time") or 0)
         if not J:
-            if not s.get("is_playing") or not (s.get("current_song") != self.titre or 0 < reste <= self.AVANT or self.essais):
+            if not s.get("is_playing") or not (s.get("current_song") != self.titre or 0 < reste <= self.AVANT + self.b.fondu() or self.essais):
                 return   # en pause (discours…) ou pas encore la fin
             if self.b._json("/api/automix-ia/liste").get("vdj_mode") != "automix":
                 self.dire("mode Platines : lance le titre dans VirtualDJ, Bingo Disco baissera"); return
@@ -1001,7 +1027,7 @@ class Bascule:
         vol = self.b.volume()
         for i in range(1, 7):
             self.b.regler_volume(round(vol * (1 - i / 6))); time.sleep(FONDU / 12)
-        ok = self.b.bascule(False); self.b.regler_volume(vol)
+        ok = self.b.taire(); self.b.regler_volume(vol)
         self.finir("✓ VirtualDJ a pris la suite, Bingo Disco est en pause" if ok else "⚠️ Bingo Disco ne se met pas en pause : arrête-le dans la régie")
 
     def vers_bingo(self):
@@ -1009,7 +1035,7 @@ class Bascule:
         if not joue:
             if J and max(self.v.nombre(f"deck {k} get_time remain") / 1000 for k in J) > self.AVANT + 2:
                 return
-            self.essais += 1; self.b.message("admin_command", {"cmd": "next"}); fin = time.time() + 6
+            self.essais += 1; self.b.veille = None; self.b.message("admin_command", {"cmd": "next"}); fin = time.time() + 6
             while time.time() < fin and not joue:
                 time.sleep(.3); joue = self.b.joue()
             if not joue:

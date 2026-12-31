@@ -361,6 +361,8 @@ if PARTIE == "bascule":
     b.source = "virtualdj"; time.sleep(2); ok(joue() and not b.joue, "déjà dans VirtualDJ : rien ne bouge")
     for k in (1, 2): stop(f, k)
     f.auto = False; b.source = "bingo"; time.sleep(1.5); b.joue = True; b.reste = 100; f.liste = 0; b.source = "virtualdj"; time.sleep(2); b.reste = 5; time.sleep(3); ok(b.joue and not joue(), "aucun titre prêt dans VirtualDJ : Bingo Disco continue")
+    b = FauxBingo(); BG = b; B2 = M.Bingo(); B2.regler_volume(64); B2.taire(); time.sleep(1); b.joue, b.titre = True, "B"; ok(attends(lambda: not b.joue, 4), "pause tombée pendant un enchaînement de Bingo Disco : le titre entrant est aussi mis en pause")
+    b.titre = "C"; B2.taire(); B2.bascule(True); b.titre = "D"; time.sleep(2); ok(b.joue, "reprise demandée juste après : elle n'est jamais annulée")
 if PARTIE == "choix":
     b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; va(f, 1, 100); BG, F = b, f; X = mo("a", 7, True); M.executer(C, X); ok(f.log.index("automix off") < next(i for i, z in enumerate(f.log) if "load" in z) and parti(f) == 2, "AutoMix en route : arrêté avant le chargement, morceau parti sur la platine libre"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     f = Faux(joue=(1,)); f.auto = True; va(f, 1, 4); f.D[2]["f"] = "/suivant.mp3"; BG, F = b, f
