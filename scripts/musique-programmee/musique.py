@@ -837,6 +837,7 @@ class Relais:
             self.j.update(vol=j["vol"], herite=True)   # Bingo Disco est en pause à cause du moment d'avant : c'est ce relais qui le fera reprendre
         self.reste = None    # secondes de morceau restantes, à la dernière lecture
         self.stop = False    # ■ dans la régie
+        self.libre = False   # le titre d'après joue : l'Automix peut repartir tout de suite
         if mac:
             self.j["pid"] = mac.pid
 
@@ -850,7 +851,7 @@ class Relais:
 
     def ensuite(self):
         """Pour la régie : ce qui vient après le morceau, pour qu'Alexis n'ait rien à activer."""
-        return " · ensuite " + ("l'Automix repart tout seul" if self.j.get("ia") or (self.x.get("automix") and self.j["suite"] == "vdj") else "Bingo Disco reprend") if self.j.get("bingo") == "pause" or self.j.get("ia") or self.x.get("automix") else ""
+        return " · ensuite " + ("l'Automix, éteint exprès, repart tout seul" if self.j.get("ia") or (self.x.get("automix") and self.j["suite"] == "vdj") else "Bingo Disco reprend") if self.j.get("bingo") == "pause" or self.j.get("ia") or self.x.get("automix") else ""
 
     def choix(self):
         """La suite suit le bouton « Bingo Disco / VirtualDJ » d'AutoMix IA, touché par Alexis : sur VirtualDJ, la musique y reste."""
@@ -931,6 +932,8 @@ class Relais:
     def reprise(self, pourquoi):
         """Bingo Disco reprend, à son volume d'origine."""
         dit(pourquoi)
+        if self.j.get("bingo") != "pause" and not self.stop and self.j["suite"] == "vdj" and self.secours():
+            return
         if self.j.get("bingo") != "pause":
             dit("la suite est à toi dans VirtualDJ" if self.j.get("choix") else "⚠️ Bingo Disco ne jouait pas avant le morceau : je ne le lance pas, choisis la suite à la main"); self.note(fini=True); return
         for i in range(8):
@@ -950,6 +953,45 @@ class Relais:
         else:
             dit("❌ Bingo Disco ne repart pas : lance une musique à la main !")
         self.note(fini=True)
+
+    def secours(self):
+        """Plus rien ne joue et Alexis n'a rien arrêté : d'abord VirtualDJ, sinon Bingo Disco. Jamais de silence."""
+        y, v = suite_de(self.x), self.v
+        try:
+            k = self.platine(); n = 3 - k if k else 1   # le morceau finit : ses dernières secondes ne comptent pas
+            if any(v.joue(m) for m in (1, 2) if m != k):
+                self.note(fini=True); return True
+            if y:
+                v.fais(f'deck {n} load "{y["f"]}"'); time.sleep(.7); v.fais("crossfader 50%"); v.fais(f"deck {n} level 100%"); v.fais(f"deck {n} play")
+            else:
+                fin = time.time() + 3
+                while k and v.joue(k) and time.time() < fin:
+                    time.sleep(.1)
+                k = None
+                v.fais("automix off"); time.sleep(.3); v.fais("automix on")
+            fin = time.time() + 4
+            while time.time() < fin:
+                if any(v.joue(m) for m in (1, 2) if m != k):
+                    if y:
+                        suite_passee(y); v.fais("automix on")
+                    dit("✓ secours : VirtualDJ repart" + (f" avec « {y['titre']} »" if y else "")); self.note(fini=True); return True
+                time.sleep(.2)
+        except Refus as e:
+            dit(f"⚠️ {e}")
+        for _ in range(4):
+            try:
+                if y:
+                    self.b._json("/api/biblio/play_next", {"path": y["f"], "ici": True}); time.sleep(1)
+                if not self.b.joue():
+                    self.b.veille = None; self.b.message("admin_command", {"cmd": "next"}); fin = time.time() + 5
+                    while time.time() < fin and not self.b.joue():
+                        time.sleep(.3)
+                if self.b.joue() or self.b.bascule(True):
+                    dit("✓ secours : Bingo Disco joue la suite"); self.note(fini=True); return True
+            except Refus as e:
+                dit(f"⚠️ {e}")
+            time.sleep(1)
+        return False
 
     # --- AutoMix IA
     def ia(self):
@@ -1009,7 +1051,7 @@ class Relais:
     def enchainer(self, reste):
         """AutoMix de VirtualDJ remis en route seulement vers la fin du morceau, et s'il a un titre à jouer : avant, rien ne peut faire sauter le morceau."""
         v = self.v
-        if not (self.j.get("ia") or (self.x.get("automix") and self.j["suite"] == "vdj")) or reste > ENCHAINER or heure() < self.x["T"] + 5:
+        if not (self.j.get("ia") or (self.x.get("automix") and self.j["suite"] == "vdj")) or (reste > ENCHAINER and not self.libre) or heure() < self.x["T"] + 5:
             return
         if v.vrai("automix"):
             if not self.j.get("auto"):
@@ -1017,9 +1059,9 @@ class Relais:
             self.poser_suite(reste); return
         if suite_de(self.x) and v.nombre("file_count 'automix'") < 1:
             v.fais(f'automix_add_next "{suite_de(self.x)["f"]}"'); time.sleep(.3)
-        if v.nombre("file_count 'automix'") < 1:
+        if v.nombre("file_count 'automix'") < 1 and not self.libre:   # libre : AutoMix IA remplit la liste une fois l'Automix en route
             if not self.j.get("vide"):
-                self.note(vide=True); dit("⚠️ aucun titre prêt dans l'AutoMix de VirtualDJ : sans titre d'ici la fin, Bingo Disco reprend")
+                self.note(vide=True); dit("⚠️ aucun titre prêt dans l'AutoMix de VirtualDJ : sans titre d'ici la fin, un secours part")
             return
         v.fais("automix on"); time.sleep(.3)
         if v.vrai("automix"):
@@ -1035,10 +1077,42 @@ class Relais:
                 raise
             return False   # platines 3 et 4 absentes
 
+    def preparer_sortie(self, k, reste):
+        """Le titre d'après est connu : il est chargé sur l'autre platine, comme le morceau lui-même. AutoMix reste arrêté jusque-là, il la remplacerait. True : c'est ce chemin qu'on suit."""
+        y, v, n = suite_de(self.x), self.v, 3 - k
+        if not y or self.j["suite"] != "vdj" or self.choisi_vdj():
+            return False
+        if reste < 14 and not v.joue(n):
+            if v.vrai("automix"):
+                v.fais("automix off"); time.sleep(.3)
+            if court(v.lis(f"deck {n} get_filepath")) != court(y["f"]):
+                v.fais(f'deck {n} load "{y["f"]}"'); time.sleep(.5)
+                if self.j.get("prete") != y["f"]:
+                    self.note(prete=y["f"]); dit(f"titre suivant prêt sur la platine {n} : {y['titre']}")
+        return True
+
+    def passer_a_la_suite(self, k):
+        """Au point de sortie : l'autre platine part, celle du morceau baisse, puis l'Automix est remis en route sur le nouveau titre."""
+        y, v, n = suite_de(self.x), self.v, 3 - k
+        if not y or v.joue(n) or court(v.lis(f"deck {n} get_filepath")) != court(y["f"]):
+            return False
+        v.fais("crossfader 50%"); v.fais(f"deck {n} level 100%"); v.fais(f"deck {n} play"); fin = time.time() + 1
+        while not v.joue(n):
+            if time.time() > fin:
+                return False
+            time.sleep(.05)
+        for i in range(1, 11):
+            v.fais(f"deck {k} level {round(100 * (1 - i / 10))}%"); time.sleep(FONDU / 10)
+        v.fais(f"deck {k} pause"); v.fais(f"deck {k} level 100%"); dit(f"point de sortie {mmss(self.x['fin'])} : « {y['titre']} » joue sur la platine {n}")
+        suite_passee(y); self.f = Path(y["f"]); self.x = dict(self.x, titre=y["titre"], fin=0, puis=None, fixe=False); self.libre = True
+        self.note(sorti=True, auto=False, vide=False); return True
+
     def sortir(self, k, reste):
         """Point de sortie dans VirtualDJ. True : le relais est fini."""
         if reste > .3:
             time.sleep(max(0, min(.4, reste - .2))); return False
+        if self.preparer_sortie(k, reste) and self.passer_a_la_suite(k):
+            return False
         if self.v.vrai("automix"):
             self.v.fais("automix_skip"); self.note(auto=True, sorti=True); dit(f"point de sortie {mmss(self.x['fin'])} : l'Automix enchaîne"); return False
         if self.j.get("bingo") == "pause":
@@ -1063,11 +1137,33 @@ class Relais:
                 dit(f"⚠️ {e} : arrête le morceau dans VirtualDJ")
         self.reprise(pourquoi)
 
+    def relancer(self):
+        """Le morceau s'est arrêté avant sa fin. AutoMix rallumé à la main pendant qu'il jouait l'arrête : il repart, calé. Arrêté sans ça : c'est un choix, on attend 8 s qu'il reparte."""
+        v, fin = self.v, time.time() + 8
+        k = next((k for k in (1, 2) if court(v.lis(f"deck {k} get_filepath")) == court(self.f)), None)
+        am = v.vrai("automix")
+        if k and (am or heure() < self.x["T"]) and not self.j.get("relance") and not any(v.joue(n) for n in (1, 2)):
+            v.fais("automix off"); v.fais(f"deck {k} play"); self.note(relance=True); dit("le morceau s'était arrêté" + (" (AutoMix rallumé pendant qu'il jouait)" if am else "") + " : je le relance. L'Automix repartira tout seul")
+        elif k:
+            dit("le morceau est arrêté : j'attends 8 s qu'il reparte")
+        while k and time.time() < fin and not self.stop and not any(v.joue(n) for n in (1, 2) if n != k):
+            if v.joue(k):
+                time.sleep(.3); self.recaler(k); return True
+            time.sleep(.2)
+        return False
+
+    def recaler(self, k):
+        """Avant l'heure dite seulement : l'instant choisi doit tomber juste."""
+        if heure() < self.x["T"] - 1 and not self.libre:
+            a, t = self.v.temps(k); e = position(self.x, t) - a
+            if .15 < abs(e) < 60:
+                self.v.fais(f"deck {k} goto {round(e * 1000):+d}ms"); dit(f"morceau recalé de {e:+.1f} s")
+
     def surveiller(self):
         """Jusqu'à la fin du morceau, et au titre suivant."""
         v, reste, muet, autre = self.v, self.reste, 0, 0; fin = heure() + (reste or 0)
         while Relais.actif == self.cle:
-            t = time.time() + (PAS if reste is None or reste > ENCHAINER + 5 else min(PAS, .4))
+            t = time.time() + (min(PAS, .4) if heure() < self.x["T"] or reste is not None and reste <= ENCHAINER + 5 else PAS)
             while time.time() < t and not self.stop:
                 time.sleep(.1)
             if self.stop:
@@ -1084,7 +1180,9 @@ class Relais:
                     if L:
                         continue   # le mélange avec le titre suivant a commencé
                     if self.x.get("fin") and not self.j.get("sorti"):   # tout se passe comme si le morceau finissait là
-                        reste = max(0, self.x["fin"] - v.temps(k)[0]); self.enchainer(reste)
+                        reste = max(0, self.x["fin"] - v.temps(k)[0])
+                        if not self.preparer_sortie(k, reste):
+                            self.enchainer(reste)
                         if self.sortir(k, reste):
                             return
                         continue
@@ -1100,6 +1198,8 @@ class Relais:
                 muet += 1
                 if muet < 3:
                     continue
+                if self.j["suite"] == "vdj" and reste is not None and reste > FIN_MORCEAU and self.relancer():
+                    muet = 0; continue
                 if self.j["suite"] == "vdj" and reste is not None and reste > FIN_MORCEAU:
                     dit("le morceau a été arrêté à la main : je ne touche plus à rien"); self.note(fini=True); return
             except Refus:
