@@ -9,7 +9,7 @@
    C'est le programme du Mac qui lance (scripts/musique-programmee/musique.py) ; il relit ces réglages tout seul. */
 window.PROGMUS = (() => {
   const JOUABLE = /\.(mp3|m4a|aac|wav|flac|ogg|mp4|mov)$/i;
-  const morceau = m => (m.t || []).find(x => (x.src === "alexis" || x.src === "fichier") && JOUABLE.test(x.p || ""));
+  const morceaux = m => (m.t || []).filter(x => (x.src === "alexis" || x.src === "fichier") && JOUABLE.test(x.p || "")), morceau = m => morceaux(m)[0];   // le 2e s'enchaîne après le 1er (même règle dans musique.py)
   const arr = s => Math.round(s * 10) / 10;
   const txt = s => { const d = Math.round(s * 10), e = Math.floor(d / 10); return Math.floor(e / 60) + ":" + String(e % 60).padStart(2, "0") + (d % 10 ? "," + d % 10 : ""); };
   /* « 1:23 », « 1:23,5 », « 83,5 » → secondes ; "" → null ; illisible → NaN */
@@ -50,6 +50,7 @@ window.PROGMUS = (() => {
         <span class="pgl">AutoMix IA après le départ</span><div class="chips">${IA.filter(([k]) => k || !(window.PHASES && PHASES.fixe(m))).map(([k, l]) => `<label class="chip${apres(p, m) === k ? " on" : ""}"${k === "vdj" && (p.avec || "vdj") !== "vdj" ? " hidden" : ""}><input type="radio" name="pgx-${key}" data-pgx value="${k}"${apres(p, m) === k ? " checked" : ""}>${l}</label>`).join("")}</div>`}
         <label class="pgl" for="pgf-${key}">Point de sortie : le titre suivant s'enchaîne ici</label>
         <div class="row" style="gap:6px;flex-wrap:wrap"><input id="pgf-${key}" data-pgf inputmode="text" autocomplete="off" placeholder="la fin" value="${p.fin == null ? "" : txt(p.fin)}"><button class="btn sm" data-pge>▶ Écouter</button><button class="btn sm" data-pgk>📍 C'est ici</button></div><small>Vide : le morceau va jusqu'au bout.</small>
+        <span class="pgl">Ensuite : ${morceaux(m)[1] ? "🎵 " + E.esc(morceaux(m)[1].titre) + (morceaux(m)[1].artiste ? " · " + E.esc(morceaux(m)[1].artiste) : "") : "AutoMix IA choisit"}</span><small>${morceaux(m)[1] ? "Puis AutoMix IA reprend." : "Pour choisir toi-même, ajoute un deuxième morceau à ce moment."}</small>
         <div class="chips" style="margin-top:8px"><label class="chip${(p.ia || {}).max4 ? " on" : ""}"><input type="checkbox" data-pg4${(p.ia || {}).max4 ? " checked" : ""}>Garder les 5★ pour après</label></div>
         ${m.lien === "revel" ? `<div class="chips" style="margin-top:8px"><label class="chip${p.rv ? " on" : ""}"><input type="checkbox" data-pgv${p.rv ? " checked" : ""}>Suivre la révélation photos</label></div><small>Même si tu la décales ou la lances au bouton.</small>` : ""}` : ""}
         <span class="pgm${s.ok ? "" : " non"}" role="status">${E.esc(s.msg)}</span>

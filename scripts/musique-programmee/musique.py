@@ -146,8 +146,17 @@ def suite(p, fixe=False):
     return ("integre" if p.get("avec") == "mac" else a) if a in ("vdj", "integre") else ""
 
 
+def morceaux(m):
+    return [x for x in m.get("t") or [] if x.get("src") in ("alexis", "fichier") and re.search(r"\.(mp3|m4a|aac|wav|flac|ogg|mp4|mov)$", str(x.get("p") or ""), re.I)]
+
+
 def morceau(m):
-    return next((x for x in m.get("t") or [] if x.get("src") in ("alexis", "fichier") and re.search(r"\.(mp3|m4a|aac|wav|flac|ogg|mp4|mov)$", str(x.get("p") or ""), re.I)), None)
+    return next(iter(morceaux(m)), None)
+
+
+def apres_de(m):
+    """Le deuxième morceau du moment : c'est lui qui s'enchaîne après le premier, à la place d'une proposition d'AutoMix IA."""
+    y = (morceaux(m) + [None, None])[1]; return {"p": y["p"], "titre": nom_de(y)} if y else None
 
 
 def nom_de(x):
@@ -212,7 +221,7 @@ def extraits(album, d):
         x = morceau(m)
         if x and not est_fixe(m):
             de, p = float(x.get("d") or 0), m.get("pg") or {}
-            L.append({"cle": f"{album}|{m.get('id')}", "fete": "", "moment": m.get("l") or "", "manque": "", "T": None, "r": de, "d": de, "s": 0.0, "fin": sortie_de(p, de, x), "avec": p.get("avec") or "vdj",
+            L.append({"cle": f"{album}|{m.get('id')}", "fete": "", "moment": m.get("l") or "", "manque": "", "T": None, "r": de, "d": de, "s": 0.0, "fin": sortie_de(p, de, x), "puis": apres_de(m), "avec": p.get("avec") or "vdj",
                       "apres": "integre", "max4": False, "p": x.get("p"), "titre": nom_de(x), "album": album, "libre": True, "fixe": False, "auto": par_automix(m)})
     return L
 
@@ -233,7 +242,7 @@ def programmes(album, d):
             r, p = dep, dict(p, s=0, avec="vdj", ia=dict(p["ia"] if isinstance(p.get("ia"), dict) else {}, apres="integre"))
         manque = "l'heure" if n is None else "le morceau" if not x else "l'instant du morceau" if r is None or float(r) < dep else ""
         L.append({"cle": f"{album}|{m.get('id')}", "fete": f.get("titre") or "", "moment": m.get("l") or "", "manque": manque, "T": instant(f["date"], n) if n is not None else None, "fixe": fixe, "rv": bool(p.get("rv")) and m.get("lien") == "revel",
-                  "dur": float((x or {}).get("dur") or 0), "r": float(r or 0), "d": dep, "s": float(p.get("s") or 0), "fin": sortie_de(p, float(r or 0), x), "avec": p.get("avec") or "vdj", "apres": suite(p, fixe), "max4": bool(isinstance(p.get("ia"), dict) and p["ia"].get("max4")), "p": (x or {}).get("p"), "titre": nom_de(x), "album": album, "auto": auto})
+                  "dur": float((x or {}).get("dur") or 0), "r": float(r or 0), "d": dep, "s": float(p.get("s") or 0), "fin": sortie_de(p, float(r or 0), x), "puis": apres_de(m), "avec": p.get("avec") or "vdj", "apres": suite(p, fixe), "max4": bool(isinstance(p.get("ia"), dict) and p["ia"].get("max4")), "p": (x or {}).get("p"), "titre": nom_de(x), "album": album, "auto": auto})
     return L
 
 
@@ -961,6 +970,26 @@ class Relais:
             return
         self.note(ia=True); dit("AutoMix IA continue avec VirtualDJ")
 
+    def poser_suite(self, reste):
+        """Le titre d'après, juste derrière le morceau dans la liste AutoMix. AutoMix IA peut en glisser un autre entre-temps : revu deux fois avant la sortie."""
+        y, v = self.x.get("puis"), self.v
+        if not y or not y.get("f") or not v.vrai("automix"):
+            return
+        k = self.platine(); n = 3 - k if k else None; la = bool(n) and court(v.lis(f"deck {n} get_filepath")) == court(y["f"])
+        if not self.j.get("puis"):
+            self.note(puis=1)
+            if not la:
+                v.fais(f'automix_add_next "{y["f"]}"')
+            dit(f"titre suivant dans VirtualDJ : {y['titre']}")
+        elif self.j["puis"] < 2 and reste < 12:
+            self.note(puis=2)
+            if not la:
+                v.fais(f'automix_add_next "{y["f"]}"')
+        elif self.j["puis"] < 3 and reste < 6:
+            self.note(puis=3)
+            if n and not la and not v.joue(n):
+                v.fais(f'deck {n} load "{y["f"]}"')
+
     def enchainer(self, reste):
         """AutoMix de VirtualDJ remis en route seulement vers la fin du morceau, et s'il a un titre à jouer : avant, rien ne peut faire sauter le morceau."""
         v = self.v
@@ -969,14 +998,16 @@ class Relais:
         if v.vrai("automix"):
             if not self.j.get("auto"):
                 self.note(auto=True)
-            return
+            self.poser_suite(reste); return
+        if self.x.get("puis") and v.nombre("file_count 'automix'") < 1:
+            v.fais(f'automix_add_next "{self.x["puis"]["f"]}"'); time.sleep(.3)
         if v.nombre("file_count 'automix'") < 1:
             if not self.j.get("vide"):
                 self.note(vide=True); dit("⚠️ aucun titre prêt dans l'AutoMix de VirtualDJ : sans titre d'ici la fin, Bingo Disco reprend")
             return
         v.fais("automix on"); time.sleep(.3)
         if v.vrai("automix"):
-            self.note(auto=True); dit("AutoMix de VirtualDJ en route pour la suite")
+            self.note(auto=True); dit("AutoMix de VirtualDJ en route pour la suite"); self.poser_suite(reste)
         elif not self.j.get("refus"):
             self.note(refus=True); dit("⚠️ VirtualDJ n'active pas son AutoMix : je réessaie, sinon Bingo Disco reprend à la fin du morceau")
 
@@ -1439,7 +1470,7 @@ class DansBingo:
         v = lire_json(self.MEMO, {}).get("delai"); self.delai = v if isinstance(v, (int, float)) and 0 <= v <= 1.5 else .25
 
     def ensuite(self):
-        return " · dans l'Automix de Bingo Disco" + (f", sortie à {mmss(self.x['fin'])}" if self.x.get("fin") else "")
+        return " · dans l'Automix de Bingo Disco" + (f", puis {self.x['puis']['titre']}" if self.x.get("puis") else "") + (f", sortie à {mmss(self.x['fin'])}" if self.x.get("fin") else "")
 
     def meme(self, chemin):
         return bool(chemin) and court(Path(chemin).name) == court(Path(self.f).name)   # Bingo Disco annonce le suivant sans son dossier complet
@@ -1548,6 +1579,11 @@ class DansBingo:
         x, rates = self.x, 0
         try:
             time.sleep(1.2)
+            if x.get("puis"):   # posé tout de suite : si Alexis touche « Ensuite » plus tard, c'est son choix qui compte
+                try:
+                    self.b._json("/api/biblio/play_next", {"path": x["puis"]["f"]}); dit(f"titre suivant : {x['puis']['titre']}")
+                except Refus as e:
+                    dit(f"⚠️ {e} : choisis la suite avec « Ensuite »")
             if not vite:
                 r = self.mesurer(); self.delai = round(max(0, min(1.5, self.delai + r)), 3); ecrire_json(self.MEMO, {"delai": self.delai, "le": time.time()})
                 if abs(r) > .3 and abs(r) < 20 and x["T"] - heure() > 8 and self.meme(self.e.frais().get("current_file_path")):
@@ -1601,6 +1637,11 @@ def attendre(t):
 def executer(c, x, encore=None):
     """De la préparation (PREPARER s avant) au départ. Tout échec de VirtualDJ passe la main au Mac, en gardant le calage."""
     f, copie = fichiers(c, x); relire_fondu()
+    if x.get("puis"):
+        try:
+            x = dict(x, puis=dict(x["puis"], f=str(fichiers(c, dict(x, **x["puis"]))[0]))); dit(f"ensuite : {x['puis']['titre']}")
+        except Exception as e:
+            dit(f"⚠️ titre d'après : {e}. AutoMix IA choisira la suite"); x = dict(x, puis=None)
     if x["avec"] == "vdj" and ((x.get("fixe") and x.get("apres")) or x.get("auto")) and depart(x) > heure() - 2:   # un moment à heure fixe joue là où Alexis a cliqué dans AutoMix IA
         try:   # gain : la courbe de volume de VLC est cubique, le morceau s'entend donc au niveau de Bingo Disco
             if Bingo()._json("/api/automix-ia/etat").get("source") == "bingo":
