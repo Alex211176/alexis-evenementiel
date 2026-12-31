@@ -7,7 +7,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus", "repet", "choix", "bascule", "auto", "dans", "sortie", "dansvdj", "dansvdj2")
+PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus", "repet", "choix", "bascule", "auto", "dans", "sortie", "dansvdj", "dansvdj2", "dansvdj3")
 if len(sys.argv) < 2:   # chaque partie a son dossier et ses faux serveurs : elles tournent ensemble
     P = [(n, subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in PARTIES]; faux = 0
     for n, p in P:
@@ -116,7 +116,7 @@ class FauxBingo:
         if p.endswith("/automix/list"): return json.dumps({"ok": True, "paths": self.liste})
         if p.endswith("/evenements"): return json.dumps({"ok": True, "evenements": [{"nom": n} for n in self.evts]})
         if p == "/api/state": return json.dumps({"is_playing": self.joue, "current_song": self.titre, "remaining_time": self.cours[3] - self.place() if self.automix else self.reste})
-        if p.endswith("/liste"): return json.dumps({"ok": True, "vdj_mode": "automix", "items": [{"path": "/Musique/proposé.mp3"}], "pilote": {"on": True, "message": self.pil}, "vdj_suite": self.vsuite})
+        if p.endswith("/liste"): return json.dumps({"ok": True, "vdj_mode": "automix", "items": getattr(self, "props", [{"path": "/Musique/proposé.mp3"}]), "pilote": {"on": True, "message": self.pil}, "vdj_suite": self.vsuite})
         return json.dumps({"ok": True, "actif": self.actif, "source": self.source, "reglages": {"sans": self.sans}})
 
     def post(self, p, b):
@@ -127,12 +127,14 @@ class FauxBingo:
                 elif d == {"cmd": "next"} and self.automix: self.enchaine()
                 elif n == "admin_set_next_start_cue": self.cue = d["ms"]
                 elif n == "admin_seek_to": self.cours[1:3] = [d["ts"], time.time()]; self.log.append(("saut",))
+                elif d == {"cmd": "next"} and getattr(self, "vide", False): pass   # lecteur vide : le vrai ne lance rien
                 elif d == {"cmd": "next"}: self.joue, self.titre = True, self.titre + "+"; self.log.append(("next",))
                 elif d == {"cmd": "play_pause"}: self.joue = not self.joue; self.log.append(("lecture" if self.joue else "pause",))
             return "ok"
         d = json.loads(b)
         if p.endswith("/play_next") and self.refus: self.refus -= 1; return '{"ok": false, "error": "Fondu en cours : réessaie dans quelques secondes"}'
         if p.endswith("/play_next"):
+            if getattr(self, "vide", False): self.posts.append(d["path"]); self.joue = True; return '{"ok": true, "title": "T"}'
             self.posts.append(d["path"]); self.liste.append(d["path"]); threading.Timer(.8, lambda: setattr(self, "apres", d["path"])).start(); return json.dumps({"ok": True, "title": "T"})
         if p.endswith("/automix/remove"): self.liste.remove(d["path"]); return '{"ok": true}'
         if not self.ok_ia: return json.dumps({"ok": False, "error": "panne"})
@@ -418,12 +420,12 @@ if PARTIE == "bascule":
     b = FauxBingo(); f = Faux(joue=()); f.demarre = "/suivant.mp3"; BG, F = b, f; R, S_ = lien_de(); B = M.Bascule(C, R); threading.Thread(target=B.fil, daemon=True).start(); time.sleep(1.5); joue = lambda: [k for k in (1, 2) if f.D[k]["t"]]
     b.source = "virtualdj"; time.sleep(2.5); ok(b.joue and not joue() and S_.paquet()["en_jeu"]["nom"] == "Passage à VirtualDJ", "clic sur VirtualDJ : visible dans la régie, le titre en cours continue"); b.reste = 5
     ok(attends(lambda: joue() and not b.joue and b.vol == 80), "fin du titre : VirtualDJ démarre, Bingo Disco baisse et se met en pause"); time.sleep(1.5); ok(not M.EN_COURS, "bascule finie")
-    b.reste = 100; b.source = "bingo"; time.sleep(2); ok(joue() and not b.joue and not f.auto, "retour : le titre de VirtualDJ va jusqu'à sa fin"); va(f, joue()[0], 4); ok(attends(lambda: b.joue and not joue()) and f.D[1]["level"] == f.D[2]["level"] == 1, "Bingo Disco passe au titre suivant, VirtualDJ s'arrête, niveaux remis")
+    b.reste = 100; b.source = "bingo"; time.sleep(2); ok(joue() and not b.joue and not f.auto, "retour : le titre de VirtualDJ va jusqu'à sa fin"); va(f, joue()[0], 4); ok(attends(lambda: b.joue and not joue() and not M.EN_COURS, 14) and f.D[1]["level"] == f.D[2]["level"] == 1, "Bingo Disco passe au titre suivant, VirtualDJ s'arrête, niveaux remis")
     time.sleep(1.5); b.source = "virtualdj"; time.sleep(2); b.titre = "B"; ok(attends(lambda: joue() and not b.joue, 6), "⏭ : bascule tout de suite")
     time.sleep(1.5); b.source = "bingo"; attends(lambda: M.EN_COURS); time.sleep(.5); M.EN_COURS["bascule"].stop = True; ok(attends(lambda: not M.EN_COURS) and f.auto and joue() and not b.joue, "■ : annulée, l'AutoMix de VirtualDJ remis"); time.sleep(1)
     b.source = "virtualdj"; time.sleep(2); ok(joue() and not b.joue, "déjà dans VirtualDJ : rien ne bouge")
     for k in (1, 2): stop(f, k)
-    f.auto = False; b.source = "bingo"; time.sleep(1.5); b.joue = True; b.reste = 100; f.liste = 0; b.source = "virtualdj"; time.sleep(2); b.reste = 5; time.sleep(3); ok(b.joue and not joue(), "aucun titre prêt dans VirtualDJ : Bingo Disco continue")
+    b.props = []; f.auto = False; b.source = "bingo"; time.sleep(1.5); b.joue = True; b.reste = 100; f.liste = 0; b.source = "virtualdj"; time.sleep(2); b.reste = 5; time.sleep(3); ok(b.joue and not joue(), "aucun titre prêt dans VirtualDJ : Bingo Disco continue")
     b = FauxBingo(); BG = b; B2 = M.Bingo(); B2.regler_volume(64); B2.taire(); time.sleep(1); b.joue, b.titre = True, "B"; ok(attends(lambda: not b.joue, 4), "pause tombée pendant un enchaînement de Bingo Disco : le titre entrant est aussi mis en pause")
     b.titre = "C"; B2.taire(); B2.bascule(True); b.titre = "D"; time.sleep(2); ok(b.joue, "reprise demandée juste après : elle n'est jamais annulée")
     b = FauxBingo(); b.source = "virtualdj"; f = Faux(joue=()); f.demarre = "/suivant.mp3"; BG, F = b, f; B2 = M.Bascule(C, R); B.pas = lambda: None; M.EN_COURS.clear(); B2.pas(); ok("bascule" in M.EN_COURS and b.joue, "VirtualDJ déjà choisi à l'ouverture, Bingo Disco joue : passage prévu à la fin du titre")
@@ -466,6 +468,22 @@ if PARTIE == "dans":
     b = FauxBingo(); b.cours[3] = 200.0; b.pil = "Tu as choisi la suite : je ne touche à rien."; b.apres = str(T / "Dropbox/Musique/Choisi.mp3"); b.liste.append(b.apres); X = mo("e", 15, True, r=1.0, puis={"p": "/Musique/Vidéo.mp4", "titre": "Suite"}); dans_(b, X); time.sleep(2); ok("minuit" in b.cours[0] and b.posts[-1].endswith("Choisi.mp3"), "« Ensuite » touché avant minuit : le choix passe juste après le morceau"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     b = FauxBingo(); b.cours[3] = 12.0; X = mo("c", 15, True, r=1.0); dans_(b, X); ok(len(b.sorties) == 2 and "minuit" in b.cours[0], "titre en cours trop court : le suivant passe avant, le morceau part à l'heure"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     b = FauxBingo(); b.automix = True; X = mo("d", 5, auto=True, d=20.0, r=20.0); dans_(b, X); ok(vrai_(b) > 20 and "minuit" in b.cours[0], "« enchaîné par l'Automix » : au point de départ"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
+if PARTIE == "dansvdj3":
+    # minuit dans l'AutoMix de VirtualDJ, qui reste allumé
+    P2 = {"p": "/Musique/Vidéo.mp4", "titre": "Suite"}
+    def neuf(**k):
+        global BG, F
+        b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; f.__dict__.update(k); BG, F = b, f; return b, f
+    joue_ = lambda f, n: next((k for k in (1, 2) if n in f.D[k]["f"] and f.D[k]["t"]), None)
+    bon = lambda f, X, k: abs(f.pos(f.D[k]) - M.position(X, M.heure()))
+    # Alexis passe à Bingo Disco pendant le titre qui suit minuit
+    R, S_ = lien_de(); b, f = neuf(); B = M.Bascule(C, R); X = mo("w1", 9, True, r=3.0, fin=9.0, puis=P2); threading.Thread(target=lambda: [time.sleep(.3) or B.pas() for _ in range(400)], daemon=True).start(); time.sleep(1); M.executer(C, X); k = parti(f)
+    b.source = "bingo"; time.sleep(1); b.source = "virtualdj"; ok(attends(lambda: M.heure() > X["T"] + 3, 9) and f.D[k]["t"] and f.auto, "clic avant l'heure : minuit n'est pas touché")
+    ok(attends(lambda: joue_(f, "Vidéo"), 15), "sortie faite"); time.sleep(3); n = 3 - k; b.source = "bingo"; time.sleep(3); ok(f.D[n]["t"] and not b.joue and not f.auto, "clic sur Bingo Disco : le titre continue, sans enchaîner"); b.joue = True; f.log.clear()
+    ok(attends(lambda: not f.D[1]["t"] and not f.D[2]["t"], 10) and b.joue and not f.auto and f.D[n]["level"] == 1 and sum("level" in z for z in f.log) > 15, "titre lancé dans Bingo Disco : VirtualDJ baisse progressivement, puis s'arrête"); ok(attends(lambda: not M.EN_COURS, 5), "bascule finie")
+    b, f = neuf(); b.source, b.joue = "bingo", True; B2 = M.Bascule(C, R); B.pas = lambda: None; M.EN_COURS.clear(); B2.pas(); B2.pas(); ok(b.joue and not f.D[1]["t"] and not f.auto, "ouvert alors que les deux jouent, Bingo Disco choisi : VirtualDJ baisse et s'arrête")
+    b, f = neuf(); b.vide = True; B2 = M.Bascule(C, R); B2.pas(); b.source = "bingo"; B2.pas(); f.D[1].update(pos=194.0, t=time.time()); B2.pas(); ok(attends(lambda: B2.pas() or b.joue, 16) and b.posts == ["/Musique/proposé.mp3"], "lecteur de Bingo Disco vide : un titre de l'IA y est lancé")
+
 if PARTIE == "dansvdj":
     # minuit dans l'AutoMix de VirtualDJ, qui reste allumé
     P2 = {"p": "/Musique/Vidéo.mp4", "titre": "Suite"}

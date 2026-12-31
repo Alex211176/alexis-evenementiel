@@ -1227,6 +1227,7 @@ class DansVDJ(Relais):
     FICHIER = DOSSIER / ".depart-vdj.json"   # retard mesuré la dernière fois : le recalage devient imperceptible
     POSER = 6     # secondes avant : assez pour que VirtualDJ ouvre le titre, trop court pour qu'AutoMix IA en glisse un autre devant
 
+    laisse = False   # Alexis passe à Bingo Disco : la bascule prend la suite
     sien = ""     # titre choisi par Alexis pour la suite
 
     def possible(self):
@@ -1370,6 +1371,8 @@ class DansVDJ(Relais):
         while Relais.actif == self.cle:
             time.sleep(.3)
             try:
+                if self.laisse:
+                    self.note(fini=True); return
                 if self.stop:
                     v.fais("automix_skip"); dit("■ : l'AutoMix passe au titre suivant"); self.note(fini=True); return
                 k = self.platine()
@@ -1463,7 +1466,7 @@ class Bascule:
         if vers == "virtualdj":
             if not s.get("is_playing"):
                 self.vers = ""; return   # rien ne joue dans Bingo Disco : rien à passer
-        elif not self.vdj_joue() or s.get("is_playing"):
+        elif not self.vdj_joue():
             self.vers = ""; return
         elif self.v.vrai("automix"):
             self.v.fais("automix off"); self.auto = True   # le titre en cours va jusqu'à sa fin, sans enchaîner un autre
@@ -1474,14 +1477,18 @@ class Bascule:
         if not J:
             if not s.get("is_playing") or not (s.get("current_song") != self.titre or 0 < reste <= self.AVANT + self.b.fondu() or self.essais):
                 return   # en pause (discours…) ou pas encore la fin
-            if self.b._json("/api/automix-ia/liste").get("vdj_mode") != "automix":
+            j = self.b._json("/api/automix-ia/liste"); L = [i["path"] for i in j.get("items") or [] if i.get("path")]
+            if j.get("vdj_mode") != "automix":
                 self.dire("mode Platines : lance le titre dans VirtualDJ, Bingo Disco baissera"); return
-            if self.v.nombre("file_count 'automix'") < 1:
+            if self.v.nombre("file_count 'automix'") < 1 and not L:
                 self.titre = s.get("current_song"); self.dire("VirtualDJ n'a encore aucun titre prêt, Bingo Disco continue"); return
             self.essais += 1; self.v.fais("crossfader 50%")
-            if not self.v.vrai("automix"):
-                self.v.fais("automix on")
-            fin = time.time() + 3
+            if L and not j.get("vdj_suite"):   # la liste de VirtualDJ garde les titres déjà joués : sans titre derrière, il ne démarrerait pas
+                self.v.fais(f'automix_add_next "{L[0]}"')
+            if self.v.vrai("automix"):
+                self.v.fais("automix off"); time.sleep(.3)   # tout est arrêté : seul un nouveau départ lance le titre suivant
+            self.v.fais("automix on")
+            fin = time.time() + 5
             while time.time() < fin and not self.vdj_joue():
                 time.sleep(.1)
             J = self.vdj_joue(); fixes = {court(x["p"]) for x in list(self.R.L) if x.get("p")}
@@ -1514,19 +1521,31 @@ class Bascule:
             if not joue:
                 if self.essais < 2:
                     return
+                L = self.b._json("/api/automix-ia/liste").get("items") or []   # lecteur vide : « suivant » n'y lance rien, un titre proposé par l'IA si
+                if L and L[0].get("path"):
+                    self.b._json("/api/biblio/play_next", {"path": L[0]["path"], "ici": True}); time.sleep(1)
+                    if not self.b.joue():   # un titre chargé, en pause : le nouveau attend derrière
+                        self.b.message("admin_command", {"cmd": "next"})
+                    fin = time.time() + 5
+                    while time.time() < fin and not self.b.joue():
+                        time.sleep(.3)
                 if not self.b.bascule(True):
                     self.abandon("⚠️ Bingo Disco ne démarre pas : VirtualDJ continue"); return
         J = self.vdj_joue(); N = {k: self.v.nombre(f"deck {k} level") for k in J}; N = {k: n / 100 if n > 1 else n for k, n in N.items()}
-        for i in range(1, 11):
+        for i in range(1, 21):   # sortie progressive, en 4 s
             for k, n in N.items():
-                self.v.fais(f"deck {k} level {round(100 * n * (1 - i / 10))}%")
-            time.sleep(FONDU / 15)
+                self.v.fais(f"deck {k} level {round(100 * n * (1 - i / 20))}%")
+            time.sleep(.2)
         for k, n in N.items():
             self.v.fais(f"deck {k} pause"); self.v.fais(f"deck {k} level {round(100 * n)}%")
-        self.finir("✓ Bingo Disco a pris la suite, VirtualDJ est arrêté")
+        self.auto = False; self.finir("✓ Bingo Disco a pris la suite, VirtualDJ est arrêté")
 
     def pas(self):
         src = self.b._json("/api/automix-ia/etat").get("source")
+        r = next((r for r in list(EN_COURS.values()) if isinstance(r, DansVDJ)), None)
+        if r and self.source == "virtualdj" and src == "bingo" and heure() > r.x["T"] + 2:   # après l'heure dite, son clic compte : dès le titre d'après, ou tout de suite s'il a lancé Bingo Disco
+            r.laisse = r.laisse or r.libre or self.b.joue()
+            return   # le suivi du moment se retire, puis la bascule se fait au passage suivant
         if EN_RELAIS or any(x.get("fixe") and x["T"] is not None and -10 < depart(x) - heure() < PREPARER + 5 for x in list(self.R.L)):
             if self.vers:
                 self.finir("le moment à heure fixe passe devant la bascule")   # il suit lui-même le bouton
@@ -1534,6 +1553,8 @@ class Bascule:
         if self.source is None:
             self.source = src
             if src == "virtualdj" and not self.vdj_joue():   # déjà choisi avant l'ouverture, mais c'est Bingo Disco qui joue : le bouton fait foi
+                self.clic(src)
+            elif src == "bingo" and self.vdj_joue() and self.b.joue():   # les deux jouent : son dernier choix, Bingo Disco, fait foi
                 self.clic(src)
         if src != self.source:
             if self.vers:
