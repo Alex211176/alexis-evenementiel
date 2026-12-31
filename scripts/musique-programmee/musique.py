@@ -127,7 +127,7 @@ def programmes(album, d):
         r, dep = p.get("r"), float((x or {}).get("d") or 0)
         manque = "l'heure" if n is None else "le morceau" if not x else "l'instant du morceau" if r is None or float(r) < dep else ""
         L.append({"cle": f"{album}|{m.get('id')}", "fete": f.get("titre") or "", "moment": m.get("l") or "", "manque": manque, "T": instant(f["date"], n) if n is not None else None,
-                  "r": float(r or 0), "d": dep, "avec": p.get("avec") or "vdj", "p": (x or {}).get("p"), "titre": " - ".join(filter(None, [(x or {}).get("artiste"), (x or {}).get("titre")])), "album": album})
+                  "r": float(r or 0), "d": dep, "s": float(p.get("s") or 0), "avec": p.get("avec") or "vdj", "p": (x or {}).get("p"), "titre": " - ".join(filter(None, [(x or {}).get("artiste"), (x or {}).get("titre")])), "album": album})
     return L
 
 
@@ -232,13 +232,18 @@ class Reglages:
     def annonce(self):
         L = [x for x in self.L if x["T"] is None or x["T"] > heure() - RETARD_MAX]
         t = "\n".join(f"   • {x['fete']} · {x['moment']} : " + (f"⚠️ il manque {x['manque']}" if x["manque"] else
-            f"{x['titre']}\n     départ {hms(depart(x))}, {mmss(x['r'])} du morceau à {hms(x['T'])}, avec {'VirtualDJ' if x['avec'] == 'vdj' else 'le Mac'}") for x in L) or "   aucun moment programmé pour aujourd'hui"
+            f"{x['titre']}\n     départ {hms(depart(x))}, {mmss(x['r'])} du morceau à {hms(x['T'])}, avec {'VirtualDJ' if x['avec'] == 'vdj' else 'le Mac'}" + (f"\n     l'autre platine baisse à {hms(relais(x))}, {mmss(x['s'])} du morceau" if x["avec"] == "vdj" and relais(x) > depart(x) else "")) for x in L) or "   aucun moment programmé pour aujourd'hui"
         if t != self.vus:
             self.vus = t; dit("Musiques programmées :\n" + t)
 
 
 def depart(x):
     return x["T"] - (x["r"] - x["d"])
+
+
+def relais(x):
+    """Quand l'autre platine laisse la place : au départ, ou plus tard si le son du morceau commence plus tard (x["s"])."""
+    return max(depart(x), x["T"] - (x["r"] - x.get("s", 0))) if x.get("s") else depart(x)
 
 
 def position(x, t):
@@ -316,7 +321,7 @@ def court(p):
 
 class DepartVDJ:
     def __init__(self, v, x, f):
-        self.v, self.x, self.f, self.k, self.autres, self.synchro = v, x, f, None, [], False
+        self.v, self.x, self.f, self.k, self.synchro = v, x, f, None, False
 
     def platine(self, force):
         joue = {k: self.v.joue(k) for k in (1, 2)}
@@ -363,7 +368,6 @@ class DepartVDJ:
 
     def lancer(self):
         x, v, k = self.x, self.v, self.k
-        self.autres = [n for n in (1, 2) if n != k and v.joue(n)]
         for s in ("automix",):   # le mixage automatique ou la synchro du tempo décaleraient tout
             if v.vrai(s):
                 v.fais(s + " off"); dit("mixage automatique de VirtualDJ arrêté")
@@ -376,27 +380,59 @@ class DepartVDJ:
         if not v.joue(k):
             raise Refus("la platine n'a pas démarré")
 
-    def suivre(self):
-        """Juste après le départ : l'autre platine baisse, et le calage est relu et corrigé."""
-        x, v, k = self.x, self.v, self.k; niveaux = {}
-        v.fais("crossfader 50%")   # au milieu, les deux platines passent : jamais un départ muet
-        time.sleep(.25); e = self.ecart()
+    def deja(self):
+        """Programme rouvert pendant le morceau : la platine qui le joue déjà, bien calée, est gardée telle quelle."""
+        for k in (1, 2):
+            if self.v.joue(k) and court(self.v.lis(f"deck {k} get_filepath")) == court(self.f):
+                self.k = k
+                if abs(self.ecart()) < 3:
+                    dit(f"le morceau joue déjà sur la platine {k}, je continue"); return True
+        self.k = None; return False
+
+    def en_jeu(self):
+        return self.v.joue(self.k) and court(self.v.lis(f"deck {self.k} get_filepath")) == court(self.f)
+
+    def recaler(self):
+        e = self.ecart()
         if abs(e) > .04:
-            v.fais(f"deck {k} goto {round(e * 1000):+d}ms"); time.sleep(.3); dit(f"calage corrigé de {e * 1000:+.0f} ms")
-        for n in self.autres:
+            self.v.fais(f"deck {self.k} goto {round(e * 1000):+d}ms"); time.sleep(.3); dit(f"calage corrigé de {e * 1000:+.0f} ms")
+
+    def suivre(self):
+        """Après le départ : calage relu et corrigé, puis l'autre platine baisse, tout de suite ou quand le son du morceau commence."""
+        x, v, k = self.x, self.v, self.k
+        v.fais("crossfader 50%")   # au milieu, les deux platines passent : jamais un départ muet
+        time.sleep(.25); self.recaler()
+        if self.synchro:
+            v.fais("smart_play on"); self.synchro = False
+        t = relais(x)
+        if t > heure() + 8:
+            dit(f"l'autre platine continue jusqu'à {hms(t)} ({mmss(x['s'])} du morceau)"); attendre(t - 4)
+            if self.en_jeu():
+                self.recaler()   # encore silencieux : une correction ne s'entend pas
+        attendre(t)
+        if not self.en_jeu():   # arrêté ou remplacé à la main : ne jamais couper la musique qui joue
+            dit("⚠️ le morceau programmé ne joue plus : je laisse l'autre platine comme elle est"); return
+        v.fais(f"deck {k} level 100%"); v.fais("crossfader 50%"); self.baisser()
+        time.sleep(.5); dit(f"✓ calé à {abs(self.ecart()) * 1000:.0f} ms près : {mmss(x['r'])} du morceau à {hms(x['T'])}")
+
+    def baisser(self):
+        """Toutes les autres platines en lecture à cet instant baissent en FONDU secondes, puis s'arrêtent."""
+        v, niveaux = self.v, {}
+        for n in (1, 2, 3, 4):
             try:
+                if n == self.k or not v.joue(n):
+                    continue
                 niveaux[n] = v.nombre(f"deck {n} level"); niveaux[n] /= 100 if niveaux[n] > 1 else 1
             except Refus:
-                niveaux[n] = 1.0
+                if n < 3:
+                    niveaux[n] = 1.0
+        dit("l'autre platine baisse" if niveaux else "aucune autre platine en lecture")
         for i in range(1, 16 if niveaux else 1):
             for n, y in niveaux.items():
                 v.fais(f"deck {n} level {round(100 * y * (1 - i / 15))}%")
             time.sleep(FONDU / 15)
         for n, y in niveaux.items():
             v.fais(f"deck {n} pause"); v.fais(f"deck {n} level {round(100 * y)}%")
-        if self.synchro:
-            v.fais("smart_play on")
-        time.sleep(.5); dit(f"✓ calé à {abs(self.ecart()) * 1000:.0f} ms près : {mmss(x['r'])} du morceau à {hms(x['T'])}")
 
     def ecart(self):
         """Avance à donner (secondes, + = le morceau est en retard) : médiane de cinq lectures."""
@@ -443,8 +479,15 @@ def executer(c, x):
         dv = None
         try:
             v = VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")); dv = DepartVDJ(v, x, f); dit(f"⏳ {x['moment']} : départ à {hms(depart(x))}, je prépare VirtualDJ")
+            if dv.deja():
+                dv.suivre(); return None
             while not dv.charger(force=heure() > depart(x) - 8):
                 time.sleep(1)
+            autre = 3 - dv.k
+            if relais(x) > depart(x) and v.joue(autre):
+                reste = v.nombre(f"deck {autre} get_time remain") / 1000 - (relais(x) - heure())
+                if reste < 0:
+                    dit(f"⚠️ le morceau de la platine {autre} finira {-reste:.0f} s avant le relais : prévois la suite sur cette platine")
             for avant in (4, 1.8):   # touché à la main entre-temps ? on recharge
                 attendre(depart(x) - avant)
                 if not dv.pret():
@@ -473,7 +516,7 @@ def boucle(c, R):
             L = [x for x in R.L if not x["manque"]]
         for x in sorted(L, key=depart):
             cle = f"{x['cle']}|{x['T']:.0f}"
-            if cle in faits or heure() < depart(x) - PREPARER or heure() > x["T"] + RETARD_MAX:
+            if cle in faits or heure() < depart(x) - PREPARER or heure() > max(x["T"], relais(x)) + RETARD_MAX:
                 continue
             try:
                 lecteurs.append(executer(c, x))

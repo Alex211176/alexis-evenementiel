@@ -31,6 +31,7 @@ let rate = 0; const ok = (c, t) => { console.log((c ? "✅ " : "❌ ") + t); if(
   ok(!(await p.evaluate(() => document.getElementById("muau").paused)), "l'écoute continue");
   await p.locator(".pg .chip", { hasText: "Le Mac" }).click(); await dort(1200); const d = S.envois.at(-1).moments.find(m => m.lien === "nouvelan"); ok(d.pg.on && d.pg.avec === "mac" && d.pg.r > 15, "enregistré : " + JSON.stringify(d.pg));
   await p.locator(".pg .chip", { hasText: "VirtualDJ" }).click(); await p.fill("[data-pgr]", "1:23,5"); await p.locator("[data-pgr]").blur();
+  await p.fill("[data-pgs]", "0:50"); await p.locator("[data-pgs]").blur(); ok(/L'autre platine baisse à 23:59:26,5/.test(await msg()), await msg()); await dort(1000); ok(S.envois.at(-1).moments.find(m => m.lien === "nouvelan").pg.s === 50, "instant du relais enregistré");
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".pg *")].every(x => { const r = x.getBoundingClientRect(); return !r.width || r.right <= innerWidth; })), "rien ne dépasse (402 px)");
   await p.evaluate(() => document.querySelector(".pg").scrollIntoView({ block: "center" })); await p.screenshot({ path: SORTIE + "/ecran-iphone.png" });
   await p.locator(".pg .chip", { hasText: "Lancer la musique" }).click(); ok(await p.locator("[data-pgr]").count() === 0, "programmation coupée : les réglages disparaissent");

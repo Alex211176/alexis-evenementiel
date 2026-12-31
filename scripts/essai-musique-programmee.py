@@ -20,7 +20,7 @@ def ok(c, t):
 class Faux:
     """Deux platines qui avancent en temps réel ; chargement après 1,7 s de silence sauté ; départ avec un retard."""
     def __init__(self, retard=.12, joue=(1,)):
-        self.D = {k: {"f": "/autre.mp3" if k in joue else "", "pos": 30.0 if k in joue else 0.0, "t": time.time() if k in joue else None, "level": 1.0, "pitch": 1.03} for k in (1, 2)}
+        self.D = {k: {"f": "/autre.mp3" if k in joue else "", "pos": 30.0 if k in joue else 0.0, "t": time.time() if k in joue else None, "level": 1.0, "pitch": 1.03} for k in (1, 2, 3, 4)}
         self.retard, self.xf, self.smart, self.auto, self.log, self.muet = retard, 0.0, True, False, [], False
 
     def pos(self, d):
@@ -96,9 +96,9 @@ os.environ["HOME"] = str(T)
 M.PREPARER = 3
 
 
-def essai(titre, f, r=6.0, dans=9.0, d=0.0, avec="vdj", tol=.05):
+def essai(titre, f, r=6.0, dans=9.0, d=0.0, avec="vdj", tol=.05, s=0.0):
     global F
-    F = f; X = {"cle": "A|m1", "fete": "", "moment": "Nouvelle année", "manque": "", "T": M.heure() + dans, "r": r, "d": d, "avec": avec, "p": "/Musique/L'été à minuit.mp3", "titre": "L'été à minuit", "album": "A"}
+    F = f; X = {"cle": "A|m1", "fete": "", "moment": "Nouvelle année", "manque": "", "T": M.heure() + dans, "r": r, "d": d, "s": s, "avec": avec, "p": "/Musique/L'été à minuit.mp3", "titre": "L'été à minuit", "album": "A"}
     p = M.executer(C, X); k = next((k for k in (1, 2) if "minuit" in F.D[k]["f"] and F.D[k]["t"]), None)
     if k:
         e = F.pos(F.D[k]) - M.position(X, M.heure()); ok(abs(e) < tol, f"{titre} : platine {k}, écart {e * 1000:+.0f} ms")
@@ -111,6 +111,10 @@ ok(max(i for i, s in enumerate(F.log) if s.startswith("deck 1 level 0")) > F.log
 essai("avec un point de départ à 0:20", Faux(joue=(2,)), r=26.0, d=20.0)
 essai("départ déjà passé : pris en route", Faux(joue=()), r=60.0, dans=20.0)
 f = Faux(joue=(1, 2)); essai("les deux platines jouent", f)
+f = Faux(); V = []; threading.Timer(8, lambda: V.append((f.D[1]["t"] is not None, f.D[1]["level"], f.D[2]["t"] is not None))).start()
+X, k, _ = essai("son qui commence plus tard", f, r=16, dans=17, s=12.0); i = next(i for i, z in enumerate(f.log) if z.startswith("deck 1 level")); ok(V == [(True, 1.0, True)] and not f.D[1]["t"] and i > f.log.index("smart_play on"), "l'autre platine continue, puis baisse au moment voulu"); ok(abs(M.heure() - M.relais(X) - M.FONDU - .7) < .8, "baisse commencée à l'instant demandé")
+f = Faux(); threading.Timer(9, lambda: f.D[2].update(t=None)).start(); X = essai("", f, r=16, dans=17, s=12.0)[0]; ok(f.D[1]["t"] is not None and f.D[1]["level"] == 1, "vidéo arrêtée à la main : la musique qui joue n'est pas coupée")
+f = Faux(); f.D[2].update(f=str(MP3), pos=2.0, t=time.time(), pitch=1.0); essai("programme rouvert pendant le morceau : pas de second départ", f, r=20, dans=18, s=6.0); ok(not any("load" in z or z.endswith(" play") for z in f.log), "aucun rechargement")
 f = Faux(); threading.Timer(2.7, lambda: f.D[2].update(f="/changé.mp3", pos=0.0)).start(); X, k, _ = essai("platine changée à la main juste avant", f, r=4, dans=9.5); ok(f.D[2]["f"].endswith("minuit.mp3"), "morceau rechargé")
 f = Faux(); f.muet = True; X, k, p = essai("", f); a = (T / "mac.txt").read_text().split("\n"); ok(k is None and p and abs(float(a[1]) - M.position(X, float(a[2]) + M.ECART)) < .01, "VirtualDJ muet : le Mac joue, même calage")
 X, k, p = essai("", Faux(), avec="mac"); ok(k is None and not F.log, "« Le Mac directement » : VirtualDJ n'est pas touché")
