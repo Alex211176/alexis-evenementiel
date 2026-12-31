@@ -364,7 +364,7 @@ async function photosAlbum(){
   const ls = async id => { let out = [], tok = ""; do{ const u = new URL("https://www.googleapis.com/drive/v3/files"); u.searchParams.set("q", `'${id}' in parents and trashed=false`);
       u.searchParams.set("fields", "nextPageToken,files(id,name,mimeType,description)"); u.searchParams.set("pageSize", "1000"); u.searchParams.set("key", CONFIG.apiKey); if(tok) u.searchParams.set("pageToken", tok);
       const j = await (await fetch(u)).json(); out = out.concat(j.files || []); tok = j.nextPageToken || ""; }while(tok); return out; };
-  const img = f => (f.mimeType || "").startsWith("image/") && !/couverture|cover/i.test(f.name);
+  const img = f => !/"orig":"cube"/.test(f.description || "") && (f.mimeType || "").startsWith("image/") && !/couverture|cover/i.test(f.name);
   const root = await ls(album); let ph = root.filter(img);
   /* onglets exclus de la recherche (réglage « 🗂 Onglets » d'Alexis ; « Photobooth (originaux) » et « Photobooth IA » exclus par défaut) */
   const visOk = f => { const v = String(f.description || "").match(/visages\s*=\s*([01])/i); return v ? v[1] === "1" : !/^photobooth\s*(\(originaux\)|ia)$/i.test(f.name.trim()); };
@@ -1339,7 +1339,7 @@ const PBCUBE = { M: null, mod: null, cle: "", le: 0,
 function pbCube(t, fond){
   pbStop(); const s = PB.shots[0], c = document.createElement("canvas"); c.width = (s.naturalWidth || s.width) - 2; c.height = (s.naturalHeight || s.height) - 2; c.getContext("2d").drawImage(s, -1, -1);   // 1 px de moins au bord : jamais le même fichier que la prise d'origine (sinon « 🧹 Doublons » les rapproche)
   if(Date.now() - NET.le > 8000) netSonde();
-  PB.attente = { c, shots: [s], le: Date.now(), bin: false, ias: [], defi: PB.defi }; PB.der = { c, le: PB.attente.le }; PB.vus = null;
+  PB.attente = { c, shots: [s], le: Date.now(), bin: false, ias: [], defi: PB.defi, cube: 1 }; PB.der = { c, le: PB.attente.le }; PB.vus = null;
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${c.toDataURL("image/jpeg", .9)}" alt="Votre photo dans le cube"></div>
     ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button><button type="button" class="b" id="pbCd">🖼 Avec le cadre</button><button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(false)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM">📦 Photo dans le cube !</p>`;
   $("pbCt").onclick = pbCote; const delai = pbDelai(); PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);
@@ -1548,7 +1548,8 @@ function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.
     PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: a.le, bin: a.bin }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
   (async () => { const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
     const who = a.bin ? binWho() : pbWho();   // 🖨 le montage part tout de suite (écran + impression) ; les prises brutes suivent, dans un 2e envoi
-    try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "" } }); outRun();
+    try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "", orig: a.cube ? "cube" : "" } });   // 📦 « cube » : la galerie range la photo dans « Cube originaux » (Alexis seul)
+    outRun();
       await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le, defi: a.defi ? { id: a.defi.id, t: a.defi.t } : null, ias: (a.ias || []).map(v => ({ t: v.nom, m: (v.img.src.match(/^data:([^;]+)/) || [])[1] || "image/jpeg", d: v.img.src.split(",")[1] })) } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
 addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul

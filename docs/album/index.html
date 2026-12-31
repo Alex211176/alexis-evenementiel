@@ -586,7 +586,7 @@ function acLoad(force){
 setInterval(() => { const s = sets[cur]; if(s && s.act && !document.hidden && !LBX) acLoad(); }, 15e3);
 function acUploads(){
   const by = [];
-  PH.forEach(p => { let d = {}; try{ d = JSON.parse(p.description || "{}") || {}; }catch(e){} if(!d.invite || d.pbsrc || !p.createdTime) return; by.push({ p, n: String(d.invite), t: Date.parse(p.createdTime) }); });
+  PH.forEach(p => { if(cubNon(p.id)) return; let d = {}; try{ d = JSON.parse(p.description || "{}") || {}; }catch(e){} if(!d.invite || d.pbsrc || !p.createdTime) return; by.push({ p, n: String(d.invite), t: Date.parse(p.createdTime) }); });
   by.sort((a, b) => a.t - b.t); const out = [];
   by.forEach(x => { const g = out.find(e => e.par === x.n && x.t - e.t0 < 15 * 60e3 && x.t >= e.t0);
     if(g){ g.ids.push(x.p.id); g.t = x.t; } else out.push({ a: "up", par: x.n, t: x.t, t0: x.t, ids: [x.p.id], id: x.p.id }); });
@@ -596,7 +596,7 @@ function renderAct(g){
   if(!g) return; acLoad();
   const isImg = p => p && /^image\//.test(p.mimeType || "") ;
   const pub = p => { if(!p) return false; try{ return !JSON.parse(p.description || "{}").prive; }catch(e){ return true; } };
-  const all = AC.list ? AC.list.concat(acUploads()).filter(e => (BO.role || pub(PH.get(e.id))) && (BO.role === "admin" || !(e.r === "admin" || /^alexis$/i.test(String(e.par || "").trim())))).sort((a, b) => b.t - a.t) : null;
+  const all = AC.list ? AC.list.concat(acUploads()).filter(e => (BO.role || pub(PH.get(e.id))) && !cubNon(e.id) && (BO.role === "admin" || !(e.r === "admin" || /^alexis$/i.test(String(e.par || "").trim())))).sort((a, b) => b.t - a.t) : null;
   const qui = all ? [...new Set(all.map(e => e.par).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")) : [];
   const L = (all || []).filter(e => (!AC.f || acCat(e) === AC.f) && (!AC.qui || e.par === AC.qui));
   const vis = L.slice(0, AC.n), photos = [], idx = new Map();
@@ -661,6 +661,8 @@ function hautOnglet(){ const n = $("tabsF").offsetHeight || $("photos").offsetHe
   const centre = () => { const c = F.querySelector("[aria-selected=true]"); if(c && F.offsetWidth) F.scrollLeft = c.offsetLeft - (F.offsetWidth - c.offsetWidth) / 2; };
   let att = 0; new MutationObserver(() => { if(!att) att = requestAnimationFrame(() => { att = 0; copie(); }); }).observe(T, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-selected", "class"] });
   new IntersectionObserver(([e]) => { F.classList.toggle("on", !e.isIntersecting); centre(); }, { rootMargin: "0px 0px 100000px 0px" }).observe(T);   /* marge du bas : des onglets encore plus bas que l'écran ne comptent pas comme « sortis » */ }
+/* 📦 onglet dont le dossier Drive contient aussi des photos du cube : on télécharge les photos montrées, pas le dossier */
+const zipIci = s => !!(s.cube || (s.sansCube && BO.role !== "admin"));
 function dessine(){
   /* Best of : toujours en premier, et invisible tant qu'il est vide */
   const emptyBest = x => x.best && !x.photos.length && !(x.audioFavs && x.audioFavs.length);
@@ -683,7 +685,7 @@ function dessine(){
   $("zip").style.display = "";
   $("count").textContent = s.photos.length + (s.audio ? " message" : s.video ? " vidéo" : s.raw ? " fichier" : " photo") + (s.photos.length > 1 ? "s" : "");
   document.querySelector(".dens").style.display = s.video || s.audio ? "none" : "";
-  $("zip").href = s.best || s.audio ? "#" : folderUrl(s.id);
+  $("zip").href = s.best || s.audio || zipIci(s) ? "#" : folderUrl(s.id);
   $("zip").style.display = s.raw && s.photos.some(p => RAWCL.has(p.id)) && BO.real !== "admin" ? "none" : "";   /* dossier fermé : le lien Drive ne marche que pour Alexis */
   $("zip").textContent = s.best ? "⤓ Télécharger la sélection" : "⤓ Tout télécharger";
   $("dVal").textContent = cols;
@@ -785,7 +787,7 @@ function dessine(){
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b); cell.__p = p;
     if(SEL) cell.classList.add(SEL.ids.has(p.id) ? "pick" : pastable(p) ? "sel" : "nopick");
     if(BO.role) cell.appendChild(heartBtn(p.id));
-    if(BO.role === "admin" && (s.guest || s.ecran) && s.ecr !== false && !apresEvt()) cell.appendChild(ecrBtn(p.id, s.defis));
+    if(BO.role === "admin" && (s.guest || s.ecran || s.cube) && s.ecr !== false && !apresEvt()) cell.appendChild(ecrBtn(CUBJ.get(p.id) || p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
     if(window.TIR && !SEL){ const t = TIR.bouton(p, s.best && BO.bw.has(p.id) && !CP.has(p.id)); if(t) cell.appendChild(t); }
     if(s.gedit){ const d = gedInfo(p), o = d.copieDe && PH.get(d.copieDe); b.style.position = "relative";
@@ -1275,9 +1277,26 @@ async function openLb(i, list){
 /* ---- Best of (favoris protégés par mot de passe, via le script Google) ---- */
 /* 📸 « Photobooth (originaux) » : prises brutes du photobooth ; options d'un onglet dans la description de son dossier (« visages=0 ecran=1 ») */
 const PBO_RX = /^photobooth\s*\(originaux\)$/i, PBI_RX = /^photobooth\s+ia$/i;   // ✨ versions IA seules, sans le cadre
+/* 📦 « Cube originaux » (Alexis seul) : photos du photobooth prises dans le cube, sorties de « Photobooth » et de « Photobooth (originaux) » à l'affichage ; les fichiers ne bougent pas (le mur en direct s'en sert).
+   Reconnues à la marque laissée par le photobooth (orig « cube »), sinon à leur taille : 2 pixels de moins qu'une image d'appareil photo (16:9, 4:3, 3:2), là où un montage a la taille du cadre ; la prise d'origine a pu être supprimée.
+   CUBJ : prise d'origine montrée → sa copie (celle de l'écran en direct). */
+const CUBJ = new Map(), CUBO = new Set(), cubNon = id => BO.role !== "admin" && CUBO.has(id);
+function cubRange(){
+  const pb = sets.find(x => /^photobooth$/i.test(x.dir || "")), po = sets.find(x => x.pbo); if(!pb) return;
+  const h = (p, rx) => { const m = rx.exec(p.name || ""); return m ? +m[1] : 0; }, t = p => { const m = p.imageMediaMetadata || {}; return [m.width || 0, m.height || 0]; };
+  const brut = new Map(po ? po.photos.map(p => [h(p, /(?:^|[^o])booth-(\d{10,})\.jpe?g$/i), p]) : []); brut.delete(0);
+  const L = [], pris = new Set();
+  pb.photos.forEach(p => { const n = h(p, /photobooth-(\d{10,})\.jpe?g$/i), o = n && brut.get(n - 1); let d = {}; try{ d = JSON.parse(p.description || "{}") || {}; }catch(e){}
+    const [a, b] = t(p), g = Math.max(a, b) + 2, k = Math.min(a, b) + 2; if(!n || !(d.orig === "cube" || (a && d.pb && [[16, 9], [4, 3], [3, 2]].some(([x, y]) => g * y === k * x)))) return;
+    pris.add(p.id); CUBO.add(p.id); if(o){ pris.add(o.id); CUBO.add(o.id); CUBJ.set(o.id, p.id); } L.push(o || p); });
+  if(!L.length) return;
+  [pb, po].forEach(x => { if(x && x.photos.some(p => pris.has(p.id))){ x.photos = x.photos.filter(p => !pris.has(p.id)); x.sansCube = true; } });
+  sets = sets.filter(x => x.photos.length || (x !== pb && x !== po));
+  sets.push({ id: (po || pb).id, name: "Cube originaux", photos: L, cube: true, vis: false, ecr: pb.ecr });
+}
 function tabOpt(name, desc){ const n = String(name || "").trim(), pbo = PBO_RX.test(n) || PBI_RX.test(n), v = String(desc || "").match(/visages\s*=\s*([01])/i), e = String(desc || "").match(/[ée]cran\s*=\s*([01])/i);
   return { vis: v ? v[1] === "1" : !pbo, ecr: e ? e[1] === "1" : !pbo }; }
-const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.pbia ? 1.81 : x.pbo ? 1.82 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : x.act ? 2.35 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
+const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.pbia ? 1.81 : x.pbo ? 1.82 : x.cube ? 1.83 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : x.act ? 2.35 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
 /* ★ Best of (clients et Alexis) ; ♥ = cœurs des visiteurs, à part */
 const HEART = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>';
 const HEART0 = HEART.replace('fill="currentColor"', 'fill="none"');
@@ -1652,7 +1671,7 @@ window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, 
     if(!O.Notifications.isPushSupported()) throw new Error("ce navigateur ne gère pas les notifications"); await O.Notifications.requestPermission(); if(!O.Notifications.permission) throw new Error("notifications refusées dans les réglages du téléphone");
     await O.User.PushSubscription.optIn(); await O.User.addTags({ tir: k }); },
   /* 💌 courrier.js : onglets tels que les clients les voient, date de fin, chat clôturé */
-  onglets: () => sets.concat(HIDDEN_SETS), valid: () => VALID, chatOff: () => CH.off,
+  onglets: () => sets.concat(HIDDEN_SETS).filter(x => !x.cube), valid: () => VALID, chatOff: () => CH.off,
   curSetName: () => sets[cur] ? sets[cur].name : "",
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || RAWREJ.get(b) || null; } };
 /* Téléchargement robuste d'un fichier de l'album : Drive direct, puis copie Google (images), puis service Best of.
@@ -1811,6 +1830,7 @@ function askDelete(fid, ps){
 }
 /* suppression immédiate à l'écran ; l'envoi se fait en arrière-plan (remis en place si elle échoue) */
 function delNow(fid, twin, ps){
+  twin = twin || CUBJ.get(fid) || "";   /* 📦 photo du cube : sa copie part avec */
   { const withTw = !!twin, close = () => {};
     const gone = new Set([fid].concat(withTw && twin ? [twin] : [])), snap = sets.map(x => [x, x.photos]), phs = [...gone].map(g => [g, PH.get(g)]);
     sets.forEach(x => { x.photos = x.photos.filter(q => !gone.has(q.id)); }); gone.forEach(g => PH.delete(g));
@@ -2019,6 +2039,7 @@ function privApply(){
     HIDDEN_SETS = sets.filter(x => x.raw || (!x.best && !x.photos.length && x.hid));   /* négatifs : réservés à Alexis et aux clients connectés */
     sets = sets.filter(x => !HIDDEN_SETS.includes(x));   /* onglet entièrement masqué */
   }
+  if(BO.role !== "admin"){ const c = sets.filter(x => x.cube); if(c.length){ HIDDEN_SETS = HIDDEN_SETS.concat(c.filter(x => !HIDDEN_SETS.includes(x))); sets = sets.filter(x => !x.cube); } }   /* 📦 Alexis seul */
   sets.sort((a, b) => rank(a) - rank(b)); { const i = sets.indexOf(curSet); if(i >= 0) cur = i; else if(cur >= sets.length) cur = 0; }   /* des onglets masqués réapparaissent : on reste sur le même */
   sets.concat(HIDDEN_SETS).forEach(x => { if(!x.best) x.photos.concat(x.hid || []).forEach(p => { if(!PH.has(p.id)) PH.set(p.id, p); }); });   /* photos réapparues (connexion) : connues de la visionneuse */
 }
@@ -2518,7 +2539,7 @@ function boInit(){
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe client enregistré : " + np; $("boNew").value = ""; }
     catch(err){ $("boE").textContent = "Enregistrement impossible."; console.error(err); } });
-  $("zip").addEventListener("click", e => { if(sets[cur] && sets[cur].best){ e.preventDefault(); zipBest(); }
+  $("zip").addEventListener("click", e => { if(sets[cur] && (sets[cur].best || zipIci(sets[cur]))){ e.preventDefault(); zipBest(); }
     else if(sets[cur] && sets[cur].audio){ e.preventDefault(); import("./livredor.js?v=" + LOV).then(m => m.downloadSet(sets[cur])); } });
   const saved = store.get(boKey()) || store.get("bo_admin");
   if(saved) boLogin(saved, true).then(ok => { if(destAller()) return; const bi = sets.findIndex(x => x.best); if(ok && !BO.picked && bi >= 0 && sets[bi].photos.length && cur !== bi){ cur = bi; render(); } }).catch(() => {});
@@ -2557,13 +2578,13 @@ async function zipBest(){
       const p = s.photos[i]; z.textContent = "Préparation " + (i+1) + "/" + s.photos.length + "…";
       const r = await fetch(media(p.id)); if(!r.ok) throw new Error("Photo " + p.name + " : " + r.status);
       let n = p.name, input = await r.blob();
-      if(BO.bw.has(p.id)){ z.textContent = "Noir & blanc " + (i+1) + "/" + s.photos.length + "…"; input = await toBW(await input.arrayBuffer()); n = n.replace(/(\.[^.]+)?$/, " N&B$1"); }
+      if(s.best && BO.bw.has(p.id)){ z.textContent = "Noir & blanc " + (i+1) + "/" + s.photos.length + "…"; input = await toBW(await input.arrayBuffer()); n = n.replace(/(\.[^.]+)?$/, " N&B$1"); }
       if(names.has(n)) n = setOf(p) + " - " + n; names.add(n);
       files.push({ name: n, lastModified: new Date(), input });
     }
     z.textContent = "Création du fichier ZIP…";
     const blob = await downloadZip(files).blob();
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "Best of - " + ($("title").textContent || "album") + ".zip";
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = s.name + " - " + ($("title").textContent || "album") + ".zip";
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }catch(e){ alert("Le téléchargement de la sélection a échoué. Réessayez, ou téléchargez les photos une par une."); console.error(e); }
   z.textContent = label; BO.zipping = false;
@@ -2623,6 +2644,7 @@ async function start(){
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     /* 🗂 options de chaque onglet (description du dossier) : recherche de visages, écran en direct */
     sets.forEach(x => { const f = folders.find(q => q.id === x.id); x.dir = f ? f.name : ""; x.desc = f ? f.description || "" : ""; Object.assign(x, tabOpt(x.dir, x.desc)); });
+    cubRange();
     sets.sort((a,b) => rank(a) - rank(b));
     { const bp = await bestP; if(bp && bp.favs.length){ BO.pub = bp; if(!BO.role){ BO.favs = new Set(bp.favs); BO.bw = new Set(bp.bw); BO.bestId = bp.id; } } }
     linkRaws(); const avecRaw = sets.some(x => x.raw);   /* avant privApply, qui retire les négatifs aux visiteurs */
