@@ -7,7 +7,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus")
+PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus", "repet", "choix")
 if len(sys.argv) < 2:   # chaque partie a son dossier et ses faux serveurs : elles tournent ensemble
     P = [(n, subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in PARTIES]; faux = 0
     for n, p in P:
@@ -103,6 +103,16 @@ class FauxBingo:
 BG = None
 
 
+RV = {"t0": 1, "vrai": 1, "log": []}
+
+
+def revel(b):
+    """Révélation photos du service : heure déplacée, puis remise à zéro."""
+    if b["action"] == "rvcmd":
+        RV["log"].append((b["op"], b.get("heure"))); RV["t0"] = RV["vrai"] if b["op"] == "zero" else 1000 * datetime.fromisoformat(b["heure"]).replace(tzinfo=M.PARIS).timestamp()
+    return {"ok": True, "rv": {"t0": RV["t0"], "n": 2}}
+
+
 class H(BaseHTTPRequestHandler):
     def rendre(self, r, c=200):
         r = r.encode(); self.send_response(c); self.send_header("Content-Length", str(len(r))); self.end_headers(); self.wfile.write(r)
@@ -122,7 +132,7 @@ class H(BaseHTTPRequestHandler):
             else: r = F.script(b, self.path == "/execute")
             if seul: UNE.release()
         else:
-            b = json.loads(b); r = json.dumps({"evlist": {"ok": True, "events": [{"id": "A", "fiche": True, "d": datetime.now(M.PARIS).date().isoformat()}, {"id": "B", "fiche": True, "d": "2020-01-01"}]}, "espget": dict(ESP, ok=True)}[b["action"]])
+            b = json.loads(b); r = json.dumps({"evlist": {"ok": True, "events": [{"id": "A", "fiche": True, "d": datetime.now(M.PARIS).date().isoformat()}, {"id": "B", "fiche": True, "d": "2020-01-01"}]}, "espget": dict(ESP, ok=True)}.get(b["action"]) or revel(b))
         r = r.encode(); self.send_response(c); self.send_header("Content-Length", str(len(r))); self.end_headers(); self.wfile.write(r)
 
     def log_message(self, *a): pass
@@ -332,5 +342,25 @@ if PARTIE == "attente":
     F = f = Faux(joue=()); BG = b = FauxBingo(); R, S_ = lien_de([mo("Minuit", 7, True), mo("Mobile", 10)]); D_ = []; dit_ = M.dit; M.dit = lambda z: (D_.append(z), dit_(z)); tourne(R)
     ok(attends(lambda: parti(f)) and attends(lambda: any("attend la fin" in z for z in D_), 15), "l'heure fixe est prioritaire, le mobile attend"); k = parti(f); n = sum("load" in z for z in f.log); time.sleep(4); ok(sum("load" in z for z in f.log) == n, "… il ne coupe pas le morceau")
     va(f, k, 1); ok(attends(lambda: sum("load" in z for z in f.log) > n, 12) and attends(lambda: parti(f)), "… puis il part, depuis son début")
+
+if PARTIE == "choix":
+    b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; X, k = scene(f, b, suite="integre", cle="A|c1"); ok(k == 2 and attends(lambda: M.lire_json(M.RELAIS, {}).get("ia")), "« VirtualDJ » choisi : AutoMix IA garde la suite"); time.sleep(6); va(f, 2, 20)
+    ok(attends(lambda: f.auto), "AutoMix de VirtualDJ remis en route avant la fin"); f.D[1].update(f="/suivant.mp3", pos=0.0, t=time.time()); time.sleep(1.5); stop(f, 2); ok(fini() and not b.joue and b.source == "virtualdj" and not any(z[0] in ("mode", "source") for z in b.log), "Bingo Disco ne repart pas, le bouton n'a pas bougé")
+    b = FauxBingo(joue=False); b.source, b.actif = "virtualdj", False; f = Faux(joue=(1,)); f.auto = True; X, k = scene(f, b, suite="integre", cle="A|c2"); time.sleep(6); va(f, 2, 20); ok(attends(lambda: f.auto), "AutoMix IA éteint : l'AutoMix de VirtualDJ, qui tournait, est quand même remis"); f.D[1].update(f="/suivant.mp3", pos=0.0, t=time.time()); time.sleep(1.5); stop(f, 2); fini()
+    b = FauxBingo(); b.source = "virtualdj"; f = Faux(joue=()); X, k = scene(f, b, suite="integre", cle="A|c3"); ok(attends(lambda: not b.joue), "Bingo Disco jouait encore : il se tait"); b.source = "bingo"; ok(attends(lambda: M.lire_json(M.RELAIS, {}).get("suite") == "integre") or M.lire_json(M.RELAIS, {}).get("ia"), "rebasculé pendant le morceau"); f.liste = 0; va(f, k, 2); ok(fini() and b.joue, "aucun titre prêt dans VirtualDJ : Bingo Disco reprend, jamais de silence")
+if PARTIE == "repet":
+    M.appel_ = M.appel; ESP.clear(); ESP.update({"fiche": {"date": datetime.now(M.PARIS).date().isoformat(), "titre": "R"}, "rep": {}, "jeux": {"musique": {"moments": [moment()]}}}); ESP["jeux"]["musique"]["moments"][0]["pg"]["r"] = 1.0
+    RV["vrai"] = RV["t0"] = 1000 * int(M.heure() + 40000); BG = b = FauxBingo(); F = f = Faux(joue=()); vrai = lambda: [x["T"] for x in M.programmes("A", ESP)]; T_ = vrai()
+    if M.MEMOIRE.exists(): M.MEMOIRE.unlink()
+    M.REPET = float((int(M.heure()) // 60 + 1) * 60 + (60 if M.heure() % 60 > 45 else 0)); M.APRES_REPET = (4, 12); R = M.Reglages(C); R.relire()
+    ok([(x["cle"], x["T"]) for x in R.L] == [("A|m1|repet", M.REPET)] and not M.MEMOIRE.exists(), "un seul départ, au faux minuit ; les réglages gardés du soir ne sont pas touchés")
+    R.lien = M.Lien(C, R); threading.Thread(target=R.lien.fil, daemon=True).start(); V = []
+    def voir():
+        while M.heure() < M.REPET + 1: time.sleep(.05)
+        k = parti(f); V.append((k and abs(f.pos(f.D[k]) - M.position(R.L[0], M.heure())) < .06, b.joue, RV["t0"] == 1000 * M.REPET)); time.sleep(4); va(f, k, 3)
+    threading.Thread(target=voir, daemon=True).start(); M.repetition(C, R)
+    ok(V and V[0][0] and V[0][2], "à l'heure dite : morceau calé dans VirtualDJ et révélation au même instant"); ok(RV["t0"] == RV["vrai"] and [z[0] for z in RV["log"]] == ["heure", "zero"] and not M.REPETITION.exists(), "révélation remise à son heure")
+    ok(attends(lambda: b.joue), "Bingo Disco a repris"); ok(vrai() == T_ and not any(M.cle_de(x) in M.lire_json(M.JOURNAL, {}) for x in M.programmes("A", ESP)), "le vrai minuit n'est pas compté comme déjà lancé")
+    M.ecrire_json(M.REPETITION, {"album": "A", "avant": RV["vrai"], "le": time.time()}); RV["t0"] = 5; h = datetime.now(M.PARIS).hour; ok(M.remettre(C) == (h < 18) and (RV["t0"] == RV["vrai"]) == (h < 18), "répétition fermée trop tôt : remise au lancement suivant, jamais le soir")
 
 print("\nTout est bon." if not rate else f"\n{rate} essai(s) raté(s)"); sys.exit(bool(rate))
