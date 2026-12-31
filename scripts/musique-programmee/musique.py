@@ -1,0 +1,526 @@
+#!/usr/bin/env python3
+"""Musique programmée : le Mac lance tout seul la musique d'un moment du déroulé, calée à la fraction de seconde.
+
+Dans l'espace, sur un moment (ex. « Nouvelle année », 00:00) : « ⏰ Lancer la musique automatiquement », puis l'instant du morceau
+qui doit tomber à l'heure du moment. Ce programme relit ces réglages chaque minute, garde le morceau sur le Mac, puis à l'heure :
+- avec VirtualDJ (extension Network Control) : il charge le morceau sur une platine arrêtée, le cale, le lance et baisse l'autre platine ;
+- avec « Le Mac directement », ou si VirtualDJ ne répond pas : le Mac le joue lui-même, sur sa sortie audio.
+Une fois les réglages lus, plus besoin d'Internet.
+
+Lancement : double-clic sur « Musique programmée.command ».
+Options : --essai [secondes]  fait comme si l'heure du moment tombait dans N secondes (90 par défaut) : le morceau part pour de vrai ;
+          --verifier          vérifie la liaison avec VirtualDJ sans rien charger ni lancer ;
+          --config            refaire le réglage (mot de passe Alexis, port et mot de passe de VirtualDJ).
+Python 3 seul, aucune bibliothèque à installer.
+"""
+import getpass, http.client, json, os, re, shutil, socket, sqlite3, struct, subprocess, sys, threading, time, unicodedata
+from datetime import datetime, timedelta
+from pathlib import Path
+try:
+    from zoneinfo import ZoneInfo
+    PARIS = ZoneInfo("Europe/Paris")
+except Exception:
+    PARIS = None   # heure du Mac
+
+API = os.environ.get("MUSIQUE_API") or "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec"
+CONF = Path.home() / ".musique-programmee.json"
+CONF_IMP = Path.home() / ".impression-photobooth.json"      # même mot de passe Alexis que le programme d'impression
+BASE_IA = Path.home() / "BingoDisco" / "automix_ia.db"      # réglage de VirtualDJ déjà fait pour Bingo Disco (port, mot de passe)
+DOSSIER = Path.home() / "Music" / "Musique programmée"      # copies des morceaux, derniers réglages lus, journal
+MEMOIRE, JOURNAL = DOSSIER / ".reglages.json", DOSSIER / ".faits.json"
+PREPARER = 40      # secondes avant le départ : choix de la platine et chargement
+RETARD_MAX = 20    # au-delà de l'heure du moment, on ne lance plus
+FONDU = 3.0        # l'autre platine baisse pendant ce temps
+RELIRE = 60
+# moments liés au questionnaire : leur heure est celle de la question (docs/espace/liens.js, table T)
+QUESTIONS = {"mairie_e": "mairie_h", "mairie_s": "mairie_h", "eglise_e": "eglise_h", "eglise_s": "eglise_h", "laique_e": "laique_h", "laique_s": "laique_h",
+             "install": "install_h", "couple": "couple_h", "groupe": "groupe_h", "apero": "vh_deb", "entree": "entree_h", "table": "table_h",
+             "discours": "discours_h", "gateau": "gateau_h", "bal": "bal_h", "fin": "fin"}
+
+ECART = 0.0        # heure exacte - heure du Mac (serveur de temps)
+
+
+def heure():
+    return time.time() + ECART
+
+
+def dit(msg):
+    print(datetime.now().strftime("%H:%M:%S"), msg, flush=True)
+
+
+def lire_json(p, defaut):
+    try:
+        return json.loads(Path(p).read_text())
+    except Exception:
+        return defaut
+
+
+def ecrire_json(p, d, prive=False):
+    p = Path(p); p.parent.mkdir(parents=True, exist_ok=True); tmp = Path(str(p) + ".tmp")
+    tmp.touch(mode=0o600 if prive else 0o644); tmp.write_text(json.dumps(d, ensure_ascii=False)); tmp.replace(p)
+
+
+def appel(corps, delai=60):
+    r = subprocess.run(["curl", "-sS", "-L", "--connect-timeout", "8", "--max-time", str(delai), "-H", "Content-Type: text/plain",
+                        "--data-binary", "@-", API], input=json.dumps(corps).encode(), capture_output=True)
+    if r.returncode:
+        raise RuntimeError("pas d'Internet ?")
+    try:
+        d = json.loads(r.stdout)
+    except ValueError:
+        raise RuntimeError("réponse illisible du serveur")
+    if not d.get("ok"):
+        raise RuntimeError("mot de passe refusé" if d.get("error") == "pw" else str(d.get("error")))
+    return d
+
+
+# ---------- l'heure exacte ----------
+def ecart_horloge(serveurs=("time.apple.com", "time.google.com", "pool.ntp.org")):
+    """Écart entre l'heure exacte et celle du Mac (SNTP) : la mesure au trajet le plus court est la plus juste."""
+    L = []
+    for s in serveurs:
+        for _ in range(3):
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as k:
+                    k.settimeout(1.5); t0 = time.time(); k.sendto(b"\x23" + 47 * b"\0", (s, 123)); d = k.recv(256); t3 = time.time()
+                v = struct.unpack("!12I", d[:48]); t1 = v[8] - 2208988800 + v[9] / 2**32; t2 = v[10] - 2208988800 + v[11] / 2**32
+                if v[10]:
+                    L.append((t3 - t0, ((t1 - t0) + (t2 - t3)) / 2))
+            except Exception:
+                pass
+        if L:
+            break
+    return min(L)[1] if L else None
+
+
+# ---------- lecture des réglages de l'espace ----------
+def minutes(v):
+    """« 21:00 », « J+1 00:00 »… → minutes depuis le début du jour J (avant 8 h sans jour = la nuit suivante), comme liens.js."""
+    m = re.match(r"^(?:J([+-]\d)\s+)?(\d{1,2})[:h](\d{2})", str(v or ""))
+    if not m:
+        return None
+    n = int(m[2]) * 60 + int(m[3])
+    if m[1] is not None:
+        return n + int(m[1]) * 1440
+    return n + 1440 if n < 480 else n
+
+
+def instant(date, n):
+    """Date de la fête + minutes → heure absolue, heure de Paris."""
+    d = datetime.strptime(date, "%Y-%m-%d") + timedelta(minutes=n)
+    return d.replace(tzinfo=PARIS).timestamp() if PARIS else time.mktime(d.timetuple())
+
+
+def programmes(album, d):
+    """Les moments programmés d'un événement (réponse de espget)."""
+    f, rep, L = d.get("fiche") or {}, d.get("rep") or {}, []
+    if not re.match(r"^\d{4}-\d\d-\d\d$", str(f.get("date") or "")):
+        return L
+    for m in ((d.get("jeux") or {}).get("musique") or {}).get("moments") or []:
+        p = m.get("pg") or {}
+        if not p.get("on"):
+            continue
+        q = QUESTIONS.get(m.get("lien")); n = minutes(rep.get(q) if q else m.get("h"))
+        x = next((x for x in m.get("t") or [] if x.get("src") in ("alexis", "fichier") and re.search(r"\.(mp3|m4a|aac|wav|flac|ogg|mp4|mov)$", str(x.get("p") or ""), re.I)), None)
+        r, dep = p.get("r"), float((x or {}).get("d") or 0)
+        manque = "l'heure" if n is None else "le morceau" if not x else "l'instant du morceau" if r is None or float(r) < dep else ""
+        L.append({"cle": f"{album}|{m.get('id')}", "fete": f.get("titre") or "", "moment": m.get("l") or "", "manque": manque, "T": instant(f["date"], n) if n is not None else None,
+                  "r": float(r or 0), "d": dep, "avec": p.get("avec") or "vdj", "p": (x or {}).get("p"), "titre": " - ".join(filter(None, [(x or {}).get("artiste"), (x or {}).get("titre")])), "album": album})
+    return L
+
+
+def dropbox():
+    c = []
+    for i in (Path.home() / ".dropbox" / "info.json",):
+        c += [v.get("path") for v in lire_json(i, {}).values() if isinstance(v, dict) and v.get("path")]
+    c += [os.environ.get("MUSIQUE_DROPBOX"), "/Volumes/CORSAIR/.CloudStorage/Data/Dropbox", str(Path.home() / "Library/CloudStorage/Dropbox"), str(Path.home() / "Dropbox")]
+    return [Path(x) for x in c if x and Path(x).is_dir()]
+
+
+def fichiers(c, x):
+    """(fichier pour VirtualDJ, copie de secours) : l'original du dossier Dropbox du Mac s'il y est, sinon téléchargé une fois."""
+    ext = Path(x["p"]).suffix.lower()
+    nom = re.sub(r'[/\\:*?"<>|`\r\n]', " ", unicodedata.normalize("NFC", Path(x["p"]).stem))[:100].strip() + ext
+    copie = DOSSIER / nom
+    source = next((d / x["p"].lstrip("/") for d in dropbox() if (d / x["p"].lstrip("/")).is_file()), None)
+    if source:
+        if not copie.exists() or copie.stat().st_size != source.stat().st_size:
+            DOSSIER.mkdir(parents=True, exist_ok=True); tmp = Path(str(copie) + ".part"); shutil.copyfile(source, tmp); tmp.replace(copie)
+        return (copie if re.search(r'["`\r\n]', str(source)) else source), copie
+    if not copie.exists():
+        lien = appel({"action": "dbxlink", "album": x["album"], "pw": c["pw"], "p": x["p"]})["link"]
+        DOSSIER.mkdir(parents=True, exist_ok=True); tmp = Path(str(copie) + ".part")
+        r = subprocess.run(["curl", "-sSfL", "--connect-timeout", "8", "--max-time", "600", "-o", str(tmp), lien], capture_output=True)
+        if r.returncode or not tmp.exists() or not tmp.stat().st_size:
+            raise RuntimeError("téléchargement du morceau impossible")
+        tmp.replace(copie)
+    return copie, copie
+
+
+class Reglages:
+    """Relit l'espace en tâche de fond : une coupure ou une lenteur d'Internet ne retarde jamais un départ."""
+    def __init__(self, c):
+        self.c, self.L, self.albums, self.albums_le, self.vus, self.err, self.verrou = c, [], None, 0, "", "", threading.Lock()
+        m = lire_json(MEMOIRE, {}); self.L = m.get("L") or []
+
+    def relire(self):
+        if self.albums is None or time.time() - self.albums_le > 900:
+            j = datetime.now(PARIS).date(); bons = {(j + timedelta(days=k)).isoformat() for k in (-2, -1, 0, 1)}
+            self.albums = [e["id"] for e in appel({"action": "evlist", "pw": self.c["pw"]}).get("events", []) if e.get("fiche") and e.get("d") in bons]; self.albums_le = time.time()
+        L = []
+        for a in self.albums:
+            L += programmes(a, appel({"action": "espget", "album": a, "pw": self.c["pw"]}))
+        with self.verrou:
+            self.L = L
+        ecrire_json(MEMOIRE, {"L": L})
+
+    def preparer(self):
+        for x in list(self.L):
+            if not x["manque"] and x["T"] > heure() - RETARD_MAX:
+                fichiers(self.c, x)
+
+    def fil(self):
+        global ECART
+        tour = 0
+        while True:
+            try:
+                if tour % 10 == 0:
+                    e = ecart_horloge()
+                    if e is not None:
+                        ECART = e
+                self.relire(); self.preparer()
+                if self.err:
+                    dit("✓ réglages de nouveau à jour")
+                self.err = ""
+            except Exception as e:
+                if str(e) != self.err:
+                    dit(f"⚠️ réglages non relus ({e}) : je garde les derniers connus")
+                self.err = str(e)
+            self.annonce(); tour += 1; time.sleep(RELIRE)
+
+    def annonce(self):
+        L = [x for x in self.L if x["T"] is None or x["T"] > heure() - RETARD_MAX]
+        t = "\n".join(f"   • {x['fete']} · {x['moment']} : " + (f"⚠️ il manque {x['manque']}" if x["manque"] else
+            f"{x['titre']}\n     départ {hms(depart(x))}, {mmss(x['r'])} du morceau à {hms(x['T'])}, avec {'VirtualDJ' if x['avec'] == 'vdj' else 'le Mac'}") for x in L) or "   aucun moment programmé pour aujourd'hui"
+        if t != self.vus:
+            self.vus = t; dit("Musiques programmées :\n" + t)
+
+
+def depart(x):
+    return x["T"] - (x["r"] - x["d"])
+
+
+def position(x, t):
+    """Endroit du morceau où il faut être à l'instant t."""
+    return x["r"] - (x["T"] - t)
+
+
+def hms(t):
+    d = datetime.fromtimestamp(round(t, 1), PARIS); return d.strftime("%H:%M:%S") + (f",{d.microsecond // 100000}" if d.microsecond else "")
+
+
+def mmss(s):
+    s = round(s, 1); return f"{int(s // 60)}:{s % 60:04.1f}".replace(".", ",")
+
+
+# ---------- VirtualDJ (extension Network Control) ----------
+class Refus(RuntimeError):
+    pass
+
+
+class VDJ:
+    def __init__(self, port, mdp):
+        self.port, self.mdp = int(port), mdp or ""
+
+    def _appel(self, route, script):
+        t = {"Content-Type": "text/plain; charset=utf-8"}
+        if self.mdp:
+            t["Authorization"] = "Bearer " + self.mdp
+        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=1.5)
+        try:
+            con.request("POST", route, script.encode("utf-8"), t); r = con.getresponse(); txt = r.read(4000).decode("utf-8", "replace").strip()
+        except (OSError, http.client.HTTPException):
+            raise Refus(f"VirtualDJ ne répond pas sur le port {self.port}")
+        finally:
+            con.close()
+        if r.status in (401, 403):
+            raise Refus("VirtualDJ refuse le mot de passe de Network Control")
+        if r.status != 200:
+            raise Refus(f"VirtualDJ répond une erreur ({r.status}) à « {script} »")
+        return txt
+
+    def fais(self, s):
+        return self._appel("/execute", s)
+
+    def lis(self, s):
+        return self._appel("/query", s)
+
+    def vrai(self, s):
+        v = self.lis(s).lower()
+        if v in ("true", "on", "yes", "1"):
+            return True
+        if v in ("false", "off", "no", "0", ""):
+            return False
+        raise Refus(f"réponse inattendue de VirtualDJ à « {s} » : {v[:40]}")
+
+    def nombre(self, s):
+        v = self.lis(s).replace(",", ".").rstrip("%").strip()
+        try:
+            return float(v)
+        except ValueError:
+            raise Refus(f"réponse inattendue de VirtualDJ à « {s} » : {v[:40]}")
+
+    def temps(self, k):
+        """Position de la platine en secondes, et l'heure à laquelle elle a été lue."""
+        a = heure(); v = self.nombre(f"deck {k} get_time elapsed") / 1000; b = heure(); return v, (a + b) / 2
+
+    def joue(self, k):
+        return self.vrai(f"deck {k} play")
+
+
+def court(p):
+    """Même fichier ? VirtualDJ peut noter le chemin sans le nom du disque, et les accents autrement."""
+    return re.sub(r"^/Volumes/[^/]+/", "/", unicodedata.normalize("NFC", str(p))).lower()
+
+
+class DepartVDJ:
+    def __init__(self, v, x, f):
+        self.v, self.x, self.f, self.k, self.autres, self.synchro = v, x, f, None, [], False
+
+    def platine(self, force):
+        joue = {k: self.v.joue(k) for k in (1, 2)}
+        libres = [k for k in (1, 2) if not joue[k]]
+        if libres:
+            return libres[-1] if len(libres) == 2 and not self.v.vrai("deck 2 is_audible") else libres[0]
+        if not force:
+            return None
+        return min((1, 2), key=lambda k: self.v.nombre(f"deck {k} get_time remain"))   # les deux jouent : celle qui finit le plus tôt
+
+    def pret(self):
+        return self.k is not None and not self.v.joue(self.k) and court(self.v.lis(f"deck {self.k} get_filepath")) == court(self.f)
+
+    def charger(self, force=False):
+        """Charge et cale le morceau sur une platine arrêtée. False : les deux jouent encore, on réessaie."""
+        k = self.platine(force)
+        if k is None:
+            return False
+        if self.v.joue(k):
+            self.v.fais(f"deck {k} pause")
+        self.v.fais(f'deck {k} load "{self.f}"'); fin = time.time() + 5
+        while court(self.v.lis(f"deck {k} get_filepath")) != court(self.f):
+            if time.time() > fin:
+                raise Refus("VirtualDJ n'a pas chargé le morceau")
+            time.sleep(.1)
+        time.sleep(.3)
+        if self.v.joue(k):
+            self.v.fais(f"deck {k} pause")
+        self.v.fais(f"deck {k} pitch 100%"); self.k = k
+        self.caler(max(self.x["d"], position(self.x, heure()))); dit(f"🎧 morceau prêt sur la platine {k} de VirtualDJ, à {mmss(self.v.temps(k)[0])}")
+        return True
+
+    def caler(self, s):
+        """VirtualDJ peut charger un morceau après le silence du début : on repart de zéro, puis on relit et on corrige."""
+        self.v.fais(f"deck {self.k} goto_start")
+        for _ in range(4):
+            e = s - self.v.temps(self.k)[0]
+            if abs(e) < .012:
+                return
+            self.v.fais(f"deck {self.k} goto {round(e * 1000):+d}ms"); time.sleep(.12)
+        e = s - self.v.temps(self.k)[0]
+        if abs(e) > .08:
+            raise Refus(f"calage impossible (écart de {e:.2f} s)")
+
+    def lancer(self):
+        x, v, k = self.x, self.v, self.k
+        self.autres = [n for n in (1, 2) if n != k and v.joue(n)]
+        for s in ("automix",):   # le mixage automatique ou la synchro du tempo décaleraient tout
+            if v.vrai(s):
+                v.fais(s + " off"); dit("mixage automatique de VirtualDJ arrêté")
+        if v.vrai("smart_play"):
+            v.fais("smart_play off"); self.synchro = True
+        t = depart(x)
+        if heure() > t - .05:   # en retard (platine occupée, programme rouvert) : on prend le morceau en route
+            t = heure() + 1.0; self.caler(position(x, t))
+        v.fais(f"deck {k} level 100%"); attendre(t - .002); v.fais(f"deck {k} play"); dit(f"▶ {x['titre']} : parti sur la platine {k}")
+        if not v.joue(k):
+            raise Refus("la platine n'a pas démarré")
+
+    def suivre(self):
+        """Juste après le départ : l'autre platine baisse, et le calage est relu et corrigé."""
+        x, v, k = self.x, self.v, self.k; niveaux = {}
+        v.fais("crossfader 50%")   # au milieu, les deux platines passent : jamais un départ muet
+        time.sleep(.25); e = self.ecart()
+        if abs(e) > .04:
+            v.fais(f"deck {k} goto {round(e * 1000):+d}ms"); time.sleep(.3); dit(f"calage corrigé de {e * 1000:+.0f} ms")
+        for n in self.autres:
+            try:
+                niveaux[n] = v.nombre(f"deck {n} level"); niveaux[n] /= 100 if niveaux[n] > 1 else 1
+            except Refus:
+                niveaux[n] = 1.0
+        for i in range(1, 16 if niveaux else 1):
+            for n, y in niveaux.items():
+                v.fais(f"deck {n} level {round(100 * y * (1 - i / 15))}%")
+            time.sleep(FONDU / 15)
+        for n, y in niveaux.items():
+            v.fais(f"deck {n} pause"); v.fais(f"deck {n} level {round(100 * y)}%")
+        if self.synchro:
+            v.fais("smart_play on")
+        time.sleep(.5); dit(f"✓ calé à {abs(self.ecart()) * 1000:.0f} ms près : {mmss(x['r'])} du morceau à {hms(x['T'])}")
+
+    def ecart(self):
+        """Avance à donner (secondes, + = le morceau est en retard) : médiane de cinq lectures."""
+        L = []
+        for _ in range(5):
+            s, t = self.v.temps(self.k); L.append(position(self.x, t) - s); time.sleep(.03)
+        return sorted(L)[2]
+
+
+# ---------- le Mac joue lui-même (AVAudioPlayer : départ programmé par la carte son) ----------
+JXA = """ObjC.import('AVFoundation'); ObjC.import('Foundation');
+function run(a){ const f = a[0], pos = +a[1], quand = +a[2], T = () => $.NSDate.date.timeIntervalSince1970;
+  const p = $.AVAudioPlayer.alloc.initWithContentsOfURLError($.NSURL.fileURLWithPath(f), null);
+  if(!p || p.isNil() || !(p.duration > 0)) throw new Error('morceau illisible');
+  p.prepareToPlay; let att = quand - T(), de = pos; if(att < .3){ de += .3 - att; att = .3; }
+  p.currentTime = de; p.prepareToPlay; const h = quand + (de - pos); if(!p.playAtTime(p.deviceCurrentTime + (h - T()))) throw new Error('lecture refusée');
+  while(T() < h + .5 || p.playing) delay(.25); }"""
+
+
+def jouer_mac(x, f):
+    """Lance la lecture dans un programme à part : le départ exact est confié à la carte son du Mac."""
+    t = max(depart(x), heure() + 1.2)
+    p = subprocess.Popen([os.environ.get("MUSIQUE_OSASCRIPT") or "osascript", "-l", "JavaScript", "-e", JXA, str(f), f"{position(x, t):.3f}", f"{t - ECART:.3f}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    dit(f"🔊 {x['titre']} : joué par le Mac, départ {hms(t)}")
+    attendre(t + .6)
+    if p.poll() not in (None, 0):
+        raise RuntimeError("le Mac n'a pas pu jouer le morceau : " + p.stderr.read().decode(errors="replace")[:160])
+    return p
+
+
+def attendre(t):
+    while True:
+        r = t - heure()
+        if r <= 0:
+            return
+        time.sleep(r - .02 if r > .03 else .001)
+
+
+# ---------- le déroulement ----------
+def executer(c, x):
+    """De la préparation (PREPARER s avant) au départ. Tout échec de VirtualDJ passe la main au Mac, en gardant le calage."""
+    f, copie = fichiers(c, x)
+    if x["avec"] == "vdj":
+        dv = None
+        try:
+            v = VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")); dv = DepartVDJ(v, x, f); dit(f"⏳ {x['moment']} : départ à {hms(depart(x))}, je prépare VirtualDJ")
+            while not dv.charger(force=heure() > depart(x) - 8):
+                time.sleep(1)
+            for avant in (4, 1.8):   # touché à la main entre-temps ? on recharge
+                attendre(depart(x) - avant)
+                if not dv.pret():
+                    dit("la platine a changé entre-temps, je recharge"); dv.charger(force=True)
+            attendre(depart(x) - 1); dv.lancer()
+            try:
+                dv.suivre()
+            except Refus as e:
+                dit(f"⚠️ {e} (le morceau joue)")
+            return None
+        except Refus as e:
+            dit(f"⚠️ {e} : le Mac joue le morceau lui-même")
+            if dv and dv.k:
+                try:
+                    v.fais(f"deck {dv.k} pause")   # jamais deux fois le même morceau
+                except Refus:
+                    pass
+    attendre(depart(x) - 5)
+    return jouer_mac(x, copie)
+
+
+def boucle(c, R):
+    faits, lecteurs = lire_json(JOURNAL, {}), []
+    while True:
+        with R.verrou:
+            L = [x for x in R.L if not x["manque"]]
+        for x in sorted(L, key=depart):
+            cle = f"{x['cle']}|{x['T']:.0f}"
+            if cle in faits or heure() < depart(x) - PREPARER or heure() > x["T"] + RETARD_MAX:
+                continue
+            try:
+                lecteurs.append(executer(c, x))
+                faits[cle] = time.time(); ecrire_json(JOURNAL, faits)
+            except Exception as e:
+                dit(f"❌ {x['moment']} : {e}. Lance le morceau à la main !"); time.sleep(2)
+            break
+        time.sleep(.5)
+
+
+def verifier(c):
+    v = VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp"))
+    try:
+        for s in ("deck 1 play", "deck 2 play", "deck 1 is_audible", "deck 1 loaded", "deck 1 get_filepath", "deck 1 get_time elapsed", "deck 1 get_time remain", "deck 1 get_pitch_value", "deck 1 level", "crossfader", "automix", "smart_play"):
+            print(f"  {s:28} {v.lis(s)[:80]}")
+        print("✓ VirtualDJ répond."); return True
+    except Refus as e:
+        print("❌", e); return False
+
+
+def regler(force=False):
+    c = lire_json(CONF, {})
+    if not force:
+        c.setdefault("pw", lire_json(CONF_IMP, {}).get("pw") or "")
+        if not c.get("vdj_port") and BASE_IA.exists():
+            try:
+                b = sqlite3.connect(BASE_IA.as_uri() + "?mode=ro", uri=True); d = dict(b.execute("select nom, valeur from reglages where nom in ('vdj_port', 'vdj_secret')")); b.close()
+                c["vdj_port"], c["vdj_mdp"] = int(d.get("vdj_port") or 0), str(d.get("vdj_secret") or "")
+            except Exception:
+                pass
+        if c["pw"] and c.get("vdj_port"):
+            return c   # rien à recopier : les deux réglages existent déjà sur ce Mac
+    print("\n=== Réglage de la musique programmée (une seule fois) ===\n")
+    while force or not c.get("pw"):
+        c["pw"] = getpass.getpass("Ton mot de passe Alexis (celui de l'espace) : ").strip()
+        try:
+            appel({"action": "evlist", "pw": c["pw"]}); break
+        except Exception as e:
+            print("  ", e); force = True
+    p = input("Port de Network Control dans VirtualDJ [8090] : ").strip(); c["vdj_port"] = int(p) if p.isdigit() else 8090
+    c["vdj_mdp"] = getpass.getpass("Mot de passe de Network Control (vide si aucun) : ").strip()
+    ecrire_json(CONF, c, prive=True); return c
+
+
+def principal():
+    global ECART
+    c = regler("--config" in sys.argv)
+    if "--verifier" in sys.argv:
+        sys.exit(0 if verifier(c) else 1)
+    R = Reglages(c)
+    if "--essai" in sys.argv:
+        i = sys.argv.index("--essai"); n = float(sys.argv[i + 1]) if len(sys.argv) > i + 1 and sys.argv[i + 1].replace(".", "").isdigit() else 90
+        ECART = ecart_horloge() or 0.0; R.relire(); L = [x for x in R.L if not x["manque"]]
+        if not L:
+            R.annonce(); print("Rien à essayer : complète d'abord le moment dans l'espace."); sys.exit(1)
+        x = dict(L[0], T=heure() + n); print(f"ESSAI : « {x['moment']} » comme si l'heure tombait à {hms(x['T'])}.")
+        attendre(depart(x) - PREPARER); p = executer(c, x); attendre(x["T"]); print("🎆 C'EST L'HEURE ! (l'instant choisi doit s'entendre maintenant)")
+        if p:
+            time.sleep(8); p.terminate()
+        sys.exit(0)
+    dit("Musique programmée : laisse cette fenêtre ouverte."); threading.Thread(target=R.fil, daemon=True).start()
+    if verifier_court(c):
+        dit("✓ VirtualDJ répond")
+    while True:
+        try:
+            boucle(c, R)
+        except KeyboardInterrupt:
+            print("\nArrêté."); break
+        except Exception as e:
+            dit(f"⚠️ erreur imprévue ({e}) : je continue"); time.sleep(2)
+
+
+def verifier_court(c):
+    try:
+        VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")).lis("deck 1 play"); return True
+    except Refus as e:
+        dit(f"ℹ️ {e}. Ouvre-le avant l'heure ; sinon le Mac jouera le morceau lui-même."); return False
+
+
+if __name__ == "__main__":
+    principal()

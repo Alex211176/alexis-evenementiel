@@ -70,7 +70,7 @@ window.MUSIQUE = (() => {
       const hv = lien ? R[lien.h] || "" : m.h || "", ht = LM.dtTxt(hv);
       const dt = lien ? LM.dtHtml(`data-mh="${lien.h}" title="Date et heure (les mêmes que dans le questionnaire)"`, R[lien.h] || "", dis) : LM.dtHtml(`data-mk="${key}" title="Date et heure (facultatives)"`, m.h || "", dis);
       const st = !r.sec && window.URG && m.id ? (k => URG.etoiles(j, k, k.startsWith("a:") ? !((j.urgE || {})[k] > 0) : m.t.length > 0))(URG.cleMoment(m)) : "";   /* notation du moment (comme partout) */
-      const ic = (m.t.length ? `<span title="${m.t.length} musique(s)">🎵${m.t.length > 1 ? m.t.length : ""}</span>` : "") + (m.c ? '<span title="Commentaire">💬</span>' : "") + (m.ninv ? '<span title="Caché aux invités">🙈</span>' : "");
+      const ic = (m.t.length ? `<span title="${m.t.length} musique(s)">🎵${m.t.length > 1 ? m.t.length : ""}</span>` : "") + (admin && m.pg && m.pg.on ? '<span title="Musique lancée automatiquement">⏰</span>' : "") + (m.c ? '<span title="Commentaire">💬</span>' : "") + (m.ninv ? '<span title="Caché aux invités">🙈</span>' : "");
       return `<div class="mo-l${open ? " on" : ""}" id="mo-${E.esc(okey(r) || key)}" style="border-top:1px solid var(--line)${r.sec ? ";background:rgba(160,82,45,.07);border-radius:8px;padding-left:6px;padding-right:6px" : ""}">
         <div class="row" data-open="${E.esc(okey(r) || "")}" style="flex-wrap:nowrap;gap:8px;padding:11px 0;cursor:pointer"><span style="flex:none;width:68px;color:var(--soft);font-size:14px">${ht || "—"}</span><span style="flex:1">${r.sec ? "🔒 " : ""}${E.esc(m.l)} <small style="color:var(--soft)">${ic}</small></span>${st}<span style="color:var(--soft);flex:none">${open ? "▾" : "›"}</span></div>
         ${open ? `<div style="padding:0 0 12px">
@@ -78,6 +78,7 @@ window.MUSIQUE = (() => {
         ${r.sec ? '<small style="color:#a0522d;display:block;margin-top:4px">Masqué au client</small>' : ""}
         ${m.lien === "groupe" ? (G => G.length ? `<div style="margin-top:8px"><small style="color:var(--soft)">📋 Groupes à photographier (liste des invités) :</small><div class="chips">${G.map(([g, n]) => `<span class="chip">${E.esc(g)} · ${n}</span>`).join("")}</div></div>` : '<small style="color:var(--soft);display:block;margin-top:6px">📋 Les groupes de la liste des invités s\'afficheront ici.</small>')(LM.groupesPhoto(j)) : m.lien === "prepa" && R.prep_hl ? `<small style="color:var(--soft);display:block;margin-top:6px">📍 ${E.esc(R.prep_hl)}</small>` : ""}
         ${m.t.map((x, k) => trk(x, `${key}.${k}`)).join("") || '<small style="color:var(--soft);display:block;margin-top:6px">Sans musique pour l\'instant.</small>'}
+        ${admin && !r.sec && window.PROGMUS ? PROGMUS.html(E, m, key, PROGMUS.heure(m, R)) : ""}
         ${r.sec ? "" : `<textarea data-mc="${key}" rows="2" placeholder="Commentaire (facultatif) : qui, comment, une précision…" style="width:100%;margin-top:8px"${dis}>${E.esc(m.c || "")}</textarea>`}</div>` : ""}</div>`; };
     const ajoutHTML = () => lock ? "" : (() => { const S = IDE || IDEES, deja = new Set(J.moments.map(m => norm(m.l))), I = (S[typ] || []).concat(S.tous || []).filter(x => !deja.has(norm(x)));
       return `<p class="jx-ph" style="margin-top:14px">🔎 Chercher ou ajouter un moment</p><div class="jx-add" style="flex-wrap:wrap;gap:6px;margin-top:6px"><input id="mumom" placeholder="Tapez un nom (ex. : cadeaux)" autocomplete="off" style="flex:1;min-width:170px">${LM.dtHtml('id="mumh"', "", "")}${admin ? '<label class="chip" style="font-size:13px"><input type="checkbox" id="musec"> 🔒 Masqué au client</label>' : ""}<button class="btn sm" id="mumadd">Ajouter</button></div><div id="mumatch"></div>`
@@ -115,7 +116,7 @@ window.MUSIQUE = (() => {
     const jouer = async (x, w) => { enCours = w || null; if(x.src === "lien"){ window.open(x.lien, "_blank", "noopener"); return; } const au = document.getElementById("muau"); try{
         let src = ""; if(x.src === "alexis" || x.src === "fichier"){ const r = await E.call({ action: "dbxlink", album: E.G, pw: E.pw, p: x.p }); if(!r.ok) throw new Error(r.error); src = r.link; }
         if(x.src === "deezer"){ const r = await E.call({ action: "deezer", album: E.G, pw: E.pw, id: x.id }); if(!r.ok) throw new Error(r.error); src = (r.res[0] || {}).preview; }   // les extraits Deezer expirent : lien frais à chaque écoute
-        if(!src) throw new Error("pas d'extrait"); au.style.display = "block"; au.src = src; au.onloadedmetadata = () => { au.currentTime = x.d || 0; au.play().catch(() => {}); }; }
+        if(!src) throw new Error("pas d'extrait"); au.style.display = "block"; au.preload = "auto"; au.src = src; au.onloadedmetadata = () => { au.currentTime = x.d || 0; au.play().catch(() => {}); }; }
       catch(err){ E.toast("Écoute impossible (" + err.message + ")"); } };
     function wire(){
       document.getElementById("muback").onclick = () => { if(tmr){ clearTimeout(tmr); if(JSON.stringify(J) !== last) E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "musique", data: J, resume: "musique", who: f.prenoms || "" }).catch(() => {}); } E.back(); };   // n'enregistre que s'il reste une modification
@@ -128,7 +129,9 @@ window.MUSIQUE = (() => {
          sinon le champ encore ouvert écrivait dans le moment voisin */
       const rangerMaintenant = () => { if(!ranger) return; ranger = false; LM.lier(j); save("moments rangés par heure"); const y = scrollY; draw(); scrollTo(0, y); };
       app.onfocusout = e => { if(e.target.classList && e.target.classList.contains("dtg")) setTimeout(() => { if(!(document.activeElement && document.activeElement.classList.contains("dtg"))) rangerMaintenant(); }, 250); };
-      app.onchange = e => { const t = e.target;
+      const PG = admin && window.PROGMUS ? PROGMUS.brancher(E, { moment: k => J.moments[+k.slice(1)], heure: m => PROGMUS.heure(m, R), save: (m, x) => save("⏰ " + m.l + " : " + x), redessine: () => { const y = scrollY; draw(); scrollTo(0, y); },
+        jouer: (x, k) => jouer(x, "pg" + k), audio: k => { const au = document.getElementById("muau"); return enCours === "pg" + k && au.src && au.readyState > 0 ? au.currentTime : null; } }) : null;
+      app.onchange = e => { const t = e.target; if(PG && PG.change(e)) return;
         const g = t.classList && t.classList.contains("dtg") ? t : null;
         if(g && g.dataset.mk){ const key = g.dataset.mk, v = LM.dtVal(g), m = key[0] === "s" ? SX[+key.slice(1)] : J.moments[+key.slice(1)];   /* heure propre (moment libre, jeu, note 🔒) */
           if(v) m.h = v; else delete m.h; if(key[0] === "s") saveSx(); else save("heure : " + m.l + " = " + (v || "—")); rangerPlusTard(); return; }
@@ -149,7 +152,7 @@ window.MUSIQUE = (() => {
           z.innerHTML = O.length ? `<small style="color:var(--soft);display:block;margin-top:6px">Existe déjà : touchez pour l'ouvrir</small><div class="chips">${O.map(x => `<button type="button" class="chip" data-goto="${E.esc(okey(x))}">${E.esc((LM.dtTxt(x.m.lien && LM.T.find(t => t.id === x.m.lien) ? R[LM.T.find(t => t.id === x.m.lien).h] : x.m.h) || "") + " ")}${x.sec ? "🔒 " : ""}${E.esc(x.m.l)}</button>`).join("")}</div>` : q.length >= 2 ? '<small style="color:var(--soft);display:block;margin-top:6px">Aucun moment de ce nom : « Ajouter » le crée.</small>' : "";
           document.querySelectorAll("[data-idee]").forEach(b => b.style.display = !q || norm(b.dataset.idee).includes(q) ? "" : "none"); return; }
         if(e.target.id === "muchl") return repSave("choree_lien", e.target.value); if(e.target.dataset.pl != null){ PL()[+e.target.dataset.pl] = e.target.value.trim(); plSync(); return save("playlists"); } const t = e.target, k = { muev: "eviter", muno: "notes" }[t.id]; if(k){ J[k] = t.value; save(k); } };
-      app.onclick = e => {
+      app.onclick = e => { if(PG && PG.click(e)) return;
         if(e.target.closest("[data-pladd]")){ PL().push(""); const y = scrollY; draw(); scrollTo(0, y); const L = app.querySelectorAll("[data-pl]"); L[L.length - 1].focus(); return; }
         const pd = e.target.closest("[data-pldel]"); if(pd){ PL().splice(+pd.dataset.pldel, 1); if(J.plp) J.plp.splice(+pd.dataset.pldel, 1); plSync(); save("playlists"); const y = scrollY; draw(); scrollTo(0, y); return; }
         const a = e.target.closest("[data-add]"); if(a) return picker(a.dataset.add);
@@ -157,6 +160,7 @@ window.MUSIQUE = (() => {
         /* 🔒 masquer un moment = le ranger dans les notes secrètes (gardées à part, jamais envoyées au client) ; 👁 l'inverse */
         const ni = e.target.closest("[data-ninv]"); if(ni){ const mm = J.moments[+ni.dataset.ninv.slice(1)]; if(mm.ninv) delete mm.ninv; else mm.ninv = true; save((mm.ninv ? "caché aux invités : " : "visible des invités : ") + mm.l); const y = scrollY; draw(); scrollTo(0, y); return; }
         const hd = e.target.closest("[data-hide]"); if(hd){ const n = +hd.dataset.hide.slice(1), mm = J.moments[n], lk = LM.T.find(t => t.id === mm.lien);
+          if(mm.pg && mm.pg.on && !confirm("Un moment masqué ne peut pas lancer sa musique tout seul : le lancement automatique sera perdu. Masquer quand même ?")) return;
           SX.push(Object.assign({ t: (mm.l + (mm.c ? " — " + mm.c : "")).slice(0, 1000), fait: false, mus: (mm.t || []).slice(0, 5) }, (lk ? R[lk.h] : mm.h) ? { h: lk ? R[lk.h] : mm.h } : {}));
           if(mm.lien){ J.sans = J.sans || []; if(!J.sans.includes(mm.lien)) J.sans.push(mm.lien); }
           J.moments.splice(n, 1); saveSx(); save("moment masqué : " + mm.l); ouv = "s" + (SX.length - 1); E.toast("🔒 « " + mm.l + " » est masqué au client"); const y = scrollY; draw(); scrollTo(0, y); return; }

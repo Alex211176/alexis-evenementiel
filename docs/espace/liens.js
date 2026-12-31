@@ -42,6 +42,8 @@ window.LIENS_MUS = (() => {
     { id: "missions", si: (r, j) => ch(j).missions === "oui" && !(j.masq || []).includes("missions"), l: "Missions photo", re: /missions? photo/i },
     { id: "portrait", si: (r, j) => ch(j).portrait === "oui" && !(j.masq || []).includes("portrait"), l: "Portrait-robot (révélation)", re: /portrait/i },
     { id: "revel", si: (r, j) => ch(j).revel === "oui", l: "Révélation photos", re: /r[ée]v[ée]lation (des )?photos?/i },
+    /* 🎆 soirée du 31 décembre : minuit est toujours là, musique à lancer toute seule (réglages : programmer.js) */
+    { id: "nouvelan", si: (r, j) => /-12-31$/.test((j.fiche || {}).date || ""), l: "Nouvelle année", re: /nouvel(le)? an(n[ée]e)?\b|jour de l.an/i, hd: "J+1 00:00", pg: { on: true, avec: "vdj" } },
     { id: "enf", si: (r) => r.enfants === "Oui", l: "Animations enfants", re: /animations? enfants/i, m: "enf_moment" } ]
     /* jeux secrets (jeu des différences…) : un moment dès que le client dit oui */
     .concat(Object.keys(window.SECRETS || {}).map(g => ({ id: "s_" + g, si: (r, j) => ch(j)[g] === "oui", l: window.SECRETS[g].t, re: new RegExp(window.SECRETS[g].t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") })));
@@ -84,7 +86,7 @@ window.LIENS_MUS = (() => {
       if(t.id.endsWith("_s") && !J.moments.some(m => m.lien === t.id.replace(/_s$/, "_e"))) return;   // la sortie de cérémonie suit son entrée
       J.moments.push({ l: t.l(typ), t: [], lien: t.id, auto: true }); ch = true; });
     P.forEach(p => { const has = J.moments.find(m => m.lien === p.id), oui = p.si(rep, j);
-      if(oui && !has && !sans.includes(p.id)){ J.moments.push({ l: p.l, t: [], lien: p.id, auto: true }); ch = true; }
+      if(oui && !has && !sans.includes(p.id)){ J.moments.push(Object.assign({ l: p.l, t: [], lien: p.id, auto: true }, p.hd ? { h: p.hd } : {}, p.pg ? { pg: Object.assign({}, p.pg) } : {})); ch = true; }
       if(!oui && has && has.auto && !has.t.length && [rep["trad_" + p.id], rep[p.id]].includes("Non")){ J.moments.splice(J.moments.indexOf(has), 1); ch = true; } });
     J.moments.forEach(m => { if(m.h != null && T.some(t => t.id === m.lien)){ delete m.h; ch = true; } });
     /* repas en moments « Repas - Passage à table / Entrée / Plat / Fromage / Dessert » (une fois ; l'ancien « déroulé du repas » devient le commentaire du passage à table) */

@@ -6,7 +6,7 @@ window.DEROULE = (() => {
     anim: ["Animations", "#c2477a"], soiree: ["Soirée dansante", "#3b6fb6"], fin: ["Fin", "#4a4f57"], secret: ["Surprise (privé)", "#a0522d"], mus: ["Moment musical", "#b8902f"] };
   const PHASE = { mairie_e: "cer", mairie_s: "cer", eglise_e: "cer", eglise_s: "cer", laique_e: "cer", laique_s: "cer", install: "prep", prepa: "apero", couple: "apero", groupe: "apero", apero: "apero", entree: "repas", table: "repas", discours: "repas",
     gateau: "repas", bougies: "repas", coupe: "repas", dbouteille: "repas", saucisson: "repas", bouteille: "repas", ruban: "repas", chaussure: "repas", binomes: "anim", m12: "anim", blind: "anim", bingo: "anim", karaoke: "anim",
-    bal: "soiree", bouquet: "soiree", jarretiere: "soiree", fin: "fin" };
+    bal: "soiree", bouquet: "soiree", jarretiere: "soiree", fin: "fin", nouvelan: "soiree" };
   const hm = n => { n = ((Math.round(n) % 1440) + 1440) % 1440; return String(Math.floor(n / 60)).padStart(2, "0") + "h" + String(n % 60).padStart(2, "0"); };
   const ok = v => v != null && String(v).trim() !== "" && v !== "À définir ensemble";
 
