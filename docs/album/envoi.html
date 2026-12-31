@@ -632,7 +632,7 @@ async function form(){
       const sig = L => JSON.stringify((L || []).map(t => [t.id, t.slots]));
       window.IMP = f.imp || null; window.IA = f.ia || null; window.PBFOND = !!f.fond; PBDEFI.liste(f.defis); PBPLUS.regle(f.plus);
       if(!FINI && !$("pbm") && JSON.stringify(f.binomes || null) !== JSON.stringify(avant.binomes || null)){ if(f.binomes) binome(f.binomes); else if($("bnx")) $("bnx").remove(); }   // 🎭 papier ↔ numérique changé depuis la dernière visite
-      if(sig(f.tpl) !== sig(window.TPLG)){ window.TPLG = f.tpl || []; TPLIMG.clear(); if($("pbm") && !PB.busy){ PB.t = null; pbChoix(); } } }
+      if(sig(f.tpl) !== sig(window.TPLG)){ window.TPLG = f.tpl || []; TPLIMG.clear(); if($("pbm") && !PB.busy && !(PB.t && PB.t.cub)){ PB.t = null; pbChoix(); } } }
       else if(f.error === "lien"){ store.set(CK, ""); location.reload(); } }); }
   else { chk = await chkP; garde(chk); }
   if(chk.ok && await versGalerie(chk, n)) return;
@@ -1082,7 +1082,8 @@ function pbEnter(id){ PB.bin = false; store.set(PBK, "1"); pbMode(id); }
 /* 🎭 le même photobooth pour une photo de binôme : onglet « Binômes », impression à la demande seulement, puis retour à la page.
    Pas mémorisé (ni PBK ni pb=1) : une page rechargée ne doit pas rouvrir le photobooth classique à la place. */
 function pbBin(){ PB.bin = true; pbMode(); }
-const pbSuite = t => { if(!PB.bin) return (window.TPLG || []).filter(x => x.slots && x.slots.length).length > 1 || PBCUBE.actif() ? pbChoix() : pbPrise(t); /* retour au choix : chaque groupe prend le sien */ pbExit(); if($("bnSt")) $("bnSt").textContent = "✓ Bravo ! Votre photo rejoint l'onglet « Binômes » de l'album 🎉"; };   // après une photo validée
+const pbSuite = t => { if(!PB.bin && t && t.cub) return pbPrise(t);   /* 📦 atelier cube fixe : on y reste, « ↩ Retour » pour en sortir */
+  if(!PB.bin) return (window.TPLG || []).filter(x => x.slots && x.slots.length).length > 1 || PBCUBE.actif() ? pbChoix() : pbPrise(t); /* retour au choix : chaque groupe prend le sien */ pbExit(); if($("bnSt")) $("bnSt").textContent = "✓ Bravo ! Votre photo rejoint l'onglet « Binômes » de l'album 🎉"; };   // après une photo validée
 const pbImpr = () => { const I = window.IMP; return I && PB.bin ? Object.assign({}, I, { mode: "demande" }) : I; };   // réglage d'impression de la photo en cours
 /* pb=1 dans l'adresse tant qu'on est dans le photobooth : « Partager › Sur l'écran d'accueil » crée une icône qui s'ouvre en plein écran, droit dans le photobooth */
 function pbUrl(on){ try{ const u = new URL(location.href); if(on) u.searchParams.set("pb", "1"); else u.searchParams.delete("pb"); if(u.href !== location.href) history.replaceState(history.state, "", u.href); }catch(e){} }
@@ -1102,7 +1103,7 @@ function pbAstuce(){
 function pbCamOff(){ pbRecStop(); if(PB.stream){ PB.stream.getTracks().forEach(t => t.stop()); PB.stream = null; } }
 function pbStop(){ PBDEFI.oublie(); PBPLUS.oublie(); PB.ecr = null; PB.tour++; PB.busy = false;   /* arrête aussi un décompte ou un enchaînement en cours */
   cancelAnimationFrame(PB.raf); clearTimeout(PB.idle); pbRecStop(); }
-function pbExit(){ pbValide(); pbStop(); pbCamOff(); PB.bin = false; store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
+function pbExit(){ PBCUBE.reste(false); pbValide(); pbStop(); pbCamOff(); PB.bin = false; store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
 const pbWho = () => (($("who") && $("who").value.trim()) || store.get("invite_nom") || "Photobooth");
 document.addEventListener("visibilitychange", () => { if(document.hidden){ pbCamOff(); } else { if($("pbm")) pbVeille(true); if($("pbC")) pbPrise(PB.t); } });
 /* id : cadre déjà choisi sur la page → prise de photo directe ; sinon (ou cadre retiré entre-temps) écran de choix */
@@ -1196,7 +1197,7 @@ function pbMode(id){
   if(P.get("verrou") === "1"){ o.classList.add("verrou"); const v = document.createElement("div"); v.id = "pbV"; o.appendChild(v); let t = 0;
     const fin = () => clearTimeout(t); v.addEventListener("pointerdown", e => { e.stopPropagation(); fin(); t = setTimeout(() => { if(confirm("Quitter le photobooth ?")) pbExit(); }, 3000); });
     ["pointerup", "pointercancel", "pointerleave"].forEach(n => v.addEventListener(n, fin)); v.addEventListener("contextmenu", e => e.preventDefault()); }
-  const t0 = id && T.find(t => t.id === id); if(t0) pbPrise(t0); else pbChoix();
+  const t0 = id && T.find(t => t.id === id); if(t0) pbPrise(t0); else if(PBCUBE.actif() && PBCUBE.reste()) pbPrise(PBCUBE.T); else pbChoix();
   if(!PB.bin) pbAstuce(); pbVidLoad();
 }
 /* plein écran quand le navigateur le permet (iPad, Android) ; sur iPhone : « Sur l'écran d'accueil » ouvre la page sans barres */
@@ -1210,7 +1211,7 @@ function pbChoix(){
   if(!PB.bin) PBCUBE.pret(); const cub = PBCUBE.actif();
   if(T.length === 1 && !cub){ pbPrise(T[0]); return; }
   $("pbB").innerHTML = `<div class="chq"><button type="button" class="b" data-q>✕ Quitter</button></div><div class="ch">${cub ? `<button type="button" class="cu" id="pbCuT"><img src="cube-choix.jpg" alt=""><span>📦<br>Photo dans<br>le cube</span></button>` : ""}${T.map(t => `<button type="button" data-t="${esc(t.id)}"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w900" alt="Cadre"></button>`).join("")}</div>`;
-  if(cub) $("pbCuT").onclick = () => pbPrise(PBCUBE.T);
+  if(cub) $("pbCuT").onclick = () => { PBCUBE.reste(true); pbPrise(PBCUBE.T); };
   $("pbB").querySelectorAll("[data-t]").forEach(b => { b.onclick = () => pbPrise(T.find(t => t.id === b.dataset.t));
     const im = b.querySelector("img"); im.onload = () => { b.style.order = (im.naturalWidth > im.naturalHeight) === pays ? 0 : 1; }; });
 }
@@ -1233,10 +1234,10 @@ const pbBar = (html) => `<div class="bar">${html}<button type="button" class="b 
 async function pbPrise(t){
   pbValide(); pbStop(); PB.t = t; PB.shots = PB.garde || []; PB.garde = null; if(!PB.bin) PBCUBE.pret();
   $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><canvas id="pbT" role="img" aria-label="Votre montage" hidden></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div><label class="en" id="pbEn" hidden><input type="checkbox" id="pbEnC"><span class="lg">Enchaîner les ${t.slots.length} poses</span><span class="ct">Enchaîner</span></label></div>
-    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button>${!PB.bin && !t.cub && PBDEFI.possible() ? `<button type="button" class="b" id="pbDf" aria-label="Défi photo" hidden>🎯<span> Défi</span></button>` : ""}<button type="button" class="b" id="pbBk">🖼 Cadres</button><button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
+    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button>${!PB.bin && !t.cub && PBDEFI.possible() ? `<button type="button" class="b" id="pbDf" aria-label="Défi photo" hidden>🎯<span> Défi</span></button>` : ""}<button type="button" class="b" id="pbBk">${t.cub ? "↩ Retour" : "🖼 Cadres"}</button><button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
   $("pbLa").onclick = () => { if(!PB.busy) pbHist(t); }; pbDern();
   $("pbRec").onclick = () => { if(PB.rec) pbRecStop(); else if(!PB.busy) pbRecGo(); };
-  $("pbBk").onclick = pbChoix; $("pbCt").onclick = pbCote; $("pbSw").onclick = () => { PB.front = !PB.front; pbCamOff(); pbPrise(t); };
+  $("pbBk").onclick = () => { if(t.cub) PBCUBE.reste(false); pbChoix(); }; $("pbCt").onclick = pbCote; $("pbSw").onclick = () => { PB.front = !PB.front; pbCamOff(); pbPrise(t); };
   const vid = document.createElement("video"); vid.playsInline = true; vid.muted = true;
   let [fond, cam] = await Promise.all([t.cub ? 1 : tplImage(t).catch(() => null), pbCam().then(async s => { vid.srcObject = s; await vid.play(); return true; }).catch(() => false)]);
   if(t.cub){ fond = document.createElement("canvas"); fond.width = vid.videoWidth || 1600; fond.height = vid.videoHeight || 1200; }   // pas de cadre : toute l'image de la caméra
@@ -1339,6 +1340,8 @@ const PBCUBE = { M: null, mod: null, cle: "", le: 0,
     if(!m){ this.mod = null; this.cle = ""; return; } const r = await fetch("https://drive.google.com/thumbnail?id=" + encodeURIComponent(m.id) + "&sz=w1600"); if(!r.ok) throw new Error("photo modèle"); this.mod = this.M.apprend(this.px(await createImageBitmap(await r.blob())), m.q); this.cle = cle; },
   /* 📦 vignette « cube » parmi les cadres quand « Cube photo » est prévu pour l'événement : elle illustre l'animation, et la choisir vaut mode manuel (photo entière, sans cadre, même si le cube n'est pas reconnu) */
   T: { id: "_cube", cub: 1, slots: [[0, 0, 1, 1]] }, actif(){ return !PB.bin && store.get("cubt:" + album) === "1"; },
+  /* atelier fixe : le mode cube tient après chaque photo et même si la page se recharge ; seuls « ↩ Retour » et Quitter en sortent */
+  reste(v){ if(v === undefined) return store.get("cubm:" + album) === "1"; store.set("cubm:" + album, v ? "1" : ""); },
   montre(on){ const a = this.actif(); store.set("cubt:" + album, on ? "1" : "0"); if(a !== this.actif() && document.querySelector("#pbB .ch")) pbChoix(); },
   px(src){ const L = src.naturalWidth || src.width, H = src.naturalHeight || src.height, z = Math.min(1, 960 / Math.max(L, H)), c = document.createElement("canvas"); c.width = Math.round(L * z); c.height = Math.round(H * z); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); },
   async vu(src, t){ if(t.cub) return true; /* vignette « cube » choisie : rien à reconnaître */ if(!this.M) return false; await new Promise(ok => setTimeout(ok, 60));   // l'éclair du flash s'affiche avant l'analyse
