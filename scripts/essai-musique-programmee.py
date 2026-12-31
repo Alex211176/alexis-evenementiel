@@ -80,7 +80,7 @@ F = Faux(); ESP = {}; UNE, N = threading.Lock(), [0, 0]
 class FauxBingo:
     """Lecteur intégré + AutoMix IA : mêmes routes et mêmes messages que Bingo Disco."""
     def __init__(self, joue=True, actif=True, ia=True):
-        self.joue, self.vol, self.actif, self.source, self.mode, self.ok_ia, self.log, self.sid = joue, 80, actif, "bingo", "platines", ia, [], 0; self.sans = ["no:1", "salsa"]; self.titre, self.reste = "A", 100.0; self.prog, self.recu, self.evts = {"main": False, "retard": 0, "departs": [], "lancer": None}, [], ["Danse Forte"]; self.automix, self.cours, self.apres, self.cue, self.posts, self.delai, self.liste, self.muet, self.pil, self.vsuite = False, ["/Musique/en cours.mp3", 0.0, time.time(), 200.0], None, 0, [], .45, ["/Musique/en cours.mp3"], False, "", []
+        self.joue, self.vol, self.actif, self.source, self.mode, self.ok_ia, self.log, self.sid = joue, 80, actif, "bingo", "platines", ia, [], 0; self.sans = ["no:1", "salsa"]; self.titre, self.reste = "A", 100.0; self.prog, self.recu, self.evts = {"main": False, "retard": 0, "departs": [], "lancer": None}, [], ["Danse Forte"]; self.automix, self.cours, self.apres, self.cue, self.posts, self.delai, self.liste, self.muet, self.pil, self.vsuite, self.refus = False, ["/Musique/en cours.mp3", 0.0, time.time(), 200.0], None, 0, [], .45, ["/Musique/en cours.mp3"], False, "", [], 0
 
     def place(self):   # relue deux fois par seconde seulement, comme le vrai
         return self.cours[1] + (int(time.time() / .5) * .5 - self.cours[2] if self.joue else 0)
@@ -118,6 +118,7 @@ class FauxBingo:
                 elif d == {"cmd": "play_pause"}: self.joue = not self.joue; self.log.append(("lecture" if self.joue else "pause",))
             return "ok"
         d = json.loads(b)
+        if p.endswith("/play_next") and self.refus: self.refus -= 1; return '{"ok": false, "error": "Fondu en cours : réessaie dans quelques secondes"}'
         if p.endswith("/play_next"):
             self.posts.append(d["path"]); self.liste.append(d["path"]); threading.Timer(.8, lambda: setattr(self, "apres", d["path"])).start(); return json.dumps({"ok": True, "title": "T"})
         if p.endswith("/automix/remove"): self.liste.remove(d["path"]); return '{"ok": true}'
@@ -444,7 +445,7 @@ if PARTIE == "dans":
     (T / "Dropbox/Musique/Choisi.mp3").write_bytes(b"c"); M.CHOIX["apres"] = {"path": str(T / "Dropbox/Musique/Choisi.mp3"), "titre": "Choisi"}; time.sleep(1.5); ok(b.posts[-1].endswith("Choisi.mp3"), "« Après » touché pendant le morceau : son choix remplace la fiche"); M.CHOIX.clear(); time.sleep(1.5); ok(b.posts[-1].endswith("Vidéo.mp4"), "choix effacé : retour au deuxième morceau de la fiche")
     while vrai_(b) < 41: time.sleep(.1)
     ok("minuit" in b.cours[0], "avant la sortie, le morceau joue toujours"); ok(attends(lambda: "Vidéo" in b.cours[0], 8) and abs(b.sorties[-1][1] + .45 - 45) < .15, f"point de sortie : suivant enchaîné à {b.sorties[-1][1] + .45:.2f} s"); ok(fini() and [x.rsplit("/", 1)[-1] for x in b.liste] == ["en cours.mp3", "Vidéo.mp4", "Choisi.mp3", "Vidéo.mp4"], "suivi terminé, liste Automix rendue comme avant")
-    b = FauxBingo(); X = mo("b", 20, True, r=8.0); dans_(b, X); time.sleep(1); ok(abs(ecart_(b, X)) < .08, f"essai suivant, délai connu : {ecart_(b, X) * 1000:+.0f} ms"); next(iter(M.EN_COURS.values())).stop = True; ok(attends(lambda: "autre" in b.cours[0], 12) and fini(), "■ : titre suivant")
+    b = FauxBingo(); b.refus = 3; X = mo("b", 20, True, r=8.0); dans_(b, X); time.sleep(1); ok(abs(ecart_(b, X)) < .08, f"essai suivant, délai connu : {ecart_(b, X) * 1000:+.0f} ms"); next(iter(M.EN_COURS.values())).stop = True; ok(attends(lambda: "autre" in b.cours[0], 12) and fini(), "■ : titre suivant")
     b = FauxBingo(); b.cours[3] = 200.0; b.pil = "Tu as choisi la suite : je ne touche à rien."; b.apres = str(T / "Dropbox/Musique/Choisi.mp3"); b.liste.append(b.apres); X = mo("e", 15, True, r=1.0, puis={"p": "/Musique/Vidéo.mp4", "titre": "Suite"}); dans_(b, X); time.sleep(2); ok("minuit" in b.cours[0] and b.posts[-1].endswith("Choisi.mp3"), "« Ensuite » touché avant minuit : le choix passe juste après le morceau"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     b = FauxBingo(); b.cours[3] = 12.0; X = mo("c", 15, True, r=1.0); dans_(b, X); ok(len(b.sorties) == 2 and "minuit" in b.cours[0], "titre en cours trop court : le suivant passe avant, le morceau part à l'heure"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     b = FauxBingo(); b.automix = True; X = mo("d", 5, auto=True, d=20.0, r=20.0); dans_(b, X); ok(vrai_(b) > 20 and "minuit" in b.cours[0], "« enchaîné par l'Automix » : au point de départ"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()

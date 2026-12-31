@@ -1523,7 +1523,11 @@ class DansBingo:
             if heure() > vu + 5:   # demandé pendant un autre chargement, il l'oublierait sans le dire
                 if not vu:
                     self.avant = self.liste()
-                vu = heure(); self.titre = self.b._json("/api/biblio/play_next", {"path": self.f, "ici": True}).get("title") or ""
+                try:
+                    self.titre = self.b._json("/api/biblio/play_next", {"path": self.f, "ici": True}).get("title") or ""; vu = heure()
+                except Refus as e:
+                    if "ondu en cours" not in str(e):
+                        raise
             patienter(heure() + .3, encore)
         dit(f"« {x['titre']} » est le titre suivant dans Bingo Disco")
         patienter(heure() + 3.8, encore)   # Bingo Disco garde son chargement ouvert 3 s : avant, il couperait au lieu d'enchaîner
@@ -1588,7 +1592,13 @@ class DansBingo:
         y = suite_de(self.x); self.apres = y
         if y:
             try:
-                self.b._json("/api/biblio/play_next", {"path": y["f"], "ici": True}); dit(f"titre suivant : {y['titre']}")
+                for i in range(8):
+                    try:
+                        self.b._json("/api/biblio/play_next", {"path": y["f"], "ici": True}); dit(f"titre suivant : {y['titre']}"); break
+                    except Refus as e:   # refusé pendant un fondu : on attend sa fin
+                        if i == 7 or "ondu en cours" not in str(e):
+                            raise
+                        time.sleep(1)
             except Refus as e:
                 dit(f"⚠️ {e} : choisis la suite avec « Ensuite »")
 
