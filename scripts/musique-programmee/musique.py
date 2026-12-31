@@ -4,6 +4,7 @@
 Dans l'espace, sur un moment (ex. « Nouvelle année », 00:00) : « ⏰ Lancer la musique automatiquement », puis l'instant du morceau
 qui doit tomber à l'heure du moment. Ce programme relit ces réglages chaque minute, garde le morceau sur le Mac, puis à l'heure :
 - avec VirtualDJ (extension Network Control) : il charge le morceau sur une platine arrêtée, le cale, le lance et baisse l'autre platine ;
+- une vidéo passe en image et en son dans VirtualDJ ; le secours du Mac n'en joue que le son ;
 - avec « Le Mac directement », ou si VirtualDJ ne répond pas : le Mac le joue lui-même, sur sa sortie audio.
 Une fois les réglages lus, plus besoin d'Internet.
 
@@ -37,6 +38,7 @@ QUESTIONS = {"mairie_e": "mairie_h", "mairie_s": "mairie_h", "eglise_e": "eglise
              "install": "install_h", "couple": "couple_h", "groupe": "groupe_h", "apero": "vh_deb", "entree": "entree_h", "table": "table_h",
              "discours": "discours_h", "gateau": "gateau_h", "bal": "bal_h", "fin": "fin"}
 
+COPIE = threading.Lock()
 ECART = 0.0        # heure exacte - heure du Mac (serveur de temps)
 
 
@@ -137,7 +139,26 @@ def dropbox():
     return [Path(x) for x in c if x and Path(x).is_dir()]
 
 
+def son_seul(video):
+    """Le lecteur de secours ne lit que du son : la bande son d'une vidéo est mise à part, d'avance."""
+    if video.suffix.lower() not in (".mp4", ".mov"):
+        return video
+    son = Path(str(video) + ".wav")
+    if not son.exists() or son.stat().st_mtime < video.stat().st_mtime:
+        tmp = Path(str(video) + ".tmp.wav")
+        r = subprocess.run([os.environ.get("MUSIQUE_AFCONVERT") or "afconvert", "-f", "WAVE", "-d", "LEI16", str(video), str(tmp)], capture_output=True, text=True)
+        if r.returncode or not tmp.exists():
+            dit(f"⚠️ pas de son de secours pour cette vidéo ({(r.stderr or r.stdout).strip()[:120]})"); return video
+        tmp.replace(son)
+    return son
+
+
 def fichiers(c, x):
+    with COPIE:   # la préparation d'avance et le départ ne copient jamais en même temps
+        f, copie = _fichiers(c, x); return f, son_seul(copie)
+
+
+def _fichiers(c, x):
     """(fichier pour VirtualDJ, copie de secours) : l'original du dossier Dropbox du Mac s'il y est, sinon téléchargé une fois."""
     ext = Path(x["p"]).suffix.lower()
     nom = re.sub(r'[/\\:*?"<>|`\r\n]', " ", unicodedata.normalize("NFC", Path(x["p"]).stem))[:100].strip() + ext
@@ -306,7 +327,7 @@ class DepartVDJ:
             return False
         if self.v.joue(k):
             self.v.fais(f"deck {k} pause")
-        self.v.fais(f'deck {k} load "{self.f}"'); fin = time.time() + 5
+        self.v.fais(f'deck {k} load "{self.f}"'); fin = time.time() + 15   # une grosse vidéo est plus longue à ouvrir
         while court(self.v.lis(f"deck {k} get_filepath")) != court(self.f):
             if time.time() > fin:
                 raise Refus("VirtualDJ n'a pas chargé le morceau")

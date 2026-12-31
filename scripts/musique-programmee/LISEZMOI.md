@@ -16,7 +16,7 @@ Un moment du déroulé peut lancer sa musique tout seul, calée pour qu'un insta
 ## Ce qui se passe
 - 40 s avant le départ : le morceau est chargé et calé sur une platine arrêtée (1 ou 2). La laisser tranquille ; sinon il est rechargé.
 - Au départ : platine lancée, mixage automatique coupé, crossfader au milieu, l'autre platine baisse en 3 s puis s'arrête.
-- VirtualDJ fermé ou muet : le Mac joue le morceau sur sa propre sortie audio, avec le même calage.
+- VirtualDJ fermé ou muet : le Mac joue le morceau sur sa propre sortie audio, avec le même calage. Pour une vidéo, ce secours ne donne que le son, sans image.
 - Sans Internet : les derniers réglages lus et le morceau sont gardés sur le Mac (~/Music/Musique programmée).
 - L'heure vient d'un serveur de temps, pas seulement de l'horloge du Mac.
 
