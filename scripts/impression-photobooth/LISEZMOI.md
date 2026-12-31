@@ -38,6 +38,7 @@ Le format est reconnu tout seul (photobooth, galerie, télécommande et dossier 
 ## Bord blanc (commandes de la galerie)
 Option de la commande, cochée par les clients ou par Alexis : 5 mm de blanc autour de la photo. Essai papier :
 `python3 impression.py --essai photo.jpg --bord`. Un programme pas à jour ne reçoit pas ces tirages, ils attendent en file.
+  Cadre noir (5 mm aussi) : `--noir` à la place de `--bord`. Dans la galerie, 🖨 propose à Alexis « Sans cadre / Blanc / Noir ».
 
 Sans Internet : dans le photobooth de l'iPhone, « 📥 Garder » → AirDrop vers le Mac, puis glisser la photo dans « À imprimer ».
 Quand Internet revient, l'iPhone envoie tout seul les photos en attente (page ouverte) ; celles déjà sorties par le dossier ne sont pas réimprimées.

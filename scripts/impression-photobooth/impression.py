@@ -9,7 +9,7 @@ Il garde aussi une copie locale de toutes les photos photobooth des albums où l
 
 Lancement : double-clic sur « Impression photobooth.command » (ou python3 impression.py).
 Options : --config (refaire le réglage), --essai photo.jpg (imprimer un fichier local pour tester),
-          --bord (avec --essai : tirage avec 5 mm de blanc autour, comme l'option de la galerie),
+          --bord ou --noir (avec --essai : cadre blanc ou noir ; tirage avec 5 mm de blanc autour, comme l'option de la galerie),
           --luminosite (tirages plus clairs, de 0 à 50, seulement sur le papier : petit menu, imprimante par imprimante),
           --retourner (tirages tête en bas : la photo est tournée de 180°, réglage gardé ; --retourner non pour annuler).
 Python 3 seul, aucune bibliothèque à installer.
@@ -243,7 +243,7 @@ def planche(fichier, page=(288, 432), bord=False, decal=(0, 0), reperes=""):
     """Bande 2x6 : feuille 10x15 avec deux bandes identiques côte à côte. Carré : entier au milieu de la feuille
     (le pilote DNP remplit le 10x15 et couperait les bords). Renvoie (PDF, bande ?), ou None pour un 10x15 ordinaire.
     page : taille de la page du pilote en points (couchée ou debout) ; ce qui dépasse 4x6 pouces tombe hors du papier.
-    bord : photo ordinaire ou carrée avec 5 mm de blanc autour (bouts à peine coupés en 3:2, photo entière pour les autres formats).
+    bord : 1 = photo ordinaire ou carrée avec 5 mm de blanc autour, 2 = pareil en noir (la feuille entière est noire sous la photo) (bouts à peine coupés en 3:2, photo entière pour les autres formats).
     decal : recentrage du bord blanc en mm (voir DECALAGES). reperes : tirage d'essai, HAUT / GAUCHE / DROITE / BAS écrits sur la photo, et cette ligne.
     Le JPEG est posé tel quel dans un PDF, sans perte et sans bibliothèque."""
     b = Path(fichier).read_bytes(); t = taille_jpeg(b)
@@ -270,7 +270,8 @@ def planche(fichier, page=(288, 432), bord=False, decal=(0, 0), reperes=""):
         d, m = (v * 72 / 25.4 for v in decal); dx, dy = (-m, d) if couchee else (d, m)   # page couchée : le haut de la feuille debout est à gauche
         w, g = W * z, H * z; vw, vh = min(w, bw), min(g, bh); x, y = (page[0] - w) / 2 + dx, (page[1] - g) / 2 + dy
         pose = f"0 {g:.3f} {-w:.3f} 0 {x + w:.3f} {y:.3f}" if tourne else f"{w:.3f} 0 0 {g:.3f} {x:.3f} {y:.3f}"
-        dessin = f"q {(page[0] - vw) / 2 + dx:.3f} {(page[1] - vh) / 2 + dy:.3f} {vw:.3f} {vh:.3f} re W n {pose} cm /P Do Q\n"
+        fond = f"q 0 g 0 0 {page[0]:.3f} {page[1]:.3f} re f Q\n" if bord == 2 else ""
+        dessin = fond + f"q {(page[0] - vw) / 2 + dx:.3f} {(page[1] - vh) / 2 + dy:.3f} {vw:.3f} {vh:.3f} re W n {pose} cm /P Do Q\n"
     elif .95 < r < 1.05:   # carré : 4 pouces de côté, centré
         z = 288 / max(l, h); w, g = l * z, h * z
         dessin = f"q {w:.3f} 0 0 {g:.3f} {(page[0] - w) / 2:.3f} {(page[1] - g) / 2:.3f} cm /P Do Q\n"
@@ -579,7 +580,7 @@ def boucle(c):
             except Exception as e:
                 dit(f"⚠️ état des DNP : {e}")
         try:
-            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"], "bord": 1, "dnp": dnp, **({"essai": essai} if essai else {})}, delai=20)
+            r = appel({"action": "impnext", "pw": c["pw"], "etat": etat, "imprimante": q or c["imprimante"], "bord": 2, "dnp": dnp, **({"essai": essai} if essai else {})}, delai=20)
         except Exception as e:
             dit(f"⚠️ {e} (nouvel essai dans 3 s ; le dossier « À imprimer » marche sans Internet)"); time.sleep(3); continue
         if not r.get("ok"):
@@ -615,7 +616,7 @@ def boucle(c):
                 if deja and deja != "file" and not str(j.get("who") or "").endswith("(galerie)"):
                     dit(f"✓ {j.get('who') or ''} : déjà sortie par le dossier À imprimer, pas de 2e tirage")
                 else:
-                    imprimer(c, p, j["n"], q, bool(j.get("b")))
+                    imprimer(c, p, j["n"], q, int(j.get("b") or 0))
                     dit(f"🖨 {j['n']} tirage(s) · {j.get('who') or ''}{depuis(NOMS.get(j['id']))}")
                 if k:
                     fait[k] = "file"   # une nouvelle demande pour la même photo sortira normalement
@@ -637,7 +638,7 @@ if __name__ == "__main__":
         ecrire_json(CONF, CONFIG); print("Retourner les tirages :", "oui" if CONFIG["retourner"] else "non")
     if "--essai" in sys.argv:
         f = sys.argv[sys.argv.index("--essai") + 1]
-        print(imprimer(CONFIG, f, 1, bord="--bord" in sys.argv)); sys.exit(0)
+        print(imprimer(CONFIG, f, 1, bord=2 if "--noir" in sys.argv else int("--bord" in sys.argv))); sys.exit(0)
     threading.Thread(target=copies_locales, daemon=True).start()
     while True:
         try:
