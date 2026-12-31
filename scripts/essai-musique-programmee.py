@@ -7,7 +7,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente")
+PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus")
 if len(sys.argv) < 2:   # chaque partie a son dossier et ses faux serveurs : elles tournent ensemble
     P = [(n, subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in PARTIES]; faux = 0
     for n, p in P:
@@ -30,7 +30,7 @@ class Faux:
     """Deux platines qui avancent en temps réel ; chargement après 1,7 s de silence sauté ; départ avec un retard."""
     def __init__(self, retard=.12, joue=(1,)):
         self.D = {k: {"f": "/autre.mp3" if k in joue else "", "pos": 30.0 if k in joue else 0.0, "t": time.time() if k in joue else None, "level": 1.0, "pitch": 1.03} for k in (1, 2, 3, 4)}
-        self.retard, self.xf, self.smart, self.auto, self.log, self.muet, self.liste, self.sourd = retard, 0.0, True, False, [], False, 1, False
+        self.retard, self.xf, self.smart, self.auto, self.log, self.muet, self.liste, self.sourd, self.refus = retard, 0.0, True, False, [], False, 1, False, 0
 
     def pos(self, d):
         return d["pos"] + (max(0, time.time() - d["t"]) * d["pitch"] if d["t"] else 0)
@@ -64,7 +64,7 @@ class Faux:
         return "true"
 
 
-F = Faux(); ESP = {}
+F = Faux(); ESP = {}; UNE, N = threading.Lock(), [0, 0]
 
 
 class FauxBingo:
@@ -114,9 +114,13 @@ class H(BaseHTTPRequestHandler):
         b = self.rfile.read(int(self.headers["Content-Length"])).decode(); c = 200
         if self.path.startswith(("/socket.io/", "/api/automix-ia/")): r = BG.post(self.path, b) if BG else ""; return self.rendre(r or "", 503 if not BG else 404 if r is None else 200)
         if self.path in ("/execute", "/query"):
+            seul = UNE.acquire(blocking=False)   # le vrai VirtualDJ refuse (400) une question posée pendant une autre
+            N[0] += 1; time.sleep(.002)
             if F.muet: c, r = 500, ""
+            elif not seul or (F.refus and N[0] % F.refus == 0): N[1] += 1; c, r = 400, ""
             elif self.headers.get("Authorization") != "Bearer secret": c, r = 401, ""
             else: r = F.script(b, self.path == "/execute")
+            if seul: UNE.release()
         else:
             b = json.loads(b); r = json.dumps({"evlist": {"ok": True, "events": [{"id": "A", "fiche": True, "d": datetime.now(M.PARIS).date().isoformat()}, {"id": "B", "fiche": True, "d": "2020-01-01"}]}, "espget": dict(ESP, ok=True)}[b["action"]])
         r = r.encode(); self.send_response(c); self.send_header("Content-Length", str(len(r))); self.end_headers(); self.wfile.write(r)
@@ -174,6 +178,18 @@ if PARTIE == "calage2":
     f = Faux(); f.muet = True; X, k, p = essai("", f); a = (T / "mac.txt").read_text().split("\n"); ok(k is None and p and abs(float(a[1]) - M.position(X, float(a[2]) + M.ECART)) < .01, "VirtualDJ muet : le Mac joue, même calage")
     X, k, p = essai("", Faux(), avec="mac"); ok(k is None and not F.log, "« Le Mac directement » : VirtualDJ n'est pas touché")
     ok(MP3.exists() and (M.DOSSIER / "L'été à minuit.mp3").exists() and C["vdj_mdp"] not in (M.MEMOIRE.read_text()), "copie de secours gardée, aucun mot de passe écrit")
+
+if PARTIE == "refus":
+    f = Faux(); f.refus = 4; N[:] = [0, 0]; _, k, p = essai("une question sur quatre refusée", f); ok(k == 2 and p is None and N[1] > 5, f"VirtualDJ garde le morceau malgré {N[1]} refus")
+    stop_, v = threading.Event(), M.VDJ(P, "secret"); rates = []
+    def curieux():
+        while not stop_.is_set():
+            try: v.lis("deck 1 play")
+            except M.Refus as e: rates.append(e)
+    L = [threading.Thread(target=curieux, daemon=True) for _ in range(3)]; [t.start() for t in L]; N[:] = [0, 0]
+    _, k, p = essai("trois autres lectures du même programme en même temps", Faux()); stop_.set(); ok(k == 2 and p is None and not rates and N[1] == 0, f"une question à la fois : aucun refus sur {N[0]}")
+    M.PREPARER = 25; f = Faux(); f.muet = True; threading.Timer(5, lambda: setattr(f, "muet", False)).start(); _, k, p = essai("VirtualDJ répond mal 5 s pendant la préparation", f, dans=26.0); ok(k == 2 and p is None, "préparation recommencée, le Mac n'a pas pris la place")
+    f = Faux(); f.muet = True; t0 = time.time(); _, k, p = essai("", f, dans=22.0); ok(k is None and p is not None, "VirtualDJ en panne jusqu'au bout : le Mac joue")
 
 # ---------- relais : Bingo Disco → le morceau → la suite
 M.PAS = .3

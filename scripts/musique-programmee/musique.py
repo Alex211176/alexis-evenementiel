@@ -37,6 +37,7 @@ MEMOIRE, JOURNAL, RELAIS, PLAFOND = DOSSIER / ".reglages.json", DOSSIER / ".fait
 BINGO = os.environ.get("MUSIQUE_BINGO") or "https://127.0.0.1:8080"      # Bingo Disco sur ce Mac (accès local, sans mot de passe)
 CONF_BINGO = Path.home() / "BingoDisco" / "config.json"      # on n'y lit que le volume
 PREPARER = 40      # secondes avant le départ : choix de la platine et chargement
+ABANDON = 12       # VirtualDJ refuse encore à ce moment-là : le Mac prend le relais ; avant, on recommence
 RETARD_MAX = 20    # au-delà de l'heure du moment, on ne lance plus
 FONDU = 3.0        # l'autre platine baisse pendant ce temps
 RELIRE, RELIRE_JOUR_J = 60, 12   # secondes entre deux lectures de l'espace ; plus souvent le jour de la fête
@@ -360,25 +361,51 @@ class Refus(RuntimeError):
     pass
 
 
+class Passager(Refus):
+    """VirtualDJ occupé par une autre demande (erreur 400) ou trop lent : la même question passe presque toujours juste après."""
+
+
+class Interdit(Refus):
+    """Mot de passe refusé : inutile d'insister."""
+
+
+VERROU_VDJ = threading.Lock()   # VirtualDJ refuse deux questions en même temps : ce programme n'en pose qu'une à la fois
+
+
 class VDJ:
     def __init__(self, port, mdp):
         self.port, self.mdp = int(port), mdp or ""
 
     def _appel(self, route, script):
+        n = 0
+        while True:
+            try:
+                with VERROU_VDJ:
+                    return self._demande(route, script)
+            except Passager as e:
+                lent = "ne répond pas" in str(e); n += 1
+                # trop lent : une seule relance, jamais pour un décalage relatif (« goto +120ms » compterait double)
+                if n > (1 if lent else 6) or (lent and route == "/execute" and re.search(r" goto [+-]", script)):
+                    raise
+                time.sleep(min(.02 * 2 ** n, .2))
+
+    def _demande(self, route, script):
         t = {"Content-Type": "text/plain; charset=utf-8"}
         if self.mdp:
             t["Authorization"] = "Bearer " + self.mdp
         con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=1.5)
         try:
             con.request("POST", route, script.encode("utf-8"), t); r = con.getresponse(); txt = r.read(4000).decode("utf-8", "replace").strip()
-        except (OSError, http.client.HTTPException):
+        except ConnectionRefusedError:   # fermé : réponse immédiate, sans insister
             raise Refus(f"VirtualDJ ne répond pas sur le port {self.port}")
+        except (OSError, http.client.HTTPException):
+            raise Passager(f"VirtualDJ ne répond pas sur le port {self.port}")
         finally:
             con.close()
         if r.status in (401, 403):
-            raise Refus("VirtualDJ refuse le mot de passe de Network Control")
+            raise Interdit("VirtualDJ refuse le mot de passe de Network Control")
         if r.status != 200:
-            raise Refus(f"VirtualDJ répond une erreur ({r.status}) à « {script} »")
+            raise Passager(f"VirtualDJ répond une erreur ({r.status}) à « {script} »")
         return txt
 
     def fais(self, s):
@@ -973,9 +1000,12 @@ def executer(c, x, encore=None):
     """De la préparation (PREPARER s avant) au départ. Tout échec de VirtualDJ passe la main au Mac, en gardant le calage."""
     f, copie = fichiers(c, x)
     if x["avec"] == "vdj":
-        dv = None
+        dv, dernier = None, ""
+    while x["avec"] == "vdj":
         try:
-            v = VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")); dv = DepartVDJ(v, x, f); dit(f"⏳ {x['moment']} : départ à {hms(depart(x))}, je prépare VirtualDJ")
+            v = VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")); dv = DepartVDJ(v, x, f)
+            if not dernier:
+                dit(f"⏳ {x['moment']} : départ à {hms(depart(x))}, je prépare VirtualDJ")
             if dv.deja():
                 dv.suivre(); return None
             while not dv.charger(force=heure() > depart(x) - 8):
@@ -998,12 +1028,17 @@ def executer(c, x, encore=None):
                     Relais(v, x, f, x["apres"]).demarrer()
             return None
         except Refus as e:
+            if depart(x) - heure() > ABANDON and not isinstance(e, Interdit):   # il reste du temps : on recommence la préparation
+                if str(e) != dernier:
+                    dernier = str(e); dit(f"⚠️ {e} : je réessaie jusqu'à {hms(depart(x) - ABANDON)}")
+                patienter(heure() + 1, encore); continue
             dit(f"⚠️ {e} : le Mac joue le morceau lui-même")
             if dv and dv.k:
                 try:
                     v.fais(f"deck {dv.k} pause")   # jamais deux fois le même morceau
                 except Refus:
                     pass
+            break
     patienter(depart(x) - 5, encore); p = jouer_mac(x, copie, encore)
     if x.get("apres"):
         if x["apres"] == "vdj":
@@ -1309,7 +1344,7 @@ def principal():
         x = dict(L[0], T=heure() + n, cle=L[0]["cle"] + "|essai", rv=False); print(f"ESSAI : « {x['moment']} » comme si l'heure tombait à {hms(x['T'])}.")
         attendre(depart(x) - PREPARER); p = executer(c, x); attendre(x["T"]); print("🎆 C'EST L'HEURE ! (l'instant choisi doit s'entendre maintenant)")
         if p:
-            time.sleep(8); p.terminate()
+            time.sleep(8); p.terminate(); print("Essai : le morceau joué par le Mac est coupé ici (le vrai soir, il va jusqu'au bout).")
         for t in list(EN_RELAIS.values()):
             print("Le relais continue jusqu'à la fin du morceau (Ctrl+C pour arrêter l'essai)."); t.join()
         sys.exit(0)
