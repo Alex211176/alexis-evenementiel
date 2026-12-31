@@ -1607,7 +1607,7 @@ def repetition(c, R):
             time.sleep(.5)
         remettre(c)   # avant les 5 min où la galerie s'ouvrirait aux invités
         if EN_RELAIS:
-            print("Le morceau continue jusqu'à sa fin, puis Bingo Disco reprend.")
+            print("Le morceau continue jusqu'à sa fin, puis la musique reprend toute seule.")
         while EN_RELAIS:
             time.sleep(.5)
     finally:
