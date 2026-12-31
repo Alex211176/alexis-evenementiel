@@ -1060,6 +1060,8 @@ class Bascule:
             self.source = src; return
         if self.source is None:
             self.source = src
+            if src == "virtualdj" and not self.vdj_joue():   # déjà choisi avant l'ouverture, mais c'est Bingo Disco qui joue : le bouton fait foi
+                self.clic(src)
         if src != self.source:
             if self.vers:
                 self.abandon("bascule annulée")
