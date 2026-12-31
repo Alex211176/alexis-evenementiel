@@ -2,7 +2,7 @@
    Chargé à la demande depuis « Gérer l'album » ; parle à la galerie par window.ALB. Tout se calcule sur l'appareil ; rien n'est ajouté à l'album sans le bouton. */
 import * as M from "./cubes-moteur.js?v=6";
 import { efface } from "./cubes-equerres.js?v=2";
-import * as P0 from "./cubes-reglage.js?v=1";
+import * as P0 from "./cubes-reglage.js?v=2";
 const A = window.ALB, esc = A.escD, s_ = n => n > 1 ? "s" : "", DOSSIER = "Cubes photos", APERCU = 240, MAXPX = 16e6;   // 16 millions de pixels : la limite d'une image sur iPhone
 const pause = () => new Promise(r => setTimeout(r));
 async function lit(id, w){   // pixels d'une photo de l'album, à la largeur demandée
