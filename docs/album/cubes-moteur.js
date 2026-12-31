@@ -101,7 +101,7 @@ function kraft(d, n, V = LUM[0]){
 /* 💡 la lumière change la couleur du bois : paroi très éclairée (jaune pâle), ampoules chaudes, éclairage froid ou coloré. Si le repérage habituel n'est pas sûr,
    on recommence avec la photo rééquilibrée (rouge, vert, bleu) et une teinte maximale ; il faut alors un cadre plus net. */
 const LUM = [[1, 1, 1, 48], [1, 1, 1, 58], [.93, 1, 1.25, 54], [.86, 1, 1.5, 54], [1.12, 1, .87, 54], [1.25, 1, .77, 54], [1.08, .95, 1.05, 54], [.95, 1.08, .95, 54],
-  [1, 1, 1, 58, .52]], SURL = 1.48;
+  [1, 1, 1, 64, .52]], SURL = 1.48;
 /* cube d'une autre couleur : appris sur UNE photo où les quatre coins ont été placés à la main. On compare ce qui est dans le cadre à tout le reste de l'image :
    table teinte (r, v) × lumière, étalée pour supporter les changements d'éclairage. Rend { t : table, bord : épaisseur du cadre }. */
 const NC = 40, NL = 10, casier = (r, g, b) => { const s = r + g + b + 24; return [(r + 8) / s * NC, (g + 8) / s * NC, Math.sqrt((r * .3 + g * .59 + b * .11) / 256) * NL]; };
@@ -135,6 +135,21 @@ function place1(src, L, brut, V){
     for(let j = -5; j <= 5; j++) for(let i = -5; i <= 5; i++){ const dx = i * pas, dy = j * pas, I = IN.map(A => part(A, dx, dy)), O = OUT.map(A => part(A, dx, dy)), k = I.map((v, z) => v - O[z]).sort((a, b) => b - a), n = I.reduce((a, b) => a + b) / 4 + k[1] + k[2] * .5 - (Math.abs(i) + Math.abs(j)) * .004; if(!B || n > B.n) B = { n, I, O, k, d: part(DED, dx, dy), q: q.map(([x, y]) => [x + dx / W, y + dy / H]) }; } }
   if(!B || brut) return B;
   return B.k[2] > .6 && B.k[3] > -.1 && Math.min(...B.I) > .3 && B.d < .85 ? { q: B.q, note: +B.n.toFixed(2), sur: true, place: true, k: B.k[3] } : null;
+}
+/* prise déclarée « cube » au photobooth, mais couleurs trompeuses (spot rouge, lumière très jaune) : l'appareil et le cube bougent peu, on cherche donc
+   chaque bord extérieur tout près de sa place habituelle, au changement de couleur le plus net et le plus droit, quelle que soit la couleur. */
+export function parBords(src, L){
+  const { width: W, height: H, data: D } = src, P = L.filter(x => Math.abs(x.r / (W / H) - 1) < .02).slice(-7); if(!P.length) return null;
+  const me = a => a.sort((x, y) => x - y)[a.length >> 1], q = [0, 1, 2, 3].map(k => [me(P.map(x => x.q[k][0])) * W, me(P.map(x => x.q[k][1])) * H]), S = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), R = S * .075, e = Math.max(1.5, S * .006), N = 48, M = [q.reduce((a, z) => a + z[0], 0) / 4, q.reduce((a, z) => a + z[1], 0) / 4];
+  const px = (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= W || y >= H ? null : (y * W + x) * 4; };
+  const B = [[0, 1], [1, 2], [2, 3], [3, 0]].map(([a, b]) => { const [ax, ay] = q[a], [bx, by] = q[b], l = Math.hypot(bx - ax, by - ay); let nx = -(by - ay) / l, ny = (bx - ax) / l; if((M[0] - ax) * nx + (M[1] - ay) * ny < 0){ nx = -nx; ny = -ny; }   // n : vers l'intérieur
+    const K = Math.ceil(R), G = Array.from({ length: N }, (_, i) => { const t = .17 + .66 * i / (N - 1), x = ax + (bx - ax) * t, y = ay + (by - ay) * t; return Float32Array.from({ length: 2 * K + 1 }, (_, j) => { const d = j - K; let g = 0; for(const m of [1, 2]){ const o = px(x + nx * (d - e * m), y + ny * (d - e * m)), p = px(x + nx * (d + e * m), y + ny * (d + e * m)); if(o === null || p === null) return 0; g += Math.hypot(D[o] - D[p], D[o + 1] - D[p + 1], D[o + 2] - D[p + 2]); } return Math.min(1, g / 120); }); });
+    let m = { n: 0 }; for(let u = -K + 1; u < K; u++) for(let v = -K + 1; v < K; v++){ if(Math.abs(u - v) > S * .06) continue; let n = 0; for(let i = 0; i < N; i++){ const j = Math.round(u + (v - u) * i / (N - 1)) + K; n += Math.max(G[i][j], G[i][j - 1] * .9, G[i][j + 1] * .9); } n = n / N - Math.abs(u + v) / K * .03; if(n > m.n) m = { n, u, v }; }
+    if(m.n < .4) return { n: m.n, d: null }; const k = (m.v - m.u) / .66; return { n: m.n, a: [ax, ay], b: [bx, by], nx, ny, u: m.u - k * .17, v: m.v + k * .17 }; });
+  const ok = B.filter(b => b.a); if(ok.length < 3) return null;
+  const D2 = B.map((b, i) => b.a ? [[b.a[0] + b.nx * b.u, b.a[1] + b.ny * b.u], [b.b[0] + b.nx * b.v, b.b[1] + b.ny * b.v]] : [q[i], q[(i + 1) % 4]]);
+  const croise = ([a, b], [c, d]) => { const x = b[0] - a[0], y = b[1] - a[1], z = d[0] - c[0], w = d[1] - c[1], k = x * w - y * z, t = ((c[0] - a[0]) * w - (c[1] - a[1]) * z) / k; return [(a[0] + x * t) / W, (a[1] + y * t) / H]; };
+  return { q: [croise(D2[3], D2[0]), croise(D2[0], D2[1]), croise(D2[1], D2[2]), croise(D2[2], D2[3])], note: +(ok.reduce((a, b) => a + b.n, 0) / ok.length).toFixed(2), bords: B.map(b => +b.n.toFixed(2)), sur: true };
 }
 /* places du cube déjà vues de façon certaine pendant cet événement, gardées sur l'appareil ; n : change à chaque nouvelle place */
 export function places(album){ const K = "cubq:" + album; let L = []; try{ L = JSON.parse(localStorage.getItem(K) || "[]"); if(!Array.isArray(L)) L = []; }catch(e){}

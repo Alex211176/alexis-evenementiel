@@ -3,8 +3,8 @@
    Photobooth : l'écran reçoit le montage avec cadre ; la prise d'origine, entière et sans cadre, est lue ici dans « Photobooth (originaux) ».
    Elle ne passe que si son montage est à l'écran : une photo masquée ou en attente de validation n'entre donc jamais dans le mur.
    Exception : une prise rangée dans « Cube originaux » dont le montage a été supprimé reste sur le mur, sauf si elle est masquée (📺). */
-import * as M from "./cubes-moteur.js?v=8";
-import { efface } from "./cubes-equerres.js?v=2";
+import * as M from "./cubes-moteur.js?v=9";
+import { efface } from "./cubes-equerres.js?v=3";
 import * as P0 from "./cubes-reglage.js?v=2";
 const S = 420;
 /* 📐 colonnes, rangées et titre pour n photos dans un espace W × H (q : une case pour le QR) : les cubes les plus grands possibles, un mur qui remplit l'espace,
@@ -17,7 +17,7 @@ export function grille(n, W, H, q = 0){
   return b || { c: 5, r: 3, t: 1 }; }
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
   const VU = new Map(), T = [], PB = { orig: [], mont: new Map(), t: 0 }; let debut = true, actif = false, occupe = false, visible = false, sig = "", videC = null, file = [];
-  const LS = "cubes8:" + o.album;   /* 8 = version du repérage : ce qu'une ancienne version n'avait pas reconnu est relu */ let memo = {}, REG = { mod: null, q: new Map(), o: new Set() }, MOD = null, cle = "", tReg = 0; const relit = () => { try{ memo = JSON.parse(localStorage.getItem(LS + cle) || "{}") || {}; }catch(e){ memo = {}; } }; relit();   // déjà analysées : après un rechargement, le mur revient tout de suite
+  const LS = "cubes9:" + o.album;   /* 9 = version du repérage : ce qu'une ancienne version n'avait pas reconnu est relu */ let memo = {}, REG = { mod: null, q: new Map(), o: new Set() }, MOD = null, cle = "", tReg = 0; const relit = () => { try{ memo = JSON.parse(localStorage.getItem(LS + cle) || "{}") || {}; }catch(e){ memo = {}; } }; relit();   // déjà analysées : après un rechargement, le mur revient tout de suite
   const retient = (id, v) => { memo[id] = v; const k = Object.keys(memo); if(k.length > 1500) k.slice(0, 500).forEach(x => delete memo[x]); try{ localStorage.setItem(LS + cle, JSON.stringify(memo)); }catch(e){} };
   const st = document.createElement("style"); st.textContent = `#cub{position:fixed;inset:2.5vh 2.5vw;z-index:1}#cub[hidden]{display:none}body.bandeau #cub{bottom:7vh}#cub>div{position:absolute;transition:left 1.3s cubic-bezier(.3,.8,.3,1),top 1.3s cubic-bezier(.3,.8,.3,1),width 1.3s cubic-bezier(.3,.8,.3,1),height 1.3s cubic-bezier(.3,.8,.3,1);overflow:hidden}#cub canvas{width:100%;height:100%;display:block}
     #cub .neuf{z-index:4;box-shadow:0 0 0 .5vh #f2dfc0,0 2vh 9vh #000;animation:cubin .7s ease}@keyframes cubin{from{transform:scale(.3);opacity:0}}#cub .brut{background:#0a0908;border:solid #b98452;border-width:min(1.6vw,2.4vh);box-sizing:border-box;box-shadow:inset 0 0 3vh #000}
@@ -66,7 +66,7 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
       if(T.length !== av) peindre(true); if(visible) await rattrape(); const premier = debut, neufs = P.filter(x => !VU.has(x.id) || (REG.q.has(x.id) && !T.some(t => t.id === x.id)) || (VU.get(x.id) === 1 && !T.some(t => t.id === x.id))); poser(); let lot = 0;
       for(const x of neufs){ if(!actif) break; const m = REG.q.get(x.id) || memo[x.id]; if(m === 0){ VU.set(x.id, 0); note(x, 0); continue; }
         const essai = VU.get(x.id + "!") || { n: 0, t: 0 }; if(essai.n && Date.now() - essai.t < Math.min(60000, 4000 * essai.n)) continue;
-        try{ const px = await lit(x.id), r = m ? { q: m, sur: true } : M.cherche(px(960), MOD, PL) || (x.cube && PL.L.length ? M.memePlace(px(960), PL.L, true) : null) || (x.cube ? centre(px(960)) : null); if(r && x.cube) r.sur = true;   /* cube-booth : prise déclarée au photobooth (mode cube) ou reconnue là-bas */  if(PL.n){ PL.n = 0; P.forEach(y => { if(y.id !== x.id && VU.get(y.id) === 0 && !FAITS.has(y.id) && Math.abs(y.h - x.h) < 27e5){ VU.delete(y.id); delete memo[y.id]; } }); }   /* nouvelle place du cube : les photos voisines, peut-être manquées à cause d'un bras, sont relues une fois */
+        try{ const px = await lit(x.id), r = m ? { q: m, sur: true } : M.cherche(px(960), MOD, PL) || (x.cube && M.parBords(px(960), PL.L)) || (x.cube && PL.L.length ? M.memePlace(px(960), PL.L, true) : null) || (x.cube ? centre(px(960)) : null); if(r && x.cube) r.sur = true;   /* cube-booth : prise déclarée au photobooth (mode cube) ou reconnue là-bas */  if(PL.n){ PL.n = 0; P.forEach(y => { if(y.id !== x.id && VU.get(y.id) === 0 && !FAITS.has(y.id) && Math.abs(y.h - x.h) < 27e5){ VU.delete(y.id); delete memo[y.id]; } }); }   /* nouvelle place du cube : les photos voisines, peut-être manquées à cause d'un bras, sont relues une fois */
           if(!r || !r.sur){ VU.set(x.id, 0); retient(x.id, 0); note(x, 0); await dort(30); continue; }
           VU.set(x.id, 1); note(x, 1); if(!r.defaut) retient(x.id, r.q.map(p => p.map(v => +v.toFixed(5)))); const brut = efface(M.decoupe(px(1600), r.q, S)), e = { id: x.id, h: x.h, brut, t: M.teinteCadre(brut), el: document.createElement("div"), grand: false }, grand = !premier && !o.arret(); e.att = grand && !visible;
           T.push(e); T.sort((a, b) => a.h - b.h); if(grand && visible){ e.grand = true; peindre(); await enGrand(e); } else if(++lot % 6 === 0){ peindre(); poser(); await dort(30); } }
