@@ -787,7 +787,7 @@ function dessine(){
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b); cell.__p = p;
     if(SEL) cell.classList.add(SEL.ids.has(p.id) ? "pick" : pastable(p) ? "sel" : "nopick");
     if(BO.role) cell.appendChild(heartBtn(p.id));
-    if(BO.role === "admin" && (s.guest || s.ecran || s.cube) && s.ecr !== false && !apresEvt()) cell.appendChild(ecrBtn(CUBJ.get(p.id) || p.id, s.defis));
+    if(BO.role === "admin" && (s.guest || s.ecran || (s.cube && (CUBJ.has(p.id) || /photobooth-\d/.test(p.name)))) && s.ecr !== false && !apresEvt()) cell.appendChild(ecrBtn(CUBJ.get(p.id) || p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
     if(window.TIR && !SEL){ const t = TIR.bouton(p, s.best && BO.bw.has(p.id) && !CP.has(p.id)); if(t) cell.appendChild(t); }
     if(s.gedit){ const d = gedInfo(p), o = d.copieDe && PH.get(d.copieDe); b.style.position = "relative";
@@ -1279,21 +1279,26 @@ async function openLb(i, list){
 const PBO_RX = /^photobooth\s*\(originaux\)$/i, PBI_RX = /^photobooth\s+ia$/i;   // ✨ versions IA seules, sans le cadre
 /* 📦 « Cube originaux » (Alexis seul) : photos du photobooth prises dans le cube, sorties de « Photobooth » et de « Photobooth (originaux) » à l'affichage ; les fichiers ne bougent pas (le mur en direct s'en sert).
    Reconnues à la marque laissée par le photobooth (orig « cube »), sinon à leur taille : 2 pixels de moins qu'une image d'appareil photo (16:9, 4:3, 3:2), là où un montage a la taille du cadre ; la prise d'origine a pu être supprimée.
+   Sans copie reconnue (ancienne prise, cadre remis, copie supprimée) : nom « cube-booth-… », ou numéro noté dans le dossier caché « _cubes » (CUBN) par l'écran « Cubes photos ».
    CUBJ : prise d'origine montrée → sa copie (celle de l'écran en direct). */
-const CUBJ = new Map(), CUBO = new Set(), cubNon = id => BO.role !== "admin" && CUBO.has(id);
+const CUBJ = new Map(), CUBO = new Set(), CUBN = new Set(), cubNon = id => BO.role !== "admin" && CUBO.has(id);
 function cubRange(){
-  const pb = sets.find(x => /^photobooth$/i.test(x.dir || "")), po = sets.find(x => x.pbo); if(!pb) return;
+  const pb = sets.find(x => /^photobooth$/i.test(x.dir || "")), po = sets.find(x => x.pbo);
   const h = (p, rx) => { const m = rx.exec(p.name || ""); return m ? +m[1] : 0; }, t = p => { const m = p.imageMediaMetadata || {}; return [m.width || 0, m.height || 0]; };
   const brut = new Map(po ? po.photos.map(p => [h(p, /(?:^|[^o])booth-(\d{10,})\.jpe?g$/i), p]) : []); brut.delete(0);
   const L = [], pris = new Set();
-  pb.photos.forEach(p => { const n = h(p, /photobooth-(\d{10,})\.jpe?g$/i), o = n && brut.get(n - 1); let d = {}; try{ d = JSON.parse(p.description || "{}") || {}; }catch(e){}
+  if(pb) pb.photos.forEach(p => { const n = h(p, /photobooth-(\d{10,})\.jpe?g$/i), o = n && brut.get(n - 1); let d = {}; try{ d = JSON.parse(p.description || "{}") || {}; }catch(e){}
     const [a, b] = t(p), g = Math.max(a, b) + 2, k = Math.min(a, b) + 2; if(!n || !(d.orig === "cube" || (a && d.pb && [[16, 9], [4, 3], [3, 2]].some(([x, y]) => g * y === k * x)))) return;
     pris.add(p.id); CUBO.add(p.id); if(o){ pris.add(o.id); CUBO.add(o.id); CUBJ.set(o.id, p.id); } L.push(o || p); });
+  if(po) po.photos.forEach(p => { if(!pris.has(p.id) && (CUBN.has(p.id) || /cube-booth-\d{10,}\.jpe?g$/i.test(p.name || ""))){ pris.add(p.id); CUBO.add(p.id); L.push(p); } });
   if(!L.length) return;
+  const deja = sets.find(x => x.cube) || HIDDEN_SETS.find(x => x.cube);
   [pb, po].forEach(x => { if(x && x.photos.some(p => pris.has(p.id))){ x.photos = x.photos.filter(p => !pris.has(p.id)); x.sansCube = true; } });
   sets = sets.filter(x => x.photos.length || (x !== pb && x !== po));
-  sets.push({ id: (po || pb).id, name: "Cube originaux", photos: L, cube: true, vis: false, ecr: pb.ecr });
+  if(deja) deja.photos = deja.photos.concat(L.filter(p => !deja.photos.includes(p))); else sets.push({ id: (po || pb).id, name: "Cube originaux", photos: L, cube: true, vis: false, ecr: pb ? pb.ecr : false });
 }
+/* l'écran « Cubes photos » vient de reconnaître d'anciennes prises : elles changent d'onglet tout de suite */
+function cubAjoute(ids){ ids.forEach(id => CUBN.add(id)); const c = sets[cur]; cubRange(); sets.sort((a, b) => rank(a) - rank(b)); cur = Math.max(0, sets.indexOf(c)); render(); }
 function tabOpt(name, desc){ const n = String(name || "").trim(), pbo = PBO_RX.test(n) || PBI_RX.test(n), v = String(desc || "").match(/visages\s*=\s*([01])/i), e = String(desc || "").match(/[ée]cran\s*=\s*([01])/i);
   return { vis: v ? v[1] === "1" : !pbo, ecr: e ? e[1] === "1" : !pbo }; }
 const rank = x => x.best ? -1 : x.mine ? -0.5 : x.moi ? -0.4 : x.pbia ? 1.81 : x.pbo ? 1.82 : x.cube ? 1.83 : x.guest ? (x.video ? 1.9 : 1.8) : x.gedit ? 1.85 : x.audio ? 2.2 : x.chat ? 2.3 : x.act ? 2.35 : /retouches?\s*ia|\bia\b/i.test(x.name) ? 2.5 : x.raw ? 3 : x.video ? 2 : /n(oir)?\s*&?\s*b/i.test(x.name) ? 1 : 0;
@@ -1671,6 +1676,7 @@ window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, 
     if(!O.Notifications.isPushSupported()) throw new Error("ce navigateur ne gère pas les notifications"); await O.Notifications.requestPermission(); if(!O.Notifications.permission) throw new Error("notifications refusées dans les réglages du téléphone");
     await O.User.PushSubscription.optIn(); await O.User.addTags({ tir: k }); },
   /* 💌 courrier.js : onglets tels que les clients les voient, date de fin, chat clôturé */
+  cubAjoute: ids => cubAjoute(ids), cubManque: ids => { const o = sets.find(x => x.pbo), S = new Set(ids); return o ? o.photos.filter(p => S.has(p.id)).map(p => p.id) : []; },   /* 📦 prises du cube encore dans « Photobooth (originaux) » */
   onglets: () => sets.concat(HIDDEN_SETS).filter(x => !x.cube), valid: () => VALID, chatOff: () => CH.off,
   curSetName: () => sets[cur] ? sets[cur].name : "",
   rawFor: p => { const rs = sets.find(x => x.raw); if(!rs) return null; const b = p.name.replace(/\.[^.]+$/, "").replace(/ \(\d+\)$/, "").toLowerCase(); return rs.photos.find(r => r.name.replace(/\.[^.]+$/, "").toLowerCase() === b) || RAWREJ.get(b) || null; } };
@@ -2534,7 +2540,7 @@ function boInit(){
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
     catch(e){ i.checked = !v; BO.settings[k] = !v; $("boCfgSt").textContent = "Enregistrement impossible (" + boErr(e) + ")."; } }));
   $("boCou").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./courrier.js?v=1"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Le courrier n'a pas pu s'ouvrir."); } });
-  $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=9"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
+  $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=10"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe client enregistré : " + np; $("boNew").value = ""; }
@@ -2644,6 +2650,7 @@ async function start(){
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     /* 🗂 options de chaque onglet (description du dossier) : recherche de visages, écran en direct */
     sets.forEach(x => { const f = folders.find(q => q.id === x.id); x.dir = f ? f.name : ""; x.desc = f ? f.description || "" : ""; Object.assign(x, tabOpt(x.dir, x.desc)); });
+    { const d = items.find(f => f.name === "_cubes" && f.mimeType === "application/vnd.google-apps.folder"); if(d && sets.some(x => x.pbo)) try{ (await list(d.id)).forEach(f => { const m = /^cube-[omp]-\d+-([\w-]{10,80}?)(?:-(?:-?\d+_){7}-?\d+)?\.jpg$/.exec(f.name); if(m) CUBN.add(m[1]); }); }catch(e){ console.warn("cubes", e); } }
     cubRange();
     sets.sort((a,b) => rank(a) - rank(b));
     { const bp = await bestP; if(bp && bp.favs.length){ BO.pub = bp; if(!BO.role){ BO.favs = new Set(bp.favs); BO.bw = new Set(bp.bw); BO.bestId = bp.id; } } }

@@ -60,6 +60,7 @@ export async function ouvrir(){
   garde(LSV(), memo); if(!m.isConnected) return;
   const C = L.map(p => VU.get(p.id)).filter(Boolean).sort((a, b) => b.sur - a.sur || a.p.name.localeCompare(b.p.name, "fr", { numeric: true })), illis = rate ? ` ${rate} photo${s_(rate)} n'${rate > 1 ? "ont" : "a"} pas pu être lue${s_(rate)} : rouvre cet écran pour réessayer.` : "";
   const K = document.createElement("div"); K.style.cssText = "display:grid;gap:10px"; Z.before(K); accueilCube();
+  rangeOrig(C);
   if(!C.length){ st(`Aucune photo prise dans le cube n'a été trouvée parmi ${L.length} photo${s_(L.length)}. Montre-moi ton cube : touche « 📐 Montrer mon cube ».` + illis); return; }
   const doute = C.filter(c => !c.sur).length;
   st(`${C.length} photo${s_(C.length)} trouvée${s_(C.length)}.${doute ? ` ${doute} à confirmer (décochée${s_(doute)}).` : ""} Touche une photo pour l'enlever ou la remettre.` + illis);
@@ -134,6 +135,11 @@ export async function ouvrir(){
   Z.querySelector("[data-er]").onclick = () => { if(occupe) return; range2(GR[cur], null); apercu(); };
   let tm; Z.querySelectorAll("[data-o]").forEach(x => x.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(apercu, x.tagName === "SELECT" ? 0 : 350); })); va(-1);
 
+  /* prises du cube restées dans « Photobooth (originaux) » (prises avant la reconnaissance, ou gardées avec le cadre) : notées dans « _cubes », la galerie les montre dans « Cube originaux » (Alexis seul) ; les fichiers ne bougent pas */
+  async function rangeOrig(C){ if(!A.cubManque || A.BO.role !== "admin") return; const ids = A.cubManque(C.filter(c => c.sur).map(c => c.p.id)), P = new Map(C.map(c => [c.p.id, c])), t = Date.now(), ok = [];
+    try{ for(let i = 0; i < ids.length; i += 10){ const l = ids.slice(i, i + 10), j = await A.boCall({ action: "putfiles", pw: A.BO.pw, folderName: P0.DOS, items: l.map(id => ({ name: `cube-o-${t}-${id}.jpg`, data: petite(P.get(id).brut) })) }); if(!j.ok) throw new Error(j.error || "refus"); ok.push(...l); } }catch(e){ console.warn("Cube originaux", e); }
+    if(ok.length) A.cubAjoute(ok); }
+  function petite(t){ const c = document.createElement("canvas"); c.width = c.height = 60; c.getContext("2d").drawImage(vignette(t), 0, 0, 60, 60); return c.toDataURL("image/jpeg", .6).split(",")[1]; }
   /* petite image + coins dans son nom : lue par le mur en direct et par mes autres appareils */
   async function note(type, id, q, brut){ const n = P0.nom(type, id, q), t = +n.split("-")[2], data = vignette(brut).toDataURL("image/jpeg", .7).split(",")[1], j = await A.boCall({ action: "putfiles", pw: A.BO.pw, folderName: P0.DOS, items: [{ name: n, data }] }); if(!j.ok) throw new Error(j.error || "refus"); REG.q.set(id, q); if(type === "m") REG.mod = { type, t, id, q }; }
   function accueilCube(){ K.innerHTML = `<div class="row" style="justify-content:flex-start"><button type="button" class="btn" data-mc>📐 ${REG.mod ? "Ajouter une photo ou changer de cube" : "Montrer mon cube"}</button></div>`; K.querySelector("[data-mc]").onclick = () => { if(!occupe) choisir(); }; }

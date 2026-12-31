@@ -1550,7 +1550,7 @@ function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.
     const who = a.bin ? binWho() : pbWho();   // 🖨 le montage part tout de suite (écran + impression) ; les prises brutes suivent, dans un 2e envoi
     try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "", orig: a.cube ? "cube" : "" } });   // 📦 « cube » : la galerie range la photo dans « Cube originaux » (Alexis seul)
     outRun();
-      await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le, defi: a.defi ? { id: a.defi.id, t: a.defi.t } : null, ias: (a.ias || []).map(v => ({ t: v.nom, m: (v.img.src.match(/^data:([^;]+)/) || [])[1] || "image/jpeg", d: v.img.src.split(",")[1] })) } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
+      await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le, cube: a.cube || 0, defi: a.defi ? { id: a.defi.id, t: a.defi.t } : null, ias: (a.ias || []).map(v => ({ t: v.nom, m: (v.img.src.match(/^data:([^;]+)/) || [])[1] || "image/jpeg", d: v.img.src.split(",")[1] })) } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
 addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul
    dès que la connexion revient, ou à la prochaine ouverture de la page (même le lendemain). Repli en mémoire si IndexedDB est indisponible. */
@@ -1581,7 +1581,7 @@ async function outPas(it){
     if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", ...(x.bin ? { binome: x.binN || "" } : { pb: 1, orig: x.orig || "" }), imp: x.imp || 0, data: x.c });
       if(j && j.tirage) pbReste(j.tirage.rest); if(it.album === album && Date.now() - le < 600000) pbTire(j, x.imp); if(j && j.id && x.tk){ PBID[x.tk] = j.id; if(!x.bin) PBPLUS.ticket(call, esc, j.id, x.le); } x.fait = 1; x.c = ""; }
     else if(x.shots.length){ const j = await outPost(it, x.defi && !x.prem ? { action: "guestput", who: x.who, name: "defi-" + le + ".jpg", mime: "image/jpeg", defi: x.defi.id, defiT: x.defi.t, data: x.shots[0] }   // 🎯 la pose du défi rejoint « Les défis relevés » (votes ♥) au lieu des originaux
-        : { action: "guestput", who: x.who, name: "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, mont: x.prem ? 0 : 1, data: x.shots[0] });
+        : { action: "guestput", who: x.who, name: (x.cube ? "cube-" : "") + "booth-" + (le - x.shots.length) + ".jpg", mime: "image/jpeg", pbsrc: 1, mont: x.prem ? 0 : 1, data: x.shots[0] });
       if(j === null) x.shots = []; else { x.prem = 1; x.shots.shift(); } }
     else if((x.ias || []).length){ const y = x.ias[0], j = await outPost(it, { action: "guestput", who: x.who, name: "ia-" + le + "-" + x.ias.length + (/png/.test(y.m) ? ".png" : ".jpg"), mime: y.m, pbsrc: 1, mont: 1, pbia: 1, iaT: y.t, data: y.d });   // ✨ onglet « Photobooth IA »
       if(j === null) x.ias = []; else x.ias.shift(); }
