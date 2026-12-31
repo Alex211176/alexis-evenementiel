@@ -151,6 +151,8 @@ export function parBords(src, L){
   const croise = ([a, b], [c, d]) => { const x = b[0] - a[0], y = b[1] - a[1], z = d[0] - c[0], w = d[1] - c[1], k = x * w - y * z, t = ((c[0] - a[0]) * w - (c[1] - a[1]) * z) / k; return [(a[0] + x * t) / W, (a[1] + y * t) / H]; };
   return { q: [croise(D2[3], D2[0]), croise(D2[0], D2[1]), croise(D2[1], D2[2]), croise(D2[2], D2[3])], note: +(ok.reduce((a, b) => a + b.n, 0) / ok.length).toFixed(2), bords: B.map(b => +b.n.toFixed(2)), sur: true };
 }
+/* cube fixe (atelier) : quand ses quatre bords sont francs près des places déjà vues, ils valent mieux que le repérage par la couleur, parfois trop serré (équerres alors mal placées) */
+export function affine(src, pl, r){ if(pl.L.length < 3) return r; const y = parBords(src, pl.L); return y && Math.min(...y.bords) >= .85 && y.q.every((z, k) => Math.abs(z[0] - r.q[k][0]) < .08 && Math.abs(z[1] - r.q[k][1]) < .08) ? y : r; }
 /* places du cube déjà vues de façon certaine pendant cet événement, gardées sur l'appareil ; n : change à chaque nouvelle place */
 export function places(album){ const K = "cubq:" + album; let L = []; try{ L = JSON.parse(localStorage.getItem(K) || "[]"); if(!Array.isArray(L)) L = []; }catch(e){}
   return { L, n: 0, ajoute(q, r){ if(L.some(x => Math.abs(x.r / r - 1) < .02 && x.q.every((z, k) => Math.hypot(z[0] - q[k][0], (z[1] - q[k][1]) / r) < .012))) return; L.push({ q: q.map(z => z.map(v => +v.toFixed(5))), r }); if(L.length > 12) L.shift(); this.n++; try{ localStorage.setItem(K, JSON.stringify(L)); }catch(e){} } }; }
