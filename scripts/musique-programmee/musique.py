@@ -345,7 +345,7 @@ class Reglages:
         t = "\n".join(f"   • {x['fete']} · {x['moment']} : " + (f"⚠️ il manque {x['manque']}" if x["manque"] else
             f"{x['titre']}\n     départ {hms(depart(x))}, {mmss(x['r'])} du morceau à {hms(x['T'])}, avec {'VirtualDJ' if x['avec'] == 'vdj' else 'le Mac'}" + (f"\n     l'autre platine baisse à {hms(relais(x))}, {mmss(x['s'])} du morceau" if x["avec"] == "vdj" and relais(x) > depart(x) else "")
             + ("\n     à heure fixe : le retard n'y change rien" if x.get("fixe") else "\n     se décale avec le retard déclaré") + ("\n     suit la révélation photos" if x.get("rv") else "")
-            + ("\n     AutoMix IA : pas de 5★ avant le départ" if x.get("max4") else "") + {"vdj": "\n     puis AutoMix IA continue avec VirtualDJ", "integre": "\n     puis Bingo Disco reprend"}.get(x.get("apres"), "")) for x in L) or "   aucun moment programmé pour aujourd'hui"
+            + ("\n     AutoMix IA : pas de 5★ avant le départ" if x.get("max4") else "") + {"vdj": "\n     puis AutoMix IA continue avec VirtualDJ", "integre": "\n     puis Bingo Disco reprend"}.get(x.get("apres"), "")) for x in L) or ("   la répétition est lancée, plus rien à venir" if REPET else "   aucun moment programmé pour aujourd'hui")
         if t != self.vus:
             self.vus = t; dit("Musiques programmées :\n" + t)
 
@@ -750,6 +750,10 @@ class Relais:
             return
         self.note(); Relais.actif = self.cle; EN_COURS[self.cle] = self; EN_RELAIS[self.cle] = t = threading.Thread(target=self.fil, daemon=True); t.start()
 
+    def ensuite(self):
+        """Pour la régie : ce qui vient après le morceau, pour qu'Alexis n'ait rien à activer."""
+        return " · ensuite " + ("l'Automix repart tout seul" if self.j.get("ia") or (self.x.get("automix") and self.j["suite"] == "vdj") else "Bingo Disco reprend") if self.j.get("bingo") == "pause" or self.j.get("ia") or self.x.get("automix") else ""
+
     def choix(self):
         """La suite suit le bouton « Bingo Disco / VirtualDJ » d'AutoMix IA, touché par Alexis : sur VirtualDJ, la musique y reste."""
         if self.j["suite"] != "integre" or self.mac or self.j.get("choix") or self.j.get("bingo"):
@@ -961,6 +965,9 @@ class Bascule:
     def __init__(self, c, R):
         self.R, self.b, self.v = R, Bingo(), VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")); self.source, self.vers, self.stop, self.x = None, "", False, {}
 
+    def ensuite(self):
+        return ""
+
     def vdj_joue(self):
         return [k for k in (1, 2) if self.v.joue(k)]
 
@@ -1060,6 +1067,8 @@ class Bascule:
             self.source = src; return
         if self.source is None:
             self.source = src
+            if src == "virtualdj" and not self.vdj_joue():   # déjà choisi avant l'ouverture, mais c'est Bingo Disco qui joue : le bouton fait foi
+                self.clic(src)
         if src != self.source:
             if self.vers:
                 self.abandon("bascule annulée")
@@ -1374,7 +1383,7 @@ class Lien:
             return None
         s = self.R.S[a]; L = [self.effectif(x) for x in s["L"] if not x["manque"]]
         D = [{"cle": x["cle"], "nom": x["moment"][:200] or "Moment", "titre": x["titre"][:300], "a": round(depart(x), 1), "fixe": bool(x["fixe"])} for x in L if x["T"] is not None and depart(x) > heure() - 5]
-        j = next((r.x for r in sorted(list(EN_COURS.values()), key=lambda r: isinstance(r, Bascule))), None); r = s["reel"]
+        j = next((dict(r.x, titre=r.x["titre"] + r.ensuite()) for r in sorted(list(EN_COURS.values()), key=lambda r: isinstance(r, Bascule))), None); r = s["reel"]
         return {"soiree": a, "jour": s["jour"], "fete": s["fete"][:200], "phases": s["phases"], "departs": D,
                 "extraits": [{"cle": x["cle"], "nom": x["moment"][:200] or "Extrait", "titre": x["titre"][:300]} for x in s["extraits"]],
                 "en_jeu": j and {"cle": j["cle"], "nom": (j["moment"] or "Morceau")[:200], "titre": j["titre"][:300]}, "reel": {**r, "annule": [f"{a}|{i}" for i in r["annule"]]}}
