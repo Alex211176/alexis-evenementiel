@@ -120,7 +120,7 @@ body.ecran{background:#111312;color:#ecebe8;height:100svh;overflow:hidden}
 <body>
 <main id="m"><p class="brand">Alexis Événementiel 81</p><h1 id="ti">Vos photos</h1><p class="date" id="da"></p><p class="lead" id="ld">Chargement…</p></main>
 <script src="defis-nb.js?v=1"></script>
-<script src="defis-booth.js?v=1"></script>
+<script src="defis-booth.js?v=2"></script>
 <script src="photobooth-plus.js?v=3"></script>
 <script src="qr-perso.js?v=2"></script>
 <script>
@@ -1173,12 +1173,19 @@ function pbMode(id){
     /* 📱 paysage : la case rejoint la colonne des boutons (jamais sur le cadre) ; sa place reste réservée pendant le décompte, rien ne bouge */
     #pbm .bar .en{position:static;margin:0;transform:none;order:1;width:100%;box-sizing:border-box;min-height:38px;padding:0 4px;gap:6px;justify-content:center;font-size:14px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25)}
     #pbm .bar .en input{width:18px;height:18px;flex:none} #pbm .bar .en .lg{display:none} #pbm .bar .en .ct{display:inline} #pbm .bar .en[hidden]{display:flex;visibility:hidden}
-    /* téléphone en paysage (peu de hauteur, surtout dans Safari) : colonne resserrée, ⇄ et Quitter sur la même ligne, tout reste visible sans défiler */
+    /* téléphone en paysage : gros boutons sur deux colonnes (icône au-dessus du mot), 📸 au milieu ; la hauteur suit l'écran, tout reste visible sans défiler, même dans Safari avec les onglets */
     @media (orientation:landscape) and (max-height:430px){
-      #pbm .bar{display:grid;grid-template-columns:34px 1fr;gap:4px;align-content:center;align-content:safe center;justify-items:center}
-      #pbm .bar>*{grid-column:1/-1} #pbm .bar .b,#pbm .bar .en{min-height:clamp(29px,9.5vh,38px);padding:0 4px}
-      #pbm .bar #pbCt{grid-column:1} #pbm .bar .b[data-q]{grid-column:2;font-size:13px;padding:0 2px;white-space:nowrap} #pbm.verrou .bar #pbCt{grid-column:1/-1}
-      #pbm .bar .go{width:clamp(54px,18vh,72px);height:clamp(54px,18vh,72px);font-size:24px;border-width:4px;margin:2px 0} #pbm .bar .dn{padding:2px} #pbm .bar .dn img{height:30px}
+      #pbm .bar{display:grid;grid-template-columns:1fr 1fr;gap:clamp(4px,1.8vh,8px);width:158px;align-content:center;align-content:safe center;justify-items:center}
+      #pbm .bar .b,#pbm .bar .en{width:100%;min-height:0;height:clamp(43px,16.4vh,68px);padding:0 2px;border-radius:16px;font-size:clamp(14px,4vh,16px);line-height:1.2}
+      #pbm .bar :is(#pbBk,#pbSw,#pbRec,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
+      #pbm .bar .go{grid-column:1/-1;order:0;width:clamp(60px,22vh,90px);height:clamp(60px,22vh,90px);font-size:clamp(26px,9vh,36px);margin:clamp(2px,1vh,4px) 0}
+      #pbm .bar #pbBk{order:-4} #pbm .bar #pbSw{order:-3} #pbm .bar #pbRec{order:-2} #pbm .bar #pbDf{order:-1}
+      #pbm .bar .en{order:1;flex-direction:column;gap:2px;font-size:14px;line-height:1.1} #pbm .bar .en input{width:20px;height:20px} #pbm .bar .dn{order:2;padding:3px} #pbm .bar .dn img{height:100%;max-height:clamp(35px,13vh,58px)} #pbm .bar #pbCt{order:3;font-size:22px} #pbm .bar .b[data-q]{order:4}
+    }
+    /* téléphone droit : boutons plus hauts et plus larges, sur toute la largeur */
+    @media (orientation:portrait) and (max-width:500px){
+      #pbm .bar{gap:10px;width:100%} #pbm .bar .b{flex:1 1 98px;max-width:48%;min-height:62px;font-size:18px;padding:4px 6px;border-radius:20px}
+      #pbm .bar .go{width:98px;height:98px;font-size:42px}
     }
     #pbm .vu{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(17,17,17,.94)}
     #pbm .vu canvas{flex:0 1 auto;min-height:0;max-width:100%;border-radius:10px;object-fit:contain} #pbm .vu p{margin:0;font-size:18px;text-align:center} #pbm .vu div{display:flex;gap:12px;flex:none}

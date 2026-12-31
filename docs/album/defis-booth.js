@@ -19,7 +19,7 @@ window.PBDEFI = (() => {
     @media (orientation:portrait){#pbm .dfp{flex-direction:column} #pbm .dfi{width:100%}}
     @media (orientation:landscape){#pbm .dft{width:min(46%,430px)} #pbm #pbDf{order:-3}}
     @media (orientation:landscape) and (max-height:430px){#pbm .dft{gap:6px} #pbm .dft h2{font-size:20px} #pbm .dft p{font-size:15px} #pbm .dfn .b{min-height:40px;width:44px} #pbm .dfb .b{min-height:40px;padding:4px 14px;font-size:15px} #pbm .dfb .ok{min-height:44px;font-size:17px}
-      #pbm .bar #pbDf{grid-column:1;padding:0;overflow:hidden} #pbm #pbDf span{display:none} #pbm .bar #pbBk{grid-column:2;padding:0 2px;font-size:12px;white-space:nowrap}}
+    }
   </style>`); };
   const img = (id, w) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w${w}`;
   /* les défis de l'événement que le photobooth peut proposer (nombre connu, faisables debout devant un écran) */
