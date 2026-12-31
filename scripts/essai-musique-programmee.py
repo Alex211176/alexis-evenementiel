@@ -7,7 +7,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus", "repet", "choix", "bascule")
+PARTIES = ("calage", "calage2", "relais", "relais2", "secours", "secours2", "plafond", "soiree", "main", "extrait", "attente", "refus", "repet", "choix", "bascule", "auto")
 if len(sys.argv) < 2:   # chaque partie a son dossier et ses faux serveurs : elles tournent ensemble
     P = [(n, subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)) for n in PARTIES]; faux = 0
     for n, p in P:
@@ -45,6 +45,11 @@ class Faux:
             v = s.split(" ")
             if v[0] == "crossfader" and len(v) > 1: self.xf = float(v[1][:-1]) / 100
             elif v[0] == "smart_play": self.smart = v[1] == "on" if len(v) > 1 else self.smart; return "on" if self.smart else "off"
+            elif v[0] == "automix_add_next": self.suivant = s.split('"')[1]; return "off" if self.sourd else "true"
+            elif v[0] == "automix_skip":
+                if getattr(self, "suivant", "") and not self.sourd:
+                    a = next(k for k in (1, 2) if self.D[k]["t"]); self.D[3 - a].update(f=self.suivant, pos=2.0, t=time.time(), pitch=1.0); self.suivant = ""
+                    threading.Timer(1.5, lambda: self.D[a].update(pos=self.pos(self.D[a]), t=None)).start()
             elif v[0] == "file_count": return str(self.liste)
             elif v[0] == "automix":
                 self.auto = (v[1] == "on" and not self.sourd) if len(v) > 1 else self.auto
@@ -364,6 +369,16 @@ if PARTIE == "bascule":
     b = FauxBingo(); BG = b; B2 = M.Bingo(); B2.regler_volume(64); B2.taire(); time.sleep(1); b.joue, b.titre = True, "B"; ok(attends(lambda: not b.joue, 4), "pause tombée pendant un enchaînement de Bingo Disco : le titre entrant est aussi mis en pause")
     b.titre = "C"; B2.taire(); B2.bascule(True); b.titre = "D"; time.sleep(2); ok(b.joue, "reprise demandée juste après : elle n'est jamais annulée")
     b = FauxBingo(); b.source = "virtualdj"; f = Faux(joue=()); f.demarre = "/suivant.mp3"; BG, F = b, f; B2 = M.Bascule(C, R); B.pas = lambda: None; M.EN_COURS.clear(); B2.pas(); ok("bascule" in M.EN_COURS and b.joue, "VirtualDJ déjà choisi à l'ouverture, Bingo Disco joue : passage prévu à la fin du titre")
+if PARTIE == "auto":
+    m_ = lambda **k: M.programmes("A", ev(moment(**dict({"lien": "gateau", "h": "23:00", "pg": {"on": True}}, **k))))
+    d = ev(moment(lien="", h="23:00", pg={"on": True})); d["jeux"]["musique"]["moments"][0]["t"][1]["d"] = 54; g = M.programmes("A", d)[0]; ok(g["auto"] and not g["manque"] and M.hms(M.depart(g)) == "23:00:00" and g["d"] == 54 and g["apres"] == "integre", "moment mobile : enchaîné par l'Automix, à l'heure, depuis 0:54, aucun instant demandé")
+    ok([M.programmes("A", ev(moment(**k)))[0]["auto"] for k in ({}, {"pg": {"on": True, "r": 5, "mode": "auto"}}, {"lien": "", "h": "22:00", "pg": {"on": True, "r": 5}}, {"lien": "", "h": "22:00", "pg": {"on": True, "r": 5, "mode": "pile"}})] == [False, True, False, False], "nouvelle année et instants déjà réglés : pile à l'heure")
+    b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; BG, F = b, f; X = mo("g", 5, d=54.0, r=54.0, auto=True); t = X["T"]; M.executer(C, X); k = parti(f)
+    ok(k == 2 and abs(f.pos(f.D[2]) - 54 - (M.heure() - t)) < 1 and f.auto and not any("automix off" in z or "load" in z for z in f.log), "l'Automix le mélange lui-même, à 0:54, sans être arrêté"); time.sleep(2.5); R, S_ = lien_de(); ok(not f.D[1]["t"] and "l'Automix continue" in S_.paquet()["en_jeu"]["titre"], "affiché dans la régie")
+    f.suivant = "/apres.mp3"; next(iter(M.EN_COURS.values())).stop = True; ok(attends(lambda: f.D[1]["f"] == "/apres.mp3" and f.D[1]["t"]) and attends(lambda: not M.EN_COURS), "■ : l'Automix passe au suivant")
+    f = Faux(joue=(1,)); f.auto = False; BG, F = b, f; X = mo("h", 4, d=20.0, r=20.0, auto=True); M.executer(C, X); k = parti(f); ok(k == 2 and f.pos(f.D[2]) > 20 and not f.D[1]["t"], "Automix éteint : platine libre, au point de départ"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
+    f = Faux(joue=(1,)); f.auto = f.sourd = True; BG, F = b, f; X = mo("i", 4, auto=True); M.executer(C, X); ok(parti(f) == 2, "liste AutoMix refusée : platine libre"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
+    b = FauxBingo(); f = Faux(joue=()); BG, F = b, f; OSA.write_text(OSA.read_text().replace("sleep 1", "sleep 9")); p = M.executer(C, mo("j", 4, auto=True)); ok(p and not f.log and attends(lambda: not b.joue) and fini() and b.joue, "« Bingo Disco » choisi : il se tait, puis reprend")
 if PARTIE == "choix":
     b = FauxBingo(joue=False); b.source = "virtualdj"; f = Faux(joue=(1,)); f.auto = True; va(f, 1, 100); BG, F = b, f; X = mo("a", 7, True); M.executer(C, X); ok(f.log.index("automix off") < next(i for i, z in enumerate(f.log) if "load" in z) and parti(f) == 2, "AutoMix en route : arrêté avant le chargement, morceau parti sur la platine libre"); [setattr(r, "stop", True) for r in M.EN_COURS.values()]; fini()
     f = Faux(joue=(1,)); f.auto = True; va(f, 1, 4); f.D[2]["f"] = "/suivant.mp3"; BG, F = b, f
