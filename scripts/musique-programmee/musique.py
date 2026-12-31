@@ -385,6 +385,13 @@ class Interdit(Refus):
     """Mot de passe refusé : inutile d'insister."""
 
 
+class UnSeulEnvoi(http.client.HTTPConnection):
+    """En-têtes et question dans le même envoi. En deux envois, VirtualDJ répond parfois avant d'avoir reçu la question :
+    erreur 400 (mesuré le 31/12 : 44 refus sur 200 en deux envois, aucun sur 400 en un seul)."""
+    def _send_output(self, message_body=None, encode_chunked=False):
+        self._buffer.extend((b"", b"")); m = b"\r\n".join(self._buffer); del self._buffer[:]; self.send(m + (message_body or b""))
+
+
 VERROU_VDJ = threading.Lock()   # VirtualDJ refuse deux questions en même temps : ce programme n'en pose qu'une à la fois
 
 
@@ -409,7 +416,7 @@ class VDJ:
         t = {"Content-Type": "text/plain; charset=utf-8"}
         if self.mdp:
             t["Authorization"] = "Bearer " + self.mdp
-        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=1.5)
+        con = UnSeulEnvoi("127.0.0.1", self.port, timeout=1.5)
         try:
             con.request("POST", route, script.encode("utf-8"), t); r = con.getresponse(); txt = r.read(4000).decode("utf-8", "replace").strip()
         except ConnectionRefusedError:   # fermé : réponse immédiate, sans insister
