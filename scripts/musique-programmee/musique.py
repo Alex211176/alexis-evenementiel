@@ -1525,8 +1525,8 @@ class DansBingo:
                     self.avant = self.liste()
                 try:
                     self.titre = self.b._json("/api/biblio/play_next", {"path": self.f, "ici": True}).get("title") or ""; vu = heure()
-                except Refus as e:
-                    if "ondu en cours" not in str(e):
+                except Refus as r:
+                    if "ondu en cours" not in str(r):
                         raise
             patienter(heure() + .3, encore)
         dit(f"« {x['titre']} » est le titre suivant dans Bingo Disco")
@@ -2119,7 +2119,7 @@ def repetition(c, R):
     finally:
         if REPETITION.exists():
             remettre(c)
-    print("\n✓ Répétition terminée. Ce soir, ouvre « Musique programmée » : le vrai minuit n'a pas bougé.")
+    print("\n✓ Répétition terminée, le vrai minuit n'a pas bougé. Le programme continue pour la soirée : rien à fermer ni à rouvrir.\n")
 
 
 def principal():
@@ -2163,8 +2163,8 @@ def principal():
         try:
             repetition(c, R)
         except KeyboardInterrupt:
-            print("\nArrêté.")
-        sys.exit(0)
+            print("\nArrêté."); sys.exit(0)
+        sys.stdout.flush(); os.execv(sys.executable, [sys.executable, str(Path(__file__).resolve())])   # même fenêtre, programme de la soirée
     while True:
         try:
             boucle(c, R)
