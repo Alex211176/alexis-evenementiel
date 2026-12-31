@@ -184,6 +184,7 @@ if PARTIE == "refus":
     stop_, v = threading.Event(), M.VDJ(P, "secret"); rates = []
     def curieux():
         while not stop_.is_set():
+            time.sleep(.02)   # déjà bien plus que le vrai programme ; sans pause, elles accaparent le verrou
             try: v.lis("deck 1 play")
             except M.Refus as e: rates.append(e)
     L = [threading.Thread(target=curieux, daemon=True) for _ in range(3)]; [t.start() for t in L]; N[:] = [0, 0]
