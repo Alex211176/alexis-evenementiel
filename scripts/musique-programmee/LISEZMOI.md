@@ -33,3 +33,15 @@ Dans l'espace, « AutoMix IA après le départ » :
 **Garder les 5★ pour après** : écartés d'AutoMix IA jusqu'au départ, puis rendus. Si tu les remets à la main avant, ils restent.
 
 Bingo Disco doit être ouvert et AutoMix IA allumé : la fenêtre le vérifie à l'ouverture, puis 15 minutes avant le départ.
+
+## La soirée prévue : phases, retard, « TU AS LA MAIN »
+
+- **À heure fixe** (case cochée, ou « Nouvelle année » et « Révélation photos ») : le moment ne bouge jamais. Bingo Disco se tait à son départ, puis reprend à la fin du morceau.
+- **Les autres moments** se décalent avec le retard déclaré. Si un moment à heure fixe joue, ils attendent sa fin (15 min au plus).
+- **Révélation photos** : avec « suivre la révélation », la musique part à l'heure de la télécommande, même décalée ou lancée au bouton. En pause, elle attend. Une répétition l'après-midi n'empêche pas le vrai départ (30 min d'écart au moins).
+- **Phases** (accueil, repas, dessert, danse, fin) : lues dans la fiche et transmises à AutoMix IA. Un dessert sans heure ne commence que quand tu le déclares.
+- **Dans la régie de Bingo Disco**, en haut d'AutoMix IA : le gros bouton 🟢 AUTOMATIQUE / 🟠 TU AS LA MAIN, le prochain départ avec Annuler, « +15 min », les extraits ▶ et ■. Annuler ou reprendre la main agit jusqu'à 2 à 3 secondes avant le départ.
+- 🟠 TU AS LA MAIN : AutoMix IA suit tes réglages, les moments mobiles ne partent plus, ceux à heure fixe partent encore et peuvent être annulés.
+- La fiche est relue toutes les 12 secondes le jour de la fête. Ce programme n'écrit jamais dans la fiche.
+- Bingo Disco fermé, ou version sans ces fonctions : la fiche seule est suivie, les départs ont lieu quand même.
+- Le passage d'AutoMix IA à VirtualDJ reste manuel (l'option « source » d'un moment sans musique n'est pas suivie).
