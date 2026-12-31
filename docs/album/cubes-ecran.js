@@ -3,7 +3,7 @@
    Photobooth : l'écran reçoit le montage avec cadre ; la prise d'origine, entière et sans cadre, est lue ici dans « Photobooth (originaux) ».
    Elle ne passe que si son montage est à l'écran : une photo masquée ou en attente de validation n'entre donc jamais dans le mur.
    Exception : une prise rangée dans « Cube originaux » dont le montage a été supprimé reste sur le mur, sauf si elle est masquée (📺). */
-import * as M from "./cubes-moteur.js?v=11";
+import * as M from "./cubes-moteur.js?v=12";
 import { efface } from "./cubes-equerres.js?v=3";
 import * as P0 from "./cubes-reglage.js?v=2";
 const S = 420;
@@ -17,7 +17,7 @@ export function grille(n, W, H, q = 0){
   return b || { c: 5, r: 3, t: 1 }; }
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
   const VU = new Map(), T = [], PB = { orig: [], mont: new Map(), t: 0 }; let debut = true, actif = false, occupe = false, visible = false, sig = "", videC = null, file = [];
-  const LS = "cubes11:" + o.album;   /* 10 = version du repérage : ce qu'une ancienne version n'avait pas reconnu est relu */ let memo = {}, REG = { mod: null, q: new Map(), o: new Set() }, MOD = null, cle = "", tReg = 0; const relit = () => { try{ memo = JSON.parse(localStorage.getItem(LS + cle) || "{}") || {}; }catch(e){ memo = {}; } }; relit();   // déjà analysées : après un rechargement, le mur revient tout de suite
+  const LS = "cubes12:" + o.album;   /* 10 = version du repérage : ce qu'une ancienne version n'avait pas reconnu est relu */ let memo = {}, REG = { mod: null, q: new Map(), o: new Set() }, MOD = null, cle = "", tReg = 0; const relit = () => { try{ memo = JSON.parse(localStorage.getItem(LS + cle) || "{}") || {}; }catch(e){ memo = {}; } }; relit();   // déjà analysées : après un rechargement, le mur revient tout de suite
   const retient = (id, v) => { memo[id] = v; const k = Object.keys(memo); if(k.length > 1500) k.slice(0, 500).forEach(x => delete memo[x]); try{ localStorage.setItem(LS + cle, JSON.stringify(memo)); }catch(e){} };
   const st = document.createElement("style"); st.textContent = `#cub{position:fixed;inset:2.5vh 2.5vw;z-index:1}#cub[hidden]{display:none}body.bandeau #cub{bottom:7vh}#cub>div{position:absolute;transition:left 1.3s cubic-bezier(.3,.8,.3,1),top 1.3s cubic-bezier(.3,.8,.3,1),width 1.3s cubic-bezier(.3,.8,.3,1),height 1.3s cubic-bezier(.3,.8,.3,1);overflow:hidden}#cub canvas{width:100%;height:100%;display:block}
     #cub .neuf{z-index:4;box-shadow:0 0 0 .5vh #f2dfc0,0 2vh 9vh #000;animation:cubin .7s ease}@keyframes cubin{from{transform:scale(.3);opacity:0}}#cub .brut{background:#0a0908;border:solid #b98452;border-width:min(1.6vw,2.4vh);box-sizing:border-box;box-shadow:inset 0 0 3vh #000}
