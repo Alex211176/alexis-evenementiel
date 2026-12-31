@@ -65,6 +65,8 @@ window.LIENS_MUS = (() => {
     if(Math.abs(j) > 2) return +hh.slice(0, 2) >= 8 ? hh : "J+1 " + hh;   /* l'iPhone propose la date du jour : une date loin de la fête = une heure du jour J */
     return j === 0 && +hh.slice(0, 2) >= 8 ? hh : "J" + (j < 0 ? "" : "+") + j + " " + hh; };
   const dtTxt = v => { const d = DJ(v), n = min(v); if(n == null) return ""; const j = d.j != null ? d.j : n >= 1440 ? 1 : 0; return (j < 0 ? "veille " : j > 0 ? "lendemain " : "") + d.h.replace(":", "h"); };
+  /* « AAAA-MM-JJTHH:MM » (révélation photos) → minutes depuis minuit du jour J, et l'inverse en heure de moment */
+  const duJour = (v, date) => { const m = String(v || "").match(/^(\d{4}-\d\d-\d\d)T(\d\d):(\d\d)/); return m && /^\d{4}-\d\d-\d\d$/.test(date || "") ? Math.round((new Date(m[1] + "T12:00:00Z") - new Date(date + "T12:00:00Z")) / 864e5) * 1440 + +m[2] * 60 + +m[3] : null; };
   const lien = id => T.find(x => x.id === id) || P.find(x => x.id === id);
   const parH = h => T.filter(x => x.h === h);
   const heureDe = (rep, id) => { const t = T.find(x => x.id === id); return t ? min(rep[t.h]) : null; };
@@ -87,6 +89,7 @@ window.LIENS_MUS = (() => {
       J.moments.push({ l: t.l(typ), t: [], lien: t.id, auto: true }); ch = true; });
     P.forEach(p => { const has = J.moments.find(m => m.lien === p.id), oui = p.si(rep, j);
       if(oui && !has && !sans.includes(p.id)){ J.moments.push(Object.assign({ l: p.l, t: [], lien: p.id, auto: true }, p.hd ? { h: p.hd } : {}, p.pg ? { pg: Object.assign({}, p.pg) } : {})); ch = true; }
+      if(p.id === "revel" && oui){ const m = J.moments.find(x => x.lien === "revel"), v = String(((j.jeux || {}).revel || {}).heure || ""), n = duJour(v, (j.fiche || {}).date), k = n == null ? 0 : Math.floor(n / 1440), h = n == null || Math.abs(k) > 2 ? "" : "J" + (k < 0 ? "" : "+") + k + " " + v.slice(11, 16); if(m && h && min(m.h) !== n){ m.h = h; ch = true; } }   /* ✨ le moment suit l'heure de la révélation */
       if(!oui && has && has.auto && !has.t.length && [rep["trad_" + p.id], rep[p.id]].includes("Non")){ J.moments.splice(J.moments.indexOf(has), 1); ch = true; } });
     J.moments.forEach(m => { if(m.h != null && T.some(t => t.id === m.lien)){ delete m.h; ch = true; } });
     /* repas en moments « Repas - Passage à table / Entrée / Plat / Fromage / Dessert » (une fois ; l'ancien « déroulé du repas » devient le commentaire du passage à table) */
@@ -112,5 +115,5 @@ window.LIENS_MUS = (() => {
   const reponses = P.flatMap(p => [p.m, "trad_" + p.id, p.id]).concat(["binomes", "m12", "blind", "bingo", "karaoke"]).filter(Boolean);
   /* groupes de la liste d'invités (pour les photos de groupe) : [[groupe, nombre], …] */
   const groupesPhoto = j => { const L = (((j.jeux || {}).inv || {}).liste) || [], n = {}; L.forEach(x => [x.g].concat(x.gx || []).filter(Boolean).forEach(g => n[g] = (n[g] || 0) + 1)); return Object.entries(n).sort((a, b) => b[1] - a[1]); };
-  return { groupesPhoto, T, P, min, DJ, jour, avecDate, dtHtml, dtVal, dtTxt, lien, parH, cle, trier, lier, present, ajoute, enreg, horaires, reponses };
+  return { duJour, groupesPhoto, T, P, min, DJ, jour, avecDate, dtHtml, dtVal, dtTxt, lien, parH, cle, trier, lier, present, ajoute, enreg, horaires, reponses };
 })();

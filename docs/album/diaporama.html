@@ -93,13 +93,12 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
 #rvm .rvt span{position:absolute;left:0;right:0;bottom:0;padding:3vh 1vw .8vh;font-size:2vh;background:linear-gradient(transparent,rgba(0,0,0,.75));opacity:0;transition:opacity 1s 3s}#rvm.on .rvt span{opacity:1}
 #rvm h1{position:absolute;left:0;right:0;top:50%;margin:0;transform:translateY(-50%);text-align:center;font:400 15vh/1.05 Georgia,serif;text-shadow:0 .6vh 4vh #000,0 0 1.4vh rgba(0,0,0,.9);transition:opacity 1.5s;text-wrap:balance;padding:0 5vw}#rvm.fini h1{opacity:0}
 #rvm canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-/* 🕛 décompte de minuit : chiffres en transparence, les photos continuent de défiler dessous */
-#dcp{position:fixed;inset:0;z-index:40;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;overflow:hidden;transition:opacity 1.5s;background:radial-gradient(closest-side,rgba(0,0,0,.5),rgba(0,0,0,.28) 60%,transparent)}   /* léger voile au centre : lisible aussi sur une photo blanche */
-#dcp small{position:relative;font:400 5vh/1.2 Georgia,serif;letter-spacing:.06em;opacity:.9;text-shadow:0 .3vh 1.6vh rgba(0,0,0,.9),0 0 .6vh rgba(0,0,0,.7)}
-#dcp b{position:relative;font:400 38vh/1 Georgia,serif;font-variant-numeric:tabular-nums lining-nums;opacity:.6;text-shadow:0 .8vh 5vh rgba(0,0,0,.75),0 0 1.2vh rgba(0,0,0,.6);transition:opacity .8s}
-#dcp.minute b{font-size:52vh;opacity:.72}#dcp.dix b{font-size:72vh;opacity:.9}#dcp.dix small{display:none}#dcp.dix b.p{animation:dcp 1s ease-out}@keyframes dcp{from{transform:scale(1.3);opacity:.35}35%{opacity:.95}to{transform:none}}
-#dcp h1{position:relative;margin:0;padding:0 4vw;font:400 19vh/1.05 Georgia,serif;color:#ffe9a8;text-shadow:0 .8vh 5vh #000,0 0 1.6vh rgba(0,0,0,.9);animation:splpop .8s cubic-bezier(.2,.9,.3,1.25);text-wrap:balance}
-#dcp canvas{position:absolute;inset:0;width:100%;height:100%}#dcp.fini{opacity:0}
+/* ✨ compte à rebours long de la révélation : chiffres en transparence, les photos continuent de défiler dessous */
+.dcp{position:fixed;inset:0;z-index:40;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;overflow:hidden;background:radial-gradient(closest-side,rgba(0,0,0,.5),rgba(0,0,0,.28) 60%,transparent)}   /* léger voile au centre : lisible aussi sur une photo blanche */
+.dcp small{position:relative;font:400 5vh/1.2 Georgia,serif;letter-spacing:.06em;opacity:.9;text-shadow:0 .3vh 1.6vh rgba(0,0,0,.9),0 0 .6vh rgba(0,0,0,.7)}
+.dcp b{position:relative;font:400 38vh/1 Georgia,serif;font-variant-numeric:tabular-nums lining-nums;opacity:.6;text-shadow:0 .8vh 5vh rgba(0,0,0,.75),0 0 1.2vh rgba(0,0,0,.6);transition:opacity .8s}
+.dcp.minute b{font-size:52vh;opacity:.72}.dcp.dix b{font-size:72vh;opacity:.9}.dcp.dix small{display:none}.dcp.dix b.p{animation:dcp 1s ease-out}#dcm h1{position:relative;margin:0;padding:0 4vw;font:400 17vh/1.05 Georgia,serif;color:#ffe9a8;text-shadow:0 .8vh 5vh #000,0 0 1.6vh rgba(0,0,0,.9);animation:splpop .8s cubic-bezier(.2,.9,.3,1.25);text-wrap:balance}#dcm canvas{position:absolute;inset:0;width:100%;height:100%}#dcm{transition:opacity 1.5s}#dcm.fini{opacity:0}
+@keyframes dcp{from{transform:scale(1.3);opacity:.35}35%{opacity:.95}to{transform:none}}
 body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
 </style></head>
 <body class="t-nuit m-plein">
@@ -116,7 +115,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
 <div id="ann" hidden></div>
 <div id="clt" hidden></div>
 <div id="spl" hidden></div>
-<div id="dcp" hidden></div>
+<div id="dcp" class="dcp" hidden></div><div id="dcm" class="dcp" hidden></div>
 <div id="rva" hidden></div><div id="rvr" hidden></div><div id="rvm" hidden></div>
 <div id="aide">F : plein écran · ← → : défiler · Espace : pause · S : son des vidéos · C : classement · P : podium · Q : QR code · M : changer de mode · V deux fois : révéler les photos</div>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
@@ -291,7 +290,6 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     else if(c.a === "cl") classement(false, suivant); else if(c.a === "pod") classement(true);
     else if(c.a === "ann") annonce("", c.txt, true); else if(c.a === "off"){ fermer(); finPrio(); }
     else if(c.a === "rev"){ devant(); reveler(c.txt); }
-    else if(c.a === "msg" && c.id === "decompte-essai") dcpEssai = Date.now() + 15000;
     else if(c.a === "msg" && c.id){ const x = TOUT.find(y => y.id === c.id); if(x) prioritaire(x); }
   }
   function fermer(){ $("clt").hidden = true; clearTimeout($("clt")._t); $("ann").hidden = true; }
@@ -435,7 +433,8 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   /* état : toutes les 3 s si l'option est prévue, sinon une fois par minute */
   async function rvLire(){ let ms = 60000;
     try{ const a = Date.now(), r = await call({ action: "rvetat", e: rvE, n: rvPretes().length, tot: RVI.size }), b = Date.now();
-      if(r.ok){ const off = r.rv ? r.rv.now + (b - a) / 2 - b : 0; if(r.rv && (!RVD || Math.abs(off - rvOff) > 400)) rvOff = off;
+      if(r.ok){ const off = r.rv ? r.rv.now + (b - a) / 2 - b : 0; if(Math.abs(off) < 2000) rvOff = 0;   /* ordinateur à l'heure : son horloge est plus précise que le délai du réseau (le zéro doit tomber avec la musique) */
+        else if(r.rv && (!RVD || Math.abs(off - rvOff) > 400)) rvOff = off;
         RVD = r.rv; if(r.ko) rvKo = new Set(r.ko); if(RVD){ ms = 3000; rvCle().catch(() => {}); } rvMemo(); rvTic(); } }
     catch(e){ if(RVD) ms = 3000; }
     if(rvForce) call({ action: "rvcmd", op: "now", e: rvE, t: rvForce }).then(r => { if(r.ok){ RVD = r.rv; rvForce = null; rvMemo(); } }).catch(() => {});
@@ -489,52 +488,59 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     const P = Array.from({ length: 220 }, () => ({ x: Math.random() * w, y: -Math.random() * h, v: h * (.12 + Math.random() * .2), d: (Math.random() - .5) * w * .05, r: Math.random() * 7, vr: (Math.random() - .5) * 8, s: h * (.008 + Math.random() * .012), c: C[Math.floor(Math.random() * C.length)] })); let av = performance.now();
     const f = t => { const dt = Math.min(.05, (t - av) / 1000); av = t; x.clearRect(0, 0, w, h); if(!c.isConnected || t > fin) return; x.globalAlpha = Math.min(1, (fin - t) / 2000);
       P.forEach(p => { p.y += p.v * dt; p.x += p.d * dt; p.r += p.vr * dt; if(p.y > h + 20 && fin - t > 4000) p.y = -20; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2 * Math.abs(Math.cos(p.r * 2)) + 1); x.restore(); }); requestAnimationFrame(f); }; requestAnimationFrame(f); }
-  function rvAller(v){ if(v === rvVue) return; const av = rvVue; rvVue = v; $("rva").hidden = v !== "attente"; $("rvr").hidden = v !== "rebours"; $("rvm").hidden = v !== "mur"; document.body.classList.toggle("rvp", !!v && v !== "diapo");
+  function dcChiffres(el, ms){ const s = Math.max(1, Math.ceil(ms / 1000)), b = el.querySelector("b"), t = s > 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : String(s); el.className = "dcp" + (s <= 10 ? " dix" : s <= 60 ? " minute" : "");
+    if(b && b.textContent !== t){ b.textContent = t; if(s <= 10){ b.classList.remove("p"); void b.offsetWidth; b.classList.add("p"); } } }
+  const rvAn = t => new Date(t).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\D+/g, "-").replace(/^0?1-0?1-00-00$/, "an") === "an";   // révélation à minuit pile, la nuit du 31 décembre
+  function rvAller(v){ if(v === rvVue) return; const av = rvVue; rvVue = v; $("rva").hidden = v !== "attente"; $("rvr").hidden = v !== "rebours"; $("rvm").hidden = v !== "mur"; $("dcp").hidden = v !== "voile"; document.body.classList.toggle("rvp", !!v && v !== "diapo" && v !== "voile");
     if(v === "rebours" || v === "mur"){ fermer(); prioOn = false; devant(); clearTimeout(tmr); $("s").innerHTML = ""; }
     if(v === "attente"){ clearTimeout(tmr); if(!prioOn) $("s").innerHTML = ""; }
     if(v === "rebours"){ $("rvr").innerHTML = rvFond() + `<div class="c"></div><p>✨ ${Math.max(RVD.n || 0, RVI.size)} photos vont se dévoiler</p>`; rvPreparer(); }
+    if(v === "voile") $("dcp").innerHTML = `<small>${rvAn(rvT0()) ? "Nouvelle année dans" : "✨ Vos photos se dévoilent dans"}</small><b></b>`; else $("dcp").innerHTML = "";
     if(v === "mur"){ const mur = rvMur ? Promise.resolve() : rvPreparer(); mur.then(() => {}); setTimeout(() => { if(rvVue === "mur") rvDevoiler(); }, 60); }
     if(v !== "mur" && v !== "rebours"){ rvMur = null; $("rvm").innerHTML = ""; $("rvr").innerHTML = ""; }
     TOUT = rvMeler(TOUT); file = file.filter(x => !x.rvd || v === "diapo"); filtrer();
     if(v === "diapo" && av){ file = TOUT.filter(x => x.rvd).sort((a, b) => String(a.le).localeCompare(String(b.le))).concat(file.filter(x => !x.rvd)); }   // d'abord les photos dévoilées, dans l'ordre de la soirée
-    if((v === "diapo" || !v) && av && !debut){ demarrer(); } else if(av === "diapo" && !v && !debut) demarrer(); }
+    if((v === "diapo" || !v || v === "voile" && av === "attente") && av && !debut){ demarrer(); } else if(av === "diapo" && !v && !debut) demarrer(); }
   /* 🔁 en attendant : le diaporama habituel et l'écran d'attente alternent (durées de la fiche) ; attente seule juste avant l'heure, ou choix d'Alexis à la télécommande */
   let rvBase = 0;   // l'alternance part de l'ouverture de la page, par l'écran d'attente : on voit tout de suite le QR code du jeu
   function rvTour(n, t0){ if(!rvBase) rvBase = n; if(RVD.vue) return RVD.vue === "attente"; const D = RVD.altd || 0, A = RVD.alta || 0; if(!D || (t0 && n >= t0 - (RVD.altf || 0))) return true;
     const c = D + A, k = ((n - rvBase) % c + c) % c, p = (k + D) % c; if(p < D) return false; const vd = rvVue === "" && cur && cur.v && document.querySelector("#s video"); return !(vd && !vd.ended && !vd.paused && p < D + Math.min(A / 2, 45000)); }   // une vidéo commencée se termine
   /* chef d'orchestre : 5 fois par seconde, tout se déduit de l'heure */
   function rvTic(){ if(!RVD){ if(rvVue) rvAller(""); return; } const n = rvNow(), t0 = rvT0(), reb = Math.min(RVD.reb * 1000, 600000); let v;
-    if(t0 && n >= t0) v = n < rvFinMur() ? "mur" : "diapo"; else if(t0 && n >= t0 - reb && !RVD.pause) v = "rebours"; else v = !RVD.oubli && rvTour(n, t0) && !prioOn ? "attente" : "";
+    if(t0 && n >= t0) v = n < rvFinMur() ? "mur" : "diapo"; else if(t0 && n >= t0 - reb && !RVD.pause) v = reb > 60000 ? "voile" : "rebours";   /* plus d'une minute : en transparence sur le diaporama ; sinon plein écran */
+    else v = !RVD.oubli && rvTour(n, t0) && !prioOn ? "attente" : "";
     rvAller(v);
     if(v === "attente") rvAttente();
+    if(v === "voile"){ dcChiffres($("dcp"), t0 - n); if(t0 - n <= 20000 && !rvMur) rvPreparer(); }   // le mur se prépare derrière, avec les dernières photos arrivées
     if(v === "rebours"){ const s = Math.max(1, Math.ceil((t0 - n) / 1000)), c = $("rvr").querySelector(".c"), t = s > 99 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : String(s); if(c && c.textContent !== t){ c.textContent = t; c.classList.remove("p"); void c.offsetWidth; c.classList.add("p"); } }
     if(v === "diapo"){ const manque = rvPretes().some(x => !TOUT.some(y => y.id === x.id)), trop = TOUT.some(x => x.rvd && rvKo.has(x.id)); if(manque || trop){ TOUT = rvMeler(TOUT); filtrer(); if(trop && cur && rvKo.has(cur.id)) suivant(); } }
     if(((t0 && RVD.gal && n > RVD.gal + 2000) || RVD.x) && Date.now() > rvSyncN){ rvSyncN = Date.now() + 6000; call({ action: "rvsync", e: rvE }).then(r => { rvSyncN = Date.now() + (r.ok && r.reste ? 1500 : 60000); }).catch(() => {}); } }
   let rvV = 0; document.addEventListener("keydown", e => { if(e.key.toLowerCase() !== "v" || e.metaKey || e.ctrlKey || !RVD || rvFait()) return; if(Date.now() - rvV < 1500){ rvV = 0; rvForce = Math.round(rvNow() + 10000); RVD.pause = 0; RVD.gal = RVD.gal && RVD.t0 ? rvForce + (RVD.gal - RVD.t0) : rvForce + 300000; rvMemo(); rvTic(); } else rvV = Date.now(); });
   try{ const m = JSON.parse(localStorage.getItem(RVK) || "null"); if(m && m.d){ RVD = m.d; rvOff = m.off || 0; rvForce = m.force || null; rvKo = new Set(m.ko || []); (m.l || []).forEach(x => { RVI.set(x.id, x); vus.add(x.id); }); rvCharger(); } }catch(e){}
   setInterval(rvTic, 200); setInterval(rvListe, 10000); setTimeout(rvListe, 2500); rvLire();
-  /* 🕛 décompte de minuit (réglé dans la télécommande). Le script ne garde que des clés à « false » : la clé dcp_<lettres> porte les minutes (a = 0 … j = 9, donc dcp_f = 5 min, dcp_ba = 10 min).
-     Tout se déduit de l'heure de l'ordinateur (heure de Paris), 10 fois par seconde : rien à lancer à la main, marche sans Internet et après un rechargement. */
-  let dcpEssai = 0, dcpVu = "";
-  const dcpMin = () => { const c = Object.keys(E.src || {}).find(x => /^dcp_[a-j]{1,2}$/.test(x) && E.src[x] === false); return c ? +[...c.slice(4)].map(l => "abcdefghij".indexOf(l)).join("") : 0; };
-  const dcpParis = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
-  function dcpTic(){ const n = Date.now(), o = {}; dcpParis.formatToParts(n).forEach(x => { o[x.type] = +x.value; });
-    const j = (o.hour * 3600 + o.minute * 60 + o.second) * 1000 + n % 1000, m = dcpMin() * 60000, FIN = 30000, JOUR = 86400000;
-    let reste = m && j >= JOUR - m ? JOUR - j : m && j < FIN ? -j : null, an = reste > 0 ? (o.month === 12 && o.day === 31 ? o.year + 1 : 0) : o.month === 1 && o.day === 1 ? o.year : 0, essai = false;
-    if(reste === null && dcpEssai){ if(n < dcpEssai + 12000){ reste = dcpEssai - n; essai = true; an = o.month === 12 ? o.year + 1 : o.year; } else dcpEssai = 0; }
-    const el = $("dcp"); if(reste === null){ if(dcpVu){ dcpVu = ""; el.hidden = true; el.className = ""; el.innerHTML = ""; } return; }
-    if(reste > 0){ const s = Math.ceil(reste / 1000), v = "c" + essai; if(dcpVu !== v){ dcpVu = v; el.innerHTML = `<small>${essai ? "Essai du décompte" : an ? "Nouvelle année dans" : "Minuit dans"}</small><b></b>`; el.hidden = false; }
-      el.className = s <= 10 ? "dix" : s <= 60 ? "minute" : ""; const b = el.querySelector("b"), t = s > 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : String(s);
-      if(b.textContent !== t){ b.textContent = t; if(s <= 10){ b.classList.remove("p"); void b.offsetWidth; b.classList.add("p"); } } return; }
-    if(dcpVu !== "fin"){ dcpVu = "fin"; el.hidden = false; el.className = ""; el.innerHTML = `<canvas></canvas><h1>${an ? "Bonne année " + an + " !" : "Minuit !"}</h1>`; dcpFeux(el.querySelector("canvas")); }
-    el.classList.toggle("fini", reste < (essai ? -10000 : 2000 - FIN)); }
+  /* 📺 décompte d'un moment du déroulé (espace › Déroulé › moment › « Décompte sur l'écran »), sans révélation photos : m.dc = { on, min, msg }.
+     Lu avec le mot de passe d'Alexis déjà enregistré sur cet ordinateur, gardé pour tourner sans Internet ; tout se déduit de l'heure (heure de Paris). */
+  const DCK = "dcm:" + album; let DCM = [], dcVu = ""; try{ DCM = JSON.parse(localStorage.getItem(DCK) || "[]"); }catch(e){}
+  const paris = (jour, mn) => { const [a, m, j] = jour.split("-").map(Number), u = Date.UTC(a, m - 1, j, 0, mn), f = t => { const o = {}; new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(t).forEach(x => { o[x.type] = +x.value; }); return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute); }; return u - (f(u) - u); };
+  async function dcLire(){ let ms = 120000; try{ const pw = localStorage.getItem("bo_admin") || ""; if(pw){
+      if(!window.LIENS_MUS) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "/espace/liens.js?v=21"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+      const r = await call({ action: "espget", pw }), d = r.ok && (r.fiche || {}).date; if(r.ok && r.role === "admin"){ const LM = window.LIENS_MUS;
+        DCM = !d ? [] : (((r.jeux || {}).musique || {}).moments || []).filter(m => m.dc && m.dc.on).map(m => { const T = LM.T.find(x => x.id === m.lien), n = LM.min(T ? (r.rep || {})[T.h] : m.h); return n == null ? null : { t: paris(d, Math.floor(n)), min: Math.max(1, Math.min(60, +m.dc.min || 5)), msg: String(m.dc.msg || "").slice(0, 80), l: m.l }; }).filter(Boolean);
+        localStorage.setItem(DCK, JSON.stringify(DCM)); } } }catch(e){ ms = 20000; } setTimeout(dcLire, ms); }
+  const DCF = 30000;   // le message reste 30 s
+  function dcTic(){ const n = Date.now(), t0 = rvT0(), el = $("dcm"), x = DCM.find(x => n >= x.t - x.min * 60000 && n < x.t + DCF && !(t0 && Math.abs(t0 - x.t) < 120000));   // révélation photos à la même heure : c'est elle qui fait le décompte
+    if(!x || rvOcc() || rvVue === "voile"){ if(dcVu){ dcVu = ""; el.hidden = true; el.className = "dcp"; el.innerHTML = ""; } return; }
+    const r = x.t - n, an = rvAn(x.t);
+    if(r > 0){ if(dcVu !== "c" + x.t){ dcVu = "c" + x.t; el.innerHTML = `<small>${an ? "Nouvelle année" : esc(x.l)} dans</small><b></b>`; el.hidden = false; } dcChiffres(el, r); return; }
+    if(dcVu !== "f" + x.t){ dcVu = "f" + x.t; el.hidden = false; el.innerHTML = `<canvas></canvas><h1>${esc(x.msg || (an ? "Bonne année " + new Date(x.t + 43200000).getUTCFullYear() + " !" : x.l))}</h1>`; dcpFeux(el.querySelector("canvas")); }
+    el.className = "dcp" + (r < 2000 - DCF ? " fini" : ""); }
   /* feux d'artifice par-dessus les photos, jusqu'à la disparition du message */
   function dcpFeux(c){ const w = c.width = innerWidth, h = c.height = innerHeight, x = c.getContext("2d"), C = ["#ffd60a", "#ff4fa3", "#5ac8fa", "#ffffff", "#7ee081", "#ff8a3d"]; let P = [], prochain = 0, av = performance.now();
     (function pas(t){ if(!c.isConnected) return; const d = Math.min(.05, Math.max(0, (t - av) / 1000)); av = t;
       if(t >= prochain){ prochain = t + 350 + Math.random() * 450; const X = w * (.1 + Math.random() * .8), Y = h * (.1 + Math.random() * .45), k = C[Math.floor(Math.random() * C.length)], f = h * (.25 + Math.random() * .3); for(let i = 0; i < 70; i++){ const a = Math.random() * 6.283, v = f * Math.sqrt(Math.random()); P.push({ x: X, y: Y, a: Math.cos(a) * v, b: Math.sin(a) * v, k, r: 1.5 + Math.random() * .8, q: 0 }); } }
       x.clearRect(0, 0, w, h); P = P.filter(p => (p.q += d) < p.r); for(const p of P){ p.a *= 1 - d * 1.2; p.b = p.b * (1 - d * 1.2) + h * .12 * d; p.x += p.a * d; p.y += p.b * d; x.globalAlpha = 1 - p.q / p.r; x.fillStyle = p.k; x.beginPath(); x.arc(p.x, p.y, h * .0045, 0, 6.283); x.fill(); }
       requestAnimationFrame(pas); })(av); }
-  setInterval(dcpTic, 100);
+  setInterval(dcTic, 100); dcLire();
   appliquer({}); lire(); ecoute(); missions(); setInterval(lire, 15000); setInterval(ecoute, 3000); setInterval(missions, 30000);
 })();
 </script>

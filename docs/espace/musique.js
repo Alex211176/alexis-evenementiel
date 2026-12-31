@@ -70,7 +70,7 @@ window.MUSIQUE = (() => {
       const hv = lien ? R[lien.h] || "" : m.h || "", ht = LM.dtTxt(hv);
       const dt = lien ? LM.dtHtml(`data-mh="${lien.h}" title="Date et heure (les mêmes que dans le questionnaire)"`, R[lien.h] || "", dis) : LM.dtHtml(`data-mk="${key}" title="Date et heure (facultatives)"`, m.h || "", dis);
       const st = !r.sec && window.URG && m.id ? (k => URG.etoiles(j, k, k.startsWith("a:") ? !((j.urgE || {})[k] > 0) : m.t.length > 0))(URG.cleMoment(m)) : "";   /* notation du moment (comme partout) */
-      const ic = (m.t.length ? `<span title="${m.t.length} musique(s)">🎵${m.t.length > 1 ? m.t.length : ""}</span>` : "") + (admin && m.pg && m.pg.on ? '<span title="Musique lancée automatiquement">⏰</span>' : "") + (m.c ? '<span title="Commentaire">💬</span>' : "") + (m.ninv ? '<span title="Caché aux invités">🙈</span>' : "");
+      const ic = (m.t.length ? `<span title="${m.t.length} musique(s)">🎵${m.t.length > 1 ? m.t.length : ""}</span>` : "") + (admin && m.pg && m.pg.on ? '<span title="Musique lancée automatiquement">⏰</span>' : "") + (admin && m.dc && m.dc.on ? '<span title="Décompte sur l\'écran">📺</span>' : "") + (admin && m.ia && m.ia.on ? '<span title="Change AutoMix IA à cette heure">🎛</span>' : "") + (m.c ? '<span title="Commentaire">💬</span>' : "") + (m.ninv ? '<span title="Caché aux invités">🙈</span>' : "");
       return `<div class="mo-l${open ? " on" : ""}" id="mo-${E.esc(okey(r) || key)}" style="border-top:1px solid var(--line)${r.sec ? ";background:rgba(160,82,45,.07);border-radius:8px;padding-left:6px;padding-right:6px" : ""}">
         <div class="row" data-open="${E.esc(okey(r) || "")}" style="flex-wrap:nowrap;gap:8px;padding:11px 0;cursor:pointer"><span style="flex:none;width:68px;color:var(--soft);font-size:14px">${ht || "—"}</span><span style="flex:1">${r.sec ? "🔒 " : ""}${E.esc(m.l)} <small style="color:var(--soft)">${ic}</small></span>${st}<span style="color:var(--soft);flex:none">${open ? "▾" : "›"}</span></div>
         ${open ? `<div style="padding:0 0 12px">
@@ -293,5 +293,5 @@ window.MUSIQUE = (() => {
   /* choisir un morceau dans la discothèque d'Alexis (ex. moment secret des notes) */
   const choisir = async (E, titre, onPick) => { let B; try{ B = await base(E); }catch(err){ return E.toast("Discothèque indisponible (" + err.message + ")"); }
     DISCO.open(E, { titre, base: B, admin: true, onPick: x => onPick(x.src === "deezer" ? { src: "deezer", titre: x.titre, artiste: x.artiste, id: x.id } : x.src === "lien" ? { src: "lien", titre: x.titre, artiste: x.artiste, yt: x.yt, lien: x.lien } : { src: "alexis", titre: x.titre, artiste: x.artiste, p: x.p }) }); };
-  return { view, neuf, choisir, parties, playlistsDe };
+  return { neuf, view, neuf, choisir, parties, playlistsDe };
 })();
