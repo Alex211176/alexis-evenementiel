@@ -93,13 +93,15 @@ export function cubeVide(tuiles){
    1. pixels couleur kraft ; 2. recherche d'un cadre carré rempli de kraft sur ses quatre côtés, avec autre chose dedans et dehors ;
    3. chaque bord est suivi point par point puis ajusté par une droite qui ignore les mains et les bras. Renvoie null s'il n'y a pas de cube. */
 function kraft(d, n, V = LUM[0]){
-  const m = new Uint8Array(n), [kr, kg, kb, hm] = V, mini = 50 * kr;
-  for(let i = 0, o = 0; i < n; i++, o += 4){ const r = d[o] * kr, g = d[o + 1] * kg, b = d[o + 2] * kb; if(r < mini || r <= g || g <= b) continue; const c = r - b, h = 60 * (g - b) / c, s = c / r; if(h >= 13 && h <= hm && s >= .24 && s <= .85) m[i] = 1; }
+  const m = new Uint8Array(n), [kr, kg, kb, hm, rose] = V, mini = 50 * kr;
+  for(let i = 0, o = 0; i < n; i++, o += 4){ const r = d[o] * kr, g = d[o + 1] * kg, b = d[o + 2] * kb; if(r < mini || r <= g || g <= b) continue; const c = r - b, h = 60 * (g - b) / c, s = c / r; if(h >= 13 && h <= hm && s >= .24 && s <= .85 && !(rose && h < 40 && s < rose)) m[i] = 1; }
   return m;
 }
+/* la dernière lecture écarte les teintes rosées et pâles : mur saumon ou beige juste à côté du cube, qui se confondait avec le bois (soirée du 31/12) */
 /* 💡 la lumière change la couleur du bois : paroi très éclairée (jaune pâle), ampoules chaudes, éclairage froid ou coloré. Si le repérage habituel n'est pas sûr,
    on recommence avec la photo rééquilibrée (rouge, vert, bleu) et une teinte maximale ; il faut alors un cadre plus net. */
-const LUM = [[1, 1, 1, 48], [1, 1, 1, 58], [.93, 1, 1.25, 54], [.86, 1, 1.5, 54], [1.12, 1, .87, 54], [1.25, 1, .77, 54], [1.08, .95, 1.05, 54], [.95, 1.08, .95, 54]], SURL = 1.48;
+const LUM = [[1, 1, 1, 48], [1, 1, 1, 58], [.93, 1, 1.25, 54], [.86, 1, 1.5, 54], [1.12, 1, .87, 54], [1.25, 1, .77, 54], [1.08, .95, 1.05, 54], [.95, 1.08, .95, 54],
+  [1, 1, 1, 58, .52]], SURL = 1.48;
 /* cube d'une autre couleur : appris sur UNE photo où les quatre coins ont été placés à la main. On compare ce qui est dans le cadre à tout le reste de l'image :
    table teinte (r, v) × lumière, étalée pour supporter les changements d'éclairage. Rend { t : table, bord : épaisseur du cadre }. */
 const NC = 40, NL = 10, casier = (r, g, b) => { const s = r + g + b + 24; return [(r + 8) / s * NC, (g + 8) / s * NC, Math.sqrt((r * .3 + g * .59 + b * .11) / 256) * NL]; };
@@ -173,7 +175,9 @@ function chercher(src, mod, V){
     ex.push(droite(PE, S * .008)); inn.push(droite(PI, S * .009)); ex[ex.length - 1] && (ex[ex.length - 1].n = PE.length); inn[inn.length - 1] && (inn[inn.length - 1].n = PI.length);
   }
   const defaut = i => ({ a: 0, b: [X, Y, X + S, Y + S][i] }), sur = l => l && l.n >= N * .3 && l.part >= .35;
-  const vus = ex.filter(sur).length, vusI = inn.filter(sur).length; if(vus < 3 || vusI < 2 && !(vusI && B.n >= SUR && ex.every(l => l && l.n >= N * .6 && l.part >= .5))) return null;   // appareil tout près : le fond du cube est trop loin des bords pour être suivi, les quatre bords extérieurs bien nets suffisent
+  /* des bras ou des mains cachent le bas et font baisser la note : quatre bords extérieurs droits et presque entiers suffisent */
+  const net4 = B.n >= 1.2 && ex.every(l => l && l.n >= N * .85 && l.part >= .9), note = net4 ? Math.max(B.n, 1.5) : B.n;
+  const vus = ex.filter(sur).length, vusI = inn.filter(sur).length; if(vus < 3 || vusI < 2 && !net4 && !(vusI && B.n >= SUR && ex.every(l => l && l.n >= N * .6 && l.part >= .5))) return null;   // appareil tout près : le fond du cube est trop loin des bords pour être suivi, les quatre bords extérieurs bien nets suffisent
   const E = ex.map((l, i) => sur(l) ? l : defaut(i));
   const coin = (v, h) => { const y = (h.a * v.b + h.b) / (1 - h.a * v.a); return [(v.a * y + v.b) / W, y / H]; }, quad = l => [coin(l[0], l[1]), coin(l[2], l[1]), coin(l[2], l[3]), coin(l[0], l[3])];
   /* c'est un cube : jamais plus haut que large. Le support (tonneau, table) a parfois la même couleur que le papier et tire le bas trop loin. */
@@ -181,7 +185,7 @@ function chercher(src, mod, V){
   for(const [h, b] of [[0, 3], [1, 2]]){ const t = .985 * large / ((q[b][1] - q[h][1]) * H); if(t < 1) q[b] = [q[h][0] + (q[b][0] - q[h][0]) * t, q[h][1] + (q[b][1] - q[h][1]) * t]; }
   /* cube appris : l'appareil et le cube bougent peu dans la soirée, un cadre au même endroit que sur la photo modèle est plus crédible ; ailleurs, on est plus exigeant */
   const pres = mod && q.every((z, k) => Math.hypot(z[0] - mod.q[k][0], (z[1] - mod.q[k][1]) * H / W) < .06);
-  return { q, note: +B.n.toFixed(2), sur: B.n >= (mod ? pres ? 1.1 : 1.45 : SUR) };
+  return { q, note: +note.toFixed(2), sur: note >= (mod ? pres ? 1.1 : 1.45 : SUR) };
 }
 
 /* ---------- dessin du mur ---------- */
