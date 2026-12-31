@@ -180,6 +180,12 @@ def reel(d):
             "main": r.get("main") is True, "annule": [str(i) for i in r.get("annule") or []][:60]}
 
 
+def par_automix(m):
+    """« Enchaîné par l'Automix » ou « pile à l'heure » (m.pg.mode). Sans choix : pile pour un moment à heure fixe ou un instant déjà réglé (même règle dans programmer.js)."""
+    p = m.get("pg") or {}
+    return p["mode"] == "auto" if p.get("mode") in ("auto", "pile") else not est_fixe(m) and p.get("r") is None
+
+
 def extraits(album, d):
     """Les moments sans heure fixe qui ont un morceau : lancés au doigt (▶ dans la régie), depuis leur point de départ."""
     L = []
@@ -188,7 +194,7 @@ def extraits(album, d):
         if x and not est_fixe(m):
             de, p = float(x.get("d") or 0), m.get("pg") or {}
             L.append({"cle": f"{album}|{m.get('id')}", "fete": "", "moment": m.get("l") or "", "manque": "", "T": None, "r": de, "d": de, "s": 0.0, "avec": p.get("avec") or "vdj",
-                      "apres": "integre", "max4": False, "p": x.get("p"), "titre": nom_de(x), "album": album, "libre": True, "fixe": False})
+                      "apres": "integre", "max4": False, "p": x.get("p"), "titre": nom_de(x), "album": album, "libre": True, "fixe": False, "auto": par_automix(m)})
     return L
 
 
@@ -202,11 +208,13 @@ def programmes(album, d):
         if not p.get("on"):
             continue
         q = QUESTIONS.get(m.get("lien")); n = minutes(rep.get(q) if q else m.get("h"))
-        x, fixe = morceau(m), est_fixe(m)
+        x, fixe, auto = morceau(m), est_fixe(m), par_automix(m)
         r, dep = p.get("r"), float((x or {}).get("d") or 0)
+        if auto:   # pas d'instant à caler : le morceau part de son point de départ, à l'heure du moment
+            r, p = dep, dict(p, s=0, avec="vdj", ia=dict(p["ia"] if isinstance(p.get("ia"), dict) else {}, apres="integre"))
         manque = "l'heure" if n is None else "le morceau" if not x else "l'instant du morceau" if r is None or float(r) < dep else ""
         L.append({"cle": f"{album}|{m.get('id')}", "fete": f.get("titre") or "", "moment": m.get("l") or "", "manque": manque, "T": instant(f["date"], n) if n is not None else None, "fixe": fixe, "rv": bool(p.get("rv")) and m.get("lien") == "revel",
-                  "dur": float((x or {}).get("dur") or 0), "r": float(r or 0), "d": dep, "s": float(p.get("s") or 0), "avec": p.get("avec") or "vdj", "apres": suite(p, fixe), "max4": bool(isinstance(p.get("ia"), dict) and p["ia"].get("max4")), "p": (x or {}).get("p"), "titre": nom_de(x), "album": album})
+                  "dur": float((x or {}).get("dur") or 0), "r": float(r or 0), "d": dep, "s": float(p.get("s") or 0), "avec": p.get("avec") or "vdj", "apres": suite(p, fixe), "max4": bool(isinstance(p.get("ia"), dict) and p["ia"].get("max4")), "p": (x or {}).get("p"), "titre": nom_de(x), "album": album, "auto": auto})
     return L
 
 
@@ -343,7 +351,7 @@ class Reglages:
     def annonce(self):
         L = [x for x in self.L if x["T"] is None or x["T"] > heure() - RETARD_MAX]
         t = "\n".join(f"   • {x['fete']} · {x['moment']} : " + (f"⚠️ il manque {x['manque']}" if x["manque"] else
-            f"{x['titre']}\n     départ {hms(depart(x))}, {mmss(x['r'])} du morceau à {hms(x['T'])}, avec {'VirtualDJ' if x['avec'] == 'vdj' else 'le Mac'}" + (f"\n     l'autre platine baisse à {hms(relais(x))}, {mmss(x['s'])} du morceau" if x["avec"] == "vdj" and relais(x) > depart(x) else "")
+            f"{x['titre']}\n     vers {hms(depart(x))}, enchaîné par l'Automix à partir de {mmss(x['d'])}" if x.get("auto") else f"{x['titre']}\n     départ {hms(depart(x))}, {mmss(x['r'])} du morceau à {hms(x['T'])}, avec {'VirtualDJ' if x['avec'] == 'vdj' else 'le Mac'}" + (f"\n     l'autre platine baisse à {hms(relais(x))}, {mmss(x['s'])} du morceau" if x["avec"] == "vdj" and relais(x) > depart(x) else "")
             + ("\n     à heure fixe : le retard n'y change rien" if x.get("fixe") else "\n     se décale avec le retard déclaré") + ("\n     suit la révélation photos" if x.get("rv") else "")
             + ("\n     AutoMix IA : pas de 5★ avant le départ" if x.get("max4") else "") + {"vdj": "\n     puis AutoMix IA continue avec VirtualDJ", "integre": "\n     puis Bingo Disco reprend"}.get(x.get("apres"), "")) for x in L) or ("   la répétition est lancée, plus rien à venir" if REPET else "   aucun moment programmé pour aujourd'hui")
         if t != self.vus:
@@ -606,6 +614,65 @@ class DepartVDJ:
         for _ in range(5):
             s, t = self.v.temps(self.k); L.append(position(self.x, t) - s); time.sleep(.03)
         return sorted(L)[2]
+
+
+class Enchaine:
+    """Moment « enchaîné par l'Automix » : le morceau passe en tête de la liste AutoMix de VirtualDJ, qui le mélange lui-même et continue ensuite.
+    AutoMix n'est jamais arrêté. Le point de départ choisi est posé à l'instant où la platine démarre, quand on l'entend à peine."""
+    def __init__(self, v, x, f):
+        self.v, self.x, self.f, self.stop, self.k = v, x, f, False, None
+
+    def ensuite(self):
+        return " · ensuite l'Automix continue"
+
+    def platine(self):
+        return next((k for k in (1, 2) if self.v.joue(k) and court(self.v.lis(f"deck {k} get_filepath")) == court(self.f)), None)
+
+    def possible(self):
+        """AutoMix tourne vraiment, et Bingo Disco ne joue pas par-dessus."""
+        if not (self.v.vrai("automix") and any(self.v.joue(k) for k in (1, 2))):
+            return False
+        try:
+            return not Bingo().joue()
+        except Refus:
+            return True
+
+    def lancer(self):
+        v, d = self.v, self.x["d"]; fin = time.time() + 20
+        while v.joue(1) and v.joue(2) and time.time() < fin:
+            time.sleep(.2)   # un mélange est en cours : on le laisse finir
+        if v.fais(f'automix_add_next "{self.f}"').lower() not in ("true", "on", "yes", "1"):
+            raise Refus("VirtualDJ n'a pas pris le morceau dans sa liste AutoMix")
+        v.fais("automix_skip"); fin = time.time() + 10
+        while time.time() < fin:
+            self.k = self.platine()
+            if self.k:
+                break
+            time.sleep(.04)
+        else:
+            raise Refus("l'Automix n'a pas lancé le morceau")
+        if d > 0:
+            s = v.temps(self.k)[0]
+            if abs(s - d) > .3:
+                v.fais(f"deck {self.k} goto {round((d - s) * 1000):+d}ms")
+        dit(f"▶ {self.x['titre']} : enchaîné par l'Automix, platine {self.k}" + (f", à {mmss(d)}" if d else ""))
+        cle = cle_de(self.x); EN_COURS[cle] = self; threading.Thread(target=self.fil, args=(cle,), daemon=True).start()
+
+    def fil(self, cle):
+        rates = 0
+        try:
+            while rates < 5:
+                time.sleep(.5)
+                try:
+                    if self.stop:
+                        self.v.fais("automix_skip"); dit("■ : l'Automix passe au titre suivant"); return
+                    if not self.platine():
+                        return
+                    rates = 0
+                except Refus:
+                    rates += 1
+        finally:
+            EN_COURS.pop(cle, None)
 
 
 # ---------- le relais : Bingo Disco (lecteur intégré) → AutoMix IA avec VirtualDJ ----------
@@ -1216,12 +1283,21 @@ def attendre(t):
 def executer(c, x, encore=None):
     """De la préparation (PREPARER s avant) au départ. Tout échec de VirtualDJ passe la main au Mac, en gardant le calage."""
     f, copie = fichiers(c, x)
-    if x["avec"] == "vdj" and x.get("fixe") and x.get("apres") and depart(x) > heure() - 2:   # un moment à heure fixe joue là où Alexis a cliqué dans AutoMix IA
+    if x["avec"] == "vdj" and ((x.get("fixe") and x.get("apres")) or x.get("auto")) and depart(x) > heure() - 2:   # un moment à heure fixe joue là où Alexis a cliqué dans AutoMix IA
         try:   # gain : la courbe de volume de VLC est cubique, le morceau s'entend donc au niveau de Bingo Disco
             if Bingo()._json("/api/automix-ia/etat").get("source") == "bingo":
                 x = dict(x, avec="mac", apres="integre", gain=max(.15, (Bingo().volume() / 100) ** 3)); dit(f"⏳ {x['moment']} : départ à {hms(depart(x))}. « Bingo Disco » est choisi : le Mac joue le morceau à sa place, puis il reprend")
         except Refus as e:
             dit(f"ℹ️ {e} : je prends VirtualDJ")
+    if x["avec"] == "vdj" and x.get("auto"):
+        v = VDJ(c.get("vdj_port") or 80, c.get("vdj_mdp")); patienter(depart(x) - .3, encore); e = Enchaine(v, x, f)
+        try:
+            if e.possible():
+                e.lancer(); return None
+            dit(f"{x['moment']} : l'Automix de VirtualDJ ne tourne pas, je lance le morceau sur une platine libre")
+        except Refus as err:
+            dit(f"⚠️ {err} : je le lance sur une platine libre")
+        x = dict(x, libre=True, T=heure() + 3 + x["r"] - x["d"])
     if x["avec"] == "vdj":
         dv, dernier = None, ""
     while x["avec"] == "vdj":
@@ -1607,7 +1683,7 @@ def repetition(c, R):
             time.sleep(.5)
         remettre(c)   # avant les 5 min où la galerie s'ouvrirait aux invités
         if EN_RELAIS:
-            print("Le morceau continue jusqu'à sa fin, puis Bingo Disco reprend.")
+            print("Le morceau continue jusqu'à sa fin, puis la musique reprend toute seule.")
         while EN_RELAIS:
             time.sleep(.5)
     finally:

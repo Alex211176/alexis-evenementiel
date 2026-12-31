@@ -3,6 +3,7 @@
    s = instant du morceau où l'autre platine baisse (facultatif : son qui commence plus tard, ex. décompte muet ; vide = dès le départ) ;
    avec = "vdj" (VirtualDJ) ou "mac" (le Mac le joue lui-même) ;
    rv = true : suit la révélation photos en direct (décalée, en pause ou lancée au bouton) ;
+   mode = "pile" (instant r calé sur l'heure) ou "auto" (l'Automix enchaîne le morceau à cette heure, depuis son point de départ : ni r, ni s) ; absent = "pile" si heure fixe ou r réglé, sinon "auto" ;
    ia = { apres, max4 } : AutoMix IA au départ du morceau. apres = "vdj" (bascule sur VirtualDJ) ou "integre" (le lecteur intégré s'arrête puis reprend), absent = on n'y touche pas ; max4 = pas de 5★ avant. Le départ est calculé : heure du moment - (r - point de départ du morceau).
    C'est le programme du Mac qui lance (scripts/musique-programmee/musique.py) ; il relit ces réglages tout seul. */
 window.PROGMUS = (() => {
@@ -16,10 +17,12 @@ window.PROGMUS = (() => {
   const hm = n => { n = ((Math.floor(n) % 1440) + 1440) % 1440; return String(Math.floor(n / 60)).padStart(2, "0") + "h" + String(n % 60).padStart(2, "0"); };
   /* heure exacte du moment (jamais une heure « environ ») : celle du questionnaire s'il y est lié, sinon la sienne ; même règle dans musique.py */
   const heure = (m, R) => { const LM = window.LIENS_MUS, t = LM.T.find(x => x.id === m.lien); return LM.min(t ? (R || {})[t.h] : m.h); };
+  const auto = m => { const p = m.pg || {}; return p.mode ? p.mode === "auto" : !(window.PHASES && PHASES.fixe(m)) && p.r == null; };   // même règle dans musique.py
   /* état d'une programmation : { ok, msg } ; n = heure du moment en minutes depuis le début du jour J */
   const etat = (m, n) => { const x = morceau(m), p = m.pg || {}, d = x ? +x.d || 0 : 0;
     if(n == null) return { ok: false, msg: p.rv ? "Règle l'heure de la révélation photos. Au bouton, le morceau partira avec elle." : "Donne une heure à ce moment." };
     if(!x) return { ok: false, msg: (m.t || []).length ? "Ce morceau ne peut pas partir tout seul (Deezer, YouTube ou texte). Choisis-le dans ta discothèque ou joins le fichier." : "Ajoute le morceau : « ＋ Morceau », dans ta discothèque ou en joignant un fichier." };
+    if(auto(m)) return { ok: true, depart: Math.floor(n) * 60, msg: "✓ Vers " + hm(n) + ", l'Automix enchaîne ce morceau" + (d ? " à partir de " + txt(d) : " depuis le début") + ", puis continue." };
     if(p.r == null) return { ok: false, msg: "Indique l'instant du morceau qui doit tomber à " + hm(n) + "." };
     if(p.r < d) return { ok: false, msg: "Cet instant est avant le point de départ du morceau (" + txt(d) + ")." };
     if(x.dur && p.r > x.dur) return { ok: false, msg: "Cet instant est après la fin du morceau (" + txt(x.dur) + ")." };
@@ -33,13 +36,14 @@ window.PROGMUS = (() => {
   const html = (E, m, key, n) => { css(); const p = m.pg || {}, x = morceau(m), s = etat(m, n);
     return `<div class="card priv pg" data-pg="${key}"><label class="chip${p.on ? " on" : ""}"><input type="checkbox" data-pgon${p.on ? " checked" : ""}>⏰ Lancer la musique automatiquement</label>
       ${!p.on ? "" : `${x ? `<span class="pgl">🎵 ${E.esc(x.titre)}${x.artiste ? " · " + E.esc(x.artiste) : ""}</span>
-        <label class="pgl" for="pgr-${key}">Instant du morceau qui tombe à ${n == null ? "l'heure du moment" : hm(n) + " pile"}</label>
+        <span class="pgl">Départ du morceau</span><div class="chips">${[["pile", "Pile à l'heure"], ["auto", "Enchaîné par l'Automix"]].map(([k, l]) => `<label class="chip${(auto(m) ? "auto" : "pile") === k ? " on" : ""}"><input type="radio" name="pgm-${key}" data-pgmo value="${k}"${(auto(m) ? "auto" : "pile") === k ? " checked" : ""}>${l}</label>`).join("")}</div>
+        ${auto(m) ? `<small>Pour commencer plus loin dans le morceau, touche ⏱ à côté de son titre. Bingo Disco choisi dans la régie : il baisse, puis reprend après.</small>` : `<label class="pgl" for="pgr-${key}">Instant du morceau qui tombe à ${n == null ? "l'heure du moment" : hm(n) + " pile"}</label>
         <div class="row" style="gap:6px;flex-wrap:wrap"><input id="pgr-${key}" data-pgr inputmode="text" autocomplete="off" placeholder="1:23,5" value="${p.r == null ? "" : txt(p.r)}"><button class="btn sm" data-pgn="-0.1" aria-label="Un dixième de seconde plus tôt">−0,1</button><button class="btn sm" data-pgn="0.1" aria-label="Un dixième de seconde plus tard">＋0,1</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn sm" data-pgp>▶ Écouter</button><button class="btn sm" data-pgi>📍 C'est ici</button></div>
         <div data-pgz${(p.avec || "vdj") === "vdj" ? "" : " hidden"}><label class="pgl" for="pgs-${key}">L'autre platine baisse à cet instant du morceau</label>
         <div class="row" style="gap:6px;flex-wrap:wrap"><input id="pgs-${key}" data-pgs inputmode="text" autocomplete="off" placeholder="départ" value="${p.s == null ? "" : txt(p.s)}"><button class="btn sm" data-pgj>📍 C'est ici</button></div><small>Vide : dès le départ. À remplir si le son commence plus tard.</small></div>
         <span class="pgl">Jouer avec</span><div class="chips">${[["vdj", "VirtualDJ"], ["mac", "Le Mac directement"]].map(([k, l]) => `<label class="chip${(p.avec || "vdj") === k ? " on" : ""}"><input type="radio" name="pga-${key}" data-pga value="${k}"${(p.avec || "vdj") === k ? " checked" : ""}>${l}</label>`).join("")}</div>
-        <span class="pgl">AutoMix IA après le départ</span><div class="chips">${IA.filter(([k]) => k || !(window.PHASES && PHASES.fixe(m))).map(([k, l]) => `<label class="chip${apres(p, m) === k ? " on" : ""}"${k === "vdj" && (p.avec || "vdj") !== "vdj" ? " hidden" : ""}><input type="radio" name="pgx-${key}" data-pgx value="${k}"${apres(p, m) === k ? " checked" : ""}>${l}</label>`).join("")}</div>
+        <span class="pgl">AutoMix IA après le départ</span><div class="chips">${IA.filter(([k]) => k || !(window.PHASES && PHASES.fixe(m))).map(([k, l]) => `<label class="chip${apres(p, m) === k ? " on" : ""}"${k === "vdj" && (p.avec || "vdj") !== "vdj" ? " hidden" : ""}><input type="radio" name="pgx-${key}" data-pgx value="${k}"${apres(p, m) === k ? " checked" : ""}>${l}</label>`).join("")}</div>`}
         <div class="chips" style="margin-top:8px"><label class="chip${(p.ia || {}).max4 ? " on" : ""}"><input type="checkbox" data-pg4${(p.ia || {}).max4 ? " checked" : ""}>Garder les 5★ pour après</label></div>
         ${m.lien === "revel" ? `<div class="chips" style="margin-top:8px"><label class="chip${p.rv ? " on" : ""}"><input type="checkbox" data-pgv${p.rv ? " checked" : ""}>Suivre la révélation photos</label></div><small>Même si tu la décales ou la lances au bouton.</small>` : ""}` : ""}
         <span class="pgm${s.ok ? "" : " non"}" role="status">${E.esc(s.msg)}</span>
@@ -69,6 +73,7 @@ window.PROGMUS = (() => {
         else if(t.dataset.dcn != null){ c.m.dc.min = +t.value; o.save(c.m, "décompte " + t.value + " min avant"); o.redessine(); }
         else if(t.dataset.dct != null){ c.m.dc.msg = t.value.trim(); if(!c.m.dc.msg) delete c.m.dc.msg; o.save(c.m, "message du décompte"); }
         else if(t.dataset.pgon != null){ if(t.checked) c.p.on = true; else delete c.p.on; c.p.avec = c.p.avec || "vdj"; o.save(c.m, t.checked ? "lancement automatique" : "lancement automatique coupé"); o.redessine(); }
+        else if(t.dataset.pgmo != null){ c.p.mode = t.value; o.save(c.m, t.value === "auto" ? "enchaîné par l'Automix" : "pile à l'heure"); o.redessine(); }
         else if(t.dataset.pga != null){ c.p.avec = t.value; if(t.value !== "vdj" && (c.p.ia || {}).apres === "vdj") poseIa(c.p, "apres", "integre"); c.z.querySelector("[data-pgz]").hidden = t.value !== "vdj"; c.z.querySelectorAll("[data-pga]").forEach(i => i.closest(".chip").classList.toggle("on", i.checked)); o.save(c.m, "joué avec " + (t.value === "mac" ? "le Mac" : "VirtualDJ")); o.redessine(); }
         else if(t.dataset.pgx != null){ poseIa(c.p, "apres", t.value); o.save(c.m, "AutoMix IA : " + IA.find(x => x[0] === t.value)[1].toLowerCase()); o.redessine(); }
         else if(t.dataset.pg4 != null){ poseIa(c.p, "max4", t.checked); o.save(c.m, t.checked ? "5★ gardés pour après" : "5★ permis avant"); o.redessine(); }
