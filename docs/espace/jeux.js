@@ -100,6 +100,7 @@ window.JEUX = (() => {
     box.onchange = e => { e.stopPropagation(); const v = e.target.value; j.jeux.choix = Object.assign({}, j.jeux.choix || {}, { [g]: v });
       box.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked));
       E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "choix", data: j.jeux.choix, resume: g + " : " + v, who: (j.fiche || {}).prenoms || "" }).then(r => { if(!r.ok) throw new Error(r.error); E.toast("✓ Noté"); }).catch(err => E.toast("Non enregistré (" + err.message + ")"));
+      if(g === "cubes" && j.role === "admin") cubeNote(E, v === "oui");
       const rk = { bin: "binomes", m12: "m12", bingo: "bingo" }[g]; if(rk && v !== "avoir"){ (j.rep = j.rep || {})[rk] = v === "oui" ? "Oui" : "Non"; E.call({ action: "esprep", album: E.G, pw: E.pw, rep: { [rk]: j.rep[rk] }, who: (j.fiche || {}).prenoms || "" }).catch(() => {}); } }; }
 
   /* ---------------- blind test, karaoké, Bingo Disco : questions du questionnaire, posées ici ---------------- */
@@ -389,6 +390,9 @@ window.JEUX = (() => {
   const rvQuand = h => { const d = new Date(h); return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
   const RVD = { max: 12, debut: "", fin: 15, pellicule: false, heure: "", decl: "deux", reb: 60, msg: "Bonne année !", effet: "flou", confettis: true, delai: 5, duree: 6, auteur: true, mosaique: true, altd: 3, alta: 1, altf: 10, galerie: "5", qui: "tous" };
   /* 📦 cube photo : jeux.choix.cubes = propose (visible, sans réponse) | oui | avoir | non ; absent = pas proposé */
+  /* la vignette « cube » du photobooth suit la réponse : petit fichier dans le dossier caché « _cubes » (lu par envoi.html), écrit seulement s'il change */
+  async function cubeNote(E, on){ try{ const M = await import("/album/cubes-reglage.js?v=3"), r = await M.lire(E.G); if(on ? r.cube : r.c !== "1" && !r.cube) return;
+      const c = document.createElement("canvas"); c.width = c.height = 32; const q = await E.call({ action: "putfiles", album: E.G, pw: E.pw, folderName: M.DOS, items: [{ name: `cube-c-${Date.now()}-${on ? 1 : 0}.jpg`, data: c.toDataURL("image/jpeg").split(",")[1] }] }); if(!q.ok) throw new Error(q.error); }catch(e){ console.warn("cube", e); } }
   function cubesV(E, j, C, lock){
     const app = E.app, admin = j.role === "admin", v = ((j.jeux || {}).choix || {}).cubes || "", u = "g=" + encodeURIComponent(E.G);
     app.innerHTML = `<button class="btn sm" id="jxback">← Animations</button><h1 style="margin-top:14px">📦 Cube photo</h1>
@@ -398,10 +402,10 @@ window.JEUX = (() => {
       ${admin ? `<div class="card priv"><h2>🔒 À emporter</h2><ul style="margin:0;padding-left:20px;line-height:1.7"><li>Le cube</li><li>Un fond noir</li><li>Un support à hauteur de buste (tonneau, table haute)</li><li>Le photobooth, avec son éclairage</li><li>Un écran, pour le mur en direct</li></ul><small style="display:block;color:var(--soft);margin-top:8px">Le cube doit être entier dans l'image, sinon la photo n'est pas reconnue.</small></div>
       <div class="card priv"><h2>🔒 Tes outils</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Toujours disponibles, même si l'animation n'est pas cochée.</small><div class="row"><a class="btn" target="_blank" href="/album/telecommande.html?${u}&t=${encodeURIComponent((j.fiche || {}).titre || "")}">📺 Télécommande</a><a class="btn" target="_blank" href="/album/?${u}">🖼 Galerie</a></div>
       <small style="display:block;color:var(--soft);margin-top:8px">Le mur en direct : télécommande, « Ce qui passe à l'écran », « 📦 Mur de cubes ». Le mur complet et les montages par famille : galerie, « Gérer l'album », « 📦 Cubes photos ».</small></div>` : ""}`;
-    document.getElementById("jxback").onclick = () => view(E, j); wireChoix(E, j, "cubes");
+    document.getElementById("jxback").onclick = () => view(E, j); wireChoix(E, j, "cubes"); if(admin && (v === "oui" || v === "non")) cubeNote(E, v === "oui");
     app.onclick = e => { const b = e.target.closest("[data-cu]"); if(!b) return; const x = b.dataset.cu, avant = j.jeux.choix || {}; if(!x && ["oui", "avoir", "non"].includes(v) && !confirm("Ne plus proposer le cube photo ? La réponse enregistrée est effacée.")) return;
       const nv = Object.assign({}, avant); if(x) nv.cubes = x; else delete nv.cubes; app.querySelectorAll("[data-cu]").forEach(z => { z.disabled = true; });
-      E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "choix", data: nv, resume: "cubes : " + ({ propose: "proposé aux clients", oui: "oui" }[x] || "plus proposé"), who: "Alexis" }).then(q => { if(!q.ok) throw new Error(q.error); j.jeux.choix = nv; E.toast("✓ Noté"); cubesV(E, j, C, lock); })
+      E.call({ action: "espjeu", album: E.G, pw: E.pw, g: "choix", data: nv, resume: "cubes : " + ({ propose: "proposé aux clients", oui: "oui" }[x] || "plus proposé"), who: "Alexis" }).then(q => { if(!q.ok) throw new Error(q.error); j.jeux.choix = nv; if(x !== "oui") cubeNote(E, false); E.toast("✓ Noté"); cubesV(E, j, C, lock); })
         .catch(err => { E.toast("Non enregistré (" + err.message + ")"); app.querySelectorAll("[data-cu]").forEach(z => { z.disabled = false; }); }); };
   }
   function revelV(E, j){

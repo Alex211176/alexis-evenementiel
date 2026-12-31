@@ -92,11 +92,14 @@ export function cubeVide(tuiles){
 /* ---------- repérage : y a-t-il un cube dans la photo, et où exactement ? ----------
    1. pixels couleur kraft ; 2. recherche d'un cadre carré rempli de kraft sur ses quatre côtés, avec autre chose dedans et dehors ;
    3. chaque bord est suivi point par point puis ajusté par une droite qui ignore les mains et les bras. Renvoie null s'il n'y a pas de cube. */
-function kraft(d, n){
-  const m = new Uint8Array(n);
-  for(let i = 0, o = 0; i < n; i++, o += 4){ const r = d[o], g = d[o + 1], b = d[o + 2]; if(r < 50 || r <= g || g <= b) continue; const c = r - b, h = 60 * (g - b) / c, s = c / r; if(h >= 13 && h <= 48 && s >= .24 && s <= .85) m[i] = 1; }
+function kraft(d, n, V = LUM[0]){
+  const m = new Uint8Array(n), [kr, kg, kb, hm] = V, mini = 50 * kr;
+  for(let i = 0, o = 0; i < n; i++, o += 4){ const r = d[o] * kr, g = d[o + 1] * kg, b = d[o + 2] * kb; if(r < mini || r <= g || g <= b) continue; const c = r - b, h = 60 * (g - b) / c, s = c / r; if(h >= 13 && h <= hm && s >= .24 && s <= .85) m[i] = 1; }
   return m;
 }
+/* 💡 la lumière change la couleur du bois : paroi très éclairée (jaune pâle), ampoules chaudes, éclairage froid ou coloré. Si le repérage habituel n'est pas sûr,
+   on recommence avec la photo rééquilibrée (rouge, vert, bleu) et une teinte maximale ; il faut alors un cadre plus net. */
+const LUM = [[1, 1, 1, 48], [1, 1, 1, 58], [.93, 1, 1.25, 54], [.86, 1, 1.5, 54], [1.12, 1, .87, 54], [1.25, 1, .77, 54], [1.08, .95, 1.05, 54], [.95, 1.08, .95, 54]], SURL = 1.48;
 /* cube d'une autre couleur : appris sur UNE photo où les quatre coins ont été placés à la main. On compare ce qui est dans le cadre à tout le reste de l'image :
    table teinte (r, v) × lumière, étalée pour supporter les changements d'éclairage. Rend { t : table, bord : épaisseur du cadre }. */
 const NC = 40, NL = 10, casier = (r, g, b) => { const s = r + g + b + 24; return [(r + 8) / s * NC, (g + 8) / s * NC, Math.sqrt((r * .3 + g * .59 + b * .11) / 256) * NL]; };
@@ -109,7 +112,7 @@ export function apprend(src, q){
   const cadre = new Uint8Array(W * H); for(let j = 0; j < 500; j++) for(let i = 0; i < 500; i++){ const u = (i + .5) / 500, v = (j + .5) / 500, m = Math.min(u, v, 1 - u, 1 - v); if(m > bord * 1.25) continue; const [x, y] = proj(P, u, v); if(x >= 0 && y >= 0 && x < W && y < H) cadre[(y | 0) * W + (x | 0)] = 1; if(m > .008 && m < bord * .92 && (v < 1 - bord || u < bord || u > 1 - bord) && Math.max(m, Math.min(Math.max(u, 1 - u), Math.max(v, 1 - v))) < .86){ met(F, px(u, v)); nf++; } }
   for(let y = 0; y < H; y += 2) for(let x = 0; x < W; x += 2) if(!cadre[y * W + x]){ const o = (y * W + x) * 4; met(A, [D[o], D[o + 1], D[o + 2]]); na++; }
   const etale = T => { for(const [pas, n, k] of [[1, NC, 2], [NC, NC, 2], [NC * NC, NL + 1, 1]]) for(let z = 0; z < k; z++){ const C = T.slice(); for(let i = 0; i < T.length; i++){ const c = Math.floor(i / pas) % n; T[i] = .5 * C[i] + .25 * (c ? C[i - pas] : C[i]) + .25 * (c < n - 1 ? C[i + pas] : C[i]); } } }; etale(F); etale(A);
-  const auto = chercher(src);   // déjà reconnu sans réglage ? alors la recherche automatique garde la main (voir trouve)
+  const auto = lumieres(src);   // déjà reconnu sans réglage ? alors la recherche automatique garde la main (voir trouve)
   return { q, auto: !!auto && auto.sur && auto.q.every((z, k) => Math.hypot(z[0] - q[k][0], (z[1] - q[k][1]) * H / W) < .05), t: Uint8Array.from(F, (f, i) => f / nf > 2e-4 && f / nf > .6 * A[i] / na ? 1 : 0), bord };
 }
 function masque(d, n, t){ const m = new Uint8Array(n); for(let i = 0, o = 0; i < n; i++, o += 4){ const [a, b, l] = casier(d[o], d[o + 1], d[o + 2]); m[i] = t[(Math.min(NL, l | 0) * NC + Math.min(NC - 1, b | 0)) * NC + Math.min(NC - 1, a | 0)]; } return m; }
@@ -121,9 +124,10 @@ function droite(P, tol){   // P : [t, v] ; v = a t + b, la droite qui a le plus 
 }
 /* même appareil, même cube : un bras ou un verre qui sort du cube cache un côté et la recherche complète échoue. On regarde alors si le cube est
    toujours à une place déjà vue de façon certaine (à quelques pour cent près). L : [{ q, r : largeur / hauteur }]. */
-export function memePlace(src, L, brut){
+export function memePlace(src, L, brut){ if(brut) return place1(src, L, brut); return place1(src, L) || place1(src, L, false, LUM[1]); }   // seconde lecture : paroi très éclairée
+function place1(src, L, brut, V){
   const { width: W, height: H, data } = src; let M = null, B = null;
-  for(const { q, r } of L){ if(Math.abs(r / (W / H) - 1) > .02) continue; M = M || kraft(data, W * H);
+  for(const { q, r } of L){ if(Math.abs(r / (W / H) - 1) > .02) continue; M = M || kraft(data, W * H, V);
     const P = homo(q.map(([x, y]) => [x * W, y * H])), pts = (f, D) => D.flatMap(d => Array.from({ length: 40 }, (_, i) => proj(P, ...f(.13 + .74 * i / 39, d)))), F = [(t, d) => [d, t], (t, d) => [t, d], (t, d) => [1 - d, t], (t, d) => [t, 1 - d]], IN = F.map(f => pts(f, [.012, .03, .05])), OUT = F.map(f => pts(f, [-.025, -.04])), DED = pts((t, d) => [t, d], [.42, .5, .58]), c = Math.hypot((q[1][0] - q[0][0]) * W, (q[1][1] - q[0][1]) * H), pas = c * .006;
     const part = (A, dx, dy) => { let n = 0; for(const [x, y] of A){ const a = x + dx | 0, b = y + dy | 0; if(a >= 0 && b >= 0 && a < W && b < H && M[b * W + a]) n++; } return n / A.length; };
     for(let j = -5; j <= 5; j++) for(let i = -5; i <= 5; i++){ const dx = i * pas, dy = j * pas, I = IN.map(A => part(A, dx, dy)), O = OUT.map(A => part(A, dx, dy)), k = I.map((v, z) => v - O[z]).sort((a, b) => b - a), n = I.reduce((a, b) => a + b) / 4 + k[1] + k[2] * .5 - (Math.abs(i) + Math.abs(j)) * .004; if(!B || n > B.n) B = { n, I, O, k, d: part(DED, dx, dy), q: q.map(([x, y]) => [x + dx / W, y + dy / H]) }; } }
@@ -138,11 +142,17 @@ export function cherche(src, mod, pl){ const r = trouve(src, mod); if(r && r.sur
   if(r){ const m = memePlace(src, [{ q: r.q, r: src.width / src.height }]); if(m && m.k > .6){ pl.ajoute(r.q, src.width / src.height); return { ...r, sur: true }; } } return r; }   // cadre moins net, mais ses quatre côtés sont bien là
 export const SUR = 1.3;   // au-dessus : cube certain (essais du 30/12 : 1,52 au moins avec cube, 1,11 au plus sans) ; entre 1,05 et 1,3 : à confirmer
 export function trouve(src, mod){   // mod : cube appris (apprend) ; sans lui, papier kraft et bois clair
-  if(!mod) return chercher(src); if(!mod.auto) return chercher(src, mod);
-  const a = chercher(src); if(a && a.sur) return a; const b = chercher(src, mod); return a || (b && { ...b, sur: false });   // cube déjà reconnu tout seul : l'appris ne fait que proposer, à confirmer
+  if(!mod) return lumieres(src); if(!mod.auto) return chercher(src, mod);
+  const a = lumieres(src); if(a && a.sur) return a; const b = chercher(src, mod); return a || (b && { ...b, sur: false });   // cube déjà reconnu tout seul : l'appris ne fait que proposer, à confirmer
 }
-function chercher(src, mod){
-  const { width: W, height: H, data } = src, M = mod ? masque(data, W * H, mod.t) : kraft(data, W * H), bd = mod ? mod.bord : BORD, I = new Uint32Array((W + 1) * (H + 1));
+function lumieres(src){ const a = chercher(src); if(a && a.sur) return a; let b = null; const p = petit(src);
+  for(const V of LUM.slice(1)){ const r = chercher(p, null, V); if(r && r.note >= SURL && (!b || r.note > b.note)) b = { ...r, sur: true, lum: V }; if(b && b.note >= 1.6) break; }
+  if(b && p !== src){ const r = chercher(src, null, b.lum); if(r && r.note >= SURL) b = { ...r, sur: true, lum: b.lum }; } return b || a; }
+/* image réduite de moitié (ou plus) : les essais de lumière restent rapides sur l'iPad ; le contour trouvé est repris sur la grande */
+function petit(src){ const { width: W, height: H, data: D } = src, k = Math.floor(Math.max(W, H) / 470); if(k < 2) return src; const w = W / k | 0, h = H / k | 0, o = new ImageData(w, h), O = o.data;
+  for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ let r = 0, g = 0, b = 0; for(let j = 0; j < k; j++) for(let i = 0; i < k; i++){ const a = ((y * k + j) * W + x * k + i) * 4; r += D[a]; g += D[a + 1]; b += D[a + 2]; } const a = (y * w + x) * 4, n = k * k; O[a] = r / n; O[a + 1] = g / n; O[a + 2] = b / n; O[a + 3] = 255; } return o; }
+function chercher(src, mod, V){
+  const { width: W, height: H, data } = src, M = mod ? masque(data, W * H, mod.t) : kraft(data, W * H, V), bd = mod ? mod.bord : BORD, I = new Uint32Array((W + 1) * (H + 1));
   for(let y = 0; y < H; y++){ let s = 0; for(let x = 0; x < W; x++){ s += M[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; } }
   const part = (x0, y0, x1, y1) => { x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); x1 = Math.min(W, Math.round(x1)); y1 = Math.min(H, Math.round(y1)); const a = (x1 - x0) * (y1 - y0); return a > 0 ? (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / a : 0; };
   const m = Math.min(W, H), pas = Math.max(2, m / 90); let B = null;
