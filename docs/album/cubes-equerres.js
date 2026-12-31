@@ -9,7 +9,8 @@ export function efface(t){
   const C = med(cl), Q = med(sa); if(Q < .15) return t;
   const fade = Math.min(.24, Q * .55);   // le plastique noir éclairé par la pièce devient un gris un peu chaud, toujours bien moins coloré que le bois
   const noir = o => { const r = D[o], b = D[o + 2], c = (r + D[o + 1] + b) / 3; return c < C * .36 || (c < C * .5 && r - b < 9 + r * Q * .7) || (c < Math.min(C * .82, 96) && r - b < r * .1) || (c < Math.min(C * .87, 108) && r - b < r * fade); }, gris = o => { const r = D[o], b = D[o + 2], c = (r + D[o + 1] + b) / 3; return noir(o) || (r - b < r * .1 && c < Math.min(125, C * 1.3)) || (r - b < r * fade && c < Math.min(118, C)); }, bois = o => D[o] - D[o + 2] > Q * .65 * D[o] && (D[o] + D[o + 1] + D[o + 2]) / 3 > C * .36;
-  const COINS = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([fx, fy]) => ({ o: (u, v) => at((fx ? 1 - u : u) * S - (fx ? 1 : 0) * .5, (fy ? 1 - v : v) * S - (fy ? 1 : 0) * .5), fx, fy }));
+  /* + 1e-6 : à droite et en bas, l'arrondi tombait parfois un pixel à côté (petits traits noirs en haute définition) */
+  const COINS = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([fx, fy]) => ({ o: (u, v) => at((fx ? 1 - u : u) * S - (fx ? 1 : 0) * .5 + 1e-6, (fy ? 1 - v : v) * S - (fy ? 1 : 0) * .5 + 1e-6), fx, fy }));
   const part = (o, f, u0, u1, v0, v1, n = 14, m = 3) => { let k = 0; for(let i = 0; i < n; i++) for(let j = 0; j < m; j++) if(f(o(u0 + (u1 - u0) * (i + .5) / n, v0 + (v1 - v0) * (j + .5) / m))) k++; return k / n / m; };
   /* devant : une équerre à chaque coin de la case ; il en faut une bonne majorité bien visible pour être sûr que c'est ce cube */
   const bras = f => Math.max(...[.004, .012, .02].map(d => part(f, noir, .004, .085, d, d + .006))), net = COINS.reduce((n, { o }) => n + bras(o) + bras((u, v) => o(v, u)), 0); if(net < 4.8) return t;   // sur 8 bras d'équerre
