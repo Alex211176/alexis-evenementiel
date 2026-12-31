@@ -167,6 +167,7 @@ def carte_(L, defaut, r):
     return M.sortie()
 r_ = {"main_name": "MIXSTREAM", "cue_name": "KT USB"}
 ok(carte_([HP, SALLE, CASQUE], "casque", r_) == ("salle", "MIXSTREAM", ""), "casque par défaut sur le Mac : le morceau sort dans la salle")
+ok(carte_([HP, SALLE, CASQUE, ("SC LIVE 4", "sc")], "sc", r_) == ("", "SC LIVE 4", ""), "carte réglée sur le Mac par Alexis : c'est elle, même si une autre est notée dans Bingo Disco")
 u_, n_, a_ = carte_([HP, CASQUE], "casque", r_); ok(u_ == "" and n_ == "KT USB" and "pas branchée" in a_ and "casque" in a_, "salle débranchée : sortie du Mac, et c'est dit")
 ok(carte_([HP], "hp", None) == ("", "Haut-parleurs", "") and carte_([HP], "hp", {"main_name": None, "cue_name": None}) == ("", "Haut-parleurs", ""), "aucun réglage : sortie du Mac, sans alerte")
 ok(carte_([SALLE, CASQUE], "casque", {"cue_name": "KT USB"})[0] == "salle" and "pas choisie" in carte_([HP, SALLE, CASQUE], "casque", {"cue_name": "KT USB"})[2], "salle jamais choisie : la seule autre carte, sinon une alerte")

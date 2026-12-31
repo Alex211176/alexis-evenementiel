@@ -1286,7 +1286,7 @@ def cartes():
 
 def sortie():
     """(identifiant de la carte de la salle, son nom, alerte). Identifiant vide : la sortie par défaut du Mac.
-    Bingo Disco met le casque en sortie par défaut du Mac : sans ce choix, le morceau sortirait dans le casque. Relu à chaque départ, les cartes vont et viennent."""
+    La sortie réglée sur le Mac l'emporte toujours, sauf si c'est le casque : Bingo Disco l'y met lui-même à son démarrage, et le morceau n'irait pas en salle. Relu à chaque départ, les cartes vont et viennent."""
     try:
         L, defaut = cartes()
     except Exception as e:
@@ -1298,14 +1298,14 @@ def sortie():
         salle = casque = None
     except (OSError, ValueError, AttributeError):
         return "", nom, "réglage des sorties de Bingo Disco illisible"
-    if not salle and casque and nom == casque:   # salle jamais choisie : la seule autre carte, sinon on ne devine pas
+    if not casque or nom != casque:              # la carte choisie par Alexis
+        return "", nom, ""
+    if not salle:                                # salle jamais choisie : la seule autre carte, sinon on ne devine pas
         autres = [n for n, _ in L if n != casque]; salle = autres[0] if len(autres) == 1 else None
         if not salle:
             return "", nom, "sortie de la salle pas choisie dans Bingo Disco, et la sortie du Mac est le casque"
-    if not salle:
-        return "", nom, ""
     u = next((u for n, u in L if n == salle and u), "")
-    return (u, salle, "") if u else ("", nom, f"la sortie de la salle « {salle} » n'est pas branchée" + (", et la sortie du Mac est le casque" if nom == casque else ""))
+    return (u, salle, "") if u else ("", nom, f"la sortie de la salle « {salle} » n'est pas branchée, et la sortie du Mac est le casque")
 
 
 def dire_sortie():
