@@ -138,12 +138,12 @@ function place1(src, L, brut, V){
 }
 /* prise déclarée « cube » au photobooth, mais couleurs trompeuses (spot rouge, lumière très jaune) : l'appareil et le cube bougent peu, on cherche donc
    chaque bord extérieur tout près de sa place habituelle, au changement de couleur le plus net et le plus droit, quelle que soit la couleur. */
-export function parBords(src, L){
+export function parBords(src, L, strict){
   const { width: W, height: H, data: D } = src, P = L.filter(x => Math.abs(x.r / (W / H) - 1) < .02).slice(-7); if(!P.length) return null;
   const me = a => a.sort((x, y) => x - y)[a.length >> 1], q = [0, 1, 2, 3].map(k => [me(P.map(x => x.q[k][0])) * W, me(P.map(x => x.q[k][1])) * H]), S = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), R = S * .075, e = Math.max(1.5, S * .006), N = 48, M = [q.reduce((a, z) => a + z[0], 0) / 4, q.reduce((a, z) => a + z[1], 0) / 4];
   const px = (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= W || y >= H ? null : (y * W + x) * 4; };
   const B = [[0, 1], [1, 2], [2, 3], [3, 0]].map(([a, b]) => { const [ax, ay] = q[a], [bx, by] = q[b], l = Math.hypot(bx - ax, by - ay); let nx = -(by - ay) / l, ny = (bx - ax) / l; if((M[0] - ax) * nx + (M[1] - ay) * ny < 0){ nx = -nx; ny = -ny; }   // n : vers l'intérieur
-    const K = Math.ceil(R), G = Array.from({ length: N }, (_, i) => { const t = .17 + .66 * i / (N - 1), x = ax + (bx - ax) * t, y = ay + (by - ay) * t; return Float32Array.from({ length: 2 * K + 1 }, (_, j) => { const d = j - K; let g = 0; for(const m of [1, 2]){ const o = px(x + nx * (d - e * m), y + ny * (d - e * m)), p = px(x + nx * (d + e * m), y + ny * (d + e * m)); if(o === null || p === null) return 0; g += Math.hypot(D[o] - D[p], D[o + 1] - D[p + 1], D[o + 2] - D[p + 2]); } return Math.min(1, g / 120); }); });
+    const K = Math.ceil(R), G = Array.from({ length: N }, (_, i) => { const t = .17 + .66 * i / (N - 1), x = ax + (bx - ax) * t, y = ay + (by - ay) * t; return Float32Array.from({ length: 2 * K + 1 }, (_, j) => { const d = j - K; let g = 0; for(const m of [1, 2]){ const o = px(x + nx * (d - e * m), y + ny * (d - e * m)), p = px(x + nx * (d + e * m), y + ny * (d + e * m)); if(o === null || p === null) return 0; if(strict){ const li = D[p] + D[p + 1] + D[p + 2], lo = D[o] + D[o + 1] + D[o + 2]; if(li < 170 && li < lo + 30) return 0; } g += Math.hypot(D[o] - D[p], D[o + 1] - D[p + 1], D[o + 2] - D[p + 2]); } return Math.min(1, g / 120); }); });
     let m = { n: 0 }; for(let u = -K + 1; u < K; u++) for(let v = -K + 1; v < K; v++){ if(Math.abs(u - v) > S * .06) continue; let n = 0; for(let i = 0; i < N; i++){ const j = Math.round(u + (v - u) * i / (N - 1)) + K; n += Math.max(G[i][j], G[i][j - 1] * .9, G[i][j + 1] * .9); } n = n / N - Math.abs(u + v) / K * .03; if(n > m.n) m = { n, u, v }; }
     if(m.n < .4) return { n: m.n, d: null }; const k = (m.v - m.u) / .66; return { n: m.n, a: [ax, ay], b: [bx, by], nx, ny, u: m.u - k * .17, v: m.v + k * .17 }; });
   const ok = B.filter(b => b.a); if(ok.length < 3) return null;
@@ -151,8 +151,25 @@ export function parBords(src, L){
   const croise = ([a, b], [c, d]) => { const x = b[0] - a[0], y = b[1] - a[1], z = d[0] - c[0], w = d[1] - c[1], k = x * w - y * z, t = ((c[0] - a[0]) * w - (c[1] - a[1]) * z) / k; return [(a[0] + x * t) / W, (a[1] + y * t) / H]; };
   return { q: [croise(D2[3], D2[0]), croise(D2[0], D2[1]), croise(D2[1], D2[2]), croise(D2[2], D2[3])], note: +(ok.reduce((a, b) => a + b.n, 0) / ok.length).toFixed(2), bords: B.map(b => +b.n.toFixed(2)), sur: true };
 }
+/* cube décalé dans la photo (appareil bougé, ou un côté hors du cadre) : le cadre habituel est essayé tout autour de sa place ; dedans doit être la paroi, jamais le fond noir (strict),
+   et un côté sorti de la photo est replacé d'après la forme habituelle du cube */
+export function bordsLibres(src, L){
+  const { width: W, height: H } = src, r = W / H, P = L.filter(x => Math.abs(x.r / r - 1) < .02); if(P.length < 3) return null;
+  const d = (a, b) => Math.hypot((a[0] - b[0]) * W, (a[1] - b[1]) * H), forme = z => (d(z[0], z[1]) + d(z[3], z[2])) / (d(z[0], z[3]) + d(z[1], z[2])), me = a => a.sort((x, y) => x - y)[a.length >> 1], N = P.slice(-7), q = [0, 1, 2, 3].map(k => [me(N.map(x => x.q[k][0])), me(N.map(x => x.q[k][1]))]);
+  const fs = P.map(x => forme(x.q)).filter(f => f > .94 && f < 1.16), F = fs.length ? me(fs) : 1.04; let B = null;
+  /* paroi encore visible juste dehors, en haut ou en bas : c'est le bord du fond qui a été pris, pas celui de devant */
+  const D = src.data, bande = (z, a, b, e) => { const c = [0, 1].map(k => (z[0][k] + z[1][k] + z[2][k] + z[3][k]) / 4), V = [[], [], []]; for(let i = 0; i < 24; i++){ const t = .2 + .6 * i / 23, x = z[a][0] + (z[b][0] - z[a][0]) * t, y = z[a][1] + (z[b][1] - z[a][1]) * t, X = Math.round((x + (c[0] - x) * e) * W), Y = Math.round((y + (c[1] - y) * e) * H); if(X >= 0 && Y >= 0 && X < W && Y < H) for(let k = 0; k < 3; k++) V[k].push(D[(Y * W + X) * 4 + k]); } return V[0].length > 8 ? V.map(me) : null; };
+  const fond = z => { const h = bande(z, 0, 1, .07), n = z => z && z[0] + z[1] + z[2]; let k = 0; for(const [a, b] of [[0, 1], [3, 2]]){ const o = bande(z, a, b, -.07); if(h && o && n(o) > n(h) * .6 && Math.hypot(...[0, 1, 2].map(k => o[k] / n(o) - h[k] / n(h))) < .06) k++; } return k; };
+  const essai = (Q, dx, dy) => { const y = parBords(src, [{ q: Q.map(z => [z[0] + dx, z[1] + dy]), r }], true); if(!y) return; const z = y.q, k = y.bords.findIndex(n => n < .6);
+    if(k === 1 || k === 3){ /* côté droit ou gauche hors de la photo */ const g = k === 1, a = g ? z[0] : z[1], b = g ? z[3] : z[2], l = d(a, b) * Math.max(F, 1.04) * .97 * (g ? 1 : -1) / W, pr = (u, v) => { const t = (v[1] - u[1]) / ((v[0] - u[0]) || 1e-6); return [u[0] + l, u[1] + t * l]; }, m = pr(a, g ? z[1] : z[0]), n = pr(b, g ? z[2] : z[3]); if(g ? (m[0] < .97 && n[0] < .97) : (m[0] > .03 && n[0] > .03)) return; if(g){ z[1] = m; z[2] = n; }else{ z[0] = m; z[3] = n; } y.bords[k] = .8; y.sorti = true; }
+    const f = forme(z), n = y.bords.reduce((a, b) => a + b, 0) - (y.sorti ? 0 : Math.abs(f / F - 1) * 2) - (Math.abs(dx) + Math.abs(dy)) * .3 - fond(z) * .7, h = d(z[0], z[3]) / d(z[1], z[2]);
+    if(Math.min(...y.bords) < .78 || Math.abs(f / F - 1) > (y.sorti ? .16 : .12) || h < .75 || h > 1.33) return; if(!B || n > B.n) B = { ...y, n }; };
+  const tour = Q => { for(const dx of [0, -.07, .07, .14]) for(const dy of [0, -.035, .035]) essai(Q, dx, dy); };
+  tour(q); if(!B || B.n < 3.4) for(const x of P) if(Math.abs(forme(x.q) / F - 1) < .12) tour(x.q);   // appareil déplacé pendant la soirée : chaque place déjà vue sert aussi de départ
+  if(!B) tour([[.1, .19], [.94, .17], [.94, .64], [.12, .645]].map(z => [z[0], .42 + (z[1] - .415) * r / .5625]));
+  return B; }
 /* cube fixe (atelier) : quand ses quatre bords sont francs près des places déjà vues, ils valent mieux que le repérage par la couleur, parfois trop serré (équerres alors mal placées) */
-export function affine(src, pl, r){ if(pl.L.length < 3) return r; const y = parBords(src, pl.L); return y && Math.min(...y.bords) >= .85 && y.q.every((z, k) => Math.abs(z[0] - r.q[k][0]) < .08 && Math.abs(z[1] - r.q[k][1]) < .08) ? y : r; }
+export function affine(src, pl, r){ if(pl.L.length < 3) return r; const l = bordsLibres(src, pl.L); if(l) return l; const y = parBords(src, pl.L); return y && Math.min(...y.bords) >= .85 && y.q.every((z, k) => Math.abs(z[0] - r.q[k][0]) < .08 && Math.abs(z[1] - r.q[k][1]) < .08) ? y : r; }
 /* places du cube déjà vues de façon certaine pendant cet événement, gardées sur l'appareil ; n : change à chaque nouvelle place */
 export function places(album){ const K = "cubq:" + album; let L = []; try{ L = JSON.parse(localStorage.getItem(K) || "[]"); if(!Array.isArray(L)) L = []; }catch(e){}
   return { L, n: 0, ajoute(q, r){ if(L.some(x => Math.abs(x.r / r - 1) < .02 && x.q.every((z, k) => Math.hypot(z[0] - q[k][0], (z[1] - q[k][1]) / r) < .012))) return; L.push({ q: q.map(z => z.map(v => +v.toFixed(5))), r }); if(L.length > 12) L.shift(); this.n++; try{ localStorage.setItem(K, JSON.stringify(L)); }catch(e){} } }; }

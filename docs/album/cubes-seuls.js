@@ -1,8 +1,8 @@
 /* 📦 Une image par cube, toute seule : chaque prise faite dans le cube est découpée, nettoyée et rangée dans le dossier « Cubes individuels » de l'album.
    Rien à toucher : tourne en arrière-plan dans les pages où Alexis est connecté (écran en direct, galerie, télécommande), une photo à la fois.
    Ce qui est fait est noté dans le dossier caché « _cubes » (cube-i-<heure>-<photo>.jpg) : jamais deux fois, et une image qu'Alexis supprime ne revient pas. */
-import * as M from "./cubes-moteur.js?v=10";
-import { efface } from "./cubes-equerres.js?v=4";
+import * as M from "./cubes-moteur.js?v=11";
+import { efface } from "./cubes-equerres.js?v=5";
 import { CLE, DOS, decode } from "./cubes-reglage.js?v=4";
 const SEULS = "Cubes individuels", FAITS = new Set(), RATES = new Map(), dort = ms => new Promise(r => setTimeout(r, ms));
 async function api(q, f){ const out = []; let pt = ""; do{ const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: `nextPageToken,files(${f})`, pageSize: "1000", key: CLE, supportsAllDrives: "true", includeItemsFromAllDrives: "true", ...(pt ? { pageToken: pt } : {}) })); if(!r.ok) throw new Error("liste " + r.status); const j = await r.json(); out.push(...(j.files || [])); pt = j.nextPageToken; }while(pt); return out; }
@@ -19,8 +19,8 @@ export async function lance(o){
   let PL = null, cible = null, dossier = false;
   /* la place exacte du cube et la lumière moyenne de la soirée, lues sur quelques photos réparties */
   const prepare = async T => { PL = M.places(o.album); const n = Math.min(8, T.length), t = []; for(let i = 0; i < n; i++){ try{ const px = await pixels(T[Math.floor(i * T.length / n)].id), im = px(960), r = M.cherche(im, null, PL); px.fin(); if(r && r.sur) t.push(M.teinteCadre(M.decoupe(im, r.q, 240))); }catch(e){} await dort(o.pause / 4); } cible = t.length ? M.mediane(t) : null; };
-  const une = async (p, q) => { const px = await pixels(p.id); try{ const im = px(960); let r = q ? { q } : M.cherche(im, null, PL); if(!q){ if(r && !r.sur) r = null; const y = M.parBords(im, PL.L), b = y ? [...y.bords].sort((a, b) => a - b) : [0, 0]; r = b[0] >= .93 ? y : r ? M.affine(im, PL, r) : b[1] >= .85 ? y : null; } if(!r) return false;   /* au moins trois bords francs, sinon ce n'est pas le cube : un selfie pris avec la vignette « cube » est laissé */
-      const g = cible ? M.gains(M.teinteCadre(M.decoupe(im, r.q, 240)), cible) : undefined, t = efface(M.decoupe(px(1920), r.q, 1000, g));
+  const une = async (p, q) => { const px = await pixels(p.id); try{ const im = px(960); let r = q ? { q } : M.cherche(im, null, PL); if(!q){ if(r && !r.sur) r = null; const y = r ? null : M.parBords(im, PL.L), b = y ? [...y.bords].sort((a, b) => a - b) : [0, 0]; r = r ? M.affine(im, PL, r) : M.bordsLibres(im, PL.L) || (b[1] >= .85 ? y : null); } if(!r) return false;   /* au moins trois bords francs, sinon ce n'est pas le cube : un selfie pris avec la vignette « cube » est laissé */
+      const g = cible ? M.gains(M.teinteCadre(M.decoupe(im, r.q, 240)), cible) : undefined, t = efface(M.decoupe(px(1920), r.q, 1000, g), r.sorti ? 3 : undefined);
       if(!dossier){ const d = await envoi({ folderName: SEULS, items: [] }); await envoi({ folderId: d.folderId, ecran: false, visages: false }, "tabopt"); dossier = true; }   // retiré de l'écran en direct et de la recherche de visages avant la première image
       await envoi({ folderName: SEULS, items: [{ name: nom(p), data: carre(t, 1000, .018) }] }); await envoi({ folderName: DOS, items: [{ name: `cube-i-${Date.now()}-${p.id}.jpg`, data: carre(t, 60) }] }); return true; } finally{ px.fin(); } };
   const tour = async () => { const D = await api(dans(o.album) + " and mimeType='application/vnd.google-apps.folder'", "id,name"), id = n => (D.find(x => x.name.trim().toLowerCase() === n.toLowerCase()) || {}).id, po = id("Photobooth (originaux)"); if(!po) return; dossier = !!id(SEULS);
