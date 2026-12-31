@@ -1177,7 +1177,8 @@ function pbMode(id){
     @media (orientation:landscape) and (max-height:430px){
       #pbm .bar{display:grid;grid-template-columns:1fr 1fr;gap:clamp(4px,1.8vh,8px);width:158px;align-content:center;align-content:safe center;justify-items:center}
       #pbm .bar .b,#pbm .bar .en{width:100%;min-height:0;height:clamp(43px,16.4vh,68px);padding:0 2px;border-radius:16px;font-size:clamp(14px,4vh,16px);line-height:1.2}
-      #pbm .bar :is(#pbBk,#pbSw,#pbRec,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
+      #pbm .bar :is(#pbBk,#pbSw,#pbRec,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbNv,#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
+      #pbm .bar:has(#pbNv){grid-auto-flow:dense} #pbm .bar:has(#pbNv) #pbCt{display:none} #pbm .bar:has(#pbNv) #pbIA{grid-column:auto}   /* écran du résultat : tout tient sur 5 rangées */
       #pbm .bar .go{grid-column:1/-1;order:0;width:clamp(60px,22vh,90px);height:clamp(60px,22vh,90px);font-size:clamp(26px,9vh,36px);margin:clamp(2px,1vh,4px) 0}
       #pbm .bar #pbBk{order:-4} #pbm .bar #pbSw{order:-3} #pbm .bar #pbRec{order:-2} #pbm .bar #pbDf{order:-1}
       #pbm .bar .en{order:1;flex-direction:column;gap:2px;font-size:14px;line-height:1.1} #pbm .bar .en input{width:20px;height:20px} #pbm .bar .dn{order:2;padding:3px} #pbm .bar .dn img{height:100%;max-height:clamp(35px,13vh,58px)} #pbm .bar #pbCt{order:3;font-size:22px} #pbm .bar .b[data-q]{order:4}
@@ -1363,9 +1364,9 @@ function pbCube(t, fond){
   if(Date.now() - NET.le > 8000) netSonde();
   PB.attente = { c, shots: [s], le: Date.now(), bin: false, ias: [], defi: PB.defi, cube: 1 }; PB.der = { c, le: PB.attente.le }; PB.vus = null;
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${c.toDataURL("image/jpeg", .9)}" alt="Votre photo dans le cube"></div>
-    ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button>${t.cub ? "" : `<button type="button" class="b" id="pbCd">🖼 Avec le cadre</button>`}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(false)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM">📦 Photo dans le cube !</p>`;
+    ${pbBar(`<button type="button" class="b" id="pbNv">📸 Nouvelle photo</button><button type="button" class="b" id="pbRe">↺ Refaire</button>${t.cub ? "" : `<button type="button" class="b" id="pbCd">🖼 Avec le cadre</button>`}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(false)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM">📦 Photo dans le cube !</p>`;
   $("pbCt").onclick = pbCote; const delai = pbDelai(); PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);
-  $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
+  $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); }; $("pbNv").onclick = () => pbNouv(t);
   if($("pbCd")) $("pbCd").onclick = () => { PB.attente = null; if(t.slots.length < 2) return pbFin(t, fond); PB.garde = [s]; pbPrise(t); };   // cadre à plusieurs poses : on reprend à la deuxième
   $("pbSv").onclick = () => { clearTimeout(PB.idle); const le = PB.der.le; pbValide(); PBQR.ouvrir({ c, le, tk: (PB.hist[0] || {}).tk }, pbPart(false, garde => pbApres(t, garde))); };
   pbImp(t, delai);
@@ -1376,13 +1377,13 @@ function pbFin(t, fond, ia, fi, fo){
   if(Date.now() - NET.le > 8000) netSonde();
   PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin, ias: ia ? ia.etat.V.filter(v => v.ia) : [], defi: PB.defi }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
-    ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${!ia ? "✨ Avec l'IA" : t.slots.length > 1 ? "✨ Modifier" : "✨ Autre version"}</button>` : ""}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(PB.bin)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM"></p>`;
+    ${pbBar(`<button type="button" class="b" id="pbNv">📸 Nouvelle photo</button><button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${!ia ? "✨ Avec l'IA" : t.slots.length > 1 ? "✨ Modifier" : "✨ Autre version"}</button>` : ""}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(PB.bin)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
   /* 🎯 combien sont-ils sur la photo ? compté pendant qu'ils la regardent, pour leur proposer un défi au retour en direct (pas juste après un défi) */
   PB.vus = !PB.bin && !PB.defi && PBDEFI.possible() ? PBDEFI.limite(PBDEFI.compter(PB.shots[0], t.slots[0], fond.naturalWidth || fond.width, fond.naturalHeight || fond.height), 15000) : null;
-  const delai = pbDelai() + (avecIA ? 4 : 0);   // ✨ le temps de voir le bouton de l'IA, ou l'image transformée
+  const d0 = pbDelai(), delai = d0 + (avecIA && d0 < 20 ? 4 : 0);   // ✨ le temps de voir le bouton de l'IA, ou l'image transformée
   PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
-  $("pbRe").onclick = () => { PB.attente = null; PB.vus = null; pbPrise(t); };
+  $("pbRe").onclick = () => { PB.attente = null; PB.vus = null; pbPrise(t); }; $("pbNv").onclick = () => pbNouv(t);
   if(avecIA) $("pbIA").onclick = () => { clearTimeout(PB.idle);   // PB.attente reste la photo affichée : si l'invité part ou abandonne, c'est elle qui est envoyée
     PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, etat: ia && ia.etat, call, esc, montage: L => TPL.composer(t, fond, L), maj: (x, V) => { if(PB.attente){ PB.attente.c = x; PB.attente.ias = V; } if(PB.der) PB.der.c = x; }, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
       fini: (imgs, etat) => { PB.attente = null; pbFin(t, fond, { imgs, etat }, fi); }, normal: () => { if(PB.attente) pbFin(t, fond, ia, fi, fo); else pbSuite(t); } }); };
@@ -1405,6 +1406,8 @@ if(P.get("lu") === "1") setInterval(() => { if(!$("pbm") || PB.busy || PB.rec ||
   try{ const e = JSON.parse(store.get("booth_evt") || "null"); if(e && e.c && e.album === album && Date.now() > Date.parse(e.to)) location.replace("/booth/?c=" + encodeURIComponent(e.c) + "&fin=1"); }catch(x){} }, 60000);
 /* après le résultat : retour en live, sauf sans réseau si la photo n'a pas été enregistrée */
 function pbApres(t, garde){ pbValide(); if(garde || !PB.der || !netKo()) return pbSuite(t); pbSansReseau(t); }
+/* « 📸 Nouvelle photo » : ne pas attendre la fin de l'écran du résultat. La photo affichée est gardée et envoyée (« Refaire », lui, la jette), puis retour direct en live avec le même cadre. */
+function pbNouv(t){ clearTimeout(PB.idle); pbValide(); if(PB.bin) return pbSuite(t); netKo() ? pbSansReseau(t) : pbPrise(t); }
 /* 📶 sans réseau : la photo est déjà en file d'attente (elle partira seule) ; en plus, « 📥 Enregistrer dans la galerie » en grand pour l'enregistrer dans Photos.
    Affiché aussi en mode verrouillé. Jamais bloquant : « Continuer sans enregistrer » après 10 s ou si le partage échoue, retour en live seul après 45 s, ou dès que la photo est envoyée. */
 async function pbSansReseau(t){
@@ -1517,8 +1520,9 @@ function pbHist(t, i0){
    auto + nombre fixe → rien à toucher, chaque photo sort ; à la demande → bouton « 🖨 Imprimer » ;
    nombre au choix de l'invité → le bouton ouvre 1, 2, 3… (sans choix en mode auto : le nombre prévu). Le tirage part avec la photo. */
 /* ⏱ durée de l'écran du résultat (la photo part, et s'imprime en auto, à la fin) : &delai=N dans l'adresse (secondes, gardé sur ce téléphone pour l'album),
-   sinon 5 s en impression auto, 7 s à la demande, 3 s sans impression */
-const pbDelai = () => { const v = +P.get("delai") || +store.get("pbdelai_" + album); if(v >= 1) return Math.min(60, v); const I = pbImpr(); return !I ? 3 : pbRest() === 0 ? 4 : I.mode === "auto" && !I.libre ? 5 : I.mode === "auto" ? 8 : 7; };
+   sinon 5 s en impression auto, 20 s pour choisir le nombre, 3 s sans impression. À la demande : toujours au moins 20 s pour toucher 🖨
+   (demande d'Alexis, 31/12) ; ceux qui ne veulent pas attendre touchent « 📸 Nouvelle photo ». */
+const pbDelai = () => { const v = Math.min(60, +P.get("delai") || +store.get("pbdelai_" + album) || 0), I = pbImpr(); if(I && I.mode !== "auto" && pbRest() !== 0) return Math.max(20, v); if(v >= 1) return v; return !I ? 3 : pbRest() === 0 ? 4 : I.libre ? 20 : 5; };
 if(+P.get("delai") >= 1) store.set("pbdelai_" + album, String(+P.get("delai")));
 /* 👤 tirages restants pour ce téléphone : null = pas de limite (ou script pas à jour). Le serveur a toujours le dernier mot. */
 const pbRest = () => window.IMP && window.IMP.rest != null ? window.IMP.rest : null, pbReste = r => { if(window.IMP && r !== undefined) window.IMP.rest = r; };
