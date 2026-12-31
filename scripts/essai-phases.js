@@ -26,7 +26,7 @@ const BASE = JSON.stringify({ v: 1, dirs: ["/Musique/Playlists 320 kbps"], tags,
   const photo = (p, n) => p.screenshot({ path: SORTIE + "/" + n + ".png", fullPage: true });
 
   /* ---- client pressé : une question ---- */
-  { const { p, S } = await ouvre("client"), ph = () => S.envois.at(-1).phases; ok(/Sur quoi voulez-vous danser/.test(await p.textContent("#app")) && await p.locator(".ph-t").count() === 14, "une seule question, 14 catégories");
+  { const { p, S } = await ouvre("client"), ph = () => S.envois.at(-1).phases; ok(/Sur quoi voulez-vous danser/.test(await p.textContent("#app")) && await p.locator(".ph-t").count() === 13, "une seule question, 13 catégories");
     ok(!/AutoMix|Conduire|Mes réglages|5★/.test(await p.innerText("#app")), "client : aucun réglage technique"); ok(!S.envois.some(x => x.phases), "rien d'enregistré tant qu'il n'a rien touché");
     await p.click(".ph-t:has-text('Disco et funk')"); await p.click(".ph-t:has-text('Variété française')"); await p.click(".ph-c:text-is('80')"); await dort(1100);
     ok(JSON.stringify(ph()[0].styles) === '["disco","variete+fr","an:1980"]' && ph()[0].par === "client" && ph()[0].mode === "ia", "enregistré : " + JSON.stringify(ph())); ok(JSON.stringify(S.rep.at(-1).mstyles) === '["Variété française","Disco / Funk","Années 70-80"]', "questionnaire à jour : " + JSON.stringify(S.rep.at(-1).mstyles));

@@ -22,8 +22,7 @@ window.PHASES = (() => {
     { id: "iles", ic: "🌴", n: "Zouk, afro, reggae", c: ["zouk", "afro", "reggae"], v: "Zouk / Kompa", s: [["Zouk et kompa", "zouk"], ["Afro", "afro"], ["Reggae et ska", "reggae"]] },
     { id: "orient", ic: "🌙", n: "Oriental et raï", c: ["oriental"], s: [["Raï", "g:rai"], ["Musique arabe", "g:arabe"]] },
     { id: "musette", ic: "🪗", n: "Musette", c: ["musette"], s: [] },
-    { id: "slow", ic: "❤️", n: "Slows", c: ["slow"], v: "Slows", s: [["Slows français", "g:slow francais"], ["Slows internationaux", "g:slow internationnaux"]] },
-    { id: "disney", ic: "🏰", n: "Disney", c: ["disney"], s: [] } ];
+    { id: "slow", ic: "❤️", n: "Slows", c: ["slow"], v: "Slows", s: [["Slows français", "g:slow francais"], ["Slows internationaux", "g:slow internationnaux"]] } ];   /* pas de Disney ici (avis d'Alexis) : ces titres se trouvent avec « Chercher » */
   const EPO = [[1960, "60", "Années 60 / Rock'n'roll"], [1970, "70", "Années 70-80"], [1980, "80", "Années 70-80"], [1990, "90", "Années 90"], [2000, "2000", "Années 2000"], [2010, "2010"], [2020, "Actuel", "Hits actuels"]];
   const ANCIENS = { "Années 60 / Rock'n'roll": ["rocknroll", "an:1960"], "Années 70-80": ["an:1970", "an:1980"], "Années 90": ["an:1990"], "Années 2000": ["an:2000"], "Hits actuels": ["an:2020"], "Variété française": ["variete+fr"], "Disco / Funk": ["disco"], "Rock": ["rock"], "Électro / Dance": ["electro"], "Rap / RnB": ["rap"], "Latino / Salsa": ["salsa", "bachata", "kizomba", "merengue"], "Zouk / Kompa": ["zouk"], "Slows": ["slow"] };
   const codesCat = c => c.c.concat(c.s.map(x => x[1]));
