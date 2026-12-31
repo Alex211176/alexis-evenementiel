@@ -1082,7 +1082,7 @@ function pbEnter(id){ PB.bin = false; store.set(PBK, "1"); pbMode(id); }
 /* 🎭 le même photobooth pour une photo de binôme : onglet « Binômes », impression à la demande seulement, puis retour à la page.
    Pas mémorisé (ni PBK ni pb=1) : une page rechargée ne doit pas rouvrir le photobooth classique à la place. */
 function pbBin(){ PB.bin = true; pbMode(); }
-const pbSuite = t => { if(!PB.bin && t && t.cub) return pbPrise(t);   /* 📦 atelier cube fixe : on y reste, « ↩ Retour » pour en sortir */
+const pbSuite = t => { if(!PB.bin && t && t.cub && PBCUBE.actif()) return pbPrise(t);   /* 📦 atelier cube fixe : on y reste, « ↩ Retour » pour en sortir */
   if(!PB.bin) return (window.TPLG || []).filter(x => x.slots && x.slots.length).length > 1 || PBCUBE.actif() ? pbChoix() : pbPrise(t); /* retour au choix : chaque groupe prend le sien */ pbExit(); if($("bnSt")) $("bnSt").textContent = "✓ Bravo ! Votre photo rejoint l'onglet « Binômes » de l'album 🎉"; };   // après une photo validée
 const pbImpr = () => { const I = window.IMP; return I && PB.bin ? Object.assign({}, I, { mode: "demande" }) : I; };   // réglage d'impression de la photo en cours
 /* pb=1 dans l'adresse tant qu'on est dans le photobooth : « Partager › Sur l'écran d'accueil » crée une icône qui s'ouvre en plein écran, droit dans le photobooth */
@@ -1343,13 +1343,17 @@ function pbVoir(t, f, W, H, k, n, parti){ return new Promise(ok => {
 const PBCUBE = { M: null, mod: null, cle: "", le: 0,
   pret(){ if(Date.now() - this.le < 60000) return; this.le = Date.now(); this.charge().catch(e => { this.le = Date.now() - 50000; console.warn("cube", e); }); },
   async charge(){ if(!this.M){ const M = await import("./cubes-moteur.js?v=7"); this.L = M.places(album); this.M = M; }
-    const R = await import("./cubes-reglage.js?v=3"), g = await R.lire(album), m = g.mod, cle = m ? m.id + m.t : ""; this.montre(g.cube); if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
+    const R = await import("./cubes-reglage.js?v=4"), g = await R.lire(album), m = g.mod, cle = m ? m.id + m.t : ""; const a = g.a.get(await this.moi()), inv = !P.get("ap") && P.get("verrou") !== "1" && g.a.get("invites") === false; this.montre(g.cube && (a === undefined ? !inv : a)); if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
     if(!m){ this.mod = null; this.cle = ""; return; } const r = await fetch("https://drive.google.com/thumbnail?id=" + encodeURIComponent(m.id) + "&sz=w1600"); if(!r.ok) throw new Error("photo modèle"); this.mod = this.M.apprend(this.px(await createImageBitmap(await r.blob())), m.q); this.cle = cle; },
   /* 📦 vignette « cube » parmi les cadres quand « Cube photo » est prévu pour l'événement : elle illustre l'animation, et la choisir vaut mode manuel (photo entière, sans cadre, même si le cube n'est pas reconnu) */
   T: { id: "_cube", cub: 1, slots: [[0, 0, 1, 1]] }, actif(){ return !PB.bin && store.get("cubt:" + album) === "1"; },
   /* atelier fixe : le mode cube tient après chaque photo et même si la page se recharge ; seuls « ↩ Retour » et Quitter en sortent */
   reste(v){ if(v === undefined) return store.get("cubm:" + album) === "1"; store.set("cubm:" + album, v ? "1" : ""); },
-  montre(on){ const a = this.actif(); store.set("cubt:" + album, on ? "1" : "0"); if(a !== this.actif() && document.querySelector("#pbB .ch")) pbChoix(); },
+  /* le numéro de cet appareil dans « Mes appareils » (même calcul que le script : impPers_) */
+  async moi(){ if(!this.id) this.id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("imp|" + rvSec()))), b => b.toString(16).padStart(2, "0")).join("").slice(0, 8); return this.id; },
+  /* vignette allumée ou éteinte pour cet appareil (télécommande) : prise en compte sans recharger, jamais au milieu d'une photo */
+  montre(on){ const a = this.actif(); store.set("cubt:" + album, on ? "1" : "0"); if(!on) this.reste(false); if(!$("pbm") || PB.bin) return;
+    if(a !== this.actif() && document.querySelector("#pbB .ch") || !on && PB.t && PB.t.cub && $("pbGo") && !PB.busy && !PB.rec && !PB.attente && !PB.shots.length) pbChoix(); },
   px(src){ const L = src.naturalWidth || src.width, H = src.naturalHeight || src.height, z = Math.min(1, 960 / Math.max(L, H)), c = document.createElement("canvas"); c.width = Math.round(L * z); c.height = Math.round(H * z); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); },
   async vu(src, t){ if(t.cub) return true; /* vignette « cube » choisie : rien à reconnaître */ if(!this.M) return false; await new Promise(ok => setTimeout(ok, 60));   // l'éclair du flash s'affiche avant l'analyse
     try{ const r = this.M.cherche(this.px(src), this.mod, this.L); return !!(r && r.sur); }catch(e){ console.warn("cube", e); return false; } } };
@@ -1558,6 +1562,7 @@ function pbFonds(T){ const sig = L => JSON.stringify((L || []).map(t => [t.id, t
   if(PB.busy || PB.rec || PB.attente || PB.shots.length) return;   // on réessaie à la minute suivante
   window.TPLG = T; T.forEach(t => tplImage(t).catch(() => {}));
   if(!PB.t || !PB.t.cub && !T.some(t => t.id === PB.t.id && JSON.stringify(t.slots) === JSON.stringify(PB.t.slots))){ PB.t = null; pbChoix(); } else if(document.querySelector("#pbB .ch")) pbChoix(); }
+setInterval(() => { if($("pbm") && !document.hidden && !PB.bin) PBCUBE.pret(); }, 61000);   // 📦 vignette « cube » coupée ou remise pour cet appareil
 setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; window.IA = f.ia || null; window.PBFOND = !!f.fond; PBDEFI.liste(f.defis); PBPLUS.regle(f.plus); if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
 /* la photo acceptée rejoint la file d'envoi (invisible pour l'invité) */
 function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.conv++; PB.defi = null;
