@@ -208,7 +208,7 @@ function handle_(req) {
   }
   if (req.action === 'dbxlink') {   // lien temporaire (4 h) vers le fichier, pour l'écouter dans la page
     const p = String(req.p || ''); if (!/^\//.test(p) || /(^|\/)\.\.(\/|$)/.test(p)) return { ok: false, error: 'chemin' };   /* refuse « /../ », pas « Ah... » dans un titre */
-    if (role !== 'admin' && p.indexOf(MUS_CLIENT + '/') !== 0 && !(album && p.indexOf('/' + FICH_DOSSIER + '/' + evNomDossier_(album) + '/') > 0)) return { ok: false, error: 'admin' };   // + les fichiers joints de SON événement   // le client n'écoute que les Playlists 320 kbps
+    if (role !== 'admin' && p.indexOf(MUS_CLIENT + '/') !== 0 && !(album && p.indexOf('/' + FICH_DOSSIER + '/' + evNomDossier_(album) + '/') > 0) && preChemins_().indexOf(p) < 0) return { ok: false, error: 'admin' };   // + ses préconisations + les fichiers joints de SON événement   // le client n'écoute que les Playlists 320 kbps
     const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
     const r = UrlFetchApp.fetch('https://api.dropboxapi.com/2/files/get_temporary_link', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + t }, payload: JSON.stringify({ path: p }) });
@@ -219,7 +219,7 @@ function handle_(req) {
   if (req.action === 'j12sig') return role === 'admin' ? j12Sig_(album, req) : { ok: false, error: 'admin' };
   if (req.action === 'muspre') {   // ⭐ préconisations d'Alexis (objet / gage → morceau), proposées d'office aux clients
     if (role !== 'admin' && role !== 'couple') return { ok: false, error: 'accès' };
-    const it = espFolder_().getFilesByName('musiques-12mois.json'); return { ok: true, map: it.hasNext() ? JSON.parse(it.next().getBlob().getDataAsString()).map || {} : {} };
+    return { ok: true, map: preMap_() };
   }
   if (req.action === 'dbxpart') return role === 'admin' ? dbxPart_(req) : { ok: false, error: 'admin' };
   if (req.action === 'sonsdef') {   // « ⭐ Mes sons habituels » du jeu des 12 mois, proposés pour les prochains événements
@@ -2619,6 +2619,10 @@ function espJeu_(album, role, g, data, resume, who) {
   d.hist = d.hist.slice(-3000); espSave_(album, d); CacheService.getScriptCache().remove('rvc_' + album);
   return { ok: true };
 }
+function preMap_() { const c = CacheService.getScriptCache(), v = c.get('pre_map'); if (v) return JSON.parse(v);
+  const it = espFolder_().getFilesByName('musiques-12mois.json'), m = it.hasNext() ? JSON.parse(it.next().getBlob().getDataAsString()).map || {} : {};
+  try { c.put('pre_map', JSON.stringify(m), 600); } catch (e) {} return m; }
+function preChemins_() { const M = preMap_(), L = []; [M.objets || {}, M.gages || {}, { f: M.finale }].forEach(o => Object.keys(o).forEach(k => { const m = o[k]; if (m) { if (m.p) L.push(m.p); (m.l || []).forEach(x => L.push(x.p)); } })); return L; }
 function m12Pre_(prev, nv) {   // un client change une musique : la préconisation d'Alexis reste dans pre, même si sa page est ancienne
   const P = Object.assign({}, nv.pre || {}, prev.pre || {}), a = prev.mus || {}, b = nv.mus = nv.mus || {}, eg = (x, y) => JSON.stringify(x) === JSON.stringify(y);
   if (a.course) b.course = a.course;   // musique de course : Alexis seul
