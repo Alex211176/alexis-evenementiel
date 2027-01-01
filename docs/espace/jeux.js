@@ -663,6 +663,8 @@ window.JEUX = (() => {
   }
 
   let MUSB = null; const DBXL = {}, LECT = { au: new Audio(), key: "" };
+  /* ⭐ préconisations d'Alexis (objet / gage → morceau), sans charger toute la discothèque chez les clients */
+  let MUSP = null; const musPre = async (E, admin) => MUSP || (admin ? MUSP = (await musBase(E)).map || {} : await E.call({ action: "muspre", album: E.G, pw: E.pw }).then(r => { if(!r.ok) throw new Error(r.error); return MUSP = r.map || {}; }));
   async function musBase(E){ if(MUSB) return MUSB; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
     const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.course = r.course; B.sons = r.sons || {}; B.dbx = !!r.dbx; return MUSB = B; }
 
@@ -712,6 +714,7 @@ window.JEUX = (() => {
         return L.length ? MOIS[i] + " : " + L.join(", ") : ""; }).filter(Boolean);
       return [Object.keys(rb).filter(k => !["gens", "gensManuel", "perso"].includes(k) && JSON.stringify(ra[k]) !== JSON.stringify(rb[k])).map(k => k + " : " + vx(rb[k])).join(", "),
         mois.length > 4 ? mois.length + " mois modifiés (" + mois.map(x => x.split(" : ")[0]).join(", ") + ")" : mois.join(" · "),
+        j.role === "couple" && Object.keys(Object.assign({}, a.mus, b.mus)).filter(k => k !== "course" && ((a.mus || {})[k] || {}).titre !== ((b.mus || {})[k] || {}).titre && (((b.mus || {})[k] || {}).cl || ((a.mus || {})[k] || {}).cl)).map(k => "musique « " + (k === "finale" ? "finale" : k.slice(2)) + " » → " + (((b.mus || {})[k] || {}).titre || "—")).join(", "),
         diff(a.cadeaux, b.cadeaux, x => x) && "cadeaux " + diff(a.cadeaux, b.cadeaux, x => x),
         ["objets", "gages", "cadeaux"].map(k => diff((a.plus || {})[k], (b.plus || {})[k], x => x) && k + " perso " + diff((a.plus || {})[k], (b.plus || {})[k], x => x)).filter(Boolean).join(" · ")].filter(Boolean).join(" · "); });
     const okOcc = x => x.occ === "Toutes" || x.occ === occ || !x.occ;
@@ -743,26 +746,40 @@ window.JEUX = (() => {
     const persoList = key => `<div id="jxp_${key}">${J.plus[key].map((x, i) => `<div class="jx-perso"><span>✎ ${E.esc(x)}</span>${lock ? "" : `<button data-del="${key}|${i}" aria-label="Retirer">×</button>`}</div>`).join("")}</div>
       ${lock ? "" : `<div class="jx-add"><input id="jxa_${key}" placeholder="Ajouter le vôtre…"><button class="btn sm" data-add="${key}">Ajouter</button></div>`}`;
     J.mus = J.mus || {};
-    if(j.role === "admin" && !J.musMap) musBase(E).then(B => { const M = B.map || {}; let n = 0;
-      J.cal.forEach(c => { if(c.o && !J.mus["o|" + c.o] && (M.objets || {})[c.o]){ J.mus["o|" + c.o] = M.objets[c.o]; n++; } (c.g || []).forEach(g => { if(g && !J.mus["g|" + g] && (M.gages || {})[g]){ J.mus["g|" + g] = M.gages[g]; n++; } }); });
-      if(!J.mus.finale && M.finale){ J.mus.finale = M.finale; n++; }
-      if(!J.sonsOk && Object.keys(B.sons || {}).length){ J.sonsOk = 1; Object.keys(B.sons).forEach(k => { if(!J.mus[k]){ J.mus[k] = Object.assign({}, B.sons[k]); n++; } }); }   /* 🔊 tes sons habituels, une seule fois par événement */
-      if(!J.mus.course && B.course && (B.course.l || []).length){ J.mus.course = JSON.parse(JSON.stringify(B.course)); n++; }   /* ta liste par défaut */ if(n){ sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }).catch(() => {});
+    /* ⭐ J.mus[clé] = ce qui sera joué ; choix d'un client = { …, cl: 1 }, et la préconisation d'Alexis qu'il remplace reste dans J.pre[clé] */
+    J.pre = J.pre || {};
+    const estCl = k => !!(J.mus[k] || {}).cl, cop = x => JSON.parse(JSON.stringify(x));
+    const preco = (k, v) => { if(!v) return 0; if(!J.mus[k]){ J.mus[k] = cop(v); return 1; } if(estCl(k) && !J.pre[k]){ J.pre[k] = cop(v); return 1; } return 0; };
+    const precoMap = M => { let n = 0; J.cal.forEach(c => { if(c.o) n += preco("o|" + c.o, (M.objets || {})[c.o]); (c.g || []).forEach(g => { if(g) n += preco("g|" + g, (M.gages || {})[g]); }); }); return n + preco("finale", M.finale); };
+    const redess = n => { if(n){ sv.later(); const y = scrollY; draw(); scrollTo(0, y); } };
+    if(admin) musBase(E).then(B => { let n = precoMap(B.map || {});
+      if(!J.sonsOk && Object.keys(B.sons || {}).length){ J.sonsOk = 1; Object.keys(B.sons).forEach(k => { n += preco(k, B.sons[k]); }); }   /* 🔊 tes sons habituels, une seule fois par événement */
+      if(!J.mus.course && B.course && (B.course.l || []).length){ J.mus.course = cop(B.course); n++; }   /* ta liste par défaut */ redess(n); }).catch(() => {});
+    else if(j.role === "couple" && !lock) musPre(E).then(M => redess(precoMap(M))).catch(() => {});
     /* musique de course par défaut (objets sans musique propre) : J.mus.course = { mode: unique | alternance | aleatoire, l: [MUS…] } ; clés « c#0 », « c#new » */
     const mget = key => key.startsWith("c#") ? ((J.mus.course || {}).l || [])[+key.slice(2)] : J.mus[key];
-    const mset = (key, v) => { if(!key.startsWith("c#")){ if(v) J.mus[key] = v; else delete J.mus[key]; return; }
+    const mset = (key, v) => { if(!key.startsWith("c#")){
+        if(admin){ if(!v || !v.cl) delete J.pre[key]; if(v) J.mus[key] = v; else delete J.mus[key]; return; }   /* Alexis : son choix devient la préconisation */
+        if(!v){ if(J.pre[key]){ J.mus[key] = J.pre[key]; delete J.pre[key]; } else delete J.mus[key]; return; }
+        if(J.mus[key] && !estCl(key)) J.pre[key] = J.mus[key]; J.mus[key] = Object.assign({}, v, { cl: 1 }); return; }
       const c = J.mus.course = J.mus.course || { mode: "alternance", l: [] }, k = key.slice(2);
       if(k === "new"){ if(v) c.l.push(v); } else if(v) c.l[+k] = v; else c.l.splice(+k, 1); };
+    const reprendre = key => { if(J.pre[key]){ J.mus[key] = J.pre[key]; delete J.pre[key]; } };
+    const nomMus = m => (m.titre || String(m.p || "").split("/").pop()) + (m.artiste ? " · " + m.artiste : "");
+    /* qui a choisi : rappel sous le titre, dans la fenêtre du morceau */
+    const auteur = key => { if(key.startsWith("c#") || !J.mus[key]) return ""; const P = J.pre[key];
+      if(!estCl(key)) return admin ? "" : '<small style="display:block;color:var(--soft);margin-top:4px">⭐ Proposé par Alexis. Vous pouvez choisir un autre morceau : sa proposition reste gardée.</small>';
+      return `<small style="display:block;color:var(--soft);margin-top:4px">${admin ? "👤 Choisi par les clients." : "👤 Votre choix."}${P ? (admin ? " Ta préconisation : " : " Alexis proposait : ") + E.esc(nomMus(P)) : ""}</small>${P ? `<button type="button" class="btn sm" data-prec="1" style="margin-top:8px;min-height:44px">⭐ ${admin ? "Reprendre ma préconisation" : "Reprendre la proposition d'Alexis"}</button>` : ""}`; };
     /* bouton musique : vide → 🎵 (choisir) ; rempli → ▶ titre (écoute tout de suite depuis le départ, appui long = modifier) + ✎ */
     const musBtn = key => { if(j.role !== "admin" && (j.role !== "couple" || lock)) return ""; const m = mget(key);
       if(!m) return `<button type="button" class="jx-mu" data-mu="${E.esc(key)}" title="Choisir une musique">🎵</button>`;
       const joue = LECT.key === key && !LECT.au.paused;
-      return `<span style="display:flex;gap:3px;max-width:46%;flex:none"><button type="button" class="jx-mu on" data-mp="${E.esc(key)}" title="Écouter (appui long : modifier)" style="max-width:none;flex:1">${joue ? "⏸" : "▶"} ${m.dz ? "🛒 " : ""}${E.esc(m.titre || m.p.split("/").pop())}${m.d ? " · " + m.d + " s" : ""}</button><button type="button" class="jx-mu" data-mu="${E.esc(key)}" title="Modifier la musique" style="flex:none">✎</button></span>`; };
+      return `<span style="display:flex;gap:3px;max-width:46%;flex:none"><button type="button" class="jx-mu on" data-mp="${E.esc(key)}" title="Écouter (appui long : modifier)" style="max-width:none;flex:1">${joue ? "⏸" : "▶"} ${m.cl && admin ? "👤 " : ""}${m.dz ? "🛒 " : ""}${E.esc(m.titre || m.p.split("/").pop())}${m.d ? " · " + m.d + " s" : ""}</button><button type="button" class="jx-mu" data-mu="${E.esc(key)}" title="Modifier la musique" style="flex:none">✎</button></span>`; };
     /* écoute immédiate : liens Dropbox demandés d'avance (iPhone : la lecture doit partir au toucher même) */
     const lienDe = async p => { const L = DBXL[p]; if(L && L.t > Date.now()) return L.u; const r = await E.call({ action: "dbxlink", album: E.G, pw: E.pw, p }); if(!r.ok) throw new Error(r.error); DBXL[p] = { u: r.link, t: Date.now() + 3.5 * 3600e3 }; return r.link; };
     const prechauffer = () => { const P = [...new Set(Object.keys(J.mus).filter(k => k !== "course").map(k => (J.mus[k] || {}).p).concat(((J.mus.course || {}).l || []).map(x => x.p)).filter(p => p && !(DBXL[p] && DBXL[p].t > Date.now())))];
-      let i = 0, stop = false; const next = () => { if(stop || i >= P.length) return; const p = P[i++]; lienDe(p).then(next).catch(err => { if(/connect|admin/i.test(err.message)) stop = true; else next(); }); }; next(); next(); next(); };
-    const majBoutons = () => app.querySelectorAll("[data-mp]").forEach(b => { const m = mget(b.dataset.mp); if(m) b.textContent = (LECT.key === b.dataset.mp && !LECT.au.paused ? "⏸ " : "▶ ") + (m.dz ? "🛒 " : "") + (m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : ""); });
+      let i = 0, stop = false; const next = () => { if(stop || i >= P.length) return; const p = P[i++]; lienDe(p).then(next).catch(err => { if(/connect/i.test(err.message)) stop = true; else next(); }); }; next(); next(); next(); };
+    const majBoutons = () => app.querySelectorAll("[data-mp]").forEach(b => { const m = mget(b.dataset.mp); if(m) b.textContent = (LECT.key === b.dataset.mp && !LECT.au.paused ? "⏸ " : "▶ ") + (m.cl && admin ? "👤 " : "") + (m.dz ? "🛒 " : "") + (m.titre || m.p.split("/").pop()) + (m.d ? " · " + m.d + " s" : ""); });
     const ecouter = async key => { const m = mget(key), au = LECT.au; if(!m) return;
       if(LECT.key === key && !au.paused){ au.pause(); return majBoutons(); }
       au.onended = au.onpause = au.onplay = majBoutons; LECT.key = key;
@@ -831,7 +848,7 @@ window.JEUX = (() => {
           ${lock ? "" : `<div class="row" style="margin-bottom:8px"><button class="btn sm" id="jxauto">✨ Compléter avec mes suggestions</button><button class="btn sm" id="jxreset">🗑 Tout vider et recommencer</button></div>`}
           <div id="jxcal">${J.cal.map((c, i) => `<div class="jx-mois" data-m="${i}">${lock ? "" : `<span class="jx-h" data-h="${i}" aria-label="Déplacer">⠿</span>`}<span class="jx-mn">${MOIS_E[i]} ${MOIS[i]}</span><div class="jx-sl">${avecO ? slot(i, "o") : ""}${avecG ? slot(i, "g", 0) + (nbG() === 2 ? slot(i, "g", 1) : "") : ""}</div></div>`).join("")}</div></div>
         ${j.role === "admin" ? direct() + courseCard() : ""}
-        ${j.role === "admin" ? `<div class="card priv"><b style="font-weight:400">🏆 Musique de la finale (gagnant et cadeau)</b><div style="margin-top:6px">${musBtn("finale")}</div><small style="display:block;color:var(--soft);margin-top:6px">Les 🎵 de chaque objet et gage, comme celle-ci, viennent de ta base (Playlists 320 kbps d'abord) ; tes associations du programme sont reprises d'office.</small></div>` : j.role === "couple" && !lock ? `<div class="card"><b style="font-weight:400">🎵 Les musiques</b><small style="display:block;color:var(--soft);margin:4px 0 6px">Facultatif : touchez 🎵 à côté d'un objet ou d'un gage pour choisir sa musique dans la discothèque d'Alexis, l'écouter et régler le moment où elle démarre. Sinon, Alexis s'en charge.</small><b style="font-weight:400;font-size:15px">🏆 Pour le gagnant</b><div style="margin-top:6px">${musBtn("finale")}</div></div>` : ""}
+        ${j.role === "admin" ? `<div class="card priv"><b style="font-weight:400">🏆 Musique de la finale (gagnant et cadeau)</b><div style="margin-top:6px">${musBtn("finale")}</div><small style="display:block;color:var(--soft);margin-top:6px">Les 🎵 de chaque objet et gage, comme celle-ci, viennent de ta base (Playlists 320 kbps d'abord) ; tes associations du programme sont reprises d'office.</small></div>` : j.role === "couple" && !lock ? `<div class="card"><b style="font-weight:400">🎵 Les musiques</b><small style="display:block;color:var(--soft);margin:4px 0 6px">Facultatif : Alexis propose déjà des morceaux, vous pouvez les changer. Touchez 🎵 ou ✎ à côté d'un objet ou d'un gage pour choisir sa musique dans la discothèque d'Alexis, l'écouter et régler le moment où elle démarre. Sinon, Alexis s'en charge.</small><b style="font-weight:400;font-size:15px">🏆 Pour le gagnant</b><div style="margin-top:6px">${musBtn("finale")}</div></div>` : ""}
         ${R.cadeau !== "Cadeaux cochés" ? "" : `<div class="card"><h2>Cadeau du gagnant</h2>${(() => { const B = ["Gratuit", "Moins de 10 €", "10-30 €", "30 € et plus"].filter(b => K.some(x => x.bud === b));
           return B.length > 1 ? `<label class="f">Budget</label><div class="chips" id="jxbud" style="margin-bottom:8px">${B.map(b => `<label class="chip${budF.includes(b) ? " on" : ""}"><input type="checkbox" name="jxbud" value="${E.esc(b)}"${budF.includes(b) ? " checked" : ""}>${E.esc(b)}</label>`).join("")}</div>` : ""; })()}${list("cadeaux", budF.length ? K.filter(x => budF.includes(x.bud) || J.cadeaux.includes(x.nom)) : K, x => x.bud ? ` <span class="jx-tag">${E.esc(x.bud)}</span>` : "")}${persoList("cadeaux")}</div>`}
         ${!admin && !cpl && !lock ? `<div class="card"><h2>🤫 Et si c'était une surprise ?</h2><p class="sub" style="margin:0 0 4px">Vous pouvez confier ce jeu à un ami ou une amie : il le prépare avec Alexis, avec son propre lien. Vous ne verrez alors plus rien de ce qui est choisi, tout sera une surprise le jour J.</p>${CB.html}</div>` : ""}
@@ -860,7 +877,7 @@ window.JEUX = (() => {
       const dz = ov.querySelector(".jx-dif"); dz && (dz.onchange = e => { dif = e.target.value; dz.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.querySelector("input").checked)); render(inp.value); });
       const nonUniq = v => { if(kind === "o" && i !== DER && uniq(v)){ E.toast("« " + perso(v) + " » n'existe qu'en un exemplaire : seulement en décembre, quand il ne reste que 2 joueurs"); return true; } return false; };
       const set = v => { if(kind === "o") J.cal[i].o = v; else { const g = (J.cal[i].g || []).slice(); g[n] = v; J.cal[i].g = g.map(x => x || ""); while(J.cal[i].g.length && !J.cal[i].g[J.cal[i].g.length - 1]) J.cal[i].g.pop(); }
-        if(v && MUSB && j.role === "admin"){ const M = MUSB.map || {}, src = kind === "o" ? M.objets : M.gages; if(src && src[v] && !J.mus[kind + "|" + v]) J.mus[kind + "|" + v] = src[v]; }
+        const M = MUSP || (admin && MUSB && MUSB.map); if(v && M && !cpl) preco(kind + "|" + v, ((kind === "o" ? M.objets : M.gages) || {})[v]);
         syncLists(); sv.later(); close(); const y = scrollY; draw(); scrollTo(0, y); };
       ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close(); if(e.target.closest("[data-clear]")) return set("");
         const sw = e.target.closest("[data-swap]"); if(sw){ const [m, k] = sw.dataset.swap.split("|").map(Number); close(); permuter({ i, kind, n }, { i: m, kind, n: k }); return; }
@@ -877,8 +894,8 @@ window.JEUX = (() => {
       const cur = mget(key);
       if(!cur){ close(); return DISCO.open(E, { titre: nom, base: B, admin: j.role === "admin", liste: true, deezerNote: "à télécharger par Alexis", onPick: x => { mset(key, { p: x.p || "", dz: x.src === "deezer" ? x.id : undefined, lien: x.lien || undefined, yt: x.yt || undefined, liste: x.liste || undefined, l: x.l || undefined, titre: x.titre, artiste: x.artiste, d: 0 }); sv.later(); const y = scrollY; draw(); scrollTo(0, y); } }); }   // pas encore de musique : la discothèque plein écran directement
       ov.querySelector(".jx-pc").innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">🎵 ${E.esc(nom)}</b><button class="btn sm" data-x="1">Fermer</button></div>
-        ${cur ? `<div class="card" style="margin:10px 0 0;padding:10px"><div>${E.esc(cur.titre || cur.p.split("/").pop())}${cur.artiste ? " · " + E.esc(cur.artiste) : ""}</div>
-          <div class="row" style="margin-top:6px;flex-wrap:nowrap"><label style="font-size:14px;color:var(--soft)">Départ</label><input id="mud" type="number" min="0" step="0.5" value="${cur.d || 0}" style="width:90px;min-height:36px"><span style="font-size:14px;color:var(--soft)">secondes</span><button class="btn sm" data-clear="1" style="margin-left:auto">Retirer</button></div>
+        ${cur ? `<div class="card" style="margin:10px 0 0;padding:10px"><div>${E.esc(cur.titre || cur.p.split("/").pop())}${cur.artiste ? " · " + E.esc(cur.artiste) : ""}</div>${auteur(key)}
+          <div class="row" style="margin-top:6px;flex-wrap:nowrap"><label style="font-size:14px;color:var(--soft)">Départ</label><input id="mud" type="number" min="0" step="0.5" value="${cur.d || 0}" style="width:90px;min-height:36px"><span style="font-size:14px;color:var(--soft)">secondes</span>${admin || key.startsWith("c#") || (estCl(key) && !J.pre[key]) ? '<button class="btn sm" data-clear="1" style="margin-left:auto">Retirer</button>' : ""}</div>
           ${B.dbx ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-pc="1">▶ Écouter depuis le départ</button><button class="btn sm" id="muhere">⏱ Départ ici</button></div>` : ""}</div>` : ""}
         ${B.dbx ? `<audio id="mua" controls preload="none" style="width:100%;margin-top:8px;display:none"></audio>` : j.role !== "admin" ? "" : `<div class="card" style="margin:10px 0 0;padding:10px"><b style="font-weight:400">🎧 Écouter les morceaux</b><p class="sub" style="margin:4px 0 8px">Une seule fois : Dropbox te demande ton accord, puis tu reviens ici tout seul.</p><button class="btn sm pri" id="dbgo">Connecter Dropbox</button></div>`}
         <button class="btn pri" data-disco="1" style="margin:14px 0 6px">🎧 Choisir un autre morceau dans la discothèque</button><input class="jx-ps" hidden><div class="jx-pr" hidden></div>`;
@@ -901,6 +918,7 @@ window.JEUX = (() => {
       const d = ov.querySelector("#mud"); d && (d.onchange = () => { mset(key, Object.assign({}, mget(key), { d: Math.max(0, +d.value || 0) })); save(); });
       ov.onclick = e => { if(e.target === ov || e.target.closest("[data-x]")) return close();
         if(e.target.closest("[data-disco]")){ au && au.pause(); close(); return DISCO.open(E, { titre: nom, base: B, admin: j.role === "admin", liste: true, deezerNote: "à télécharger par Alexis", onPick: x => { mset(key, { p: x.p || "", dz: x.src === "deezer" ? x.id : undefined, lien: x.lien || undefined, yt: x.yt || undefined, liste: x.liste || undefined, l: x.l || undefined, titre: x.titre, artiste: x.artiste, d: (mget(key) || {}).d || 0 }); save(); } }); }
+        if(e.target.closest("[data-prec]")){ reprendre(key); close(); return save(); }
         if(e.target.closest("[data-pc]")) return jouer(mget(key).p, mget(key).d || 0);
         const pv = e.target.closest("[data-pv]"); if(pv){ const t = B.t[+pv.dataset.pv]; return jouer(B.dirs[t[0]] + "/" + t[1], 0); }
         if(e.target.id === "muhere"){ if(!au || !au.src) return E.toast("Lance d'abord l'écoute ▶"); const v = Math.round(au.currentTime * 2) / 2; mset(key, Object.assign({}, mget(key), { d: v })); const di = ov.querySelector("#mud"); di && (di.value = v); E.toast("⏱ Départ : " + v + " s"); sv.later(); return; }
@@ -955,7 +973,7 @@ window.JEUX = (() => {
         const mu = e.target.closest("[data-mu]"); if(mu){ LECT.au.pause(); return musPicker(mu.dataset.mu); }
         if(e.target.id === "jxcdef"){ e.target.disabled = true; E.call({ action: "musdef", album: E.G, pw: E.pw, course: J.mus.course }).then(r => { if(!r.ok) throw new Error(r.error); if(MUSB) MUSB.course = JSON.parse(JSON.stringify(J.mus.course)); E.toast("⭐ Liste proposée d'office à tes prochains clients"); }).catch(err => E.toast("Non enregistré (" + err.message + ")")).finally(() => { e.target.disabled = false; }); return; }
         if(e.target.id === "jxlive"){ e.preventDefault(); LECT.au.pause(); const u = e.target.href; Promise.resolve(sv.flush()).finally(() => { location.href = u; }); return; }
-        if(e.target.id === "jxsons"){ const S = {}; SONS12.map(s => s[0]).concat("finale").forEach(k => { if((J.mus[k] || {}).p) S[k] = J.mus[k]; }); if(!Object.keys(S).length) return E.toast("Choisis d'abord tes sons"); e.target.disabled = true; E.call({ action: "sonsdef", album: E.G, pw: E.pw, sons: S }).then(r => { if(!r.ok) throw new Error(r.error); if(MUSB) MUSB.sons = S; E.toast("⭐ Gardés pour tes prochains événements"); }).catch(err => E.toast("Non enregistré (" + err.message + ")")).finally(() => { e.target.disabled = false; }); return; }
+        if(e.target.id === "jxsons"){ const S = {}; SONS12.map(s => s[0]).concat("finale").forEach(k => { const m = estCl(k) ? J.pre[k] : J.mus[k]; if((m || {}).p) S[k] = m; });   /* jamais le choix d'un client */ if(!Object.keys(S).length) return E.toast("Choisis d'abord tes sons"); e.target.disabled = true; E.call({ action: "sonsdef", album: E.G, pw: E.pw, sons: S }).then(r => { if(!r.ok) throw new Error(r.error); if(MUSB) MUSB.sons = S; E.toast("⭐ Gardés pour tes prochains événements"); }).catch(err => E.toast("Non enregistré (" + err.message + ")")).finally(() => { e.target.disabled = false; }); return; }
         if(e.target.id === "jxsonsr"){ musBase(E).then(B => { let n = 0; Object.keys(B.sons || {}).forEach(k => { if(!J.mus[k]){ J.mus[k] = Object.assign({}, B.sons[k]); n++; } }); if(!n) return E.toast(Object.keys(B.sons || {}).length ? "Tous les moments ont déjà un son" : "Pas encore de sons habituels"); sv.later(); const y = scrollY; draw(); scrollTo(0, y); E.toast(n + " son" + (n > 1 ? "s" : "") + " ajouté" + (n > 1 ? "s" : "")); }).catch(err => E.toast("Base indisponible (" + err.message + ")")); return; }
         if(e.target.id === "jxsecret"){ J.secret = !J.secret; sv.later(); const y = scrollY; draw(); scrollTo(0, y); return E.toast(J.secret ? "🤫 De nouveau secret" : "👁 Visible par les clients"); }
         if(e.target.closest("[data-cp],[data-cpre]") || e.target.id === "cpadd") return CB.click(e);

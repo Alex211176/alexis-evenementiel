@@ -4,7 +4,7 @@
    jeu12.html?g=ALBUM&tel=1      la télécommande du téléphone (liaison directe, jeu12-lien.js)
    Tout vient de l'espace de l'événement ; tout est gardé dans le navigateur pour jouer sans Internet. */
 (function(){ "use strict";
-const { Partie, Orchestre, Morceaux, Son, Reserve, Hote, Tel, Pilote, esc, duree, toast, fenetre, eveil, jeuDepuis, morceaux, cle } = self.J12;
+const { Partie, Orchestre, Morceaux, Son, Reserve, Hote, Tel, Pilote, esc, duree, toast, fenetre, eveil, jeuDepuis, morceaux, cle, personnaliser } = self.J12;
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
 const Q = new URLSearchParams(location.search), album = Q.get("g") || "", app = document.getElementById("app"), ici = location.pathname + "?g=" + encodeURIComponent(album);
 const lireLS = k => { try{ return localStorage.getItem(k) || ""; }catch(e){ return ""; } }, ecrireLS = (k, v) => { try{ localStorage.setItem(k, v); return true; }catch(e){ return false; } };
@@ -38,7 +38,7 @@ function ecran(){
     B.style.setProperty("--couleur-mois", man ? m.coul : "#1a1d26"); B.style.setProperty("--accent-ecran", v.accent || m.coul); B.classList.toggle("style-dore", !!v.dore); B.classList.toggle("avec-accent", !!v.accent && !v.dore);
     if(ph === "ACCUEIL"){ txt("#a-titre", v.titre); txt("#a-sous", v.sous); $("#a-sous").hidden = !v.sous; txt("#a-regle", v.regle); }
     else if(ph === "ANNONCE"){ txt("#n-num", num); txt("#n-emo", m.emoji); txt("#n-mois", m.mois); }
-    else if(ph === "COURSE"){ txt("#c-num", m.emoji + " " + m.mois + " · " + num); txt("#c-obj", m.objet); if(!av || av.phase !== "COURSE" || av.i !== v.i) anime($("#c-obj")); }
+    else if(ph === "COURSE"){ txt("#c-num", m.emoji + " " + m.mois + " · " + num); txt("#c-obj", m.objet); if(!av || av.phase !== "COURSE" || av.i !== v.i || av.m.objet !== m.objet) anime($("#c-obj")); }
     else if(ph === "ELIMINATION") txt("#e-num", m.emoji + " " + m.mois);
     else if(ph === "GAGE"){ txt("#g-num", v.dernierGage ? m.emoji + " Dernier gage choisi par " + (v.gagnant || "le gagnant") + " 🏆" : m.emoji + " " + m.mois + " · Le gage");
       [m.g[0], m.g[1], m.has].forEach((t, i) => { const e = $("#g-" + (i + 1)); e.hidden = !t; e.lastElementChild.textContent = t || ""; e.classList.toggle("retenu", v.retenu && m.choix === i + 1); e.classList.toggle("ecarte", v.retenu && m.choix !== i + 1); });
@@ -81,7 +81,7 @@ async function ordinateur(){
   let D = await Reserve.lire("jeu", album).catch(() => null), frais = false, refus = false;
   if(!pw && !D) return demanderCode(ordinateur);
   if(pw && navigator.onLine) try{ const c = new Promise((ok, ko) => setTimeout(ko, D ? 15000 : 45000, new Error("lent"))), [d, cat] = await Promise.race([Promise.all([appel({ action: "espget" }), appel({ action: "jeucat" }).catch(() => null)]), c]);
-    if(!d.ok || d.role !== "admin") refus = true; else { const k = await appel({ action: "guestlink" }).catch(() => ({})); D = { d: { fiche: { titre: (d.fiche || {}).titre, date: (d.fiche || {}).date }, jeux: { m12: (d.jeux || {}).m12 } }, cat: cat && cat.ok ? { gages: cat.gages } : (D || {}).cat || null, k: (k.ok && k.k) || (D || {}).k || "", le: Date.now() }; frais = true; await Reserve.ecrire("jeu", album, D).catch(() => {}); } }catch(e){}
+    if(!d.ok || d.role !== "admin") refus = true; else { const k = await appel({ action: "guestlink" }).catch(() => ({})); D = { d: { fiche: { titre: (d.fiche || {}).titre, date: (d.fiche || {}).date }, jeux: { m12: (d.jeux || {}).m12 } }, cat: cat && cat.ok ? { gages: cat.gages, objets: cat.objets } : (D || {}).cat || null, k: (k.ok && k.k) || (D || {}).k || "", le: Date.now() }; frais = true; await Reserve.ecrire("jeu", album, D).catch(() => {}); } }catch(e){}
   if(refus && !D) return demanderCode(ordinateur, "Code refusé : il faut le tien, pas celui du client.");
   if(!D){ app.innerHTML = `<div class="entree"><h1>📅 Jeu des 12 mois</h1><p>Internet est nécessaire la première fois, pour récupérer le jeu.</p><button class="pri" onclick="location.reload()">Réessayer</button></div>`; return; }
   try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
@@ -91,8 +91,10 @@ async function ordinateur(){
   const M = new Morceaux(appel); await M.charger(); const dispo = p => M.la.has(p) || navigator.onLine;
   let msgSon = "", P, O; const vols = JSON.parse(lireLS("j12vol") || "{}"), R = JSON.parse(lireLS("j12son") || '{"volume":80}'), son = new Son(M, t => { msgSon = t; diffuser(); }); son.volume = R.volume;
   const nouvelle = () => { P = new Partie(jeu); O = new Orchestre(jeu, null, dispo); S = { souvenirs: [], diapo: true, splash: "", envoye: {} }; };
-  const reprendre = () => { const s = lirePartie(rep); if(s && s.p && s.p.manches){ if(s.p.attente) { nouvelle(); S = Object.assign(S, s.s); } else { P = new Partie(jeu, s.p); O = new Orchestre(jeu, s.o, dispo); S = s.s; } } else nouvelle(); };
-  reprendre(); const garder = () => { if(!ecrireLS(cles(rep), JSON.stringify({ p: P.sauver(), o: O.sauver(), s: S, le: Date.now() }))) toast("⚠️ La partie ne peut pas être enregistrée : navigateur plein ou navigation privée"); };
+  const reprendre = () => { const s = lirePartie(rep); if(s && s.p && s.p.manches){ if(s.p.attente) { nouvelle(); S = Object.assign(S, s.s); (S.edits || []).forEach(x => P.modifier(x.i, x.q, x.t, x.o, 0)); P.hist = []; Object.assign(O.choix, S.choisis); }   // changements faits avant de démarrer
+       else { P = new Partie(jeu, s.p); O = new Orchestre(jeu, s.o, dispo); S = s.s; } } else nouvelle(); jeu.mus = Object.assign({}, S.mus, jeu.mus); };
+  const edits = () => { const L = []; P.manches.forEach((m, i) => { const x = jeu.manches[i]; if(!x) return; if(m.oo !== x.oo) L.push({ i, q: "o", t: m.objet, o: m.oo }); m.go.forEach((g, n) => { if(g !== x.go[n]) L.push({ i, q: "g" + (n + 1), t: m.g[n], o: g }); }); }); return L; };
+  reprendre(); const garder = () => { if(P.attente) S.edits = edits(); if(!ecrireLS(cles(rep), JSON.stringify({ p: P.sauver(), o: O.sauver(), s: S, le: Date.now() }))) toast("⚠️ La partie ne peut pas être enregistrée : navigateur plein ou navigation privée"); };
   const fil = new BroadcastChannel(FIL); let nbEcrans = false, base = null;
 
   const nomDe = x => x ? (x.artiste ? x.artiste + " · " : "") + x.titre : "", diapoVoulu = () => !!(S.diapo && D.k && (P.attente || P.termine));
@@ -104,21 +106,28 @@ async function ordinateur(){
     son.jouer(Object.assign({}, x, { vol: vols[x.p] == null ? 80 : vols[x.p], boucle: !c.net }), c.net).then(() => { if(P.pause) son.suspendre(true); diffuser(); prevoir(); }); }
   function prevoir(){ if(P.termine || P.attente) return; if(P.phase === "GAGE" && !P.retenu) return; const q = new Partie(jeu, Object.assign(P.cliche(), { hist: [] })); q.avance(maintenant()); const c = O.contexte(q), x = c && O.tirer(c, q.i); if(x) son.preparer(x); }
   const fait = ok => { if(ok){ garder(); musique(); garder(); diffuser(); } return !!ok; };
-  async function chercher(q){ if(!base){ base = await Reserve.lire("jeu", "base").catch(() => null); if(navigator.onLine && (!base || Date.now() - base.le > 864e5)) try{ const r = await appel({ action: "musiques" }); if(r.ok){ const b = JSON.parse(r.base); base = { dirs: b.dirs, t: b.t, map: b.map || {}, le: Date.now() }; Reserve.ecrire("jeu", "base", base).catch(() => {}); } }catch(e){} } if(!base) return { l: [], note: "La base de musiques n'est pas encore gardée ici : il faut Internet une fois." };
+  async function chargerBase(){ if(!base){ base = await Reserve.lire("jeu", "base").catch(() => null); if(navigator.onLine && (!base || Date.now() - base.le > 864e5)) try{ const r = await appel({ action: "musiques" }); if(r.ok){ const b = JSON.parse(r.base); base = { dirs: b.dirs, t: b.t, map: b.map || {}, le: Date.now() }; Reserve.ecrire("jeu", "base", base).catch(() => {}); } }catch(e){} } return base; }
+  async function chercher(q){ await chargerBase(); if(!base) return { l: [], note: "La base de musiques n'est pas encore gardée ici : il faut Internet une fois." };
     const mots = cle(q).split(/[^a-z0-9]+/).filter(Boolean), l = []; for(const t of base.t){ const h = t.h || (t.h = cle(t[2] + " " + t[3] + " " + t[1])); if(mots.every(m => h.includes(m))){ const p = base.dirs[t[0]] + "/" + t[1]; l.push({ p, titre: t[2] || t[1], artiste: t[3] || "", d: 0, joue: O.joues.has(p), non: !dispo(p) }); if(l.length >= 40) break; } } return { l }; }
-  const ctxDe = g => g ? (P.phase === "GAGE" && P.texteGage(g) ? O.ctxGage(P, g) : null) : O.contexte(P);
+  const ctxDe = g => g && typeof g === "object" ? (P.manches[g.m] ? (g.g ? O.ctxGage(P, g.g, g.m) : O.ctxCourse(P, g.m)) : null) : g ? (P.phase === "GAGE" && P.texteGage(g) ? O.ctxGage(P, g) : null) : O.contexte(P);
+  /* objet ou gage ajouté en direct : ta musique préconisée s'il en a une, téléchargée tout de suite */
+  async function avecMusique(k){ if(jeu.mus[k]) return; if(!base) base = await Reserve.lire("jeu", "base").catch(() => null); const B = (base || {}).map || {}, x = ((k[0] === "o" ? B.objets : B.gages) || {})[k.slice(2)]; if(x){ S.mus = Object.assign({}, S.mus, { [k]: x }); jeu.mus[k] = x; } }
+  const musiquesDe = k => { const x = jeu.mus[k]; if(!x || !navigator.onLine) return; (x.p ? [x] : (x.l || []).filter(y => y && y.p).slice(0, 12)).forEach(y => M.garder(y.p).then(etatPrep).catch(() => {})); };
   /* toutes les commandes, d'où qu'elles viennent (boutons d'ici, clavier, téléphone) */
   async function faire(c, a){ const t = maintenant(); switch(c){
       case "suivant": if(a != null && a !== P.ver) return false; if(P.attente) son.reveiller(); if(S.splash) S.splash = ""; return fait(P.suivant(t));
       case "retour": return fait(P.retour(t)); case "gage": return fait(P.gage(+a, t)); case "pause": return fait(P.basculerPause(t)); case "plus": return fait(P.plus(30, t)); case "rejouer": return fait(P.rejouer(t)); case "prenom": return fait(P.prenom(a, t));
       case "hasard": { const x = P.tirer(); if(!x) throw new Error("Plus d'autre gage dans la liste"); return fait(P.proposer(x.t, x.o, t)); } case "proposer": return fait(a && P.proposer(a.t, a.o, t)); case "gages": return jeu.gages.map(x => ({ t: x.t, o: x.o }));
+      case "mois": { const i = +a, m = P.manches[i]; if(!m) return null; const nom = c => nomDe(O.prevue(c, i)), l = []; if(jeu.avecO) l.push({ q: "o", g: 0, nom: "Objet", t: m.objet, mus: nom(O.ctxCourse(P, i)) }); if(jeu.avecG) [1, 2].forEach(n => { if(n === 1 || m.g.length) l.push({ q: "g" + n, g: n, nom: "Gage " + n, t: m.g[n - 1] || "", mus: nom(O.ctxGage(P, n, i)) }); }); return { mois: m.mois, emoji: m.emoji, encours: i === P.i && !["ACCUEIL", "TRANSITION"].includes(P.phase), l }; }
+      case "catalogue": { const pris = new Set(); P.manches.forEach(m => (a === "o" ? [m.objet] : m.g.concat(m.has)).forEach(x => x && pris.add(cle(x)))); return (a === "o" ? jeu.objets : jeu.gages).slice().sort((x, y) => y.def - x.def).map(x => ({ t: x.t, o: x.o, deja: pris.has(cle(x.t)) })); }
+      case "modifier": { if(!a) return false; const o = a.o || a.t, k = (a.q === "o" ? "o|" : "g|") + String(o).replace(/\s+/g, " ").trim(); await avecMusique(k); if(!P.modifier(+a.i, a.q, a.o ? a.t : personnaliser(a.t, jeu.personne), o, maintenant())) throw new Error("Ce mois est déjà joué, ou rien n'a changé"); musiquesDe(k); return fait(true); }
       case "rep": { const ok = !!a, x = O.candidats([ok ? "bonne" : "mauvaise"], P.i).filter(y => M.la.has(y.p)); son.reponse(ok, x[Math.floor(Math.random() * x.length)]); fil.postMessage({ t: "eclair", ok }); return true; }
       case "parole": son.regler({ parole: !son.parole }); break; case "couper": son.regler({ coupe: a === "1" ? !son.coupe : false }); break; case "volume": son.regler({ volume: Math.max(0, Math.min(100, +a || 0)) }); ecrireLS("j12son", JSON.stringify({ volume: son.volume })); break;
       case "volpiste": if(son.piste){ vols[son.piste.p] = Math.max(0, Math.min(100, +a || 0)); son.volPiste(vols[son.piste.p]); ecrireLS("j12vol", JSON.stringify(vols)); } break;
       case "projeter": S.splash = a || ""; garder(); break; case "diapo": S.diapo = !S.diapo; garder(); break;
       case "liste": { const x = ctxDe(a); if(!x) return { l: [] }; const y = O.choix[x.k]; return { l: O.candidats(x.e, P.i).map(z => ({ p: z.p, titre: z.titre || z.p.split("/").pop(), artiste: z.artiste || "", d: +z.d || 0, joue: O.joues.has(z.p), on: !!y && y.p === z.p, non: !dispo(z.p) })) }; }
       case "chercher": return chercher(String(a || ""));
-      case "musique": { const x = ctxDe(a.g); if(!x || !a.x || !a.x.p) return false; O.choix[x.k] = { p: a.x.p, titre: a.x.titre, artiste: a.x.artiste, d: +a.x.d || 0 }; if(x.k === ctxK) musique(true); else M.garder(a.x.p).catch(() => {}); garder(); break; }
+      case "musique": { const x = ctxDe(a.g); if(!x || !a.x || !a.x.p) return false; O.choix[x.k] = { p: a.x.p, titre: a.x.titre, artiste: a.x.artiste, d: +a.x.d || 0 }; if(P.attente) S.choisis = Object.assign({}, S.choisis, { [x.k]: O.choix[x.k] }); if(x.k === ctxK) musique(true); else M.garder(a.x.p).catch(() => {}); garder(); break; }
       default: return false; } diffuser(); return true; }
   async function photo(blob, but){ const id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), h = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); await Reserve.ecrire("photo", id, { blob, album, le: Date.now() });
     if(but === "souvenir"){ S.souvenirs.push({ id, h }); S.splash = id; } else if(!P.photo(id, maintenant())){ S.souvenirs.push({ id, h }); } if(but === "souvenir"){ garder(); diffuser(); } else fait(true); }
@@ -156,9 +165,9 @@ async function ordinateur(){
   $("#b-mus").onclick = () => { if(!navigator.onLine) return toast("Pas d'Internet"); toutGarder(); };
   $("#c-jeu").onclick = async e => { if(!e.target.closest("[data-maj]")) return; if(!navigator.onLine) return toast("Pas d'Internet"); if(P.attente) garder(); location.reload(); };
   $("#b-ecr").onclick = async () => { let pos = "popup,width=1280,height=720"; try{ if(self.getScreenDetails && screen.isExtended){ const d = await getScreenDetails(), s = d.screens.find(x => !x.isPrimary) || d.screens.find(x => x !== d.currentScreen); if(s) pos = `popup,left=${s.availLeft},top=${s.availTop},width=${s.availWidth},height=${s.availHeight}`; } }catch(e){} const w = open(ici + "&ecran=1", "j12ecran", pos); if(!w) toast("Le navigateur a bloqué la fenêtre : autorise-la pour ce site"); else w.focus(); };
-  const neuve = () => { son.regler({ coupe: false, parole: false }); ctxK = ""; msgSon = ""; nouvelle(); musique(); garder(); diffuser(); };
+  const neuve = () => { jeu = jeuDepuis(D.d, D.cat); son.regler({ coupe: false, parole: false }); ctxK = ""; msgSon = ""; nouvelle(); musique(); garder(); diffuser(); };
   $("#b-new").onclick = () => { const F = rep ? [] : aEnvoyer(); if(!P.attente || F.length){ if(!confirm("Commencer une nouvelle partie ? La partie en cours est effacée." + (F.length ? "\n⚠️ " + F.length + " image(s) pas encore envoyée(s) dans la galerie seront perdues." : ""))) return; } neuve(); };
-  $("#b-rep").onclick = () => { if(!rep && !P.attente && !P.termine && !confirm("Une vraie partie est en cours. Elle sera gardée : tu la retrouveras en quittant la répétition. Continuer ?")) return; garder(); rep = !rep; ecrireLS("j12rep:" + album, rep ? "1" : ""); ctxK = ""; msgSon = ""; if(rep) nouvelle(); else reprendre(); musique(); garder(); diffuser(); };
+  $("#b-rep").onclick = () => { if(!rep && !P.attente && !P.termine && !confirm("Une vraie partie est en cours. Elle sera gardée : tu la retrouveras en quittant la répétition. Continuer ?")) return; garder(); rep = !rep; ecrireLS("j12rep:" + album, rep ? "1" : ""); ctxK = ""; msgSon = ""; jeu = jeuDepuis(D.d, D.cat); if(rep) nouvelle(); else reprendre(); musique(); garder(); diffuser(); };
 
   /* ---------- 📤 galerie : photos des perdants et du gagnant, souvenirs, tableau des résultats ---------- */
   let envoi = ""; function aEnvoyer(){ if(rep) return []; const L = [], net = t => String(t || "").replace(/[\\/:*?"<>|]/g, " ").trim(); P.manches.forEach((m, i) => m.photo && L.push({ id: m.photo, nom: String(i + 1).padStart(2, "0") + " " + m.mois + (m.perdant ? " " + net(m.perdant) : "") })); if(P.photoG) L.push({ id: P.photoG, nom: "13 Gagnant" + (P.gagnant ? " " + net(P.gagnant) : "") }); S.souvenirs.forEach(x => L.push({ id: x.id, nom: "Souvenir " + x.h.replace(":", "h") }));
@@ -180,6 +189,6 @@ async function ordinateur(){
   addEventListener("keydown", e => { if(e.repeat || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.type !== "range" || document.querySelector(".voile")) return; if([" ", "ArrowRight", "ArrowLeft", "PageDown", "PageUp"].includes(e.key)){ if(e.target.type === "range") return; e.preventDefault(); son.reveiller(); } touche(e.key); });
   addEventListener("online", () => { etatPrep(); if(pw){ toutGarder(); hote.guetter(); } }); addEventListener("offline", etatPrep);
   addEventListener("beforeunload", e => { if(!P.attente && !P.termine) e.preventDefault(); });
-  eveil(); fil.postMessage({ t: "la?" }); if(!P.attente) $("[data-v=jeu]").click(); diffuser(); if(navigator.onLine && pw){ toutGarder(); hote.guetter(); chercher("zz"); }
+  eveil(); fil.postMessage({ t: "la?" }); if(!P.attente) $("[data-v=jeu]").click(); diffuser(); if(navigator.onLine && pw){ toutGarder(); hote.guetter(); chargerBase(); }
 }
 })();

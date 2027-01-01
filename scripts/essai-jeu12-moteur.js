@@ -24,4 +24,8 @@ const M = J.morceaux(jeu); A.strictEqual(M.l.length, 1 + 2 + 12 + 1); A.deepStri
 const s = JSON.parse(JSON.stringify(d)); Object.assign(s.jeux.m12.reglages, { contenu: "Objet seul", recap: "Non", chrono: "Compte à rebours", duree: "30" }); const js = J.jeuDepuis(s, {}), S = new J.Partie(js); n = 0; const vu = new Set(); while(!S.termine && n++ < 99){ S.suivant(t); vu.add(S.phase); }
 A(S.termine); A(!vu.has("GAGE") && !vu.has("TRANSITION")); const T = new J.Partie(js); T.suivant(0); T.suivant(0); T.suivant(0); T.plus(30, 40); A.strictEqual(T.duree, 70);
 A(J.jeuDepuis({ jeux: {} }, null).bloque.length === 1);
+/* ✎ changer en direct */
+{ const E = new J.Partie(jeu), OE = new J.Orchestre(jeu); E.suivant(0); E.suivant(0); E.suivant(0); A.strictEqual(E.phase, "COURSE"); const av = OE.tirer(OE.contexte(E), 0), obj = E.m.objet; A(E.modifier(0, "o", "Un clou", "", 50)); A.strictEqual(E.temps(53), 3); A.strictEqual(E.m.objet, "Un clou"); A.notStrictEqual(OE.contexte(E).k, "0:course");
+  E.retour(60); A.strictEqual(E.m.objet, obj); A.strictEqual(OE.contexte(E).k, "0:course"); A.strictEqual(OE.tirer(OE.contexte(E), 0).p, av.p); A(E.modifier(5, "g2", "Danser", "", 60)); A.strictEqual(E.manches[5].g[1], "Danser"); A.strictEqual(OE.ctxGage(E, 2, 5).k, "5:g2:danser"); A(!E.modifier(5, "g2", "Danser", "", 60)); A(!E.modifier(5, "o", " ", "", 60));
+  E.manches[0].jouee = true; A(!E.modifier(0, "o", "Autre", "", 60)); }
 console.log("✅ Déroulé du jeu : tout est bon");

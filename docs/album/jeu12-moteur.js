@@ -36,9 +36,9 @@ function jeuDepuis(d, cat){
     return { mois, emoji: EMOJIS[i], coul: T ? T[0] : SAISONS[i], oo: o, objet: p(o), go: g, g: g.map(p), choix: 0, has: "", hasO: "", perdant: "", photo: "", jouee: false }; });
   const cadeau = (m12.cadeaux || []).concat((m12.plus || {}).cadeaux || []).map(p).filter(Boolean).join(" · ");
   if(!cadeau && R.cadeau !== "Ligne vide à remplir") alertes.push("Aucun cadeau choisi : rien ne s'affichera en finale.");
-  const pub = R.public === "Adultes", gages = ((cat || {}).gages || []).filter(x => (pub || x.pub !== "Adulte") && (!x.occ || x.occ === "Toutes" || x.occ === R.occasion) && x.type !== "Dans l'année").map(x => ({ o: propre(x.nom), t: p(x.nom), def: !!x.def }));
+  const pub = R.public === "Adultes", objets = ((cat || {}).objets || []).filter(x => (pub || x.pub !== "Adulte") && (!x.occ || x.occ === "Toutes" || x.occ === R.occasion)).map(x => ({ o: propre(x.nom), t: p(x.nom), def: !!x.def })), gages = ((cat || {}).gages || []).filter(x => (pub || x.pub !== "Adulte") && (!x.occ || x.occ === "Toutes" || x.occ === R.occasion) && x.type !== "Dans l'année").map(x => ({ o: propre(x.nom), t: p(x.nom), def: !!x.def }));
   return { titre: propre(R.titre) || propre(f.titre) || "Le jeu des 12 mois", sous: propre(R.sous), regle: propre(R.regle) || REGLE, cadeau, date: propre(f.date), evt: propre(f.titre), dore: th === "Anniversaire", accent: T ? T[1] : "",
-    minuteur: R.chrono === "Compte à rebours", duree: Math.min(600, Math.max(10, +R.duree || 60)), recap: R.recap !== "Non", manches, gages, mus: m12.mus || {}, bloque, alertes }; }
+    minuteur: R.chrono === "Compte à rebours", duree: Math.min(600, Math.max(10, +R.duree || 60)), recap: R.recap !== "Non", manches, gages, objets, personne, avecO, avecG, mus: m12.mus || {}, bloque, alertes }; }
 
 const ETAT = ["phase", "retenu", "i", "ecoule", "ref", "duree", "pause", "gagnant", "photoG", "manches", "attente"];
 class Partie {
@@ -76,6 +76,10 @@ class Partie {
   proposer(t, o, now){ if(this.phase !== "GAGE" || !propre(t)) return false; this.geste(now); this.m.has = propre(t); this.m.hasO = propre(o || t); if(this.m.choix === 3){ this.m.choix = 0; this.retenu = false; } return this.change(); }
   tirer(hasard){ const pris = new Set(); this.manches.forEach(m => m.g.concat(m.has).forEach(x => x && pris.add(cle(x))));
     const L = this.jeu.gages.filter(x => !pris.has(cle(x.t))), D = L.filter(x => x.def), C = D.length ? D : L; return C.length ? C[Math.floor((hasard || Math.random)() * C.length)] : null; }
+  /* ✎ changer en direct un objet (q = "o") ou un gage ("g1", "g2") d'un mois pas encore joué. Objet changé en pleine course : le chrono repart de zéro */
+  modifier(i, q, t, o, now){ const m = this.manches[i]; t = propre(t).slice(0, 200); o = propre(o || t).slice(0, 200); if(!m || m.jouee || i < this.i || !t || !/^(o|g1|g2)$/.test(q)) return false; const n = q === "g2" && m.g.length ? 1 : 0;
+    if(t === (q === "o" ? m.objet : m.g[n])) return false; this.geste(now);
+    if(q === "o"){ m.oo = o; m.objet = t; if(i === this.i && this.phase === "COURSE"){ this.ecoule = 0; this.ref = this.pause ? null : now; this.duree = this.jeu.duree; } } else { m.go[n] = o; m.g[n] = t; } return this.change(); }
   basculerPause(now){ this.pause = !this.pause; if(this.phase === "COURSE"){ if(this.pause) this.stop(now); else this.ref = now; } return this.change(); }
   plus(s, now){ if(this.phase !== "COURSE" || !this.jeu.minuteur) return false; this.geste(now); const reste = this.duree - this.temps(now); this.duree += s + (reste < 0 ? -reste : 0); return this.change(); }
   rejouer(now){ if(!["COURSE", "ELIMINATION"].includes(this.phase)) return false; this.geste(now); this.annonce(this.i); return this.change(); }
@@ -97,10 +101,14 @@ class Orchestre {
   constructor(jeu, etat, dispo, hasard){ this.jeu = jeu; this.choix = (etat || {}).choix || {}; this.joues = new Set((etat || {}).joues || []); this.dispo = dispo || (() => true); this.hasard = hasard || Math.random; }
   sauver(){ return { choix: this.choix, joues: [...this.joues] }; }
   contexte(P){ const m = P.m, i = P.i; if(P.attente) return null;
-    switch(P.phase){ case "ACCUEIL": return { k: "accueil", e: ["intro"] }; case "ANNONCE": return { k: i + ":annonce", e: ["annonce"] }; case "COURSE": return { k: i + ":course", e: ["o|" + m.oo, "course"] };
+    switch(P.phase){ case "ACCUEIL": return { k: "accueil", e: ["intro"] }; case "ANNONCE": return { k: i + ":annonce", e: ["annonce"] }; case "COURSE": return this.ctxCourse(P, i);
       case "ELIMINATION": return { k: i + ":elim", e: ["elimination"], net: true }; case "GAGE": return P.retenu ? this.ctxGage(P, m.choix) : { k: i + ":gage", e: ["gage"] };
       case "TRANSITION": return { k: i + ":trans", e: ["transition"] }; } return { k: "finale", e: ["finale"] }; }
-  ctxGage(P, n){ const m = P.m; return n === 3 ? { k: P.i + ":g3:" + cle(m.has), e: ["g|" + m.hasO, "gage"] } : { k: P.i + ":g" + n, e: ["g|" + (m.go[n - 1] || ""), "gage"] }; }
+  /* objet ou gage changé en direct : autre clé, donc sa propre musique (et un Retour retrouve celle d'avant) */
+  ctxCourse(P, i){ const o = P.manches[i].oo, x = this.jeu.manches[i]; return { k: i + ":course" + (x && x.oo !== o ? ":" + cle(o) : ""), e: ["o|" + o, "course"] }; }
+  ctxGage(P, n, i){ i = i == null ? P.i : i; const m = P.manches[i], x = this.jeu.manches[i], g = m.go[n - 1] || ""; return n === 3 ? { k: i + ":g3:" + cle(m.has), e: ["g|" + m.hasO, "gage"] } : { k: i + ":g" + n + (x && (x.go[n - 1] || "") !== g ? ":" + cle(g) : ""), e: ["g|" + g, "gage"] }; }
+  /* ce qui est prévu, sans rien tirer au sort d'avance */
+  prevue(c, i){ const x = this.choix[c.k]; if(x) return x; const L = this.candidats(c.e, i); return !L.length ? null : L.length === 1 || L[0].ordre != null ? L[0] : { titre: "🎲 au hasard parmi " + L.length }; }
   candidats(e, i){ const M = this.jeu.mus;
     for(const k of e){ const x = M[k]; if(!x) continue; let L;
       if(k === "course"){ L = (x.l || []).filter(y => y && y.p); if(L.length && x.mode === "unique") L = [L[0]]; else if(L.length && x.mode !== "aleatoire") L = L.slice(i % L.length).concat(L.slice(0, i % L.length)).map((y, r) => Object.assign({ ordre: r }, y)); }
