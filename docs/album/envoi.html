@@ -1136,6 +1136,11 @@ function pbMode(id){
     #pbm .sd{display:none}
     #pbm #pbBk{order:-1} #pbm .go{order:0} #pbm #pbSw{order:1} #pbm #pbCt{order:2} #pbm .bar [data-q]{order:3}   /* 📸 toujours au centre */
     #pbm .ch .cu{position:relative;order:-1;justify-self:center;color:#fff} #pbm .ch .cu span{position:absolute;inset:14% 18% 21%;display:flex;align-items:center;justify-content:center;text-align:center;font:500 clamp(17px,2.4vw,24px)/1.25 Jost,system-ui,sans-serif}
+    /* ⌄ cadres hors de l'écran : bas en fondu et bouton « + 3 cadres » ; rien quand tout se voit ou une fois au bout */
+    #pbm .chw{position:relative;width:100%;min-height:0;display:flex;flex-direction:column;align-items:center} #pbm .chw .ch{min-height:0}
+    #pbm .chw.reste .ch{-webkit-mask-image:linear-gradient(#000 calc(100% - 70px),rgba(0,0,0,.12));mask-image:linear-gradient(#000 calc(100% - 70px),rgba(0,0,0,.12))}
+    #pbm .chp{display:none;position:absolute;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;align-items:center;gap:10px;min-height:52px;padding:6px 24px;border:0;border-radius:99px;background:#e8c56b;color:#1b1d1c;font:500 20px/1.2 Jost,system-ui,sans-serif;white-space:nowrap;box-shadow:0 6px 24px rgba(0,0,0,.55);cursor:pointer}
+    #pbm .chw.reste .chp{display:flex} #pbm .chp i{width:11px;height:11px;border:solid currentColor;border-width:0 3px 3px 0;transform:rotate(45deg);margin-top:-6px;animation:pbchp 1.4s ease-in-out infinite alternate} @keyframes pbchp{to{margin-top:2px}} @media (prefers-reduced-motion:reduce){#pbm .chp i{animation:none}}
     #pbm .chq{display:none;justify-content:flex-end;width:100%;margin-bottom:6px}
     /* 📱 paysage (mobilebooth) : pas de bandeau, les boutons en colonne compacte sur le côté (Quitter compris), le cadre prend toute la hauteur */
     @media (orientation:landscape){
@@ -1218,10 +1223,20 @@ function pbChoix(){
   const T = (window.TPLG || []).filter(t => t.slots && t.slots.length), pays = innerWidth > innerHeight;
   if(!PB.bin) PBCUBE.pret(); const cub = PBCUBE.actif();
   if(T.length === 1 && !cub){ pbPrise(T[0]); return; }
-  $("pbB").innerHTML = `<div class="chq"><button type="button" class="b" data-q>✕ Quitter</button></div><div class="ch">${cub ? `<button type="button" class="cu" id="pbCuT"><img src="cube-choix.jpg" alt=""><span>📦<br>Photo dans<br>le cube</span></button>` : ""}${T.map(t => `<button type="button" data-t="${esc(t.id)}"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w900" alt="Cadre"></button>`).join("")}</div>`;
+  $("pbB").innerHTML = `<div class="chq"><button type="button" class="b" data-q>✕ Quitter</button></div><div class="chw"><div class="ch">${cub ? `<button type="button" class="cu" id="pbCuT"><img src="cube-choix.jpg" alt=""><span>📦<br>Photo dans<br>le cube</span></button>` : ""}${T.map(t => `<button type="button" data-t="${esc(t.id)}"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w900" alt="Cadre"></button>`).join("")}</div><button type="button" class="chp"><i></i><span></span></button></div>`;
+  pbReste0();
   if(cub) $("pbCuT").onclick = () => { PBCUBE.reste(true); pbPrise(PBCUBE.T); };
   $("pbB").querySelectorAll("[data-t]").forEach(b => { b.onclick = () => pbPrise(T.find(t => t.id === b.dataset.t));
     const im = b.querySelector("img"); im.onload = () => { b.style.order = (im.naturalWidth > im.naturalHeight) === pays ? 0 : 1; }; });
+}
+/* ⌄ combien de cadres sont plus bas que l'écran (moins de 60 % visibles) ; toucher fait défiler jusqu'au prochain */
+function pbReste0(){
+  const ch = document.querySelector("#pbB .ch"), w = ch.parentNode, b = w.querySelector(".chp");
+  const bas = () => { const y = ch.getBoundingClientRect().bottom; return [...ch.children].map(x => ({ x, r: x.getBoundingClientRect() })).filter(o => o.r.height && y - o.r.top < o.r.height * .6); };
+  const maj = () => { const n = bas().length; w.classList.toggle("reste", n > 0); if(n) b.lastChild.textContent = `+ ${n} cadre${n > 1 ? "s" : ""}`; };
+  const suite = () => { const L = bas().sort((p, q) => p.r.top - q.r.top); if(L[0]) ch.scrollBy({ top: L[0].r.top - ch.getBoundingClientRect().top - 4, behavior: "smooth" }); };
+  b.onclick = () => { const y = ch.scrollTop; suite(); setTimeout(() => { if(Math.abs(ch.scrollTop - y) < 8) suite(); }, 450); };   // 1er toucher : le passage en plein écran peut couper le défilement
+  ch.addEventListener("scroll", maj, { passive: true }); const ro = new ResizeObserver(maj); ro.observe(ch); [...ch.children].forEach(x => ro.observe(x)); maj();
 }
 async function pbCam(){
   if(PB.stream && PB.stream.getVideoTracks().some(t => t.readyState === "live")) return PB.stream;
