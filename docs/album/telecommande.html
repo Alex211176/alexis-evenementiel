@@ -98,6 +98,7 @@ a{color:var(--acc)}
     $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false;
       return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "✓ " : "🚫 "}${l}${nb[k] ? " · " + nb[k] : on ? " · 0" : ""}</button>`; }).join("")
       + `<button data-cub="1" class="${cubOn() ? "on" : ""}">${cubOn() ? "✓ " : "🚫 "}📦 Mur de cubes</button>`
+      + (nb.defi && (E.src || {}).defi !== false ? `<button data-mdl="1" class="${(E.src || {}).defi_modele !== false ? "on" : ""}">${(E.src || {}).defi_modele !== false ? "✓ " : "🚫 "}🎯 Photo modèle des défis</button>` : "")   /* la photo à reproduire, dans un coin : affichée par défaut */
       + (nb.lv_audio ? `<button data-bnd="1" class="${(E.src || {}).audio_plein === false ? "on" : ""}">🎙 Vocaux en bandeau sous les photos</button>` : "");   /* option : les messages vocaux défilent en bas de l'écran au lieu de passer en plein écran */
     $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
     /* une phrase pour l'affichage choisi : ce qu'on voit vraiment sur l'écran */
@@ -140,6 +141,8 @@ a{color:var(--acc)}
     if(d.t) return set({ set: { [d.t]: !E[d.t] } });
     if(d.src){ const on = (E.src || {})[d.src] !== false; E.src = Object.assign({}, E.src, { [d.src]: on ? false : true }); if(!on) delete E.src[d.src]; draw();
       return set({ set: { src: { [d.src]: on ? false : true } } }, (on ? "🚫 Retiré de l'écran : " : "✓ À l'écran : ") + b.textContent.replace(/^(🚫|✓) /, "").replace(/ · \d+$/, "")); }
+    if(d.mdl){ const on = (E.src || {}).defi_modele !== false; E.src = Object.assign({}, E.src, { defi_modele: false }); if(!on) delete E.src.defi_modele; draw();
+      return set({ set: { src: { defi_modele: !on } } }, on ? "🚫 Photo modèle masquée" : "✓ Photo modèle dans le coin"); }
     if(d.bnd){ const bd = (E.src || {}).audio_plein === false; E.src = Object.assign({}, E.src, { audio_plein: bd }); if(bd) delete E.src.audio_plein; draw();
       return set({ set: { src: { audio_plein: bd } } }, bd ? "🎙 Vocaux en plein écran" : "🎙 Vocaux en bandeau sous les photos"); }
     if(d.flt){ flt = d.flt; return draw(); }
