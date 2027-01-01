@@ -1242,11 +1242,13 @@ function pbMode(id){
   if(!PB.bin) pbAstuce(); pbVidLoad();
   if(!PB.bin && P.get("ap")) import("./pb-tel.js?v=3").then(M => M.lance({ api: CONFIG.bestApi, ap: P.get("ap"), moi: () => PBCUBE.moi(), temps: x => PBCUBE.temps(x), etat: pbEtat, faire: pbFaire })).catch(e => console.warn("déclencheur", e));
 }
-/* 📱 déclencheur (pb-tel.js) : ce que le photobooth montre en ce moment, et les boutons qu'un téléphone peut toucher à distance. e : pret, compte, resultat, choix, occupe */
+/* 📱 déclencheur (pb-tel.js) : ce que le photobooth montre en ce moment, et les boutons qu'un téléphone peut toucher à distance. e : pret, compte, revue (pose à garder ou refaire), resultat, choix, occupe ; cad : les cadres proposés (mode photobooth) ; p : [poses prises, poses du cadre] */
 function pbEtat(){ const o = $("pbm"), go = $("pbGo"), x = { e: "occupe", cub: PBCUBE.actif() && PBCUBE.reste() ? 1 : 0, n: (PB.serie || []).length }; if(!o) return x;
   if(PB.rec || [...o.children].some(k => !k.matches(".hd,#pbB,#pbA,#pbV,#pbAv,#telQ"))) return x;   // vidéo en cours, ou un panneau ouvert par-dessus (partage, habillage du cube…)
   const s = go && PB.busy ? +$("pbD").textContent : 0;
   if(x.cub && window.pbDecors) x.dec = pbDecors();   // 🎨 décors proposés et choix en cours
+  if(!x.cub){ const T = (window.TPLG || []).filter(t => t.slots && t.slots.length), t = PB.t && !PB.t.cub ? PB.t : null; if(T.length > 1) x.cad = { id: t ? t.id : "", l: T.map((y, i) => ({ id: y.id, l: "Cadre " + (i + 1) + (y.slots.length > 1 ? " · " + y.slots.length + " poses" : ""), c: th(y.id, 300) })) };
+    if(go && t && t.slots.length > 1) x.p = [PB.shots.length, t.slots.length]; if(PB.busy && $("pbVr")) return { ...x, e: "revue" }; }
   if(pbMtOk()) x.mt = 1;   // le montage peut se faire sur le téléphone
   if(s) return { ...x, e: "compte", s }; if(go && !PB.busy && !go.disabled && PB.stream) return { ...x, e: "pret" };
   return { ...x, e: $("pbNv") ? "resultat" : document.querySelector("#pbB .ch") ? "choix" : "occupe" }; }
@@ -1257,13 +1259,16 @@ function pbConfie(){ const dec = (window.pbDecors && pbDecors().t) || "", S = PB
 async function pbSecours(a, h, who, tk){ const dort = ms => new Promise(ok => setTimeout(ok, ms)); await dort(45000); const c = await toB64(await (await new Promise(ok => a.c.toBlob(ok, "image/jpeg", .92))).arrayBuffer()), le = a.le, orig = a.orig || "cube"; a = null; await dort(435000);
   try{ if(await PBCM.monte(h)) return; }catch(e){} await outAdd({ pb: { who, shots: [], c, imp: 0, tk, le, bin: 0, binN: "", orig } }); outRun(); }
 function pbFaire(a, d){ const e = pbEtat().e, clic = b => { if(b) b.click(); };
-  if(a === "go" && e === "pret"){ PB.tempo = [3, 5, 10, 15, 20].includes(d) ? d : 0; clic($("pbGo")); PB.tempo = 0; }   // temps choisi sur le téléphone, pour la première pose
+  if(a === "cad"){ const t = (window.TPLG || []).find(x => x.id === d && x.slots && x.slots.length); if(t && !pbEtat().cub && (e === "choix" || e === "resultat" || e === "pret" && !PB.shots.length)){ clearTimeout(PB.idle); pbPrise(t); } return; }
+  if(e === "revue") return clic($(a === "re" ? "pbVr" : a === "nv" ? "pbVs" : "")); 
+  if(a === "go" && e === "pret"){ PB.tempo = [0, 3, 5, 10, 15, 20].includes(d) ? d : null; clic($("pbGo")); PB.tempo = null; }   // temps choisi sur le téléphone, pour la première pose ; 0 : tout de suite, le pilote compte à voix haute et déclenche chaque pose
   else if(a === "an" && e === "compte") clic($("pbAn"));
   else if(a === "dec" && e === "pret"){ if(window.pbDecor) pbDecor(String(d || "")); }
   else if(a === "mt" && /^(pret|resultat)$/.test(e) && pbMtOk()) return pbConfie();
   else if(a === "fin" && e === "pret" && (PB.serie || []).length) clic($("pbMt"));
   else if(a === "nv" && e === "resultat") clic($("pbNv"));
   else if(a === "re" && e === "resultat") clic($("pbRe"));
+  else if(a === "re" && e === "pret" && !PB.t.cub && PB.shots.length){ PB.garde = PB.shots.slice(0, -1); pbPrise(PB.t); }
   else if(a === "re" && e === "pret") clic(document.querySelector("#pbS .ser button:last-child")); }   // mode cube : enlève la dernière photo du montage
 /* plein écran quand le navigateur le permet (iPad, Android) ; sur iPhone : « Sur l'écran d'accueil » ouvre la page sans barres */
 function pbPlein(){ const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if(!f || (P.get("verrou") === "1" && pbApp()) /* icône verrouillée : déjà sans barres ; le ✕ du plein écran de l'iPad couvrirait la sortie cachée */ || document.fullscreenElement || document.webkitFullscreenElement) return; try{ const r = f.call(d); if(r && r.catch) r.catch(() => {}); }catch(e){} }
@@ -1387,11 +1392,11 @@ async function pbPrise(t){
   const apres = PB.vus; PB.vus = null;   // la photo que l'on vient de valider : combien étaient-ils ?
   if(apres && $("pbDf")) apres.then(nb => { if(nb && c.isConnected && !PB.busy && !PB.defi && !$("dfP")) PBDEFI.suggere($("pbS"), nb, esc, defi); });
   $("pbGo").onclick = async () => { if(PB.busy) return; PB.busy = true; $("pbGo").disabled = true; $("pbEn").hidden = true; PB.defiLe = Date.now(); document.querySelectorAll("#pbS .dfs,#pbVu,#pbHbV,#pbm>.cmp").forEach(x => x.remove());
-    const tour = PB.tour, parti = () => PB.tour !== tour || !c.isConnected, auto = n > 1 && pbAuto();   // parti : l'invité a touché Cadres, Caméra, Quitter…
+    const tour = PB.tour, parti = () => PB.tour !== tour || !c.isConnected, auto = n > 1 && pbAuto() && PB.tempo !== 0;   // parti : l'invité a touché Cadres, Caméra, Quitter…
     do{
       netSonde();   // 📶 réponse connue avant la fin de l'écran du résultat
       if(auto) $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n;
-      puce(); const D = PB.tempo || (t.cub ? PBCUBE.temps() : PB.defi && !ph() ? 10 : 3);   // 🎯 défi : 10 secondes pour prendre la pose ; 📦 cube : le temps d'aller se placer derrière le cadre
+      puce(); const D = PB.tempo != null ? PB.tempo : (t.cub ? PBCUBE.temps() : PB.defi && !ph() ? 10 : 3);   // 🎯 défi : 10 secondes pour prendre la pose ; 📦 cube : le temps d'aller se placer derrière le cadre
       const an = $("pbAn"); let stop = false, vite; const coupe = new Promise(ok => { vite = ok; }); an.onclick = () => { stop = true; vite(); }; an.hidden = false;
       for(let s = D; s && !stop; s--){ $("pbD").textContent = s; await Promise.race([attend(900), coupe]); if(parti()) return; } $("pbD").textContent = ""; an.hidden = true;
       if(stop){ libre(); $("pbM").textContent = "Compte à rebours annulé. Touchez 📸 quand vous êtes prêts."; return; }   // les poses déjà prises sont gardées
