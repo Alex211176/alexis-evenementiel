@@ -27,16 +27,16 @@ export async function lance(o){
     d.onclick = x => { if(x.target.closest(".tp")){ o.temps(1); return dit(); } const b = x.target.closest(".man"); occupe(20); if(b) o.faire("go"); }; document.getElementById("pbm").append(d); };
   const touche = e => { if(la() && !(e.target.closest && e.target.closest("#telQ,#telB"))) occupe(20); }; document.addEventListener("pointerdown", touche, true);
   /* un ordre n'est exécuté qu'une fois, même s'il arrive par les deux chemins */
-  const ordre = m => { occupe(60); if(!m.a) return; if(faits.has(m.id)) return faits.get(m.id); faits.set(m.id); if(m.de) faits.set(m.de);   /* annulé avant d'être arrivé */ if(faits.size > 200) faits.delete(faits.keys().next().value); const r = o.faire(m.a, m.d); if(r) faits.set(m.id, r); return r; };
+  const ordre = m => { occupe(60); if(!m.a) return; if(faits.has(m.id)) return faits.get(m.id); faits.set(m.id); if(m.de) faits.set(m.de);   /* annulé avant d'être arrivé */ if(faits.size > 200) faits.delete(faits.keys().next().value); const r = o.faire(m.a, m.d, m.t); if(r) faits.set(m.id, r); return r; };
   const repond = async m => { occupe(60); try{
-      if(!m.sdp){ const mt = ordre(m); await dormir(60); return { id: m.id, e: o.etat(), ...(mt ? { mt } : {}) }; }
+      if(!m.sdp){ const mt = ordre(m); await dormir(60); const ph = o.photos && o.photos(m.t); return { id: m.id, e: o.etat(), ...(mt ? { mt } : {}), ...(ph ? { ph } : {}) }; }   // ph : ses photos, série finie
       const pc = new RTCPeerConnection(ICE); let dc = null; const ferme = () => { canaux.delete(dc); pc.close(); };
-      pc.ondatachannel = e => { dc = e.channel; dc.onmessage = x => { let y; try{ y = JSON.parse(x.data); }catch(r){ return; } if(!la()) return; const mt = ordre(y); if(mt) try{ dc.send(JSON.stringify({ mt })); }catch(r){} };   /* mt : les photos confiées, seulement au téléphone qui les demande */ dc.onopen = () => { dc._vu = ""; canaux.add(dc); }; dc.onclose = ferme; if(dc.readyState === "open") dc.onopen(); };
+      pc.ondatachannel = e => { dc = e.channel; dc.onmessage = x => { let y; try{ y = JSON.parse(x.data); }catch(r){ return; } if(!la()) return; if(y.t) dc._tel = y.t; const mt = ordre(y); if(mt) try{ dc.send(JSON.stringify({ mt })); }catch(r){} };   /* mt : les photos confiées, seulement au téléphone qui les demande */ dc.onopen = () => { dc._vu = ""; canaux.add(dc); }; dc.onclose = ferme; if(dc.readyState === "open") dc.onopen(); };
       pc.onconnectionstatechange = () => { if(pc.connectionState === "failed") ferme(); }; setTimeout(() => { if(!canaux.has(dc)) ferme(); }, 30000);
       await pc.setRemoteDescription({ type: "offer", sdp: m.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await glace(pc); return { id: m.id, sdp: pc.localDescription.sdp, e: o.etat() };
     }catch(e){ console.warn("déclencheur", e); return { id: m.id, e: o.etat() }; } };
   /* l'écran du photobooth suivi en direct sur les téléphones reliés */
-  const iv = setInterval(() => { if(!la()){ clearInterval(iv); document.removeEventListener("pointerdown", touche, true); [...canaux].forEach(c => c.close()); return; } attente(); if(!canaux.size) return; const t = JSON.stringify(o.etat()); canaux.forEach(c => { if(c._vu !== t && c.readyState === "open") try{ c.send(t); c._vu = t; }catch(e){} }); }, 200);
+  const iv = setInterval(() => { if(!la()){ clearInterval(iv); document.removeEventListener("pointerdown", touche, true); [...canaux].forEach(c => c.close()); return; } attente(); if(!canaux.size) return; const t = JSON.stringify(o.etat()); canaux.forEach(c => { const ph = c._tel && o.photos && JSON.stringify(o.photos(c._tel)); if(ph && ph !== "null" && ph !== c._ph && c.readyState === "open") try{ c.send(`{"ph":${ph}}`); c._ph = ph; }catch(e){} if(c._vu !== t && c.readyState === "open") try{ c.send(t); c._vu = t; }catch(e){} }); }, 200);
   let rep = [], pause = 2000;
   while(la()){
     if(document.hidden || !navigator.onLine){ await dormir(1500); continue; }

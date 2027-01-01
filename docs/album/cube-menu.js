@@ -111,14 +111,14 @@ export const relire = s => { const m = /^cm-([0-9a-z]+(?:-[0-9a-z]+)*)$/.exec(s 
 
 /* ---------- les photos déjà prises pendant l'événement ---------- */
 /* « a- » : prise sur un appareil d'Alexis ; celles des téléphones des invités ne sont pas partagées */
-const PRISE = /(?:^|[\s-])(a-)?(?:cube|planche)-booth-(\d{12,})\.jpe?g$/i;
+const PRISE = /(?:^|[\s-])(a-)?((?:cube|planche)-)?booth-(\d{12,})\.jpe?g$/i;   // sans « cube » ni « planche » : photo mise dans un cadre, seulement pour le téléphone qui l'a prise
 /* lecture du dossier public de l'album : prises faites en mode cube, et montages qui savent de quelles photos ils sont faits. Les plus récents d'abord. */
 export async function dejaPrises(album, cle, miennes, partage){
   if(!partage && !miennes.size) return { photos: new Map(), montages: [] };
   const api = async (q, f) => { const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: `files(${f})`, pageSize: "1000", orderBy: "createdTime desc", key: cle, supportsAllDrives: "true", includeItemsFromAllDrives: "true" })); if(!r.ok) throw new Error("réseau"); return (await r.json()).files || []; };
   const D = await api(`'${album}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, "id,name"), d = n => D.find(x => x.name.trim().toLowerCase() === n), po = d("photobooth (originaux)"), pb = d("photobooth");
   const [A, B] = await Promise.all([po ? api(`'${po.id}' in parents and trashed=false`, "id,name") : [], pb ? api(`'${pb.id}' in parents and trashed=false`, "id,name,description") : []]);
-  const photos = new Map(); A.forEach(f => { const m = PRISE.exec(f.name); if(m && (miennes.has(+m[2]) || partage && m[1])) photos.set(+m[2], f.id); });
+  const photos = new Map(); A.forEach(f => { const m = PRISE.exec(f.name); if(m && (miennes.has(+m[3]) || partage && m[1] && m[2])) photos.set(+m[3], f.id); });
   const montages = B.map(f => { let x = {}; try{ x = JSON.parse(f.description || "{}") || {}; }catch(e){} return { id: f.id, L: relire(x.orig), le: +(/(\d{12,})\.jpe?g$/i.exec(f.name) || [])[1] || 0 }; }).filter(x => x.L && x.L.length > 1).sort((a, b) => b.le - a.le);
   return { photos, montages }; }
 export const mini = (id, w = 320) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
