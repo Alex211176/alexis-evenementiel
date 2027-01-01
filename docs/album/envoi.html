@@ -1431,7 +1431,7 @@ function pbVoir(t, f, W, H, k, n, parti){ return new Promise(ok => {
    Au moindre souci (hors réseau, module absent, analyse trop longue) : photobooth habituel, avec le cadre. */
 const PBCUBE = { M: null, H: [], mod: null, cle: "", le: 0,
   pret(){ if(Date.now() - this.le < 60000) return; this.le = Date.now(); this.charge().catch(e => { this.le = Date.now() - 50000; console.warn("cube", e); }); },
-  async charge(){ if(!this.M){ const [M, E] = await Promise.all([import("./cubes-moteur.js?v=15"), import("./cubes-equerres.js?v=5")]); this.E = E; this.L = M.places(album); this.M = M; }
+  async charge(){ if(!this.M){ const [M, E] = await Promise.all([import("./cubes-moteur.js?v=16"), import("./cubes-equerres.js?v=5")]); this.E = E; this.L = M.places(album); this.M = M; }
     const R = await import("./cubes-reglage.js?v=7"), g = await R.lire(album), m = g.mod, cle = m ? m.id + m.t : ""; this.H = g.h; this.dep = g.dep; this.part = g.part; const a = g.a.get(await this.moi()), inv = !P.get("ap") && P.get("verrou") !== "1" && g.a.get("invites") === false; this.montre(g.cube && (a === undefined ? !inv : a)); if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
     if(!m){ this.mod = null; this.cle = ""; return; } const r = await fetch("https://drive.google.com/thumbnail?id=" + encodeURIComponent(m.id) + "&sz=w1600"); if(!r.ok) throw new Error("photo modèle"); this.mod = this.M.apprend(this.px(await createImageBitmap(await r.blob())), m.q); this.cle = cle; },
   /* 📦 vignette « cube » parmi les cadres quand « Cube photo » est prévu pour l'événement : elle illustre l'animation, et la choisir vaut mode manuel (photo entière, sans cadre, même si le cube n'est pas reconnu) */

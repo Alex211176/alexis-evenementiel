@@ -1,7 +1,7 @@
 /* 🏞 Galerie, Alexis seul : refaire après coup des photos prises dans le cube ou sur la planche, et les montages du photobooth, avec le même menu que sur place (fond derrière les personnes, style, couleurs, texte, format).
    Un montage est refait à partir de ses prises d'origine : il les garde en mémoire (« cm-… », voir cube-menu.js). Ouvert depuis « ☑︎ Sélectionner » ; parle à la galerie par window.ALB.
    Rien n'est enregistré sans le bouton ; un montage remplacé reste récupérable dans l'historique. */
-import * as M from "./cubes-moteur.js?v=15";
+import * as M from "./cubes-moteur.js?v=16";
 import { efface } from "./cubes-equerres.js?v=5";
 import * as P0 from "./cubes-reglage.js?v=7";
 import * as CM from "./cube-menu.js?v=5";
