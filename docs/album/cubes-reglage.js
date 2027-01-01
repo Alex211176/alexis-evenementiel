@@ -16,7 +16,7 @@ export const nomsH = (txt, t = Date.now(), k = "h") => { const P = b64(txt).matc
 export function habits(noms, k = "h"){ const G = new Map(), R = new RegExp(`^cube-${k}-(\\d+)-(\\d)(\\d)-([\\w-]{1,80})\\.jpg$`); noms.forEach(n => { const m = R.exec(n); if(!m) return; const g = G.get(m[1]) || { t: +m[1], n: +m[3], p: [] }; g.p[m[2] - 1] = m[4]; G.set(m[1], g); });
   const L = []; [...G.values()].sort((a, b) => b.t - a.t).forEach(g => { if(g.p.filter(Boolean).length !== g.n) return; try{ const x = de64(g.p.join("")); if(!L.includes(x)) L.push(x); }catch(e){} }); return L; }
 /* la fiche ne dit rien : vrai cube, et jamais la pièce derrière les personnes (demandé par Alexis le 02/01/2027), sur le mur comme sur les appareils ; « nature » choisi exprès dans la fiche garde le vrai fond */
-export const DEFAUT = "nature|noel";
+export const DEFAUT = "nature|auto";   // « auto » : noir pailleté, sauf si le fond des photos est déjà uniforme (cube-menu.js)
 export const DOS = "_cubes", CLE = "AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo";
 /* ---------- */
 export const nom = (type, id, q, t = Date.now()) => `cube-${type}-${t}-${id}-${q.flat().map(v => Math.round(v * 1e4)).join("_")}.jpg`;
