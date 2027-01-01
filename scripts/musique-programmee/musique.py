@@ -64,6 +64,12 @@ def heure():
 
 def dit(msg):
     print(datetime.now().strftime("%H:%M:%S"), msg, flush=True)
+    try:   # la ligne reste aussi dans « Musique programmée/Journal », un fichier par soirée (de midi à midi), pour relire la soirée après coup
+        d = DOSSIER / "Journal"; d.mkdir(parents=True, exist_ok=True)
+        with open(d / f"{datetime.now() - timedelta(hours=12):%Y-%m-%d} musique.txt", "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
+    except Exception:
+        pass
 
 
 def lire_json(p, defaut):
