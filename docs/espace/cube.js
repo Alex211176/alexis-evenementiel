@@ -56,7 +56,7 @@ window.CUBEVIRT = (() => {
 
   function dessiner(o, code, vide){
     const F = typeof code === "string" ? FORMATS[code] : code, c = cnv(F.W, F.H), g = c.getContext("2d"), H = F.H - (F.bande || 0), w = F.W / F.x, h = H / F.y, u = Math.min(w, h), cases = []; g.imageSmoothingQuality = "high"; g.fillStyle = o.tr; g.fillRect(0, 0, F.W, F.H); let d = 0;
-    for(let y = 0; y < F.y; y++) for(let x = 0; x < F.x; x++){ const j = u * .008, n = y * F.x + x, libre = F.n && n >= F.n, b = boite(g, o, x * w + j, y * h + j, w - 2 * j, h - 2 * j, u), z = fondBoite(g, o, b, vide || libre); if(libre){ if(n === F.n && !F.bande) mot(g, o, b); } else { cases.push(z); d = b.d; } }
+    for(let y = 0; y < F.y; y++) for(let x = 0; x < F.x; x++){ const j = u * .008, n = y * F.x + x, libre = F.n && n >= F.n, b = boite(g, o, x * w + j, y * h + j, w - 2 * j, h - 2 * j, u), z = fondBoite(g, o, b, vide || libre); if(libre){ if(n === Math.max(0, F.n) && !F.bande) mot(g, o, b); } else { cases.push(z); d = b.d; } }
     if(F.bande) titre(g, o, F); return { c, d, slots: cases.map(z => [z[0] / F.W, z[1] / F.H, z[2] / F.W, z[3] / F.H].map(v => +v.toFixed(4))) }; }
   /* case sans photo : le titre au fond de la boîte */
   function mot(g, o, b){ const [t1, t2] = GENTPL.couper(o.titre), P = POLICES[o.police], L = String(t1 || "").split(/\n/).filter(Boolean).flatMap(l => l.length > 12 && /\s/.test(l) ? l.split(/\s+(?!(?:&|et|\d{4}))/) : [l]).slice(0, 4); if(!L.length) return; g.save(); g.fillStyle = o.c[0]; g.globalAlpha = .9; g.beginPath(); g.roundRect(b.x + b.w * .06, b.y + b.h * .14, b.w * .88, b.h * .72, b.w * .05); g.fill(); g.globalAlpha = 1; g.fillStyle = o.ct; g.textAlign = "center"; g.textBaseline = "middle";
