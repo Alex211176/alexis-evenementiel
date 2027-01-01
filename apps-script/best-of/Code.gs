@@ -217,6 +217,10 @@ function handle_(req) {
   }
   /* 📅 jeu des 12 mois dans la galerie (docs/album/jeu12.html), Alexis seul */
   if (req.action === 'j12sig') return role === 'admin' ? j12Sig_(album, req) : { ok: false, error: 'admin' };
+  if (req.action === 'muspre') {   // ⭐ préconisations d'Alexis (objet / gage → morceau), proposées d'office aux clients
+    if (role !== 'admin' && role !== 'couple') return { ok: false, error: 'accès' };
+    const it = espFolder_().getFilesByName('musiques-12mois.json'); return { ok: true, map: it.hasNext() ? JSON.parse(it.next().getBlob().getDataAsString()).map || {} : {} };
+  }
   if (req.action === 'dbxpart') return role === 'admin' ? dbxPart_(req) : { ok: false, error: 'admin' };
   if (req.action === 'sonsdef') {   // « ⭐ Mes sons habituels » du jeu des 12 mois, proposés pour les prochains événements
     if (role !== 'admin') return { ok: false, error: 'admin' };
@@ -2607,12 +2611,20 @@ function espJeu_(album, role, g, data, resume, who) {
   if (role !== 'admin' && cad[g]) return { ok: false, error: 'jeu' };
   nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_(); if (prev.pdfs) nv.pdfs = prev.pdfs;   // versions PDF : écrites par le serveur seulement
   if (g === 'm12' && !('secret' in nv) && prev.secret) nv.secret = true;
+  if (g === 'm12' && role !== 'admin') m12Pre_(prev, nv);
   if (g === 'missions' && role !== 'admin') { if (prev.debut) nv.debut = prev.debut; else delete nv.debut; }   // seul Alexis lance les missions le jour J   // seul Alexis lève le secret (secret: false)
   d.jeux[g] = nv;
   if (g === 'revel' && String(prev.heure || '') !== String(nv.heure || '')) { const e = rvEtat_(album); if (e.h || e.p || e.x) { delete e.h; delete e.p; delete e.x; rvSave_(album, e); } }   // ✨ nouvelle heure sur la fiche : elle remplace les décalages faits à la télécommande
   if (resume) d.hist.push({ le: stamp_(), par: role === 'admin' ? 'Alexis' : (who.slice(0, 60) || 'Client'), champ: 'jeu.' + g, avant: '', apres: resume.slice(0, 600) });
   d.hist = d.hist.slice(-3000); espSave_(album, d); CacheService.getScriptCache().remove('rvc_' + album);
   return { ok: true };
+}
+function m12Pre_(prev, nv) {   // un client change une musique : la préconisation d'Alexis reste dans pre, même si sa page est ancienne
+  const P = Object.assign({}, nv.pre || {}, prev.pre || {}), a = prev.mus || {}, b = nv.mus = nv.mus || {}, eg = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  if (a.course) b.course = a.course;   // musique de course : Alexis seul
+  Object.keys(a).forEach(k => { if (k === 'course' || !a[k]) return; if (!a[k].cl && !eg(a[k], b[k])) { if (b[k]) { P[k] = a[k]; b[k].cl = 1; } else b[k] = a[k]; } });
+  Object.keys(P).forEach(k => { if (!b[k]) b[k] = P[k]; if (eg(P[k], b[k])) delete P[k]; });
+  nv.pre = P;
 }
 function jeuSync_(album, role, g) {
   if (role !== 'admin') return { ok: false, error: 'admin' };
