@@ -1606,7 +1606,7 @@ function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.
     try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "", orig: a.cube ? "cube" : "" } });   // 📦 « cube » : la galerie range la photo dans « Cube originaux » (Alexis seul)
     outRun();
       await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le, cube: a.cube || 0, defi: a.defi ? { id: a.defi.id, t: a.defi.t } : null, ias: (a.ias || []).map(v => ({ t: v.nom, m: (v.img.src.match(/^data:([^;]+)/) || [])[1] || "image/jpeg", d: v.img.src.split(",")[1] })) } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
-addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
+addEventListener("beforeunload", e => { if(PB.conv || PB.attente || EV.on){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul
    dès que la connexion revient, ou à la prochaine ouverture de la page (même le lendemain). Repli en mémoire si IndexedDB est indisponible. */
 const OUT = { db: null, mem: [], busy: false, ess: 0, tm: 0 };   // ess : essais ratés de suite
@@ -1627,11 +1627,11 @@ async function outPost(it, b){
     if(j.ok) return j;
     if(j.error === "encours" && t < 8){ await new Promise(r => setTimeout(r, 3000)); continue; }
     if(it.rv && /^(lien|type|quota|ferme|taille|nom|revelation)$/.test(j.error)) return j;
-    if(/^(lien|type|template)$/.test(j.error)) return null;   // lien révoqué : on abandonne cet envoi
+    if(/^(lien|type|template)$/.test(j.error)) { if(!b.pbsrc) EV.perdu++; return null; }   // lien révoqué : on abandonne cet envoi
     throw Object.assign(new Error(j.error), { srv: 1 }); } }
 /* une étape d'un envoi (une seule requête) ; vrai = envoi terminé */
 async function outPas(it){
-  if(it.b){ const j = await outPost(it, it.b); if(it.rv){ await outDel(it); rvSuite(it, j); return true; } }
+  if(it.b){ const j = await outPost(it, it.b); if(it.rv){ await outDel(it); if(!j.ok) EV.vus = false; rvSuite(it, j); return true; } }
   else if(it.pb){ const x = it.pb, le = x.le || it.le;   // noms fixes : un envoi arrivé mais dont la réponse s'est perdue n'est pas enregistré (ni imprimé) deux fois
     if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", ...(x.bin ? { binome: x.binN || "" } : { pb: 1, orig: x.orig || "" }), imp: x.imp || 0, data: x.c });
       if(j && j.tirage) pbReste(j.tirage.rest); if(it.album === album && Date.now() - le < 600000) pbTire(j, x.imp); if(j && j.id && x.tk){ PBID[x.tk] = j.id; if(!x.bin) PBPLUS.ticket(call, esc, j.id, x.le); } x.fait = 1; x.c = ""; }
@@ -1648,25 +1648,58 @@ async function outRun(){
   try{ let l = await outAll();
     for(;;){ if(OUT.re){ OUT.re = false; l = await outAll(); }
       const it = l.filter(x => !saut.has(x.id)).sort((a, b) => outRang(a) - outRang(b) || a.le - b.le)[0]; if(!it) break;
-      try{ if(await outPas(it)) l = l.filter(x => x !== it); OUT.ess = 0; NET.ko = false; }
+      try{ if(await outPas(it)) l = l.filter(x => x !== it); OUT.ess = 0; NET.ko = false; if(evInvite()) evMaj(); }
       catch(e){ console.warn("envoi reporté", e); rate = true; NET.ko = !e.srv; if(e.srv){ saut.add(it.id); continue; } break; } }   // refusé par le serveur : on passe aux suivantes ; pas de réseau : on réessaie
   }finally{ OUT.busy = false; outMaj();
     if(rate){ const d = [500, 3000, 8000, 15000][OUT.ess++]; if(d && navigator.onLine) OUT.tm = setTimeout(outRun, d); }   // ensuite : le tour toutes les 30 s
     else if(OUT.re) setTimeout(outRun, 50); }
 }
-async function outMaj(){ const n = (await outAll()).filter(x => x.album === album && !(x.rv && Date.now() - x.le < 45000)).length; let b = $("outB");
+/* ⏳ téléphone d'un invité (pas un appareil d'Alexis : ni ap, ni verrou) : « ne fermez pas » tant qu'il reste quelque chose à envoyer, puis « ✓ Transfert terminé »
+   seulement quand le serveur a confirmé chaque envoi. L'écran reste allumé pendant l'envoi : en veille, le téléphone suspend la page. */
+const EV = { on: false, lot: 0, env: false, n: 0, ko: 0, perdu: 0, vus: false, att: false, tour: 0, fin: 0, lock: null };   // lot : photos choisies pas encore envoyées ; n : défi, mission, binôme en route ; ko / perdu : ratés
+const evInvite = () => !P.get("ap") && P.get("verrou") !== "1";
+function evVeille(on){ try{ if(!on){ if(EV.lock){ EV.lock.release().catch(() => {}); EV.lock = null; } return; }
+  if(EV.lock || document.hidden || !navigator.wakeLock) return; const l = EV.lock = { release: async () => {} };
+  navigator.wakeLock.request("screen").then(w => { if(EV.lock !== l) return w.release(); EV.lock = w; w.addEventListener("release", () => { if(EV.lock === w) EV.lock = null; }); }).catch(() => { if(EV.lock === l) EV.lock = null; }); }catch(e){} }
+async function evMaj(){ const tour = ++EV.tour, L = (await outAll()).filter(x => x.album === album); if(tour !== EV.tour) return;
+  const q = new Set(L.map(x => x.pb ? "p" + (x.pb.le || x.le) : x.id)).size;   // un montage et ses prises d'origine = une photo
+  const reel = q + EV.n + (EV.env ? Math.max(1, EV.lot) : 0) || (PB.conv ? 1 : 0), n = reel || (PB.attente ? 1 : 0), net = !navigator.onLine || NET.ko, s = n > 1 ? "s" : "";
+  EV.on = n > 0; EV.att = !!PB.attente; if(reel) EV.vus = true; evVeille(EV.on && !net);
+  if(n){ EV.fin = 0; return net ? evDit("net", "📶 Pas de réseau : " + n + " envoi" + s + " en attente", OUT.mem.length ? "Ne fermez pas cette page, sinon " + (n > 1 ? "ils seront perdus." : "il sera perdu.") : "Gardez cette page ouverte. Si vous la fermez, rouvrez-la plus tard pour finir l'envoi.", "Ne fermez pas la page")
+    : evDit("go", "📤 Envoi en cours" + (n > 1 ? " · encore " + n : "") + "…", "Ne fermez pas cette page avant le message « Transfert terminé ».", "Ne fermez pas la page"); }
+  if(EV.ko || EV.perdu){ const k = EV.ko + EV.perdu; EV.vus = false; return evDit("ko", "⚠️ " + k + " envoi" + (k > 1 ? "s n'ont" : " n'a") + " pas abouti", EV.ko ? "Touchez ici pour réessayer, avant de fermer cette page." : "Prévenez l'organisateur de la soirée.", "Envoi non abouti"); }
+  if(EV.vus){ EV.vus = false; EV.fin = $("pbm") ? 6 : 30; return evDit("ok", "✓ Transfert terminé", "Tout est bien arrivé dans l'album. Vous pouvez fermer cette page.", "Bien arrivé dans l'album"); }
+  if(!EV.fin && $("outB")) $("outB").remove(); }
+function evDit(etat, titre, texte, court){ let b = $("outB");
+  if(!b){ document.head.insertAdjacentHTML("beforeend", $("evCss") ? "" : `<style id="evCss">
+    #outB{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;box-sizing:border-box;width:min(440px,calc(100vw - 20px));background:#7a4a00;color:#fff;border-radius:16px;padding:11px 16px;font:400 16px/1.3 Jost,system-ui,sans-serif;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+    body:has(#outB):not(:has(#pbm)){padding-bottom:calc(130px + env(safe-area-inset-bottom))}   /* le bas de la page reste accessible */
+    #outB b{display:block;font-weight:500;font-size:18px} #outB i{display:none;font-style:normal} #outB.ok{background:#1f6b3c} #outB.ko{background:#a32020}
+    /* dans le photobooth : à la place du titre (téléphone droit), ou petite étiquette en haut (couché) ; ne gêne aucun bouton */
+    #pbm~#outB,body:has(#pbm) #outB{z-index:10000;pointer-events:none;left:10px;right:130px;width:auto;transform:none;top:max(6px,env(safe-area-inset-top));bottom:auto;padding:5px 10px;font-size:14px;line-height:1.2;border-radius:12px}
+    body:has(#pbm) #outB b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} body:has(#pbm) #outB span{display:none} body:has(#pbm) #outB i{display:block}
+    @media (orientation:landscape){body:has(#pbm) #outB{left:50%;right:auto;width:max-content;max-width:60vw;transform:translateX(-50%)}}
+  </style>`); b = document.createElement("div"); b.id = "outB"; b.setAttribute("role", "status"); document.body.appendChild(b);
+    b.onclick = () => { if(EV.on) return outRun(); if(EV.ko) return window.__again(); EV.fin = EV.ko = EV.perdu = 0; b.remove(); }; }
+  const h = `<b>${titre}</b><span>${texte}</span><i>${court}</i>`; if(b.className !== etat || b.dataset.h !== h){ b.className = etat; b.dataset.h = h; b.innerHTML = h; } }
+if(evInvite()){ setInterval(() => { if(!!PB.attente !== EV.att) evMaj(); if(EV.fin && !document.hidden && !--EV.fin && $("outB")) $("outB").remove(); }, 1000);
+  ["offline", "online", "visibilitychange"].forEach(t => (t[0] === "v" ? document : window).addEventListener(t, () => evMaj())); }
+async function outMaj(){ if(evInvite()) return evMaj(); const n = (await outAll()).filter(x => x.album === album && !(x.rv && Date.now() - x.le < 45000)).length; let b = $("outB");
   if(!n){ if(b) b.remove(); return; }
   if(!b){ b = document.createElement("div"); b.id = "outB"; b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;background:#1f2a24;color:#fff;border-radius:99px;padding:9px 16px;font-size:13px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100vw - 24px);text-align:center"; document.body.appendChild(b); b.onclick = outRun; }
   b.textContent = "⏳ " + n + " envoi" + (n > 1 ? "s" : "") + " en attente de réseau · " + (n > 1 ? "ils partiront" : "il partira") + " tout seul" + (n > 1 ? "s" : "") + " dès que la connexion revient"; }
 /* petit envoi (défi, mission, binôme) : 3 essais, sinon mis en file d'attente */
-async function putFile(body){ let j = null;
+async function putFile(body){ EV.n++; outMaj(); let j = null; try{ return j = await putFile0(body); } finally{ EV.n--; if(!j || !j.ok) EV.vus = false; outMaj(); } }   // refus : la page le dit elle-même
+async function putFile0(body){ let j = null;
   for(let t = 0; t < 3 && !(j && j.ok); t++){ if(t && !navigator.onLine) break; try{ j = await call(body); }catch(e){ j = null; await new Promise(r => setTimeout(r, 1500)); } }
   if(j) return j; await outAdd({ b: body }); setTimeout(outRun, 5000); return { ok: true, queued: true }; }
 addEventListener("online", () => outRun());
 setInterval(() => { if(!document.hidden) outRun(); }, 30000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden) outRun(); });
 setTimeout(outRun, 1500);   // à l'ouverture : on renvoie ce qui attendait (même d'une visite précédente)
-async function send(files){
+async function send(files){ EV.env = true; EV.lot = files.length; EV.ko = EV.perdu = 0; outMaj(); let ko = files.length;
+  try{ await send0(files); ko = window.__retry.length; } finally{ EV.env = false; EV.lot = 0; EV.ko = ko; outMaj(); } }
+async function send0(files){
   const who = $("who").value.trim(); $("go").disabled = true; $("who").disabled = true;
   $("pr").innerHTML = `<div class="prog"><div class="pbar"><i id="pb"></i></div><p class="pst" id="ps"></p><div class="thumbs" id="th"></div></div>`;
   const isV = f => (f.type || "").startsWith("video/") || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name);
@@ -1704,17 +1737,17 @@ async function send(files){
     const j = await call({ action: "guestdup", h: [...vus.keys()] });
     if(j.ok) (j.dup || []).forEach(h => dejaLa.add(vus.get(h)));
   }catch(e){ console.warn("vérification des doublons impossible", e); }
-  let dup = 0; dejaLa.forEach(i => { cells[i].className = "ok"; cells[i].title = "Déjà dans l'album"; cells[i].insertAdjacentHTML("beforeend", '<small class="deja">déjà là</small>'); dup++; fin++; });
+  let dup = 0; dejaLa.forEach(i => { cells[i].className = "ok"; cells[i].title = "Déjà dans l'album"; cells[i].insertAdjacentHTML("beforeend", '<small class="deja">déjà là</small>'); dup++; fin++; }); EV.lot -= dup; outMaj();
   $("ps").textContent = "Envoi de " + (files.length - dup) + " fichier" + (files.length - dup > 1 ? "s" : "") + "… Gardez cette page ouverte.";
   /* photos 3 par 3, puis les vidéos une par une (plus lourdes) ; les doublons ne partent pas */
   const ph = files.map((f, i) => i).filter(i => !isV(files[i]) && !dejaLa.has(i)), vi = files.map((f, i) => i).filter(i => isV(files[i]) && !dejaLa.has(i));
-  await Promise.all([0, 1, 2].map(async () => { while(next < ph.length) await one(ph[next++]); }));
-  for(const i of vi) await one(i);
+  await Promise.all([0, 1, 2].map(async () => { while(next < ph.length){ await one(ph[next++]); EV.lot--; outMaj(); } }));
+  for(const i of vi){ await one(i); EV.lot--; outMaj(); }
   if(PBQ.length) await photobooth(PBQ.sort((a, b) => a.i - b.i), who);
   window.__retry = files.filter((f, i) => cells[i].classList.contains("ko"));
   $("ps").innerHTML = ko ? `<span class="err">${ko} fichier${ko > 1 ? "s n'ont" : " n'a"} pas pu être envoyé${ko > 1 ? "s" : ""}.</span> <button class="btn alt" type="button" onclick="window.__again()">Réessayer ${ko > 1 ? "les " + ko + " envois" : "l'envoi"}</button>` : "";
-  if(att){ $("ps").insertAdjacentHTML("beforeend", `<span style="display:block;margin-top:6px">⏳ ${att} photo${att > 1 ? "s" : ""} en attente de réseau : ${att > 1 ? "elles sont gardées" : "elle est gardée"} sur votre téléphone et ${att > 1 ? "partiront" : "partira"} toute${att > 1 ? "s" : ""} seule${att > 1 ? "s" : ""} dès que la connexion revient, même si vous fermez cette page.</span>`); setTimeout(outRun, 5000); }
-  $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : dup || att ? "" : "Rien n'a été envoyé."}${dup ? " " + dup + (dup > 1 ? " étaient déjà dans l'album : elles n'ont pas été renvoyées." : " était déjà dans l'album : elle n'a pas été renvoyée.") : ""}</p>
+  if(att){ $("ps").insertAdjacentHTML("beforeend", `<span style="display:block;margin-top:6px">⏳ ${att} photo${att > 1 ? "s" : ""} en attente de réseau : ${att > 1 ? "elles sont gardées" : "elle est gardée"} sur votre téléphone et ${att > 1 ? "partiront" : "partira"} toute${att > 1 ? "s" : ""} seule${att > 1 ? "s" : ""} dès que la connexion revient. Gardez cette page ouverte ; si vous la fermez, rouvrez-la plus tard pour finir l'envoi.</span>`); setTimeout(outRun, 5000); }
+  $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok && !ko && !att ? "✓ Transfert terminé. " : ""}${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : dup || att ? "" : "Rien n'a été envoyé."}${dup ? " " + dup + (dup > 1 ? " étaient déjà dans l'album : elles n'ont pas été renvoyées." : " était déjà dans l'album : elle n'a pas été renvoyée.") : ""}</p>
     <button class="btn" type="button" id="more">Ajouter d'autres photos ou vidéos</button>
     <a class="btn alt" href="./?g=${encodeURIComponent(album)}#${ph.length || !vi.length ? "vos-photos" : "vos-videos"}">Voir l'album</a>`);
   $("go").disabled = false; $("who").disabled = false; showSent();
