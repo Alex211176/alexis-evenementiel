@@ -3,13 +3,14 @@
      cube-m-<heure>-<photo>-<8 nombres>.jpg   m : photo modèle, ses quatre coins apprennent le cube de cette soirée (la plus récente compte)
      cube-p-<heure>-<photo>-<8 nombres>.jpg   p : photo ajoutée à la main, avec ses coins (en dix-millièmes de la largeur et de la hauteur)
      cube-o-<heure>-<photo>.jpg               o : prise du photobooth reconnue dans le cube (onglet « Cube originaux »)
+     cube-n-<heure>-<photo>.jpg               n : prise faite en mode cube, mais sans le cube (selfie, groupe) : photo habituelle, hors du mur et de « Cube originaux »
      cube-c-<heure>-<1 ou 0>.jpg              c : « Cube photo » prévu ou non pour l'événement (vignette parmi les cadres du photobooth ; le plus récent compte)
      cube-a-<heure>-<appareil>-<1 ou 0>.jpg   a : vignette montrée ou non sur cet appareil d'Alexis (les 8 caractères de la liste « Mes appareils »), ou « invites » : tous les autres téléphones */
 export const DOS = "_cubes", CLE = "AIzaSyCfldOzij8tPNv8FD7EbDUX1lJ5vUxBwpo";
 export const nom = (type, id, q, t = Date.now()) => `cube-${type}-${t}-${id}-${q.flat().map(v => Math.round(v * 1e4)).join("_")}.jpg`;
 export function decode(noms){ const L = noms.map(n => /^cube-([mp])-(\d+)-([\w-]{10,80})-((?:-?\d+_){7}-?\d+)\.jpg$/.exec(n)).filter(Boolean).map(m => { const v = m[4].split("_").map(x => x / 1e4); return { type: m[1], t: +m[2], id: m[3], q: [0, 2, 4, 6].map(i => [v[i], v[i + 1]]) }; }).sort((a, b) => a.t - b.t);
   const c = noms.map(n => /^cube-c-(\d+)-([01])\.jpg$/.exec(n)).filter(Boolean).sort((a, b) => a[1] - b[1]).pop(), cube = c ? c[2] === "1" : noms.some(n => /^cube-[mpo]-/.test(n));   // jamais coché : des photos du cube déjà vues suffisent
-  const q = new Map(); L.forEach(x => q.set(x.id, x.q)); return { mod: L.filter(x => x.type === "m").pop() || null, c: c ? c[2] : null, cube, a: new Map(noms.map(n => /^cube-a-(\d+)-([0-9a-f]{8}|invites)-([01])\.jpg$/.exec(n)).filter(Boolean).sort((x, y) => x[1] - y[1]).map(m => [m[2], m[3] === "1"])), q, o: new Set(noms.map(n => /^cube-o-\d+-([\w-]{10,80})\.jpg$/.exec(n)).filter(Boolean).map(m => m[1])) }; }
+  const q = new Map(); L.forEach(x => q.set(x.id, x.q)); return { mod: L.filter(x => x.type === "m").pop() || null, c: c ? c[2] : null, cube, a: new Map(noms.map(n => /^cube-a-(\d+)-([0-9a-f]{8}|invites)-([01])\.jpg$/.exec(n)).filter(Boolean).sort((x, y) => x[1] - y[1]).map(m => [m[2], m[3] === "1"])), q, n: new Set(noms.map(n => /^cube-n-\d+-([\w-]{10,80})\.jpg$/.exec(n)).filter(Boolean).map(m => m[1])), o: new Set(noms.map(n => /^cube-o-\d+-([\w-]{10,80})\.jpg$/.exec(n)).filter(Boolean).map(m => m[1])) }; }
 const DOSS = new Map();
 export async function lire(album, cle = CLE){
   const api = async (q, f) => { const out = []; let pt = ""; do{ const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: `nextPageToken,files(${f})`, pageSize: "1000", key: cle, supportsAllDrives: "true", includeItemsFromAllDrives: "true", ...(pt ? { pageToken: pt } : {}) })); if(!r.ok) throw new Error("réglages"); const j = await r.json(); out.push(...(j.files || [])); pt = j.nextPageToken; }while(pt); return out; };

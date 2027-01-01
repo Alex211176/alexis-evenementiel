@@ -5,7 +5,7 @@
    Exception : une prise rangée dans « Cube originaux » dont le montage a été supprimé reste sur le mur, sauf si elle est masquée (📺). */
 import * as M from "./cubes-moteur.js?v=13";
 import { efface } from "./cubes-equerres.js?v=3";
-import * as P0 from "./cubes-reglage.js?v=2";
+import * as P0 from "./cubes-reglage.js?v=5";
 const S = 420;
 /* 📐 colonnes, rangées et titre pour n photos dans un espace W × H (q : une case pour le QR) : les cubes les plus grands possibles, un mur qui remplit l'espace,
    un titre au milieu et lisible. Jamais plus haut que la moitié de l'écran (la découpe serait floue), jamais plus petit qu'un neuvième (au-delà : les photos les plus récentes). */
@@ -17,7 +17,7 @@ export function grille(n, W, H, q = 0){
   return b || { c: 5, r: 3, t: 1 }; }
 export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vignette(id, w), arret(), pret() : la liste est arrivée }
   const VU = new Map(), T = [], PB = { orig: [], mont: new Map(), t: 0 }; let debut = true, actif = false, occupe = false, visible = false, sig = "", videC = null, file = [];
-  const LS = "cubes12:" + o.album;   /* 10 = version du repérage : ce qu'une ancienne version n'avait pas reconnu est relu */ let memo = {}, REG = { mod: null, q: new Map(), o: new Set() }, MOD = null, cle = "", tReg = 0; const relit = () => { try{ memo = JSON.parse(localStorage.getItem(LS + cle) || "{}") || {}; }catch(e){ memo = {}; } }; relit();   // déjà analysées : après un rechargement, le mur revient tout de suite
+  const LS = "cubes12:" + o.album;   /* 10 = version du repérage : ce qu'une ancienne version n'avait pas reconnu est relu */ let memo = {}, REG = { mod: null, q: new Map(), o: new Set(), n: new Set() }, MOD = null, cle = "", tReg = 0; const relit = () => { try{ memo = JSON.parse(localStorage.getItem(LS + cle) || "{}") || {}; }catch(e){ memo = {}; } }; relit();   // déjà analysées : après un rechargement, le mur revient tout de suite
   const retient = (id, v) => { memo[id] = v; const k = Object.keys(memo); if(k.length > 1500) k.slice(0, 500).forEach(x => delete memo[x]); try{ localStorage.setItem(LS + cle, JSON.stringify(memo)); }catch(e){} };
   const st = document.createElement("style"); st.textContent = `#cub{position:fixed;inset:2.5vh 2.5vw;z-index:1}#cub[hidden]{display:none}body.bandeau #cub{bottom:7vh}#cub>div{position:absolute;transition:left 1.3s cubic-bezier(.3,.8,.3,1),top 1.3s cubic-bezier(.3,.8,.3,1),width 1.3s cubic-bezier(.3,.8,.3,1),height 1.3s cubic-bezier(.3,.8,.3,1);overflow:hidden}#cub canvas{width:100%;height:100%;display:block}
     #cub .neuf{z-index:4;box-shadow:0 0 0 .5vh #f2dfc0,0 2vh 9vh #000;animation:cubin .7s ease}@keyframes cubin{from{transform:scale(.3);opacity:0}}#cub .brut{background:#0a0908;border:solid #b98452;border-width:min(1.6vw,2.4vh);box-sizing:border-box;box-shadow:inset 0 0 3vh #000}
@@ -34,12 +34,13 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
       const [a, b] = await Promise.all(PB.ids.map(id => api(`'${id}' in parents and trashed=false`, "files(id,name,description)"))); PB.mont = new Map(); b.forEach(x => { const m = /photobooth-(\d{10,})\.jpe?g$/i.exec(x.name); if(m) PB.mont.set(+m[1], x.id); });
       PB.orig = a.map(x => { const m = /booth-(\d{10,})\.jpe?g$/i.exec(x.name); let d = {}; try{ d = JSON.parse(x.description || "{}"); }catch(e){} return m && !d.prive ? { id: x.id, h: +m[1], cube: /cube-booth-/i.test(x.name) } : null; }).filter(Boolean); }catch(e){ console.warn("cubes : originaux", e); } }
   /* 📐 cube placé à la main par Alexis (photo modèle, photos ajoutées) : relu toutes les 10 s ; un nouveau modèle fait tout réexaminer */
-  async function reglage(){ if(Date.now() - tReg < 10000) return; tReg = Date.now(); try{ const n = await P0.lire(o.album, o.cle), k = n.mod ? ":" + n.mod.id + n.mod.t : ""; let mod = MOD; REG = { mod: REG.mod, q: n.q, o: n.o }; if(k !== cle && n.mod) mod = M.apprend((await lit(n.mod.id))(960), n.mod.q); REG = n;
+  async function reglage(){ if(Date.now() - tReg < 10000) return; tReg = Date.now(); try{ const n = await P0.lire(o.album, o.cle), k = n.mod ? ":" + n.mod.id + n.mod.t : ""; let mod = MOD; REG = { mod: REG.mod, q: n.q, o: n.o, n: n.n }; if(k !== cle && n.mod) mod = M.apprend((await lit(n.mod.id))(960), n.mod.q); REG = n;
       if(k !== cle){ MOD = n.mod ? mod : null; cle = k; M.bord(MOD && MOD.bord); relit(); VU.clear(); SAIT.clear(); FAITS.forEach(id => SAIT.set(id, 0)); T.splice(0).forEach(x => x.el.remove()); peindre(true); debut = true; } }catch(e){ console.warn("cubes : réglage", e); } }
   /* ce que le mur sait de chaque photo de l'écran (prise d'origine et montage du photobooth) : 1 = prise dans le cube, 0 = photo habituelle, absent = pas encore regardée */
   const SAIT = new Map(), note = (x, v) => { const av = SAIT.get(x.id) + "|" + SAIT.get(x.m); SAIT.set(x.id, v); if(x.m && (v || SAIT.get(x.m) !== 1)) SAIT.set(x.m, v); if(av !== SAIT.get(x.id) + "|" + SAIT.get(x.m) && o.change) o.change(); };
   function permises(){ const L = o.liste().filter(x => !x.txt && !x.v), ids = new Set(L.map(x => x.id)), P = L.filter(x => x.k !== "photobooth" && x.k !== "binome" && !FAITS.has(x.id)).map(x => ({ id: x.id, h: Date.parse(String(x.le || "").replace(/ (\d\d)h(\d\d)(?:m(\d\d))?$/, (m, a, b, c) => `T${a}:${b}:${c || "00"}`)) || 0 }));
-    PB.orig.forEach(x => { for(let n = 1; n <= 8; n++){ const m = PB.mont.get(x.h + n); if(m){ if(ids.has(m)) P.push({ ...x, m }); return; } }
+    PB.orig.forEach(x => { for(let n = 1; n <= 8; n++){ const m = PB.mont.get(x.h + n); if(m){ if(REG.n.has(x.id)) note({ ...x, m }, 0); else if(ids.has(m)) P.push({ ...x, m }); return; } }
+      if(REG.n.has(x.id)) return;   /* prise notée « pas un cube » : jamais sur le mur, sa version avec cadre passe comme les autres photos */
       const e = (o.ecr && o.ecr()) || {}; if((x.cube || REG.o.has(x.id)) && Date.now() - x.h > 60000 && !(e.ko || []).includes(x.id) && (!e.mod || (e.ok || []).includes(x.id))) P.push({ ...x }); }); return P.sort((a, b) => a.h - b.h); }
   /* prise du cube jamais repérée et aucune place connue : le grand carré du milieu, pour qu'elle soit quand même dans le mur */
   const centre = im => { const c = Math.min(im.width, im.height) * .94, a = (1 - c / im.width) / 2, b = (1 - c / im.height) / 2; return { defaut: true, q: [[a, b], [1 - a, b], [1 - a, 1 - b], [a, 1 - b]] }; };

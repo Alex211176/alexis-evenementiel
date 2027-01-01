@@ -1280,17 +1280,18 @@ const PBO_RX = /^photobooth\s*\(originaux\)$/i, PBI_RX = /^photobooth\s+ia$/i;  
 /* 📦 « Cube originaux » (Alexis seul) : photos du photobooth prises dans le cube, sorties de « Photobooth » et de « Photobooth (originaux) » à l'affichage ; les fichiers ne bougent pas (le mur en direct s'en sert).
    Reconnues à la marque laissée par le photobooth (orig « cube »), sinon à leur taille : 2 pixels de moins qu'une image d'appareil photo (16:9, 4:3, 3:2), là où un montage a la taille du cadre ; la prise d'origine a pu être supprimée.
    Sans copie reconnue (ancienne prise, cadre remis, copie supprimée) : nom « cube-booth-… », ou numéro noté dans le dossier caché « _cubes » (CUBN) par l'écran « Cubes photos ».
+   CUBX : prises notées « pas un cube » (cube-n-…) : elles restent dans « Photobooth (originaux) », et leur version avec cadre dans « Photobooth ».
    CUBJ : prise d'origine montrée → sa copie (celle de l'écran en direct). */
-const CUBJ = new Map(), CUBO = new Set(), CUBN = new Set(), cubNon = id => BO.role !== "admin" && CUBO.has(id);
+const CUBJ = new Map(), CUBO = new Set(), CUBN = new Set(), CUBX = new Set(), cubNon = id => BO.role !== "admin" && CUBO.has(id);
 function cubRange(){
   const pb = sets.find(x => /^photobooth$/i.test(x.dir || "")), po = sets.find(x => x.pbo);
   const h = (p, rx) => { const m = rx.exec(p.name || ""); return m ? +m[1] : 0; }, t = p => { const m = p.imageMediaMetadata || {}; return [m.width || 0, m.height || 0]; };
   const brut = new Map(po ? po.photos.map(p => [h(p, /(?:^|[^o])booth-(\d{10,})\.jpe?g$/i), p]) : []); brut.delete(0);
   const L = [], pris = new Set();
-  if(pb) pb.photos.forEach(p => { const n = h(p, /photobooth-(\d{10,})\.jpe?g$/i), o = n && brut.get(n - 1); let d = {}; try{ d = JSON.parse(p.description || "{}") || {}; }catch(e){}
+  if(pb) pb.photos.forEach(p => { const n = h(p, /photobooth-(\d{10,})\.jpe?g$/i), o = n && brut.get(n - 1); if(o && CUBX.has(o.id)) return; let d = {}; try{ d = JSON.parse(p.description || "{}") || {}; }catch(e){}
     const [a, b] = t(p), g = Math.max(a, b) + 2, k = Math.min(a, b) + 2; if(!n || !(d.orig === "cube" || (a && d.pb && [[16, 9], [4, 3], [3, 2]].some(([x, y]) => g * y === k * x)))) return;
     pris.add(p.id); CUBO.add(p.id); if(o){ pris.add(o.id); CUBO.add(o.id); CUBJ.set(o.id, p.id); } L.push(o || p); });
-  if(po) po.photos.forEach(p => { if(!pris.has(p.id) && (CUBN.has(p.id) || /cube-booth-\d{10,}\.jpe?g$/i.test(p.name || ""))){ pris.add(p.id); CUBO.add(p.id); L.push(p); } });
+  if(po) po.photos.forEach(p => { if(!pris.has(p.id) && !CUBX.has(p.id) && (CUBN.has(p.id) || /cube-booth-\d{10,}\.jpe?g$/i.test(p.name || ""))){ pris.add(p.id); CUBO.add(p.id); L.push(p); } });
   if(!L.length) return;
   const deja = sets.find(x => x.cube) || HIDDEN_SETS.find(x => x.cube);
   [pb, po].forEach(x => { if(x && x.photos.some(p => pris.has(p.id))){ x.photos = x.photos.filter(p => !pris.has(p.id)); x.sansCube = true; } });
@@ -1613,7 +1614,7 @@ async function boLogin(pw, quiet){
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
   privApply(); rebuildBest(); boLabel(); vueBar(); render();
   if(j.role === "admin" && BO.fcAuto) BO.fcAuto();
-  if(j.role === "admin" && !BO.cubS){ BO.cubS = true; import("/album/cubes-seuls.js?v=5").then(m => m.lance({ album: rootId, pw, appel: boCall, attente: 15000, pause: 1500, relit: 300000 })).catch(e => console.warn("cubes seuls", e)); }   /* 📦 une image par cube, en arrière-plan */
+  if(j.role === "admin" && !BO.cubS){ BO.cubS = true; import("/album/cubes-seuls.js?v=6").then(m => m.lance({ album: rootId, pw, appel: boCall, attente: 15000, pause: 1500, relit: 300000 })).catch(e => console.warn("cubes seuls", e)); }   /* 📦 une image par cube, en arrière-plan */
   /* code événement + lien invités créés tout seuls (créneau par défaut : jour J 12 h → lendemain 8 h) pour un album pas encore passé */
   if(j.role === "admin" && window.__iso && Date.parse(window.__iso) > Date.now() - 864e5) boCall({ action: "evtget", pw: BO.pw }).then(r => {
     if(r.ok && !r.evt){ const t = new Date(window.__iso + "T08:00"); t.setDate(t.getDate() + 1);
@@ -2541,7 +2542,7 @@ function boInit(){
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
     catch(e){ i.checked = !v; BO.settings[k] = !v; $("boCfgSt").textContent = "Enregistrement impossible (" + boErr(e) + ")."; } }));
   $("boCou").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./courrier.js?v=1"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Le courrier n'a pas pu s'ouvrir."); } });
-  $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=20"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
+  $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=21"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe client enregistré : " + np; $("boNew").value = ""; }
@@ -2651,7 +2652,7 @@ async function start(){
     sets.forEach(x => x.raw = !x.video && !x.audio && isRaw(x.name));
     /* 🗂 options de chaque onglet (description du dossier) : recherche de visages, écran en direct */
     sets.forEach(x => { const f = folders.find(q => q.id === x.id); x.dir = f ? f.name : ""; x.desc = f ? f.description || "" : ""; Object.assign(x, tabOpt(x.dir, x.desc)); });
-    { const d = items.find(f => f.name === "_cubes" && f.mimeType === "application/vnd.google-apps.folder"); if(d && sets.some(x => x.pbo)) try{ (await list(d.id)).forEach(f => { const m = /^cube-[omp]-\d+-([\w-]{10,80}?)(?:-(?:-?\d+_){7}-?\d+)?\.jpg$/.exec(f.name); if(m) CUBN.add(m[1]); }); }catch(e){ console.warn("cubes", e); } }
+    { const d = items.find(f => f.name === "_cubes" && f.mimeType === "application/vnd.google-apps.folder"); if(d && sets.some(x => x.pbo)) try{ (await list(d.id)).forEach(f => { const m = /^cube-[omp]-\d+-([\w-]{10,80}?)(?:-(?:-?\d+_){7}-?\d+)?\.jpg$/.exec(f.name); if(m) CUBN.add(m[1]); const x = /^cube-n-\d+-([\w-]{10,80})\.jpg$/.exec(f.name); if(x) CUBX.add(x[1]); }); }catch(e){ console.warn("cubes", e); } }
     cubRange();
     sets.sort((a,b) => rank(a) - rank(b));
     { const bp = await bestP; if(bp && bp.favs.length){ BO.pub = bp; if(!BO.role){ BO.favs = new Set(bp.favs); BO.bw = new Set(bp.bw); BO.bestId = bp.id; } } }

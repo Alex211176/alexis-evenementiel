@@ -3,7 +3,7 @@
    Ce qui est fait est noté dans le dossier caché « _cubes » (cube-i-<heure>-<photo>.jpg) : jamais deux fois, et une image qu'Alexis supprime ne revient pas. */
 import * as M from "./cubes-moteur.js?v=13";
 import { efface } from "./cubes-equerres.js?v=5";
-import { CLE, DOS, decode } from "./cubes-reglage.js?v=4";
+import { CLE, DOS, decode } from "./cubes-reglage.js?v=5";
 const SEULS = "Cubes individuels", FAITS = new Set(), RATES = new Map(), dort = ms => new Promise(r => setTimeout(r, ms));
 async function api(q, f){ const out = []; let pt = ""; do{ const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: `nextPageToken,files(${f})`, pageSize: "1000", key: CLE, supportsAllDrives: "true", includeItemsFromAllDrives: "true", ...(pt ? { pageToken: pt } : {}) })); if(!r.ok) throw new Error("liste " + r.status); const j = await r.json(); out.push(...(j.files || [])); pt = j.nextPageToken; }while(pt); return out; }
 const dans = id => `'${id}' in parents and trashed=false`;
@@ -26,7 +26,7 @@ export async function lance(o){
   const tour = async () => { const D = await api(dans(o.album) + " and mimeType='application/vnd.google-apps.folder'", "id,name"), id = n => (D.find(x => x.name.trim().toLowerCase() === n.toLowerCase()) || {}).id, po = id("Photobooth (originaux)"); if(!po) return; dossier = !!id(SEULS);
     const [T0, N] = await Promise.all([api(dans(po) + " and mimeType contains 'image/'", "id,name,createdTime"), id(DOS) ? api(dans(id(DOS)), "name") : []]), noms = N.map(x => x.name), R = decode(noms);
     noms.forEach(n => { const m = /^cube-i-\d+-([\w-]{10,80})\.jpg$/.exec(n); if(m) FAITS.add(m[1]); });
-    const T = T0.filter(p => /cube-booth-\d{10,}\.jpe?g$/i.test(p.name) || R.o.has(p.id) || R.q.has(p.id)).sort((a, b) => heure(a) - heure(b)), F = T.filter(p => !FAITS.has(p.id) && (RATES.get(p.id) || 0) < 3); if(!F.length) return;
+    const T = T0.filter(p => !R.n.has(p.id) && (/cube-booth-\d{10,}\.jpe?g$/i.test(p.name) || R.o.has(p.id) || R.q.has(p.id))).sort((a, b) => heure(a) - heure(b)), F = T.filter(p => !FAITS.has(p.id) && (RATES.get(p.id) || 0) < 3); if(!F.length) return;
     if(!PL){ while(!libre()) await dort(5000); await prepare(T); }
     for(const p of F){ while(!libre()) await dort(5000); const l = +(localStorage.getItem(cle) || 0); if(Date.now() - l < 20000 && lance.moi !== localStorage.getItem(cle + ":q")) return;   // une autre page ouverte s'en occupe déjà
       localStorage.setItem(cle, Date.now()); localStorage.setItem(cle + ":q", lance.moi); try{ if(await une(p, R.q.get(p.id))) FAITS.add(p.id); else RATES.set(p.id, 9); }catch(e){ if(/^(pw|admin)$/.test(e.message)) throw e; RATES.set(p.id, (RATES.get(p.id) || 0) + 1); console.warn("cube seul", p.name, e); } await dort(o.pause); } };
