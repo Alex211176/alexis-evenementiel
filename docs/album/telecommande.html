@@ -32,6 +32,10 @@ input{font:inherit;width:100%;background:#0d0c0b;color:var(--fg);border:1px soli
 .ph .bt button{flex:1;border-radius:0;padding:6px 0;font-size:15px;background:rgba(0,0,0,.6);border:0}
 .ph.ko{opacity:.35}.ph.att{outline:2px solid #e0a030}.ph .v{position:absolute;top:4px;left:4px;background:rgba(0,0,0,.6);border-radius:6px;padding:1px 5px;font-size:11px}
 .ph .badge{position:absolute;top:4px;right:4px;font-size:13px}
+/* ☑︎ sélection de plusieurs photos */
+.selm #grid .bt{display:none}.ph.pick{outline:4px solid var(--acc);outline-offset:-4px}.ph.pick::after{content:"✓";position:absolute;right:6px;bottom:6px;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#1a1408;display:grid;place-items:center;font-weight:700}
+#selb{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;max-width:620px;margin:0 auto;background:#1b1a18;border:1px solid #4a463d;border-radius:18px;padding:10px;box-shadow:0 6px 24px rgba(0,0,0,.6);display:grid;gap:8px}#selb[hidden]{display:none}
+#selb .row{align-items:center;flex-wrap:nowrap}#selb .row button{font-size:14px;padding:8px 4px;min-height:48px}#selb span{font-size:15px;padding-left:4px}.selm{padding-bottom:calc(170px + env(safe-area-inset-bottom))}.selm #st{bottom:calc(150px + env(safe-area-inset-bottom));z-index:6}
 #st{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#333;padding:8px 14px;border-radius:99px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
 #st.on{opacity:1}
 a{color:var(--acc)}
@@ -65,9 +69,10 @@ a{color:var(--acc)}
   <div class="card"><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
     <div class="sw"><div>▦ QR code à l'écran</div><button class="tg" data-t="qr"></button></div></div>
   <div class="card"><b id="lt">PHOTOS</b><div class="chips" id="flt" style="margin-bottom:8px"></div><div class="grid" id="grid"></div>
-    <small style="display:block;color:var(--soft);font-size:12px;margin-top:8px">Touche une photo pour la montrer tout de suite · ✓ valider · 🙈 masquer de l'écran (elle reste dans l'album).</small></div>
+    <small style="display:block;color:var(--soft);font-size:12px;margin-top:8px">Touche une photo pour la montrer tout de suite · ✓ valider · 🙈 masquer de l'écran (elle reste dans l'album) · ☑︎ Sélectionner pour agir sur plusieurs à la fois.</small></div>
   <p style="text-align:center;margin-top:18px"><a id="ouvrir" target="_blank">Ouvrir l'écran sur cet appareil</a></p>
 </div>
+<div id="selb" role="toolbar" aria-label="Actions sur les photos sélectionnées" hidden></div>
 <div id="st"></div>
 <script>
 /* 📺 Télécommande de l'écran en direct (diaporama.html), pour Alexis : réservée à l'administrateur (mot de passe enregistré dans l'espace). */
@@ -82,7 +87,7 @@ a{color:var(--acc)}
     const d = document.createElement("div"); d.className = "row"; d.style.cssText = "margin:0 0 10px;flex-wrap:nowrap"; d.innerHTML = '<button style="background:var(--acc);color:#1a1408;border-color:var(--acc)">📺 Diaporama</button><button id="ong12">📅 12 mois</button>'; document.body.prepend(d);
     $("ong12").onclick = () => { location.href = "jeu12.html?g=" + encodeURIComponent(album) + "&tel=1"; }; }catch(e){} })();
   let ECL = [];
-  let k = "", E = {}, R = [], PARTIES = [], flt = "tout", pause = false;
+  let k = "", E = {}, R = [], PARTIES = [], flt = "tout", pause = false, SELT = null, VUS = [], LOT = 0;
   const MODES = [["plein", "🖼 Plein écran"], ["polaroid", "📷 Polaroïd"], ["mosaique", "▦ Mosaïque"], ["pellicule", "🎞 Pellicule"]];
   const cubOn = () => (E.src || {}).sans_cubes === false;   /* 📦 le mur se coche comme une catégorie ; éteint par défaut, d'où la clé à l'envers (le script ne garde que les « false ») */
   const THEMES = [["nuit", "🌙 Nuit"], ["or", "✨ Or"], ["blanc", "🤍 Blanc"], ["fete", "🎉 Fête"]];
@@ -111,12 +116,35 @@ a{color:var(--acc)}
     $("son").textContent = E.son ? "🔊 Son des vidéos activé · toucher pour couper" : "🔇 Son des vidéos coupé · toucher pour l'activer"; $("son").classList.toggle("on", !!E.son);
     const ko = new Set(E.ko || []), okk = new Set(E.ok || []), att = R.filter(x => E.mod && !x.ko && !okk.has(x.id) && x.k !== "alexis"), alb = R.filter(x => x.k === "alexis");   /* 📷 photos de l'album (Alexis) : jamais à valider */
     $("flt").innerHTML = [["tout", "Toutes (" + R.length + ")"]].concat(E.mod ? [["att", "⏳ À valider (" + att.length + ")"]] : []).concat(alb.length ? [["inv", "📲 Invités (" + (R.length - alb.length) + ")"], ["alb", "📷 Album (" + alb.length + ")"]] : []).concat([["ko", "🙈 Masquées (" + ko.size + ")"]])
-      .map(([v, l]) => `<button data-flt="${v}" class="${flt === v ? "on" : ""}">${l}</button>`).join("");
+      .map(([v, l]) => `<button data-flt="${v}" class="${flt === v ? "on" : ""}">${l}</button>`).join("") + (R.length ? `<button data-sel="1" class="${SELT ? "on" : ""}">${SELT ? "✕ Terminer" : "☑︎ Sélectionner"}</button>` : "");
     if(flt === "att" && !E.mod) flt = "tout";
     const L = flt === "att" ? att : flt === "alb" ? alb : flt === "inv" ? R.filter(x => x.k !== "alexis") : flt === "ko" ? R.filter(x => x.ko) : R;
-    $("grid").innerHTML = L.slice(0, 400).map(x => `<div class="ph${x.ko ? " ko" : ""}${E.mod && !okk.has(x.id) && !x.ko && x.k !== "alexis" ? " att" : ""}" data-show="${esc(x.id)}">${x.txt ? `<div class="tx">${x.k === "audio" ? "🎙" : "💌"} ${esc(String(x.msg).slice(0, 80))}</div>` : `<img loading="lazy" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}
+    VUS = L.slice(0, 400); if(SELT){ const V = new Set(VUS.map(x => x.id)); SELT.forEach(id => V.has(id) || SELT.delete(id)); } selBarre();   /* on n'agit que sur ce qui est affiché */
+    $("grid").innerHTML = L.slice(0, 400).map(x => `<div class="ph${SELT && SELT.has(x.id) ? " pick" : ""}${x.ko ? " ko" : ""}${E.mod && !okk.has(x.id) && !x.ko && x.k !== "alexis" ? " att" : ""}" data-show="${esc(x.id)}">${x.txt ? `<div class="tx">${x.k === "audio" ? "🎙" : "💌"} ${esc(String(x.msg).slice(0, 80))}</div>` : `<img loading="lazy" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}
       ${x.v ? '<span class="v">▶ vidéo</span>' : ""}${okk.has(x.id) ? '<span class="badge">✅</span>' : ""}<div class="bt">${!x.txt && !x.v ? `<button data-imp="${esc(x.id)}" title="Imprimer">🖨</button>` : ""}<button data-v="ok" data-id="${esc(x.id)}">✓</button><button data-v="${x.ko ? "" : "ko"}" data-id="${esc(x.id)}">${x.ko ? "↺" : "🙈"}</button></div></div>`).join("") || '<p style="color:var(--soft);font-size:13px;grid-column:1/-1">Rien pour l\'instant.</p>';
   }
+  /* ☑︎ plusieurs photos à la fois : mêmes demandes que les boutons d'une photo, l'une après l'autre */
+  function selBarre(){ const b = $("selb"), n = SELT ? SELT.size : 0; b.hidden = !SELT; document.body.classList.toggle("selm", !!SELT); if(!SELT) return;
+    const X = VUS.filter(x => SELT.has(x.id)), dis = c => c ? "" : " disabled";
+    b.innerHTML = `<div class="row"><span aria-live="polite">${n ? n + " sélectionnée" + (n > 1 ? "s" : "") : "Touche les photos"}</span><button data-sela="tout">${n < VUS.length ? "Tout (" + VUS.length + ")" : "Aucune"}</button><button data-sela="fin">✕ Annuler</button></div>
+      <div class="row"><button data-sela="ko"${dis(X.some(x => !x.ko))}>🙈 Masquer</button>${E.mod ? `<button data-sela="ok"${dis(X.some(x => !x.ko))}>✓ Valider</button>` : ""}<button data-sela="re"${dis(X.some(x => x.ko))}>↺ Remettre</button><button data-sela="imp"${dis(X.some(selImp))}>🖨 Imprimer</button></div>`; }
+  const selImp = x => !x.txt && !x.v && !x.ko;
+  async function selFait(a){
+    if(a === "fin"){ SELT = null; return draw(); }
+    if(a === "tout"){ SELT = new Set(SELT.size < VUS.length ? VUS.map(x => x.id) : []); return draw(); }
+    const X = VUS.filter(x => SELT.has(x.id) && (a === "re" ? x.ko : a === "imp" ? selImp(x) : !x.ko)); if(!X.length) return; let n = 1, rate = 0, err = "";
+    if(a === "imp"){ n = Math.min(10, Math.floor(+prompt("Combien de tirages de chaque photo ? (" + X.length + " photo" + (X.length > 1 ? "s" : "") + ")", "1"))); if(!(n >= 1)) return; }
+    const ids = X.map(x => x.id), S = new Set(ids); SELT = null;
+    if(a !== "imp"){ E.ok = (E.ok || []).filter(i => !S.has(i)); E.ko = (E.ko || []).filter(i => !S.has(i)); if(a !== "re") E[a] = E[a].concat(ids); X.forEach(x => x.ko = a === "ko"); }
+    draw(); LOT++;
+    for(let i = 0; i < ids.length; i++){ toast((a === "imp" ? "🖨 Envoi " : "Enregistrement ") + (i + 1) + "/" + ids.length + "…");
+      try{ const r = await call(a === "imp" ? { action: "impadd", pw, id: ids[i], n } : { action: "ecrset", pw, id: ids[i], v: a === "re" ? "" : a }); if(!r.ok) throw new Error(r.error); }catch(e){ rate++; err = e.message; if(err === "file pleine"){ rate = ids.length - i; break; } } }
+    LOT--; const ok = ids.length - rate;
+    if(rate) alert(rate + " photo" + (rate > 1 ? "s" : "") + " sur " + ids.length + " : pas enregistré (" + err + "). Réessaie pour celles-là.");
+    else toast({ ko: "🙈 Masquées : ", ok: "✓ Validées : ", re: "↺ Remises : ", imp: "🖨 À l'imprimante : " }[a] + ok);
+    if(a === "imp") imLire(); else await lire();
+  }
+  addEventListener("beforeunload", e => { if(LOT){ e.preventDefault(); e.returnValue = ""; } });
   async function lire(){
     try{ const r = await call({ action: "gstlist", k }); if(!r.ok) throw new Error(r.error); E = r.ecr || E; PARTIES = r.parties || [];
       /* les masquées ne reviennent pas dans gstlist : on garde leur trace pour pouvoir les remettre */
@@ -128,6 +156,9 @@ a{color:var(--acc)}
   let REV = null;
   function ptDraw(){ const H = window.PTH || []; $("ptbtn").innerHTML = H.map(h => REV === h.n ? `<button data-rev="${esc(h.n)}" style="background:#c0392b;color:#fff;border-color:#c0392b">🙈 Retirer ${esc(h.n)} de l'écran</button>` : `<button data-rev="${esc(h.n)}">🎨 Révéler ${esc(h.n)}</button>`).join(""); }
   document.body.addEventListener("click", e => { const b = e.target.closest("button,[data-show]"); if(!b) return; const d = b.dataset;
+    if(d.sel){ SELT = SELT ? null : new Set(); return draw(); }
+    if(d.sela) return selFait(d.sela);
+    if(SELT && d.show){ SELT.has(d.show) ? SELT.delete(d.show) : SELT.add(d.show); b.classList.toggle("pick", SELT.has(d.show)); return selBarre(); }
     if(d.rev){ const on = REV === d.rev; REV = on ? null : d.rev; ptDraw(); return on ? set({ cmd: { a: "off" } }, "🙈 Révélation retirée") : set({ cmd: { a: "rev", txt: d.rev } }, "🎨 Révélation : " + d.rev); }
     if(d.c && REV){ REV = null; ptDraw(); }
     if(d.c) return set({ cmd: { a: d.c } }, { prev: "⏮", next: "⏭", cl: "🏆 Classement", pod: "🥇 Podium", off: "✕ Fermé" }[d.c]);
