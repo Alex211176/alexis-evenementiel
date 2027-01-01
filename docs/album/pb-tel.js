@@ -2,13 +2,13 @@
    Le script (action pbtel) les présente l'un à l'autre et sert de secours ; dès que possible, liaison directe d'appareil à appareil (WebRTC) : réaction immédiate, même si Internet coupe ensuite.
    📲 En mode cube, quand personne n'est là : le QR en grand, et « 📸 » pour prendre la photo sans téléphone. Il laisse la place à la caméra dès qu'un téléphone est relié ou que l'on touche l'écran.
    Masquable appareil par appareil (espace › Mes appareils Photobooth), si le QR est imprimé à côté.
-   lance({ api, ap, moi() → numéro de l'appareil, etat() → ce qui est à l'écran, faire(action, secondes), temps(suivant) → secondes du bouton manuel }) ; s'arrête tout seul quand le photobooth est fermé. */
+   lance({ api, ap, moi() → numéro de l'appareil, etat() → ce qui est à l'écran, faire(action, secondes) → rien, ou { g, k, h } pour « mt » (montage sur le téléphone), temps(suivant) → secondes du bouton manuel }) ; s'arrête tout seul quand le photobooth est fermé. */
 export const ICE = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 export const dormir = ms => new Promise(ok => setTimeout(ok, ms));
 export const glace = pc => pc.iceGatheringState === "complete" ? Promise.resolve() : Promise.race([dormir(1500), new Promise(ok => pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && ok()))]);
 let tour = 0;
 export async function lance(o){
-  const moi = ++tour, la = () => moi === tour && !!document.getElementById("pbm"), b = await o.moi(), canaux = new Set(), faits = new Set();
+  const moi = ++tour, la = () => moi === tour && !!document.getElementById("pbm"), b = await o.moi(), canaux = new Set(), faits = new Map();   // faits : ordres déjà exécutés, et ce qu'ils ont rendu
   let cle = "", su = 0, calme = 0;   // cle : clé du QR ; su : dernière réponse du script ; calme : pas de QR avant cette heure
   const occupe = s => { calme = Math.max(calme, Date.now() + s * 1000); const q = document.getElementById("telQ"); if(q) q.remove(); };
   const attente = () => { const e = o.etat(), pret = e.e === "pret" && e.cub && !e.n;
@@ -23,11 +23,11 @@ export async function lance(o){
     d.onclick = x => { if(x.target.closest(".tp")){ o.temps(1); return dit(); } const b = x.target.closest(".man"); occupe(20); if(b) o.faire("go", 0); }; document.getElementById("pbm").append(d); };
   const touche = e => { if(la() && !(e.target.closest && e.target.closest("#telQ"))) occupe(20); }; document.addEventListener("pointerdown", touche, true);
   /* un ordre n'est exécuté qu'une fois, même s'il arrive par les deux chemins */
-  const ordre = m => { occupe(60); if(!m.a || faits.has(m.id)) return; faits.add(m.id); if(m.de) faits.add(m.de);   /* annulé avant d'être arrivé */ if(faits.size > 200) faits.delete(faits.values().next().value); o.faire(m.a, m.d); };
+  const ordre = m => { occupe(60); if(!m.a) return; if(faits.has(m.id)) return faits.get(m.id); faits.set(m.id); if(m.de) faits.set(m.de);   /* annulé avant d'être arrivé */ if(faits.size > 200) faits.delete(faits.keys().next().value); const r = o.faire(m.a, m.d); if(r) faits.set(m.id, r); return r; };
   const repond = async m => { occupe(60); try{
-      if(!m.sdp){ ordre(m); await dormir(60); return { id: m.id, e: o.etat() }; }
+      if(!m.sdp){ const mt = ordre(m); await dormir(60); return { id: m.id, e: o.etat(), ...(mt ? { mt } : {}) }; }
       const pc = new RTCPeerConnection(ICE); let dc = null; const ferme = () => { canaux.delete(dc); pc.close(); };
-      pc.ondatachannel = e => { dc = e.channel; dc.onmessage = x => { let y; try{ y = JSON.parse(x.data); }catch(r){ return; } if(la()) ordre(y); }; dc.onopen = () => { dc._vu = ""; canaux.add(dc); }; dc.onclose = ferme; if(dc.readyState === "open") dc.onopen(); };
+      pc.ondatachannel = e => { dc = e.channel; dc.onmessage = x => { let y; try{ y = JSON.parse(x.data); }catch(r){ return; } if(!la()) return; const mt = ordre(y); if(mt) try{ dc.send(JSON.stringify({ mt })); }catch(r){} };   /* mt : les photos confiées, seulement au téléphone qui les demande */ dc.onopen = () => { dc._vu = ""; canaux.add(dc); }; dc.onclose = ferme; if(dc.readyState === "open") dc.onopen(); };
       pc.onconnectionstatechange = () => { if(pc.connectionState === "failed") ferme(); }; setTimeout(() => { if(!canaux.has(dc)) ferme(); }, 30000);
       await pc.setRemoteDescription({ type: "offer", sdp: m.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await glace(pc); return { id: m.id, sdp: pc.localDescription.sdp, e: o.etat() };
     }catch(e){ console.warn("déclencheur", e); return { id: m.id, e: o.etat() }; } };

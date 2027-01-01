@@ -24,10 +24,13 @@ h1{font:400 30px/1.1 Cormorant,Georgia,serif;margin:0}#q{font-size:15px;color:#a
 #go small{display:block;font-size:20px;font-weight:500;margin-top:10px}#go:active{transform:scale(.96)}#go:disabled{background:#2b2e2c;border-color:#4a4e4b;color:#ecebe8}#go.c{font-size:130px;font-weight:500}
 #opt{width:100%}#opt p{margin:0 0 6px;font-size:16px;color:#c9cbc8}
 .t{display:flex;gap:8px}.t button,.r button,#ch button,.b{flex:1;min-height:52px;font:inherit;font-weight:400;color:inherit;background:#232624;border:1px solid #4a4e4b;border-radius:16px;cursor:pointer}
-.t button[aria-pressed=true]{background:#ecebe8;color:#111312;font-weight:500}.r{display:flex;gap:8px;width:100%;min-height:52px}.r button:disabled{opacity:.35}
+.t button[aria-pressed=true]{background:#ecebe8;color:#111312;font-weight:500}.r{display:flex;flex-wrap:wrap;gap:8px;width:100%;min-height:52px}#mt{flex:1 0 100%;border-color:#e8c46a}.r button:disabled{opacity:.35}
 .r button.on{background:#ecebe8;color:#111312;font-weight:500}#an{background:#e3342f;border-color:#e3342f;color:#fff;font-size:20px;font-weight:500}#ch{display:flex;flex-direction:column;gap:10px;width:100%}#ch button{flex:none;min-height:64px}
+#dc{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;margin-top:10px;padding:4px 14px;font:inherit;font-weight:400;color:inherit;background:#232624;border:1px solid #4a4e4b;border-radius:16px;text-align:left}#dc span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dc i,#dl i{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid #fff6;display:grid;place-items:center;font-style:normal;font-size:18px}
+#dl{position:fixed;inset:0;z-index:2;background:#111312;display:flex;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left))}#dl p{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;font-size:20px}#dl>div{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;align-content:start;padding-bottom:max(14px,env(safe-area-inset-bottom))}#dl>div button{display:flex;align-items:center;gap:10px;min-height:60px;padding:6px 12px;font:inherit;font-size:17px;line-height:1.15;color:inherit;text-align:left;background:#232624;border:2px solid #4a4e4b;border-radius:16px}#dl [aria-pressed=true]{border-color:#e8c46a}
 .b{flex:none;padding:0 26px;background:#ecebe8;color:#111312}button:focus-visible{outline:3px solid #e8c46a;outline-offset:2px}
-@media (orientation:landscape) and (max-height:480px){main{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr auto auto;gap:4px 24px}#zone{grid-column:1;grid-row:1/6;align-self:center;container-type:normal}#go{width:min(40vw,80dvh)}h1,#q,#m,#opt,.r,#ch{grid-column:2}#m{min-height:30px;font-size:18px}h1{font-size:24px}}
+@media (orientation:landscape) and (max-height:480px){#mt{flex:1;border-color:#e8c46a}#mt span,h1,#opt p{display:none}.r{flex-wrap:nowrap}.r button{font-size:16px;padding:0 4px}#dc{min-height:44px!important;margin-top:6px!important}main{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr auto auto;gap:4px 24px}#zone{grid-column:1;grid-row:1/6;align-self:center;container-type:normal}#go{width:min(40vw,80dvh)}h1,#q,#m,#opt,.r,#ch{grid-column:2}#m{min-height:30px;font-size:18px}h1{font-size:24px}}
 </style>
 </head>
 <body>
@@ -36,18 +39,23 @@ h1{font:400 30px/1.1 Cormorant,Georgia,serif;margin:0}#q{font-size:15px;color:#a
   <p id="m" role="status">Recherche du photobooth…</p>
   <div id="ch" hidden></div>
   <div id="zone"><button type="button" id="go" disabled aria-label="Prendre la photo">📸</button><button type="button" class="b" id="rp" hidden>↻ Réessayer</button></div>
-  <div id="opt" hidden><p>Temps avant la photo</p><div class="t" id="t"></div></div>
-  <div class="r" id="r" hidden><button type="button" id="re">↺ Refaire</button><button type="button" id="fin">✓ Terminé</button><button type="button" id="an" hidden>✕ Annuler</button></div>
+  <div id="opt" hidden><p>Temps avant la photo</p><div class="t" id="t"></div><button type="button" id="dc" hidden><i></i><span></span><b>›</b></button></div>
+  <div class="r" id="r" hidden><button type="button" id="mt" hidden>📱 Montage<span> sur ce téléphone</span></button><button type="button" id="re">↺ Refaire</button><button type="button" id="fin">✓ Terminé</button><button type="button" id="an" hidden>✕ Annuler</button></div>
 </main>
 <script type="module">
-import { ICE, dormir, glace } from "/album/pb-tel.js?v=2";
+import { ICE, dormir, glace } from "/album/pb-tel.js?v=3";
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
 const $ = x => document.getElementById(x), c = new URLSearchParams(location.search).get("c") || "", num = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
 const TEMPS = [3, 5, 10, 15, 20]; let d = 5; try{ d = TEMPS.find(x => x === +localStorage.getItem("tel_d")) || 5; }catch(e){}
-let B = null, E = null, pc = null, dc = null, envoi = false, tour = 0, touche = Date.now(), estime = 0, seuls = 0, suite = 0, dernier = "", enleve = false;
+let B = null, E = null, pc = null, dc = null, envoi = false, tour = 0, touche = Date.now(), estime = 0, seuls = 0, suite = 0, dernier = "", enleve = false, parti = 0;
 const api = async (b, max = 20000) => { const ac = new AbortController(), h = setTimeout(() => ac.abort(), max); try{ return await (await fetch(API, { method: "POST", signal: ac.signal, body: JSON.stringify({ action: "pbtel", c, ...b }) })).json(); }finally{ clearTimeout(h); } };
 const direct = () => !!dc && dc.readyState === "open";
 const dire = async m => { const j = await api({ op: "dire", b: B.b, m: { id: num(), ...m } }); if(!j.ok) throw new Error(j.error); return j.r; };
+
+/* 🎨 décor choisi avant la photo : la liste vient du photobooth (pbDecors : { l: [{ id, l, c }], id }), et le choix y est gardé d'une photo à l'autre */
+function pastille(i, x){ const k = (x && x.c) || "🎨", h = /^#/.test(k); i.style.background = h ? k : "none"; i.textContent = h ? "" : k; }
+function decors(){ const D = E && E.dec; if(!D) return; touche = Date.now(); const d = document.createElement("div"); d.id = "dl"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Décor"); d.innerHTML = `<p>🎨 Décor des photos<button type="button" class="b">Fermer</button></p><div></div>`; d.querySelector("p button").onclick = () => d.remove();
+  [{ id: "", l: "Celui de la soirée" }, ...D.l.filter(x => x.id)].forEach(x => { const b = document.createElement("button"), i = document.createElement("i"); b.type = "button"; b.setAttribute("aria-pressed", x.id === (D.id || "")); pastille(i, x); b.append(i, x.l); b.onclick = () => { d.remove(); if(E && E.dec) E.dec.id = x.id; fait("dec", x.id); }; d.lastChild.append(b); }); document.body.append(d); }
 
 /* l'écran : toujours ce que montre le photobooth */
 function montre(txt){
@@ -55,12 +63,13 @@ function montre(txt){
   $("ch").hidden = $("rp").hidden = true; go.hidden = false; $("opt").hidden = $("r").hidden = !B;
   $("q").textContent = B ? (B.n || "Photobooth") + (direct() ? " · ⚡ liaison directe" : E ? " · 🌐 par Internet" : "") : "";
   go.disabled = envoi || !(pret || res); go.className = s ? "c" : ""; go.textContent = s || "📸"; if(res){ const l = document.createElement("small"); l.textContent = "Nouvelle photo"; go.append(l); } go.setAttribute("aria-label", s ? "Photo dans " + s : res ? "Nouvelle photo" : "Prendre la photo");
-  const an = s > 0 || (envoi && dernier !== ""); $("an").hidden = !an; $("re").hidden = $("fin").hidden = an; $("re").className = pret && E.n ? "on" : "";
+  const an = s > 0 || (envoi && dernier !== ""); $("an").hidden = !an; $("re").hidden = $("fin").hidden = an; $("mt").hidden = an || envoi || !(E && E.mt && (pret || res)); $("re").className = pret && E.n ? "on" : "";
   $("re").disabled = envoi || !(res || (pret && E.n)); $("fin").disabled = envoi || !(pret && E.n);
   document.querySelectorAll("#t button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.d === d));
+  const D = E && E.dec; $("dc").hidden = !(D && D.l && D.l.length); if(D && D.l){ const x = D.l.find(y => y.id === D.id); pastille($("dc").firstChild, x); $("dc").children[1].textContent = "Décor : " + (x && x.id ? x.l : D.id === "perso" ? "réglé sur place" : "celui de la soirée"); } $("dc").disabled = envoi || !(pret || res);
   $("m").textContent = txt || (!E ? "Connexion au photobooth…" : envoi ? "Un instant…" : s ? "Souriez, et cachez le téléphone !" : pret ? E.n ? E.n + (E.n > 1 ? " photos prises" : " photo prise") + ". Encore une, ou ✓ Terminé" : (enleve ? "Photo enlevée. " : "") + "Placez-vous, puis touchez 📸" : res ? "Votre photo est à l'écran !" : e === "choix" ? "Choisissez d'abord un cadre sur l'écran du photobooth" : "Le photobooth est occupé, un instant…");
 }
-function arret(txt, bouton = "↻ Réessayer"){ tour++; clearInterval(estime); coupe(); B = E = null; envoi = false; dernier = ""; montre(txt); $("go").hidden = true; $("rp").hidden = !bouton; $("rp").textContent = bouton; $("q").textContent = ""; }
+function arret(txt, bouton = "↻ Réessayer"){ tour++; clearInterval(estime); coupe(); if($("dl")) $("dl").remove(); B = E = null; envoi = false; dernier = ""; montre(txt); $("go").hidden = true; $("rp").hidden = !bouton; $("rp").textContent = bouton; $("q").textContent = ""; }
 function coupe(){ const p = pc; pc = dc = null; if(p) p.close(); }
 
 /* sans liaison directe : le décompte est suivi ici, puis on redemande où en est le photobooth */
@@ -68,13 +77,18 @@ function suit(){ clearInterval(estime); if(direct() || !E || E.e !== "compte") r
   estime = setInterval(() => { if(t !== tour || direct()) return clearInterval(estime); const r = Math.ceil((fin - Date.now()) / 900); if(r > 0){ E.s = r; return montre(); } clearInterval(estime); E = { ...E, e: "occupe", s: 0 }; montre(); setTimeout(relit, 1500); }, 200); }
 async function relit(){ const t = tour; if(!B || direct() || envoi) return; try{ const r = await dire({}); if(t !== tour || direct() || envoi) return; E = r.e; seuls = 0; montre(); suit(); if(E.e === "occupe" && Date.now() - touche < 60000) setTimeout(relit, 3000); }catch(e){ if(t === tour && ++seuls > 1) arret("Le photobooth ne répond plus. Vérifiez qu'il est bien ouvert."); } }
 
-async function fait(a){ touche = Date.now(); if(!B || (envoi && a !== "an")) return; if(navigator.vibrate) navigator.vibrate(30); const m = { a, d, id: num() }, n = ++suite; if(a === "an" && dernier) m.de = dernier; dernier = a === "go" ? m.id : ""; enleve = a === "re";
+async function fait(a, v){ touche = Date.now(); if(!B || (envoi && a !== "an")) return; if(navigator.vibrate) navigator.vibrate(30); const m = { a, d: v === undefined ? d : v, id: num() }, n = ++suite; if(a === "an" && dernier) m.de = dernier; dernier = a === "go" ? m.id : ""; enleve = a === "re";
   if(direct()) try{ dc.send(JSON.stringify(m)); return; }catch(e){}
-  const t = tour; envoi = true; montre(); let txt = ""; try{ const r = await dire(m); if(t !== tour || n !== suite) return; if(!direct()) E = r.e; }catch(e){ txt = "Pas de réponse. Vérifiez le réseau et réessayez."; } if(t !== tour || n !== suite) return; envoi = false; dernier = ""; montre(txt); suit(); }
+  const t = tour; envoi = true; montre(); let txt = ""; try{ const r = await dire(m); if(t !== tour || n !== suite) return; if(r.mt) return ouvre(r.mt); if(!direct()) E = r.e; }catch(e){ txt = "Pas de réponse. Vérifiez le réseau et réessayez."; } if(t !== tour || n !== suite) return; envoi = false; dernier = ""; montre(txt); suit(); }
+
+/* 📱 le montage se fait ici : le photobooth se libère et rend de quoi retrouver ces photos, elles seules. Pas de réponse par la liaison directe : même demande par Internet, exécutée une seule fois */
+function ouvre(x){ if(parti) return; parti = 1; tour++; clearInterval(estime); montre("Vos photos arrivent…"); try{ sessionStorage.setItem("tel_c", c); }catch(e){} let p = 0; const h = x.h.map(v => { const y = (v - p).toString(36); p = v; return y; }).join("-"); setTimeout(() => { location.href = "/album/envoi.html?g=" + encodeURIComponent(x.g) + "&k=" + encodeURIComponent(x.k) + "&mt=" + h + (x.dec ? "&dec=" + encodeURIComponent(x.dec) : ""); }, 50); }
+async function monte(){ touche = Date.now(); if(!B || envoi) return; const m = { a: "mt", id: num() }, t = tour; envoi = true; montre("On vous envoie vos photos…"); if(direct()) try{ dc.send(JSON.stringify(m)); await dormir(3000); }catch(e){}
+  for(let i = 0; i < 2 && t === tour; i++) try{ const r = await dire(m); if(t !== tour) return; if(r.mt) return ouvre(r.mt); if(!direct()) E = r.e; break; }catch(e){} if(t !== tour) return; envoi = false; montre("Le photobooth n'a pas répondu. Réessayez, ou touchez ✓ Terminé."); }
 
 /* liaison directe : essayée en arrière-plan, la page marche déjà sans elle */
 async function relie(){ const t = tour, p = new RTCPeerConnection(ICE), ch = p.createDataChannel("tel"); pc = p;
-  ch.onopen = () => { if(pc !== p) return; dc = ch; clearInterval(estime); montre(); }; ch.onmessage = e => { if(pc !== p) return; try{ E = JSON.parse(e.data); montre(); }catch(x){} };
+  ch.onopen = () => { if(pc !== p) return; dc = ch; clearInterval(estime); montre(); }; ch.onmessage = e => { if(pc !== p) return; try{ const x = JSON.parse(e.data); if(x.mt && x.mt.h) return ouvre(x.mt); E = x; if(!envoi) montre(); }catch(x){} };
   ch.onclose = () => { if(pc !== p) return; pc = dc = null; p.close(); if(t === tour && !document.hidden){ montre(); setTimeout(relit, 1500); } };
   try{ await p.setLocalDescription(await p.createOffer()); await glace(p); const r = await dire({ sdp: p.localDescription.sdp }); if(pc !== p || t !== tour) return; if(!direct() && !envoi){ E = r.e; montre(); suit(); } if(r.sdp) await p.setRemoteDescription({ type: "answer", sdp: r.sdp }); setTimeout(() => { if(pc === p && !direct()) coupe(); }, 15000); }
   catch(e){ if(pc === p) coupe(); if(t === tour && !E){ seuls = 1; relit(); } } }   // téléphone sans liaison directe : on passe par Internet
@@ -90,7 +104,8 @@ async function cherche(){ const t = ++tour; coupe(); B = E = null; seuls = 0; to
   arret("Aucun photobooth n'est ouvert pour le moment."); }
 
 TEMPS.forEach(x => { const b = document.createElement("button"); b.type = "button"; b.dataset.d = x; b.textContent = x + " s"; b.onclick = () => { d = x; touche = Date.now(); try{ localStorage.setItem("tel_d", x); }catch(e){} montre(); }; $("t").append(b); });
-$("go").onclick = () => fait(E && E.e === "resultat" ? "nv" : "go"); $("re").onclick = () => fait("re"); $("fin").onclick = () => fait("fin"); $("an").onclick = () => fait("an"); $("rp").onclick = cherche;
+$("go").onclick = () => fait(E && E.e === "resultat" ? "nv" : "go"); $("re").onclick = () => fait("re"); $("fin").onclick = () => fait("fin"); $("an").onclick = () => fait("an"); $("rp").onclick = cherche; $("mt").onclick = monte; $("dc").onclick = decors;
+addEventListener("pageshow", e => { if(e.persisted) location.reload(); });   // retour arrière depuis le montage
 /* téléphone rangé ou parti avec son invité : il lâche le photobooth */
 setInterval(() => { if(B && Date.now() - touche > 120000) arret("Déclencheur en pause.", "▶ Reprendre"); }, 5000);
 let cache = 0; document.addEventListener("visibilitychange", () => { if(document.hidden){ cache = Date.now(); return; } if(B && Date.now() - cache > 3000 && !direct()) cherche(); });

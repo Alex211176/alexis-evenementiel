@@ -147,7 +147,7 @@ let FINI = false;
 const finie = (c, n) => { const m = String(n.date || "").toLowerCase().match(/(\d{1,2})(?:er)?\s+([a-zéû]+)\s+(\d{4})/), i = m ? MOIS.indexOf(m[2]) : -1;
   if(i >= 0 && Date.now() < new Date(+m[3], i, +m[1]).getTime()) return false;   // événement reporté, ancien créneau resté en place
   return c.fini ? true : c.fin ? Date.now() > Date.parse(c.fin) : apres(n.date); };
-const aGalerie = !["pb", "livre", "ecran", "moi", "rester", "apres"].some(k => P.get(k)) && !location.hash;
+const aGalerie = !["pb", "livre", "ecran", "moi", "rester", "apres", "mt"].some(k => P.get(k)) && !location.hash;
 async function versGalerie(c, n){ if(!aGalerie || !key || !finie(c, n) || (await outAll()).some(x => x.album === album)) return false;
   store.set("inv_" + album, key); store.set("mon_evt", JSON.stringify({ g: album, k: key })); location.replace("./?g=" + encodeURIComponent(album)); return true; }
 const call = async body => { const r = await fetch(CONFIG.bestApi, { method: "POST", body: JSON.stringify(Object.assign({ album, k: key }, /^(guestcheck|impdemg)$/.test(body.action) ? { ip: ipQui() } : {}, body)) }); if(!r.ok) throw new Error("Erreur " + r.status); return r.json(); };
@@ -644,6 +644,7 @@ async function form(){
   PBDEFI.liste(chk && (chk.defisPb || chk.defis));   // 🎯 défis que le photobooth peut proposer, même si les clients n'en veulent pas sur la page invités
   if(!chk.ok){ $("ld").innerHTML = chk.error === "lien" ? "Ce lien d'envoi n'est plus actif.<br>Demandez le nouveau lien aux organisateurs ou à Alexis, ou <a href=\"/photos/?code=1\">saisissez le code de l'événement</a>." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; $("ld").classList.add("err"); return; }
   if(P.get("livre") === "1"){ livreSeul(chk, n); return; }   // 💌 QR du livre d'or : seulement le livre d'or
+  if(P.get("mt")) return mtPage();   // 📱 montage de ses seules photos, sur le téléphone qui a déclenché
   FINI = apres(n.date);
   store.set("mon_evt", JSON.stringify({ g: album, k: key }));   // le QR du t-shirt ramènera toujours ce téléphone ici
   /* 📖 l'album bien visible + 📌 garder cette page (écran d'accueil, partage, lien court) pour y revenir toute la soirée et après */
@@ -683,6 +684,30 @@ async function form(){
   $("fi").addEventListener("cancel", () => attente(false));   // sélection annulée
   $("fi").addEventListener("change", () => { attente(false); const fs = [...$("fi").files]; if(fs.length) send(fs); });
 }
+/* ---------- 📱 mt=<heures> : le téléphone qui a déclenché le photobooth fait le montage « Cube » avec ses seules photos ----------
+   Ouvert par /tel/ (« Montage sur ce téléphone »). On attend que les photos soient dans l'album, on prévient, puis c'est le même écran que sur l'appareil (pbCube), sans caméra. Le lien se garde pour plus tard. */
+async function mtPage(){
+  const CM = await PBCM.charge().catch(() => null), H = CM ? CM.relire("cm-" + P.get("mt")) : null, ld = $("ld"); if(!H || H.length > 12 || H.some(x => !(x > 1e12))){ ld.textContent = CM ? "Lien incomplet : reprenez-le depuis le téléphone qui a pris les photos." : "Connexion impossible pour le moment. Vérifiez votre réseau et réessayez."; ld.classList.add("err"); return; }
+  PBCM.retient(H); let tel = ""; try{ tel = sessionStorage.getItem("tel_c") || ""; }catch(e){}
+  const un = H.length === 1, b = document.createElement("section"); b.className = "moi"; b.id = "mt"; ld.hidden = true;
+  b.innerHTML = `<style>#mt .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:14px 0 0}#mt .g div{aspect-ratio:1;border-radius:12px;background:var(--line);display:grid;place-items:center;font-size:26px;overflow:hidden}#mt .g canvas{width:100%;height:100%;object-fit:cover;display:block}#mt #mtE{font-size:20px;margin:0}</style>
+    <h2>📦 ${un ? "Votre photo" : "Vos photos"} du cube</h2><p id="mtE" role="status">⏳ ${un ? "Votre photo arrive" : "Vos photos arrivent"}…</p><div class="g">${H.map(() => "<div>⏳</div>").join("")}</div>
+    <button class="btn" type="button" id="mtGo" hidden>📦 Faire mon montage</button>${tel ? `<a class="btn alt" href="/tel/?c=${encodeURIComponent(tel)}">📸 Prendre d'autres photos</a>` : ""}<button class="btn alt" type="button" id="mtL">📌 Garder ce lien</button>
+    <p class="note" id="mtN">Pas le temps maintenant ? Envoyez-vous ce lien par message ou par e-mail, et faites le montage plus tard.</p><p class="note"><a href="./?g=${encodeURIComponent(album)}" style="color:inherit">📖 Voir l'album</a></p>`;
+  ld.after(b); const C = new Map(), G = b.querySelectorAll(".g div"), dit = x => { $("mtE").textContent = x; }, t0 = document.title; let ids = new Map(), att = Date.now(), fini = false;
+  $("mtL").onclick = async () => { const url = location.href; if(navigator.share) return navigator.share({ title: "Nos photos du cube", url }).catch(() => {}); try{ await navigator.clipboard.writeText(url); $("mtL").textContent = "✓ Lien copié"; }catch(e){ prompt("Votre lien :", url); } };
+  const pret = () => { PB.mt = H.filter(h => C.has(h)).map(h => C.get(h)); $("mtGo").hidden = !PB.mt.length; $("mtGo").textContent = PB.mt.length < H.length ? `📦 Faire le montage avec ${PB.mt.length > 1 ? "ces " + PB.mt.length + " photos" : "cette photo"}` : "📦 Faire mon montage"; };
+  $("mtGo").onclick = async () => { if($("mtGo").disabled) return; $("mtGo").disabled = true; await Promise.race([Promise.all([PBCUBE.charge(), CM.charge()]).catch(() => {}), new Promise(ok => setTimeout(ok, 8000))]); $("mtGo").disabled = false; pret(); document.title = t0; pbMode(); };   // décor de départ de la fiche lu avant le montage PBCUBE.charge().catch(() => {}); CM.charge().catch(() => {});
+  for(let n = 0; !fini && Date.now() - att < 1800e3; n++){
+    if(!document.hidden && !$("pbm")) try{ if(H.some(h => !ids.has(h))) ids = (await CM.dejaPrises(album, CONFIG.apiKey, new Set(H), false)).photos;
+      await Promise.all(H.map(async (h, i) => { if(C.has(h) || !ids.has(h)) return; const c = await PBCM.lit(h, ids).catch(() => null); if(!c) return; C.set(h, c); const v = document.createElement("canvas"), m = Math.min(c.width, c.height); v.width = v.height = 240; v.getContext("2d").drawImage(c, (c.width - m) / 2, (c.height - m) / 2, m, m, 0, 0, 240, 240); G[i].replaceChildren(v); })); }catch(e){ console.warn("photos", e); }
+    if(C.size === H.length){ fini = true; if($("pbm")) break; pret(); dit(un ? "✓ Votre photo est prête !" : "✓ Vos photos sont prêtes !"); document.title = "✓ " + (un ? "Photo prête" : "Photos prêtes"); if(navigator.vibrate) navigator.vibrate([60, 60, 60]); break; }
+    const s = (Date.now() - att) / 1000; if(s > 40 && !$("pbm")){ if(C.size) pret(); dit(C.size ? `${C.size} sur ${H.length} sont là, la suite arrive…` : "L'envoi est plus long que prévu. Gardez cette page ouverte, ou gardez le lien et revenez plus tard."); }
+    await new Promise(ok => setTimeout(ok, s > 120 ? 10000 : 2500)); }
+}
+/* montage validé ou fermé : retour à la page des photos */
+function mtFin(){ pbStop(); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; mtVu(); }
+function mtVu(){ if(!$("mtE")) return; $("mtE").textContent = "✓ Votre montage rejoint l'album !"; $("mtGo").textContent = "📦 Faire un autre montage"; $("mtGo").classList.add("alt"); scrollTo(0, 0); }
 /* ---------- Défis photo : choisir, montrer le modèle, reproduire, envoyer ; voter ♥ ; modèle en incrustation (à cocher) ---------- */
 function defis(L){
   const box = document.createElement("section"); box.className = "moi"; box.id = "dfx"; $("m").appendChild(box);
@@ -1082,7 +1107,7 @@ function pbEnter(id){ PB.bin = false; store.set(PBK, "1"); pbMode(id); }
 /* 🎭 le même photobooth pour une photo de binôme : onglet « Binômes », impression à la demande seulement, puis retour à la page.
    Pas mémorisé (ni PBK ni pb=1) : une page rechargée ne doit pas rouvrir le photobooth classique à la place. */
 function pbBin(){ PB.bin = true; pbMode(); }
-const pbSuite = t => { if(!PB.bin && t && t.cub && PBCUBE.actif()) return pbPrise(t);   /* 📦 atelier cube fixe : on y reste, « ↩ Retour » pour en sortir */
+const pbSuite = t => { if(PB.mt) return mtFin(); if(!PB.bin && t && t.cub && PBCUBE.actif()) return pbPrise(t);   /* 📦 atelier cube fixe : on y reste, « ↩ Retour » pour en sortir */
   if(!PB.bin) return (window.TPLG || []).filter(x => x.slots && x.slots.length).length > 1 || PBCUBE.actif() ? pbChoix() : pbPrise(t); /* retour au choix : chaque groupe prend le sien */ pbExit(); if($("bnSt")) $("bnSt").textContent = "✓ Bravo ! Votre photo rejoint l'onglet « Binômes » de l'album 🎉"; };   // après une photo validée
 const pbImpr = () => { const I = window.IMP; return I && PB.bin ? Object.assign({}, I, { mode: "demande" }) : I; };   // réglage d'impression de la photo en cours
 /* pb=1 dans l'adresse tant qu'on est dans le photobooth : « Partager › Sur l'écran d'accueil » crée une icône qui s'ouvre en plein écran, droit dans le photobooth */
@@ -1103,16 +1128,16 @@ function pbAstuce(){
 function pbCamOff(){ pbRecStop(); if(PB.stream){ PB.stream.getTracks().forEach(t => t.stop()); PB.stream = null; } }
 function pbStop(){ PBDEFI.oublie(); PBPLUS.oublie(); PB.ecr = null; PB.tour++; PB.busy = false;   /* arrête aussi un décompte ou un enchaînement en cours */
   cancelAnimationFrame(PB.raf); clearTimeout(PB.idle); pbRecStop(); }
-function pbExit(){ PBCUBE.reste(false); pbValide(); pbStop(); pbCamOff(); PB.bin = false; store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; }
+function pbExit(){ PBCUBE.reste(false); pbValide(); pbStop(); pbCamOff(); PB.bin = false; store.set(PBK, ""); pbUrl(false); pbVp(false); pbVeille(false); const o = $("pbm"); if(o) o.remove(); document.body.style.overflow = ""; if(PB.mt) mtVu(); }
 const pbWho = () => (($("who") && $("who").value.trim()) || store.get("invite_nom") || "Photobooth");
 document.addEventListener("visibilitychange", () => { if(document.hidden){ pbCamOff(); } else { if($("pbm")) pbVeille(true); if($("pbC")) pbPrise(PB.t); } });
 /* id : cadre déjà choisi sur la page → prise de photo directe ; sinon (ou cadre retiré entre-temps) écran de choix */
 function pbMode(id){
-  const T = (window.TPLG || []).filter(t => t.slots && t.slots.length); if(!T.length){ store.set(PBK, ""); return; }
-  T.forEach(t => tplImage(t).catch(() => {}));   // cadres en pleine taille chargés tout de suite
-  if(!PB.bin) setTimeout(PBDEFI.prepare, 1500);   // 🎯 détecteur de visages prêt avant la première demande
+  const T = (window.TPLG || []).filter(t => t.slots && t.slots.length); if(!T.length && !PB.mt){ store.set(PBK, ""); return; }
+  if(!PB.mt) T.forEach(t => tplImage(t).catch(() => {}));   // cadres en pleine taille chargés tout de suite
+  if(!PB.bin && !PB.mt) setTimeout(PBDEFI.prepare, 1500);   // 🎯 détecteur de visages prêt avant la première demande
   if(!PB.bin) loadQr().catch(() => {});          // 📤 QR de « Partager » : prêt avant la première photo, même si le réseau tombe ensuite
-  pbCam().catch(() => {});                       // la caméra s'allume pendant le choix du cadre
+  if(!PB.mt) pbCam().catch(() => {});            // la caméra s'allume pendant le choix du cadre
   if(!document.getElementById("pbcss")) document.head.insertAdjacentHTML("beforeend", `<style id="pbcss">
     #pbm{position:fixed;inset:0;z-index:9999;background:#0d0e0e;color:#f1efea;display:flex;flex-direction:column;font:300 17px/1.4 Jost,system-ui,sans-serif}
     #pbm .hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(8px,env(safe-area-inset-top)) 14px 8px}
@@ -1203,28 +1228,39 @@ function pbMode(id){
   let o = $("pbm"); if(!o){ o = document.createElement("div"); o.id = "pbm"; document.body.appendChild(o); }
   o.classList.toggle("gauche", store.get("pb_cote") === "g");
   document.body.style.overflow = "hidden";
-  o.innerHTML = `<div class="hd"><b>${PB.bin ? "🎭 Binômes" : "📸 Photobooth"} · ${esc(($("ti") && $("ti").textContent) || "")}</b><button type="button" class="x" id="pbQ">✕ Quitter</button></div><div class="bd" id="pbB"></div>`;
+  o.innerHTML = `<div class="hd"><b>${PB.mt ? "📦 Montage" : PB.bin ? "🎭 Binômes" : "📸 Photobooth"} · ${esc(($("ti") && $("ti").textContent) || "")}</b><button type="button" class="x" id="pbQ">✕ Quitter</button></div><div class="bd" id="pbB"></div>`;
   $("pbQ").onclick = pbExit;
   o.onclick = e => { if(e.target.closest("[data-q]")) pbExit(); };
   pbPlein(); o.addEventListener("pointerdown", pbPlein);
-  pbUrl(!PB.bin); pbVp(true); pbVeille(true);
+  if(!PB.mt) pbUrl(!PB.bin); pbVp(true); pbVeille(true);
   /* 🔒 verrou=1 dans l'adresse : pas de bouton Quitter pour les invités ; sortie cachée = appui de 3 s dans le coin en haut à gauche */
   if(P.get("verrou") === "1"){ o.classList.add("verrou"); const v = document.createElement("div"); v.id = "pbV"; o.appendChild(v); let t = 0;
     const fin = () => clearTimeout(t); v.addEventListener("pointerdown", e => { e.stopPropagation(); fin(); t = setTimeout(() => { if(confirm("Quitter le photobooth ?")) pbExit(); }, 3000); });
     ["pointerup", "pointercancel", "pointerleave"].forEach(n => v.addEventListener(n, fin)); v.addEventListener("contextmenu", e => e.preventDefault()); }
+  if(PB.mt){ PB.serie = PB.mt.slice(); PB.shots = []; PB.ajout = PB.sus = PB.defi = PB.habit = null; PB.t = PBCUBE.T; if(window.pbDecor && P.get("dec")) pbDecor(P.get("dec")); pbCube(PBCUBE.T); return; }   // dec : décor choisi avant la photo
   const t0 = id && T.find(t => t.id === id); if(t0) pbPrise(t0); else if(id === "_cube" && !PB.bin){ store.set("cubt:" + album, "1"); PBCUBE.reste(true); pbPrise(PBCUBE.T); } else if(PBCUBE.actif() && PBCUBE.reste()) pbPrise(PBCUBE.T); else pbChoix();
   if(!PB.bin) pbAstuce(); pbVidLoad();
-  if(!PB.bin && P.get("ap")) import("./pb-tel.js?v=2").then(M => M.lance({ api: CONFIG.bestApi, ap: P.get("ap"), moi: () => PBCUBE.moi(), temps: x => PBCUBE.temps(x), etat: pbEtat, faire: pbFaire })).catch(e => console.warn("déclencheur", e));
+  if(!PB.bin && P.get("ap")) import("./pb-tel.js?v=3").then(M => M.lance({ api: CONFIG.bestApi, ap: P.get("ap"), moi: () => PBCUBE.moi(), temps: x => PBCUBE.temps(x), etat: pbEtat, faire: pbFaire })).catch(e => console.warn("déclencheur", e));
 }
 /* 📱 déclencheur (pb-tel.js) : ce que le photobooth montre en ce moment, et les boutons qu'un téléphone peut toucher à distance. e : pret, compte, resultat, choix, occupe */
 function pbEtat(){ const o = $("pbm"), go = $("pbGo"), x = { e: "occupe", cub: PBCUBE.actif() && PBCUBE.reste() ? 1 : 0, n: (PB.serie || []).length }; if(!o) return x;
   if(PB.rec || [...o.children].some(k => !k.matches(".hd,#pbB,#pbA,#pbV,#pbAv,#telQ"))) return x;   // vidéo en cours, ou un panneau ouvert par-dessus (partage, habillage du cube…)
   const s = go && PB.busy ? +$("pbD").textContent : 0;
+  if(x.cub && window.pbDecors) x.dec = pbDecors();   // 🎨 décors proposés et choix en cours
+  if(pbMtOk()) x.mt = 1;   // le montage peut se faire sur le téléphone
   if(s) return { ...x, e: "compte", s }; if(go && !PB.busy && !go.disabled && PB.stream) return { ...x, e: "pret" };
   return { ...x, e: $("pbNv") ? "resultat" : document.querySelector("#pbB .ch") ? "choix" : "occupe" }; }
+/* 📱 « Montage sur ce téléphone » : les photos du groupe partent tout de suite et l'appareil revient en direct pour les suivants. Le téléphone reçoit de quoi les retrouver, elles seules (leurs heures).
+   Personne n'a fait de montage 8 minutes plus tard : celui préparé ici part quand même (pbSecours). */
+const pbMtOk = () => !!(PBCUBE.actif() && PBCUBE.reste() && key && (PB.serie || []).length && ($("pbMt") || $("pbCb")) && !netKo() && !(RV.d && !/^(libre|devoile)$/.test(rvPhase(RV.d))));
+function pbConfie(){ const S = PB.serie, a = PB.attente || PB.sus; if(a){ a.tel = S; a.imp = 0; } clearTimeout(PB.idle); pbValide(); const h = S.map(x => x._le).filter(Boolean); pbPrise(PBCUBE.T); return h.length ? { g: album, k: key, h, dec: (window.pbDecors && pbDecors().t) || "" } : null; }
+async function pbSecours(a, h, who, tk){ const dort = ms => new Promise(ok => setTimeout(ok, ms)); await dort(45000); const c = await toB64(await (await new Promise(ok => a.c.toBlob(ok, "image/jpeg", .92))).arrayBuffer()), le = a.le, orig = a.orig || "cube"; a = null; await dort(435000);
+  try{ if(await PBCM.monte(h)) return; }catch(e){} await outAdd({ pb: { who, shots: [], c, imp: 0, tk, le, bin: 0, binN: "", orig } }); outRun(); }
 function pbFaire(a, d){ const e = pbEtat().e, clic = b => { if(b) b.click(); };
   if(a === "go" && e === "pret"){ PB.tempo = [3, 5, 10, 15, 20].includes(d) ? d : 0; clic($("pbGo")); PB.tempo = 0; }   // temps choisi sur le téléphone, pour la première pose
   else if(a === "an" && e === "compte") clic($("pbAn"));
+  else if(a === "dec" && /^(pret|resultat)$/.test(e)){ if(window.pbDecor) pbDecor(String(d || "")); }
+  else if(a === "mt" && /^(pret|resultat)$/.test(e) && pbMtOk()) return pbConfie();
   else if(a === "fin" && e === "pret" && (PB.serie || []).length) clic($("pbMt"));
   else if(a === "nv" && e === "resultat") clic($("pbNv"));
   else if(a === "re" && e === "resultat") clic($("pbRe"));
@@ -1414,7 +1450,12 @@ const PBCUBE = { M: null, H: [], mod: null, cle: "", le: 0,
    Chaque photo : _le = heure de sa prise une fois envoyée (son nom de fichier), _p = { src, q, nat } pour cube-menu.js */
 const PBCM = { M: null, ici: new Map(), H: [], async charge(){ return this.M || (this.M = await import("./cube-menu.js?v=1")); },
   /* prises de cet appareil, gardées en mémoire : proposées même sans réseau */
-  garde(s){ try{ const K = "cubp:" + album, L = JSON.parse(store.get(K) || "[]"); if(!L.includes(s._le)) store.set(K, JSON.stringify([...L, s._le].slice(-300))); }catch(e){} const c = document.createElement("canvas"), k = Math.min(1, 1600 / Math.max(s.width, s.height)); c.width = s.width * k; c.height = s.height * k; c.getContext("2d").drawImage(s, 0, 0, c.width, c.height); const h = s._le; c.toBlob(b => { if(!b) return; this.ici.set(h, URL.createObjectURL(b)); if(this.ici.size > 40){ const [v, u] = this.ici.entries().next().value; URL.revokeObjectURL(u); this.ici.delete(v); } }, "image/jpeg", .88); },
+  retient(H){ try{ const K = "cubp:" + album, L = JSON.parse(store.get(K) || "[]"); store.set(K, JSON.stringify([...new Set([...L, ...H])].slice(-300))); }catch(e){} },
+  garde(s){ this.retient([s._le]); const c = document.createElement("canvas"), k = Math.min(1, 1600 / Math.max(s.width, s.height)); c.width = s.width * k; c.height = s.height * k; c.getContext("2d").drawImage(s, 0, 0, c.width, c.height); const h = s._le; c.toBlob(b => { if(!b) return; this.ici.set(h, URL.createObjectURL(b)); if(this.ici.size > 40){ const [v, u] = this.ici.entries().next().value; URL.revokeObjectURL(u); this.ici.delete(v); } }, "image/jpeg", .88); },
+  /* un montage de ce groupe est-il déjà dans l'album ? (reconnu à sa première photo) */
+  async monte(h){ const CM = await this.charge(), api = async (q, f) => { const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: `files(${f})`, pageSize: "300", orderBy: "createdTime desc", key: CONFIG.apiKey, supportsAllDrives: "true", includeItemsFromAllDrives: "true" })); if(!r.ok) throw new Error("réseau"); return (await r.json()).files || []; };
+    const d = (await api(`'${album}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, "id,name")).find(x => x.name.trim().toLowerCase() === "photobooth"); if(!d) return false;
+    return (await api(`'${d.id}' in parents and trashed=false`, "description")).some(f => { try{ return (CM.relire(JSON.parse(f.description || "{}").orig) || []).includes(h[0]); }catch(e){ return false; } }); },
   async lit(h, ids){ const u = this.ici.get(h), c = document.createElement("canvas"); if(u){ const i = new Image(); i.src = u; await i.decode(); c.width = i.width; c.height = i.height; c.getContext("2d").drawImage(i, 0, 0); c._le = h; return c; } const x = await (await this.charge()).enGrand(ids.get(h)); x._le = h; return x; },
   /* chaque appareil retrouve ses propres prises. Celles des autres : seulement entre les appareils d'Alexis (lien avec ap= ou verrouillé), et seulement s'il a allumé l'option ; jamais celles du téléphone d'un invité, ni avant une révélation */
   alexis: () => !!P.get("ap") || P.get("verrou") === "1", miennes(){ try{ return new Set(JSON.parse(store.get("cubp:" + album) || "[]")); }catch(e){ return new Set(); } },
@@ -1427,7 +1468,7 @@ const pbCubs = N => N.map(x => !x._p || x._p.nat || !x._p.net ? 1 : 2);   // 2 :
 /* photos prises, montage pas encore demandé : si tout le monde s'en va, elles partent quand même, réunies dans un montage si l'appareil a eu le temps de le préparer */
 function pbPend(S){ const s = S[S.length - 1], c = document.createElement("canvas"); c.width = s.width - 2; c.height = s.height - 2; c.getContext("2d").drawImage(s, -1, -1);
   const a = { c, shots: pbNeufs(S), le: Date.now(), bin: false, ias: [], defi: PB.defi, cube: 1 }, noms = () => S.map(x => x._le || a.le - a.shots.length + a.shots.indexOf(x));
-  (async () => { for(const x of S) await pbPrep(x); if(PB.sus !== a) return; a.cubs = pbCubs(a.shots); if(s._p.nat) a.c = s._p.nat; if(S.length < 2) return; const CM = await PBCM.charge(), r = await CM.montage(S.map(x => x._p), { id: "nature" }, { titre: PBCM.titre(), sous: "" }, PBCUBE.M); if(PB.sus === a){ a.c = r; a.orig = CM.noter(noms()); } })().catch(e => console.warn("cube", e)); return a; }
+  (async () => { for(const x of S) await pbPrep(x); if(PB.sus !== a && !a.tel) return; a.cubs = pbCubs(a.shots); if(s._p.nat) a.c = s._p.nat; if(S.length < 2) return; const CM = await PBCM.charge(), r = await CM.montage(S.map(x => x._p), { id: "nature" }, { titre: PBCM.titre(), sous: "" }, PBCUBE.M); if(PB.sus === a || a.tel){ a.c = r; a.orig = CM.noter(noms()); } })().catch(e => console.warn("cube", e)); return a; }
 /* 📸 mode cube : on enchaîne autant de photos que l'on veut ; les options (nature ou virtuel, motif, couleurs, texte, format) viennent après, sur le vrai montage */
 function pbPose(t){ const S = [...(PB.serie || []), ...PB.shots]; if(S.length >= 12) return pbCube(t); PB.ajout = S; PB.sus = pbPend(S); PB.revoir = 1; pbPrise(t); }
 async function pbCube(t, fond, sty){
@@ -1445,18 +1486,18 @@ async function pbCube(t, fond, sty){
   /* le montage, refait à chaque habillage ; le dernier demandé gagne */
   const defaut = { titre: PBCM.titre(), sous: ($("da") && $("da").textContent.trim()) || "" }; let tour = 0; const habille = async n => { const k = ++tour, dit = x => { if(k === tour && ici() && $("pbM") && /téléchargement/.test(x)) $("pbM").textContent = x; };
     const r = CM && CM.montage ? await CM.montage(S.map(x => x._p), n, n.titre == null ? defaut : { titre: n.titre, sous: "" }, PBCUBE.M, dit).catch(e => { console.warn("cube", e); return null; }) : s._p.nat; if(k !== tour || !ici()) return false;
-    sty = n; PB.habit = n; if(r){ c = moi.c = r; } moi.orig = S.length === 1 && !n.o ? "cube" : CM && CM.noter ? CM.noter(noms()) : "cube"; PB.der = { c, le: moi.le }; return true; };
+    sty = n; PB.habit = n; if(r){ c = moi.c = r; } moi.orig = S.length === 1 && !n.o && !PB.mt ? "cube" : CM && CM.noter ? CM.noter(noms()) : "cube"; PB.der = { c, le: moi.le }; return true; };
   if(sty.o) document.querySelector("#pbB .st").textContent = "📦 On vous installe dans la boîte…"; if(!await habille(sty)) return;
-  const suite = S.length < 12 && CM && CM.ajout, seul = S.length === 1 && !t.cub && !s._le;
+  const suite = S.length < 12 && CM && CM.ajout && (!PB.mt || PBCM.miennes().size > S.length), seul = S.length === 1 && !t.cub && !s._le;
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" alt="Votre photo dans le cube"></div>
-    ${pbBar(`<button type="button" class="b" id="pbNv">📸 Nouvelle photo</button>${L ? `<button type="button" class="b" id="pbCb">📦 Cube</button>` : ""}${suite ? `<button type="button" class="b" id="pbAj">➕ Ajouter</button>` : ""}<button type="button" class="b" id="pbRe">↺ Refaire</button>${seul ? `<button type="button" class="b" id="pbCd">🖼 Avec le cadre</button>` : ""}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(false)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM"></p>`;
+    ${pbBar(`<button type="button" class="b${PB.mt ? " ok" : ""}" id="pbNv">${PB.mt ? "✓ C'est bon" : "📸 Nouvelle photo"}</button>${L ? `<button type="button" class="b" id="pbCb">📦 ${PB.mt ? "Décor" : "Cube"}</button>` : ""}${suite ? `<button type="button" class="b" id="pbAj">➕ Ajouter</button>` : ""}<button type="button" class="b" id="pbRe"${PB.mt ? " hidden" : ""}>↺ Refaire</button>${seul ? `<button type="button" class="b" id="pbCd">🖼 Avec le cadre</button>` : ""}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(false)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM"></p>`;
   const img = document.querySelector("#pbB .res"), montre = () => { img.src = c.toDataURL("image/jpeg", .9); $("pbM").textContent = S.length > 1 ? `📦 Votre montage, ${S.length} photos` : "📦 Photo dans le cube !"; }; montre();
-  $("pbCt").onclick = pbCote; const delai = pbDelai(), pause = () => clearTimeout(PB.idle), veille = (sec = delai) => { pause(); PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, sec * 1000); }; veille();
+  $("pbCt").onclick = pbCote; const delai = pbDelai(), pause = () => clearTimeout(PB.idle), veille = (sec = delai) => { pause(); if(PB.mt) return; /* son téléphone : il prend son temps */ PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, sec * 1000); }; veille();
   const boite = $("pbm");
-  $("pbRe").onclick = () => { PB.attente = null; const r = S.slice(0, s._le ? undefined : -1); PB.ajout = r.length ? r : null; if(pbNeufs(r).length) PB.sus = pbPend(r); pbPrise(t); }; $("pbNv").onclick = () => pbNouv(t);
+  $("pbRe").onclick = () => { PB.attente = null; const r = S.slice(0, s._le ? undefined : -1); PB.ajout = r.length ? r : null; if(pbNeufs(r).length) PB.sus = pbPend(r); pbPrise(t); }; $("pbNv").onclick = () => PB.mt ? pbApres(t) : pbNouv(t);
   if($("pbCd")) $("pbCd").onclick = () => { PB.attente = null; PB.serie = []; PB.shots = [s]; if(t.slots.length < 2) return pbFin(t, fond); PB.garde = [s]; pbPrise(t); };   // cadre à plusieurs poses : on reprend à la deuxième
   if($("pbCb")) $("pbCb").onclick = () => { veille(90); CM.menu({ boite, L, etat: sty, titre: defaut.titre, vit: () => veille(90), nature: "cube-choix.jpg", choisi: async n => { veille(90); img.style.opacity = .45; if(await habille(n)){ montre(); img.style.opacity = ""; } }, fini: () => veille() }); };
-  if($("pbAj")) $("pbAj").onclick = () => { veille(90); CM.ajout({ boite, ferme: () => veille(), choisir: () => { pause(); pbCubeListe(t, S, () => veille()); },
+  if($("pbAj")) $("pbAj").onclick = () => { if(PB.mt) return pbCubeListe(t, S, () => {}); veille(90); CM.ajout({ boite, ferme: () => veille(), choisir: () => { pause(); pbCubeListe(t, S, () => veille()); },
     prendre: () => { PB.attente = null; PB.sus = neufs.length ? moi : null; PB.ajout = S; pbPrise(t.cub ? t : PBCUBE.T); } }); };
   $("pbSv").onclick = () => { pause(); const le = PB.der.le; pbValide(); PBQR.ouvrir({ c, le, tk: (PB.hist[0] || {}).tk }, pbPart(false, garde => pbApres(t, garde))); };
   pbImp(t, delai); document.querySelectorAll(".cmp,.cmg").forEach(x => x.remove());
@@ -1650,6 +1691,7 @@ async function pbTire(j, imp){
 function pbImp(t, delai){
   const I = pbImpr(); if(!I || !$("pbRe")) return; const R = pbRest();
   if(R === 0){ const st = document.querySelector("#pbm .st"); if(st) st.insertAdjacentHTML("beforeend", `<div id="pbFi" role="status" style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:22px;padding:10px 20px;font-size:17px;line-height:1.3;max-width:92%;width:max-content;text-align:center">${pbPlus()}</div>`); return; }
+  if(PB.mt && I.mode === "auto" && !I.libre){ $("pbM").textContent = "🖨 Il s'imprime quand vous touchez ✓ C'est bon"; return; }
   if(I.mode === "auto" && !I.libre){ const st = document.querySelector("#pbm .st"); if(!st) return;
     st.insertAdjacentHTML("beforeend", `<div id="pbAu" style="position:absolute;left:50%;bottom:8%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;border-radius:99px;padding:10px 20px;font-size:18px;max-width:92%;width:max-content;text-align:center"></div>`);
     let n = delai; const tic = () => { const e = $("pbAu"); if(!e) return; e.textContent = "🖨 Impression dans " + n + " s · " + (R === null ? "↺ Refaire pour recommencer" : pbLeft(R)); if(n-- > 1) setTimeout(tic, 1000); }; tic(); return; }
@@ -1670,7 +1712,7 @@ function pbImp(t, delai){
 /* 🖨 photobooth ouvert des heures : le réglage d'impression et les fonds sont relus chaque minute.
    Fond ajouté ou refait : pris en compte sans recharger, jamais au milieu d'une prise ; si le cadre affiché a été retiré, retour au choix. */
 function pbFonds(T){ const sig = L => JSON.stringify((L || []).map(t => [t.id, t.slots])); if(!Array.isArray(T) || !T.length || sig(T) === sig(window.TPLG)) return;
-  if(PB.busy || PB.rec || PB.attente || PB.sus || PB.shots.length) return;   // on réessaie à la minute suivante
+  if(PB.mt || PB.busy || PB.rec || PB.attente || PB.sus || PB.shots.length) return;   // on réessaie à la minute suivante
   window.TPLG = T; T.forEach(t => tplImage(t).catch(() => {}));
   if(!PB.t || !PB.t.cub && !T.some(t => t.id === PB.t.id && JSON.stringify(t.slots) === JSON.stringify(PB.t.slots))){ PB.t = null; pbChoix(); } else if(document.querySelector("#pbB .ch")) pbChoix(); }
 setInterval(() => { if($("pbm") && !document.hidden && !PB.bin) PBCUBE.pret(); }, 61000);   // 📦 vignette « cube » coupée ou remise pour cet appareil
@@ -1679,10 +1721,11 @@ setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "gues
 function pbValide(){ const a = PB.attente || (PB.ajout ? null : PB.sus); PB.attente = null; if(!PB.ajout) PB.sus = null; if(!a) return; if(a.cube) a.shots.forEach((s, i) => { s._le = a.le - a.shots.length + i; PBCM.garde(s); }); PB.conv++; PB.defi = null;
   const tk = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   try{ const k = 260 / Math.max(a.c.width, a.c.height), m = document.createElement("canvas"); m.width = Math.round(a.c.width * k); m.height = Math.round(a.c.height * k); m.getContext("2d").drawImage(a.c, 0, 0, m.width, m.height);
-    PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: a.le, bin: a.bin }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
+    if(!a.tel) PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: a.le, bin: a.bin }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
   (async () => { const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
     const who = a.bin ? binWho() : pbWho();   // 🖨 le montage part tout de suite (écran + impression) ; les prises brutes suivent, dans un 2e envoi
-    try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "", orig: a.orig || (a.cube ? "cube" : "") } });   // 📦 « cube » : la galerie range la photo dans « Cube originaux » (Alexis seul)
+    try{ if(a.tel){ for(const x of a.tel) await pbPrep(x); a.cubs = pbCubs(a.shots); pbSecours(a, a.tel.map(x => x._le), who, tk).catch(e => console.warn("montage de secours", e)); }
+      else await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "", orig: a.orig || (a.cube ? "cube" : "") } });   // 📦 « cube » : la galerie range la photo dans « Cube originaux » (Alexis seul)
     outRun();
       await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le, cube: a.cube || 0, cubs: a.cubs || null, alx: a.cube && PBCM.alexis() ? 1 : 0, defi: a.defi ? { id: a.defi.id, t: a.defi.t } : null, ias: (a.ias || []).map(v => ({ t: v.nom, m: (v.img.src.match(/^data:([^;]+)/) || [])[1] || "image/jpeg", d: v.img.src.split(",")[1] })) } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
 addEventListener("beforeunload", e => { if(PB.conv || PB.attente || PB.sus || EV.on){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
@@ -1742,7 +1785,7 @@ function evVeille(on){ try{ if(!on){ if(EV.lock){ EV.lock.release().catch(() => 
   navigator.wakeLock.request("screen").then(w => { if(EV.lock !== l) return w.release(); EV.lock = w; w.addEventListener("release", () => { if(EV.lock === w) EV.lock = null; }); }).catch(() => { if(EV.lock === l) EV.lock = null; }); }catch(e){} }
 async function evMaj(){ const tour = ++EV.tour, L = (await outAll()).filter(x => x.album === album); if(tour !== EV.tour) return;
   const q = new Set(L.map(x => x.pb ? "p" + (x.pb.le || x.le) : x.id)).size;   // un montage et ses prises d'origine = une photo
-  const reel = q + EV.n + (EV.env ? Math.max(1, EV.lot) : 0) || (PB.conv ? 1 : 0), n = reel || (PB.attente ? 1 : 0), net = !navigator.onLine || NET.ko, s = n > 1 ? "s" : "";
+  const reel = q + EV.n + (EV.env ? Math.max(1, EV.lot) : 0) || (PB.conv ? 1 : 0), n = reel || (PB.attente && !PB.mt ? 1 : 0), net = !navigator.onLine || NET.ko, s = n > 1 ? "s" : "";
   EV.on = n > 0; EV.att = !!PB.attente; if(reel) EV.vus = true; evVeille(EV.on && !net);
   if(n){ EV.fin = 0; return net ? evDit("net", "📶 Pas de réseau : " + n + " envoi" + s + " en attente", OUT.mem.length ? "Ne fermez pas cette page, sinon " + (n > 1 ? "ils seront perdus." : "il sera perdu.") : "Gardez cette page ouverte. Si vous la fermez, rouvrez-la plus tard pour finir l'envoi.", "Ne fermez pas la page")
     : evDit("go", "📤 Envoi en cours" + (n > 1 ? " · encore " + n : "") + "…", "Ne fermez pas cette page avant le message « Transfert terminé ».", "Ne fermez pas la page"); }
