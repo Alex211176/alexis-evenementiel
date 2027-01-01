@@ -41,10 +41,10 @@ window.CUBEV = (() => {
   const eclaircit = (h, k) => "rgb(" + [1, 3, 5].map(i => { const v = parseInt(h.substr(i, 2), 16); return Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)); }) + ")";
   function paroi(g, R, c){ const d = g.createRadialGradient(R.x + R.w / 2, R.y + R.h * .42, 0, R.x + R.w / 2, R.y + R.h * .42, Math.hypot(R.w, R.h) * .62); d.addColorStop(0, eclaircit(c, .45)); d.addColorStop(.6, c); d.addColorStop(1, eclaircit(c, -.22)); g.fillStyle = d; g.fillRect(R.x, R.y, R.w, R.h); }
   /* ombre de la boîte sur son fond, plus forte en haut, et trait de l'arête */
-  function vignette(g, R, force){
+  function vignette(g, R, force, trait = true){
     const k = Math.min(1, 220 / Math.max(R.w, R.h)), w = Math.max(2, Math.round(R.w * k)), h = Math.max(2, Math.round(R.h * k)), c = cnv(w, h), q = c.getContext("2d"), im = q.createImageData(w, h), r = Math.min(w, h) * .13, f = v => Math.exp(-v / r), D = im.data;
     for(let y = 0; y < h; y++) for(let x = 0; x < w; x++) D[(y * w + x) * 4 + 3] = 255 * Math.min(.92, force * (f(y) + .6 * f(h - 1 - y) + .8 * f(x) + .8 * f(w - 1 - x)));
-    q.putImageData(im, 0, 0); g.imageSmoothingQuality = "high"; g.drawImage(c, R.x, R.y, R.w, R.h); const l = Math.max(2, Math.min(R.w, R.h) * .006); g.strokeStyle = "rgba(0,0,0,.72)"; g.lineWidth = l; g.strokeRect(R.x + l / 2, R.y + l / 2, R.w - l, R.h - l); }
+    q.putImageData(im, 0, 0); g.imageSmoothingQuality = "high"; g.drawImage(c, R.x, R.y, R.w, R.h); if(!trait) return; const l = Math.max(2, Math.min(R.w, R.h) * .006); g.strokeStyle = "rgba(0,0,0,.72)"; g.lineWidth = l; g.strokeRect(R.x + l / 2, R.y + l / 2, R.w - l, R.h - l); }
   /* deco(g, R) : autre fond derrière les personnes (image, décor), à la place de la couleur de la boîte */
   function composer(t, img, photos, deco){
     const W = larg(img), H = haut(img), c = cnv(W, H), g = c.getContext("2d"), { d, c: coul, o: force } = code(t), L = placer(t, W, H, photos), chemin = P => { g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.clip(); };

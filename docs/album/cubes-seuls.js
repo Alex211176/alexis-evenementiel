@@ -2,7 +2,7 @@
    Rien à toucher : tourne en arrière-plan dans les pages où Alexis est connecté (écran en direct, galerie, télécommande), une photo à la fois.
    Ce qui est fait est noté dans le dossier caché « _cubes » (cube-i-<heure>-<photo>.jpg) : jamais deux fois, et une image qu'Alexis supprime ne revient pas. */
 import * as M from "./cubes-moteur.js?v=16";
-import { efface } from "./cubes-equerres.js?v=5";
+import { efface } from "./cubes-equerres.js?v=6";
 import { CLE, DOS, decode } from "./cubes-reglage.js?v=5";
 const SEULS = "Cubes individuels", FAITS = new Set(), RATES = new Map(), dort = ms => new Promise(r => setTimeout(r, ms));
 async function api(q, f){ const out = []; let pt = ""; do{ const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: `nextPageToken,files(${f})`, pageSize: "1000", key: CLE, supportsAllDrives: "true", includeItemsFromAllDrives: "true", ...(pt ? { pageToken: pt } : {}) })); if(!r.ok) throw new Error("liste " + r.status); const j = await r.json(); out.push(...(j.files || [])); pt = j.nextPageToken; }while(pt); return out; }
