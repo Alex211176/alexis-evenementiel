@@ -65,5 +65,5 @@ window.PBDEFI = (() => {
   /* après une photo : « Vous étiez 4 : essayez… », 12 secondes, seulement s'il existe un défi à ce nombre exact */
   function suggere(S, n, esc, ouvre){ if(!n || S.querySelector(".dfs")) return; const d = tirer(n, true); if(!d) return; css(); const b = document.createElement("button"); b.type = "button"; b.className = "dfs";
     b.innerHTML = `<img src="${img(d.id, 200)}" alt=""><span>${n > 1 ? "Vous êtes " + n + " ?" : "Un défi pour vous :"} Tentez<br><b>🎯 ${esc(d.t)}</b></span>`; b.onclick = () => { b.remove(); ouvre(n, d); }; S.appendChild(b); setTimeout(() => b.remove(), 12000); }
-  return { liste, possible, prepare, compter, limite, ouvrir, oublie, modele, suggere };
+  return { style: css, liste, possible, prepare, compter, limite, ouvrir, oublie, modele, suggere };
 })();

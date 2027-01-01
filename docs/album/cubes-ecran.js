@@ -8,7 +8,7 @@
 import * as M from "./cubes-moteur.js?v=16";
 import { efface } from "./cubes-equerres.js?v=6";
 import * as P0 from "./cubes-reglage.js?v=7";
-import * as CM from "./cube-menu.js?v=8";
+import * as CM from "./cube-menu.js?v=9";
 const S = 420, SV = 480;
 /* 📐 colonnes, rangées et titre pour n photos dans un espace W × H (q : une case pour le QR) : les cubes les plus grands possibles, un mur qui remplit l'espace,
    un titre au milieu et lisible. Jamais plus haut que la moitié de l'écran (la découpe serait floue), jamais plus petit qu'un neuvième (au-delà : les photos les plus récentes). */
