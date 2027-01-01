@@ -15,7 +15,7 @@ Options : --config (refaire le réglage), --essai photo.jpg (imprimer un fichier
 Python 3 seul, aucune bibliothèque à installer.
 """
 import base64, getpass, json, os, re, subprocess, sys, tempfile, threading, time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec"
@@ -27,8 +27,19 @@ PAUSE, SYNC = 1.5, 60
 LUMIERE = 20 if sys.platform == "darwin" else 0   # tirages plus clairs que l'écran, +20 comme sur la borne ; le Raspberry a déjà son propre réglage dans CUPS
 
 
+def note(msg):
+    """Garde la ligne dans ~/Pictures/Photobooth/Journal/ : un fichier par soirée (de midi à midi). Un souci d'écriture ne gêne jamais un tirage."""
+    try:
+        d = LOCAL / "Journal"; d.mkdir(parents=True, exist_ok=True)
+        with open(d / f"{datetime.now() - timedelta(hours=12):%Y-%m-%d} impression.txt", "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
+    except Exception:
+        pass
+
+
 def dit(msg):
     print(datetime.now().strftime("%H:%M:%S"), msg, flush=True)
+    note(msg)
 
 
 def appel(corps, delai=120):
@@ -435,6 +446,7 @@ def imprimer(c, fichier, n, q=None, bord=False, reperes=""):
     r = subprocess.run(cmd + [str(fichier)], capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError((r.stderr or r.stdout).strip()[:120] or "lp a refusé")
+    note(f"   file macOS : {r.stdout.strip()} · {n} feuille(s) · {q} · {Path(str(fichier)).name}")   # pour compter les feuilles demandées après la soirée
     return r.stdout.strip()
 
 
