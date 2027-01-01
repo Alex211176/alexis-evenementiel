@@ -1,7 +1,7 @@
 /* 📦 Une image par cube, toute seule : chaque prise faite dans le cube est découpée, nettoyée et rangée dans le dossier « Cubes individuels » de l'album.
    Rien à toucher : tourne en arrière-plan dans les pages où Alexis est connecté (écran en direct, galerie, télécommande), une photo à la fois.
    Ce qui est fait est noté dans le dossier caché « _cubes » (cube-i-<heure>-<photo>.jpg) : jamais deux fois, et une image qu'Alexis supprime ne revient pas. */
-import * as M from "./cubes-moteur.js?v=13";
+import * as M from "./cubes-moteur.js?v=16";
 import { efface } from "./cubes-equerres.js?v=5";
 import { CLE, DOS, decode } from "./cubes-reglage.js?v=5";
 const SEULS = "Cubes individuels", FAITS = new Set(), RATES = new Map(), dort = ms => new Promise(r => setTimeout(r, ms));
