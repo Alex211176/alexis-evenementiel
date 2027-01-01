@@ -83,7 +83,7 @@ export function cubeVide(tuiles){
   for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, m = Math.min(i, j, S - 1 - i, S - 1 - j); if(m > S * .28) continue; for(let k = 0; k < 3; k++){ for(let z = 0; z < L.length; z++) tmp[z] = L[z].data[o + k]; tmp.sort((a, b) => a - b); O[o + k] = tmp[L.length >> 1]; } O[o + 3] = 255; }
   const P = out.bords = profondeurs(out), w = .014 * S;
   /* trop peu de photos pour effacer les bras posés en bas : la paroi du bas (elle seule, jusqu'aux angles) reprend celle du haut */
-  if(L.length < 7){ const r = P[1] / P[3]; for(let j = Math.floor(S * (1 - P[3])); j < S; j++) for(let i = 0; i < S; i++){ const t = (S - 1 - j) / P[3]; if(t > i / P[0] || t > (S - 1 - i) / P[2]) continue; const a = (Math.min(S - 1, Math.round((S - 1 - j) * r)) * S + i) * 4, o = (j * S + i) * 4; for(let k = 0; k < 3; k++) O[o + k] = O[a + k]; } }
+  if(L.length < 13){ const r = P[1] / P[3]; for(let j = Math.floor(S * (1 - P[3])); j < S; j++) for(let i = 0; i < S; i++){ const t = (S - 1 - j) / P[3]; if(t > i / P[0] || t > (S - 1 - i) / P[2]) continue; const a = (Math.min(S - 1, Math.round((S - 1 - j) * r)) * S + i) * 4, o = (j * S + i) * 4; for(let k = 0; k < 3; k++) O[o + k] = O[a + k]; } }
   /* l'intérieur devient noir, avec un bord à peine fondu */
   for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, e = Math.min(i - P[0] * S, j - P[1] * S, S - 1 - i - P[2] * S, S - 1 - j - P[3] * S), c = Math.min(1, Math.max(0, e / w + 1)); if(!c) continue; const d = Math.hypot(i / S - .5, j / S - .42), f = 10 + 14 * Math.max(0, 1 - d * 2) ** 2; for(let k = 0; k < 3; k++) O[o + k] = O[o + k] * (1 - c) + (f + (k ? 0 : 1)) * c; O[o + 3] = 255; }
   return out;
@@ -151,6 +151,21 @@ export function parBords(src, L, strict){
   const croise = ([a, b], [c, d]) => { const x = b[0] - a[0], y = b[1] - a[1], z = d[0] - c[0], w = d[1] - c[1], k = x * w - y * z, t = ((c[0] - a[0]) * w - (c[1] - a[1]) * z) / k; return [(a[0] + x * t) / W, (a[1] + y * t) / H]; };
   return { q: [croise(D2[3], D2[0]), croise(D2[0], D2[1]), croise(D2[1], D2[2]), croise(D2[2], D2[3])], note: +(ok.reduce((a, b) => a + b.n, 0) / ok.length).toFixed(2), bords: B.map(b => +b.n.toFixed(2)), sur: true };
 }
+/* 🧲 cube tenu par ses équerres noires, devant n'importe quel décor (cuisine, meubles en bois clair) : un carré dont les quatre coins sont des « L » noirs et dont les côtés
+   sont en bois. Ne dépend pas de la place habituelle : l'appareil ou le cube peut avancer ou reculer pendant la série. Les bords sont ensuite ajustés au pixel. */
+export function parEquerres(src){
+  const s0 = petit(src), { width: W, height: H, data: D } = s0, table = V => { const I = new Uint32Array((W + 1) * (H + 1)); for(let y = 0; y < H; y++){ let s = 0; for(let x = 0; x < W; x++){ s += V(y * W + x); I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; } } return I; };
+  const K1 = kraft(D, W * H), K2 = kraft(D, W * H, LUM[1]), IK = table(i => K1[i] | K2[i]), IN = table(i => { const o = i * 4, a = Math.max(D[o], D[o + 1], D[o + 2]), b = Math.min(D[o], D[o + 1], D[o + 2]); return a < 92 && a - b < 32 ? 1 : 0; });
+  const part = (I, x0, y0, x1, y1) => { x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.max(x0 + 1, Math.round(x1)); y1 = Math.max(y0 + 1, Math.round(y1)); if(x0 < 0 || y0 < 0 || x1 > W || y1 > H) return 0; return (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0)); };
+  const m = Math.min(W, H), C = [];
+  for(let s = m * .4; s <= m * 1.02; s += Math.max(2, s * .025)) for(let y = 0; y + s <= H; y += 2) for(let x = 0; x + s <= W; x += 2){
+    const a = s * .1, e = s * .035, X = x + s, Y = y + s; let n = 0, mn = 1;
+    for(const [u, v, du, dv] of [[x, y, 1, 1], [X, y, -1, 1], [X, Y, -1, -1], [x, Y, 1, -1]]){ const z = Math.min(part(IN, Math.min(u, u + du * a), Math.min(v, v + dv * e), Math.max(u, u + du * a), Math.max(v, v + dv * e)), part(IN, Math.min(u, u + du * e), Math.min(v, v + dv * a), Math.max(u, u + du * e), Math.max(v, v + dv * a))); if(z < mn) mn = z; if(mn < .5) break; n += z; } if(mn < .5) continue;
+    const c = s * .2, f = s * .08, d = s * .02, L = [part(IK, x + c, y + d, X - c, y + f), part(IK, x + d, y + c, x + f, Y - c), part(IK, X - f, y + c, X - d, Y - c), part(IK, x + c, Y - f, X - c, Y - d)]; if(Math.min(L[0], L[1], L[2]) < .6 || L[3] < .25) continue;
+    C.push({ n: n / 4 + (L[0] + L[1] + L[2] + L[3]) / 4, q: [[x / W, y / H], [X / W, y / H], [X / W, Y / H], [x / W, Y / H]] }); }
+  C.splice(0, C.length, ...C.filter(c => c.n >= 1.43)); if(!C.length) return null; C.sort((a, b) => b.n - a.n); const r = src.width / src.height; let B = null;
+  for(const c of C.filter((c, i) => i % Math.ceil(Math.min(C.length, 40) / 6) === 0).slice(0, 6)){ const y = parBords(src, [{ q: c.q, r }]); if(!y || Math.min(...y.bords) < .8) continue; const z = y.q, l = (a, b) => Math.hypot((z[a][0] - z[b][0]) * src.width, (z[a][1] - z[b][1]) * src.height), f = (l(0, 1) + l(3, 2)) / (l(0, 3) + l(1, 2)); if(f < .85 || f > 1.25) continue; const n = y.bords.reduce((a, b) => a + b, 0) + c.n; if(!B || n > B.n) B = { ...y, n, note: +c.n.toFixed(2), equerres: true }; }
+  return B; }
 /* cube décalé dans la photo (appareil bougé, ou un côté hors du cadre) : le cadre habituel est essayé tout autour de sa place ; dedans doit être la paroi, jamais le fond noir (strict),
    et un côté sorti de la photo est replacé d'après la forme habituelle du cube */
 export function bordsLibres(src, L){
@@ -167,6 +182,7 @@ export function bordsLibres(src, L){
   const tour = Q => { for(const dx of [0, -.07, .07, .14]) for(const dy of [0, -.035, .035]) essai(Q, dx, dy); };
   tour(q); if(!B || B.n < 3.4) for(const x of P) if(Math.abs(forme(x.q) / F - 1) < .12) tour(x.q);   // appareil déplacé pendant la soirée : chaque place déjà vue sert aussi de départ
   if(!B && q !== DEF) tour(DEF);
+  const e = parEquerres(src), t = y => y.bords.reduce((a, b) => a + b, 0); if(e && (!B || t(e) > t(B))) return e;   // jamais vu, ou cube qui a avancé ou reculé : ses équerres noires le désignent, quel que soit le décor
   return B; }
 /* cube fixe (atelier) : quand ses quatre bords sont francs près des places déjà vues, ils valent mieux que le repérage par la couleur, parfois trop serré (équerres alors mal placées) */
 export function affine(src, pl, r){ if(pl.L.length < 3) return r; const l = bordsLibres(src, pl.L); if(l) return l; const y = parBords(src, pl.L); return y && Math.min(...y.bords) >= .85 && y.q.every((z, k) => Math.abs(z[0] - r.q[k][0]) < .08 && Math.abs(z[1] - r.q[k][1]) < .08) ? y : r; }
@@ -174,7 +190,8 @@ export function affine(src, pl, r){ if(pl.L.length < 3) return r; const l = bord
 export function places(album){ const K = "cubq:" + album; let L = []; try{ L = JSON.parse(localStorage.getItem(K) || "[]"); if(!Array.isArray(L)) L = []; }catch(e){}
   return { L, n: 0, ajoute(q, r){ if(L.some(x => Math.abs(x.r / r - 1) < .02 && x.q.every((z, k) => Math.hypot(z[0] - q[k][0], (z[1] - q[k][1]) / r) < .012))) return; L.push({ q: q.map(z => z.map(v => +v.toFixed(5))), r }); if(L.length > 12) L.shift(); this.n++; try{ localStorage.setItem(K, JSON.stringify(L)); }catch(e){} } }; }
 /* recherche complète, puis aux places connues */
-export function cherche(src, mod, pl){ const r = trouve(src, mod); if(r && r.sur){ pl.ajoute(r.q, src.width / src.height); return r; } const p = memePlace(src, pl.L); if(p) return p;
+export function cherche(src, mod, pl){ const r = trouve(src, mod); if(r && r.sur && r.note < 1.5){ const e = parEquerres(src); if(e){ pl.ajoute(e.q, src.width / src.height); return e; } }   /* meuble en bois clair derrière : les équerres tranchent */
+  if(r && r.sur){ pl.ajoute(r.q, src.width / src.height); return r; } const e = parEquerres(src); if(e){ pl.ajoute(e.q, src.width / src.height); return e; } const p = memePlace(src, pl.L); if(p) return p;
   if(r){ const m = memePlace(src, [{ q: r.q, r: src.width / src.height }]); if(m && m.k > .6){ pl.ajoute(r.q, src.width / src.height); return { ...r, sur: true }; } } return r; }   // cadre moins net, mais ses quatre côtés sont bien là
 export const SUR = 1.3;   // au-dessus : cube certain (essais du 30/12 : 1,52 au moins avec cube, 1,11 au plus sans) ; entre 1,05 et 1,3 : à confirmer
 export function trouve(src, mod){   // mod : cube appris (apprend) ; sans lui, papier kraft et bois clair
