@@ -99,7 +99,7 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 .acc .bo{display:flex;flex-direction:column;width:100%;max-width:460px;max-height:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:22px;overflow:hidden}
 .acc .tx{overflow-y:auto;overscroll-behavior:contain;padding:22px 20px 14px;text-align:left}
 .acc h2{font:400 34px/1.1 Cormorant,Georgia,serif;margin:0}.acc p{font-size:16px;line-height:1.45;margin:8px 0 0}
-.acc ul{list-style:none;margin:12px 0 0;padding:0}.acc li button{display:flex;gap:12px;align-items:flex-start;width:100%;min-height:48px;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:300 15px/1.35 Jost,system-ui,sans-serif;text-align:left;cursor:pointer}
+.acc ul{list-style:none;margin:12px 0 0;padding:0}.acc li button,.acc li .li{box-sizing:border-box;display:flex;gap:12px;align-items:flex-start;width:100%;min-height:48px;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:300 15px/1.35 Jost,system-ui,sans-serif;text-align:left}.acc li button{cursor:pointer}
 .acc li i{flex:none;width:30px;font-style:normal;font-size:24px;line-height:1.2;text-align:center}.acc li b{display:block;font-size:17px;font-weight:500}
 .acc .tx:focus{outline:none}.acc .ev{font:italic 400 21px/1.3 Cormorant,Georgia,serif;color:var(--soft);margin:2px 0 0}
 .acc .si{font:italic 400 24px/1.2 Cormorant,Georgia,serif}
@@ -584,7 +584,7 @@ const accTxt = {
     return [une ? "Votre photo mystère" : "Vos photos mystère", (une ? "Une seule par personne, alors choisissez-la bien !" : d.max ? d.max + " par personne." : "Autant que vous voulez.") + (ph === "avant" ? " Ouverture " + rvQuand(d.debut, 1) + "." : "")
       + (une ? " Elle reste floutée" : " Elles restent floutées") + " jusqu'à la grande révélation sur l'écran géant" + (d.t0 && !d.pause ? ", " + rvQuand(d.t0) : "") + "."]; },
   pbs: () => ["Le photobooth", "Choisissez un cadre et souriez : votre téléphone devient un photobooth." + (window.IMP ? " Vos photos peuvent être imprimées sur place." : "")],
-  cux: () => ["Vos photos du cube", "Retrouvez-les ici et faites votre montage quand vous voulez."],
+  cux: () => ["Le cube photo", "Prenez la pose, chacun votre tour ou à plusieurs : vos photos se réunissent en un seul montage." + ($("cux") ? " Retrouvez ici les vôtres." : "")],
   dfx: () => ["Les défis photo", "Je vous donne un modèle, à vous de le reproduire. Votez ♥ pour vos préférées."],
   msx: c => ["Les missions photo", (c.missions.mode === "tables" ? "À relever avec votre table" : "À relever chacun pour soi") + ", en photo ou en courte vidéo, pour marquer des points."],
   bnx: c => ["Le jeu des binômes", c.binomes && c.binomes.num ? "Recevez votre carte sur votre téléphone, puis retrouvez la personne qui va avec." : "Retrouvez la personne qui va avec votre étiquette, puis prenez-vous en photo ensemble."],
@@ -597,21 +597,27 @@ const accTxt = {
 /* « DJ » sauf si la fiche liste des prestations sans le DJ (« sansdj ») */
 const accMetiers = r => { const R = r || [], dj = !R.includes("sansdj"), M = [dj ? "DJ animateur" : "animateur"].concat(R.includes("photo") ? "photographe" : [], R.includes("360") ? "vidéaste 360°" : []);
   return M.length > 1 ? M.slice(0, -1).join(", ") + " et " + M[M.length - 1] : dj ? "le DJ animateur" : "l'animateur"; };
+/* 📦 « Cube photo » prévu pour l'événement (réponse de la fiche, copiée dans « _cubes ») : annoncé même avant la première photo. Retenu sur le téléphone pour s'afficher aussitôt la fois suivante. */
+const accCube = { on: false, tel: false, lu: null, lit(){ return this.lu = this.lu || (this.on = !!store.get("cuba:" + album), this.tel = store.get("cuba:" + album) === "1", import("./cubes-reglage.js?v=7").then(R => R.lire(album)).then(g => { this.on = !!g.cube; this.tel = g.a.get("invites") !== false; store.set("cuba:" + album, g.cube ? this.tel ? "1" : "2" : ""); }).catch(e => console.warn("cube", e))); } };
 function accueil(chk, n){
-  if(FINI) return; const K = "accueil_" + album;
+  if(FINI) return; const K = "accueil_" + album; accCube.lit();
+  /* une ligne par activité ; le cube sans onglet « Mes cubes » mène au photobooth s'il y est proposé sur ce téléphone, sinon la ligne informe seulement */
+  const lignes = () => Object.keys(ONG).filter(k => $(k) || k === "cux" && accCube.on).sort((a, b) => ONG[a][0] - ONG[b][0]).map(k => { const [t, x] = accTxt[k](chk), go = $(k) ? k : $("pbs") && accCube.tel ? "pbs" : "";
+    return `<li>${go ? `<button type="button" data-go="${go}">` : '<div class="li">'}<i aria-hidden="true">${k === "f" && RV.d ? "✨" : ONG[k][1]}</i><span><b>${esc(t)}</b>${esc(x)}</span>${go ? "</button>" : "</div>"}</li>`; });
   const ouvrir = () => {
-    if($("accV")) return; const L = Object.keys(ONG).filter(k => $(k)).sort((a, b) => ONG[a][0] - ONG[b][0]), avant = document.activeElement;
+    if($("accV")) return; const L = lignes(), avant = document.activeElement;
     const o = document.createElement("div"); o.className = "acc"; o.id = "accV"; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-labelledby", "accT");
     o.innerHTML = `<div class="bo"><div class="tx" tabindex="-1"><h2 id="accT">Bienvenue !</h2>${n.title && n.title !== "Vos photos" ? `<p class="ev">${esc(n.title)}</p>` : ""}
       <p>Moi, c'est Alexis, <span id="accM">${accMetiers(chk.roles)}</span> de l'événement. Voici ce que je vous ai préparé sur cette page :</p>
-      <ul>${L.map(k => { const [t, x] = accTxt[k](chk); return `<li><button type="button" data-go="${k}"><i aria-hidden="true">${k === "f" && RV.d ? "✨" : ONG[k][1]}</i><span><b>${esc(t)}</b>${esc(x)}</span></button></li>`; }).join("")}</ul>
+      <ul>${L.join("")}</ul>
       <p>${L.length > 1 ? "Faites ce qui vous plaît, dans l'ordre que vous voulez. " : ""}Pour revenir ici plus tard, touchez « 📌 Garder ce lien ».</p><p>Amusez-vous bien !</p><p class="si">Alexis</p></div>
       <div class="pi"><label><input type="checkbox" id="accR"${store.get(K) === "revoir" ? " checked" : ""}> Revoir ce message la prochaine fois</label><button type="button" class="btn" data-ok>C'est parti !</button></div></div>`;
     const touche = e => { if(e.key === "Escape") return fermer(); if(e.key !== "Tab") return; const F = [...o.querySelectorAll("button,input")], a = document.activeElement;
       if(e.shiftKey ? a === F[0] || !F.includes(a) : a === F[F.length - 1]){ e.preventDefault(); F[e.shiftKey ? F.length - 1 : 0].focus(); } };
     const fermer = () => { store.set(K, $("accR").checked ? "revoir" : "vu"); o.remove(); document.body.style.overflow = ""; document.removeEventListener("keydown", touche); if(avant && avant.focus) avant.focus({ preventScroll: true }); };
     o.onclick = e => { if(e.target === o || e.target.closest("[data-ok],[data-go]")) fermer(); };   // une activité touchée : l'onglet s'ouvre (écouteur de onglets())
-    document.addEventListener("keydown", touche); document.body.appendChild(o); document.body.style.overflow = "hidden"; o.querySelector(".tx").focus({ preventScroll: true }); };
+    document.addEventListener("keydown", touche); document.body.appendChild(o); document.body.style.overflow = "hidden"; o.querySelector(".tx").focus({ preventScroll: true });
+    accCube.lu.then(() => { const N = lignes(); if(o.isConnected && N.join() !== L.join()) o.querySelector("ul").innerHTML = N.join(""); }); };
   $("accB").hidden = false; $("accB").onclick = ouvrir;
   if(store.get(K) !== "vu" && !location.hash && !P.get("t") && P.get("pb") !== "1" && !$("pbm")) ouvrir();
 }
