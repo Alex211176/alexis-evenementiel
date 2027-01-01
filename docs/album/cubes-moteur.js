@@ -83,7 +83,7 @@ export function cubeVide(tuiles){
   for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, m = Math.min(i, j, S - 1 - i, S - 1 - j); if(m > S * .28) continue; for(let k = 0; k < 3; k++){ for(let z = 0; z < L.length; z++) tmp[z] = L[z].data[o + k]; tmp.sort((a, b) => a - b); O[o + k] = tmp[L.length >> 1]; } O[o + 3] = 255; }
   const P = out.bords = profondeurs(out), w = .014 * S;
   /* trop peu de photos pour effacer les bras posés en bas : la paroi du bas (elle seule, jusqu'aux angles) reprend celle du haut */
-  if(L.length < 13){ const r = P[1] / P[3]; for(let j = Math.floor(S * (1 - P[3])); j < S; j++) for(let i = 0; i < S; i++){ const t = (S - 1 - j) / P[3]; if(t > i / P[0] || t > (S - 1 - i) / P[2]) continue; const a = (Math.min(S - 1, Math.round((S - 1 - j) * r)) * S + i) * 4, o = (j * S + i) * 4; for(let k = 0; k < 3; k++) O[o + k] = O[a + k]; } }
+  if(L.length < 26){ const r = P[1] / P[3]; for(let j = Math.floor(S * (1 - P[3])); j < S; j++) for(let i = 0; i < S; i++){ const t = (S - 1 - j) / P[3]; if(t > i / P[0] || t > (S - 1 - i) / P[2]) continue; const a = (Math.min(S - 1, Math.round((S - 1 - j) * r)) * S + i) * 4, o = (j * S + i) * 4; for(let k = 0; k < 3; k++) O[o + k] = O[a + k]; } }
   /* l'intérieur devient noir, avec un bord à peine fondu */
   for(let j = 0; j < S; j++) for(let i = 0; i < S; i++){ const o = (j * S + i) * 4, e = Math.min(i - P[0] * S, j - P[1] * S, S - 1 - i - P[2] * S, S - 1 - j - P[3] * S), c = Math.min(1, Math.max(0, e / w + 1)); if(!c) continue; const d = Math.hypot(i / S - .5, j / S - .42), f = 10 + 14 * Math.max(0, 1 - d * 2) ** 2; for(let k = 0; k < 3; k++) O[o + k] = O[o + k] * (1 - c) + (f + (k ? 0 : 1)) * c; O[o + 3] = 255; }
   return out;
