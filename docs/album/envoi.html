@@ -1183,10 +1183,10 @@ function pbMode(id){
     @media (orientation:landscape) and (max-height:430px){
       #pbm .bar{display:grid;grid-template-columns:1fr 1fr;gap:clamp(4px,1.8vh,8px);width:158px;align-content:center;align-content:safe center;justify-items:center}
       #pbm .bar .b,#pbm .bar .en{width:100%;min-height:0;height:clamp(43px,16.4vh,68px);padding:0 2px;border-radius:16px;font-size:clamp(14px,4vh,16px);line-height:1.2}
-      #pbm .bar :is(#pbBk,#pbTp,#pbMt,#pbCb,#pbAj,#pbSw,#pbRec,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbNv,#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
+      #pbm .bar :is(#pbBk,#pbTp,#pbMt,#pbCb,#pbAj,#pbSw,#pbRec,#pbRf,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbNv,#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
       #pbm .bar:has(#pbNv){grid-auto-flow:dense} #pbm .bar:has(#pbNv) #pbCt{display:none} #pbm .bar:has(#pbNv) #pbIA{grid-column:auto}   /* écran du résultat : tout tient sur 5 rangées */
       #pbm .bar .go{grid-column:1/-1;order:0;width:clamp(60px,22vh,90px);height:clamp(60px,22vh,90px);font-size:clamp(26px,9vh,36px);margin:clamp(2px,1vh,4px) 0}
-      #pbm .bar #pbBk{order:-4} #pbm .bar #pbTp{order:-1} #pbm .bar #pbSw{order:-3} #pbm .bar #pbRec{order:-2} #pbm .bar #pbDf{order:-1}
+      #pbm .bar #pbBk{order:-4} #pbm .bar #pbTp{order:-1} #pbm .bar #pbSw{order:-3} #pbm .bar :is(#pbRec,#pbRf){order:-2} #pbm .bar #pbDf{order:-1}
       #pbm .bar .en{order:1;flex-direction:column;gap:2px;font-size:14px;line-height:1.1} #pbm .bar .en input{width:20px;height:20px} #pbm .bar .dn{order:2;padding:3px} #pbm .bar .dn img{height:100%;max-height:clamp(35px,13vh,58px)} #pbm .bar #pbCt{order:3;font-size:22px} #pbm .bar .b[data-q]{order:4}
     }
     /* téléphone droit : boutons plus hauts et plus larges, sur toute la largeur */
@@ -1194,6 +1194,7 @@ function pbMode(id){
       #pbm .bar{gap:10px;width:100%} #pbm .bar .b{flex:1 1 98px;max-width:48%;min-height:62px;font-size:18px;padding:4px 6px;border-radius:20px}
       #pbm .bar .go{width:98px;height:98px;font-size:42px}
     }
+    #pbm .an{position:absolute;left:50%;bottom:max(14px,4%);transform:translateX(-50%);z-index:2;min-height:60px;padding:8px 30px;border-radius:99px;border:2px solid #fff;background:rgba(17,17,17,.82);color:#fff;font:500 21px/1.1 Jost,system-ui,sans-serif;white-space:nowrap} #pbm .an[hidden]{display:none}
     #pbm .vu{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(17,17,17,.94)}
     #pbm .vu canvas{flex:0 1 auto;min-height:0;max-width:100%;border-radius:10px;object-fit:contain} #pbm .vu p{margin:0;font-size:18px;text-align:center} #pbm .vu div{display:flex;gap:12px;flex:none}
     #pbm .vu .b{min-height:54px;font-size:18px;padding:8px 20px}
@@ -1213,7 +1214,7 @@ function pbMode(id){
     ["pointerup", "pointercancel", "pointerleave"].forEach(n => v.addEventListener(n, fin)); v.addEventListener("contextmenu", e => e.preventDefault()); }
   const t0 = id && T.find(t => t.id === id); if(t0) pbPrise(t0); else if(id === "_cube" && !PB.bin){ store.set("cubt:" + album, "1"); PBCUBE.reste(true); pbPrise(PBCUBE.T); } else if(PBCUBE.actif() && PBCUBE.reste()) pbPrise(PBCUBE.T); else pbChoix();
   if(!PB.bin) pbAstuce(); pbVidLoad();
-  if(!PB.bin && P.get("ap")) import("./pb-tel.js?v=1").then(M => M.lance({ api: CONFIG.bestApi, ap: P.get("ap"), moi: () => PBCUBE.moi(), temps: x => PBCUBE.temps(x), etat: pbEtat, faire: pbFaire })).catch(e => console.warn("déclencheur", e));
+  if(!PB.bin && P.get("ap")) import("./pb-tel.js?v=2").then(M => M.lance({ api: CONFIG.bestApi, ap: P.get("ap"), moi: () => PBCUBE.moi(), temps: x => PBCUBE.temps(x), etat: pbEtat, faire: pbFaire })).catch(e => console.warn("déclencheur", e));
 }
 /* 📱 déclencheur (pb-tel.js) : ce que le photobooth montre en ce moment, et les boutons qu'un téléphone peut toucher à distance. e : pret, compte, resultat, choix, occupe */
 function pbEtat(){ const o = $("pbm"), go = $("pbGo"), x = { e: "occupe", cub: PBCUBE.actif() && PBCUBE.reste() ? 1 : 0, n: (PB.serie || []).length }; if(!o) return x;
@@ -1223,6 +1224,7 @@ function pbEtat(){ const o = $("pbm"), go = $("pbGo"), x = { e: "occupe", cub: P
   return { ...x, e: $("pbNv") ? "resultat" : document.querySelector("#pbB .ch") ? "choix" : "occupe" }; }
 function pbFaire(a, d){ const e = pbEtat().e, clic = b => { if(b) b.click(); };
   if(a === "go" && e === "pret"){ PB.tempo = [3, 5, 10, 15, 20].includes(d) ? d : 0; clic($("pbGo")); PB.tempo = 0; }   // temps choisi sur le téléphone, pour la première pose
+  else if(a === "an" && e === "compte") clic($("pbAn"));
   else if(a === "fin" && e === "pret" && (PB.serie || []).length) clic($("pbMt"));
   else if(a === "nv" && e === "resultat") clic($("pbNv"));
   else if(a === "re" && e === "resultat") clic($("pbRe"));
@@ -1272,13 +1274,13 @@ async function pbPrise(t){
   if(t.cub) t = PBCUBE.T;   // après une photo sans cube (cadre posé), retour à la vue du cube
   pbValide(); pbStop(); PB.t = t; PB.shots = PB.garde || []; PB.garde = null; PB.serie = PB.ajout || []; PB.ajout = null; if(!PB.serie.length) PB.habit = null; if(!PB.bin) PBCUBE.pret(); if(t.cub) PBCM.charge().then(m => m.charge()).catch(() => {});
   clearTimeout(PB.susT); if(t.cub && PB.serie.length){ const S = PB.serie, fin = () => { PB.susT = setTimeout(() => { if(PB.serie !== S || !$("pbC")) return; if(PB.busy || PB.rec || document.querySelector(".cmp,.cmg")) return fin(); pbCube(t); }, 30000); }; fin(); }   // plus personne ne se place : le montage se montre tout seul
-  $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><canvas id="pbT" role="img" aria-label="Votre montage" hidden></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div><label class="en" id="pbEn" hidden><input type="checkbox" id="pbEnC"><span class="lg">Enchaîner les ${t.slots.length} poses</span><span class="ct">Enchaîner</span></label></div>
-    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button>${!PB.bin && !t.cub && PBDEFI.possible() ? `<button type="button" class="b" id="pbDf" aria-label="Défi photo" hidden>🎯<span> Défi</span></button>` : ""}<button type="button" class="b" id="pbBk">${t.cub ? "↩ Retour" : "🖼 Cadres"}</button>${t.cub ? `<button type="button" class="b" id="pbTp" title="Temps avant la photo">⏱ ${PBCUBE.temps()}s</button><button type="button" class="b${PB.serie.length ? " ok" : ""}" id="pbMt">${PB.serie.length ? "✓ Terminé" : "🖼 Montage"}</button>` : ""}<button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
+  $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><canvas id="pbT" role="img" aria-label="Votre montage" hidden></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div><button type="button" class="an" id="pbAn" hidden>✕ Annuler</button><label class="en" id="pbEn" hidden><input type="checkbox" id="pbEnC"><span class="lg">Enchaîner les ${t.slots.length} poses</span><span class="ct">Enchaîner</span></label></div>
+    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button>${!PB.bin && !t.cub && PBDEFI.possible() ? `<button type="button" class="b" id="pbDf" aria-label="Défi photo" hidden>🎯<span> Défi</span></button>` : ""}<button type="button" class="b" id="pbBk">${t.cub ? "↩ Retour" : "🖼 Cadres"}</button>${t.cub ? `<button type="button" class="b" id="pbTp" title="Temps avant la photo">⏱ ${PBCUBE.temps()}s</button><button type="button" class="b${PB.serie.length ? " ok" : ""}" id="pbMt">${PB.serie.length ? "✓ Terminé" : "🖼 Montage"}</button>` : ""}<button type="button" class="b" id="pbSw">🔄 Caméra</button>${t.cub && PB.serie.length ? `<button type="button" class="b" id="pbRf">↺ Refaire</button>` : ""}<button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)"${t.cub && PB.serie.length ? " hidden" : ""}>🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
   $("pbLa").onclick = () => { if(!PB.busy) pbHist(t); }; pbDern();
   $("pbRec").onclick = () => { if(PB.rec) pbRecStop(); else if(!PB.busy) pbRecGo(); };
   if(t.cub) $("pbTp").onclick = e => { if(!PB.busy && !PB.rec) e.currentTarget.textContent = "⏱ " + PBCUBE.temps(1) + "s"; };
   if(t.cub) $("pbMt").onclick = () => { if(PB.busy || PB.rec) return; if(PB.serie.length) pbCube(t); else pbCubeListe(t, [], () => {}); };
-  if(t.cub && PB.serie.length){ const S = PB.serie, d = document.createElement("div"); d.className = "ser"; S.forEach((s, i) => { const b = document.createElement("button"), v = document.createElement("canvas"), c = Math.min(s.width, s.height); b.type = "button"; b.setAttribute("aria-label", "Enlever la photo " + (i + 1)); v.width = v.height = 120; v.getContext("2d").drawImage(s, (s.width - c) / 2, (s.height - c) / 2, c, c, 0, 0, 120, 120); b.append(v, "✕"); b.onclick = () => { if(PB.busy || PB.rec) return; const r = S.filter(x => x !== s); PB.ajout = r.length ? r : null; PB.sus = pbNeufs(r).length ? pbPend(r) : null; pbPrise(t); }; d.append(b); }); $("pbS").append(d); }
+  if(t.cub && PB.serie.length){ const S = PB.serie, d = document.createElement("div"); d.className = "ser"; $("pbRf").onclick = () => { const b = d.querySelector("button:last-child"); if(b) b.click(); };   /* ↺ enlève la dernière photo, on la reprend */ S.forEach((s, i) => { const b = document.createElement("button"), v = document.createElement("canvas"), c = Math.min(s.width, s.height); b.type = "button"; b.setAttribute("aria-label", "Enlever la photo " + (i + 1)); v.width = v.height = 120; v.getContext("2d").drawImage(s, (s.width - c) / 2, (s.height - c) / 2, c, c, 0, 0, 120, 120); b.append(v, "✕"); b.onclick = () => { if(PB.busy || PB.rec) return; const r = S.filter(x => x !== s); PB.ajout = r.length ? r : null; PB.sus = pbNeufs(r).length ? pbPend(r) : null; pbPrise(t); }; d.append(b); }); $("pbS").append(d); }
   $("pbBk").onclick = () => { if(t.cub) PBCUBE.reste(false); pbChoix(); }; $("pbCt").onclick = pbCote; $("pbSw").onclick = () => { PB.front = !PB.front; pbCamOff(); if(PB.serie.length) PB.ajout = PB.serie; pbPrise(t); };
   const vid = document.createElement("video"); vid.playsInline = true; vid.muted = true;
   let [fond, cam] = await Promise.all([t.cub ? 1 : tplImage(t).catch(() => null), pbCam().then(async s => { vid.srcObject = s; await vid.play(); return true; }).catch(() => false)]);
@@ -1320,7 +1322,7 @@ async function pbPrise(t){
       if(dz) g.drawImage(dz, z[0] * W, z[1] * H, z[2] * W, z[3] * H, 0, 0, c.width, c.height); }
     PB.raf = requestAnimationFrame(draw); };
   draw();
-  const n = t.slots.length, info = () => $("pbM").textContent = n > 1 ? "Photo " + (ph() + 1) + " sur " + n + (CUBEV.detoure(t) ? " · mains sur la planche, touchez 📸" : " · touchez 📸") + (pbAuto() ? ", la suite s'enchaîne" : "") : t.cub ? PB.serie.length ? `📸 pour la photo ${PB.serie.length + 1}, ou ✓ Terminé` : "📦 Placez-vous dans le cube, puis touchez 📸" : CUBEV.detoure(t) ? "📦 Mains ou bras posés sur la planche, puis touchez 📸" : "Touchez 📸 : 3, 2, 1… souriez !";
+  const n = t.slots.length, info = () => $("pbM").textContent = n > 1 ? "Photo " + (ph() + 1) + " sur " + n + (CUBEV.detoure(t) ? " · mains sur la planche, touchez 📸" : " · touchez 📸") + (pbAuto() ? ", la suite s'enchaîne" : "") : t.cub ? PB.serie.length ? `📸 pour la photo ${PB.serie.length + 1}, ↺ Refaire, ou ✓ Terminé` : "📦 Placez-vous dans le cube, puis touchez 📸" : CUBEV.detoure(t) ? "📦 Mains ou bras posés sur la planche, puis touchez 📸" : "Touchez 📸 : 3, 2, 1… souriez !";
   if(!cam){ /* pas de caméra en direct (refus, vieux téléphone) : l'appareil photo du téléphone, une photo par case */
     $("pbM").textContent = "Touchez 📸 pour ouvrir l'appareil photo."; $("pbGo").disabled = false;
     const fi = document.createElement("input"); fi.type = "file"; fi.accept = "image/*"; fi.capture = PB.front ? "user" : "environment";
@@ -1335,6 +1337,11 @@ async function pbPrise(t){
   if($("pbDf")){ $("pbDf").hidden = false; $("pbDf").onclick = () => defi(); }
   if(PB.defi && Date.now() - (PB.defiLe || 0) > 90000) PB.defi = null;   // défi laissé par le groupe précédent
   libre(); puce();
+  /* 📦 mode cube : la photo que l'on vient de prendre, en grand pendant 5 s, avec « Refaire ». Elle est déjà gardée ; 📸 n'attend pas */
+  const rv = PB.revoir; PB.revoir = 0; if(rv && t.cub && PB.serie.length){ const s = PB.serie[PB.serie.length - 1], v = document.createElement("div"), m = document.createElement("canvas"), k = Math.min(1, 1400 / Math.max(s.width, s.height)); v.className = "vu"; v.id = "pbVu";
+    v.innerHTML = `<p role="status">${PB.serie.length > 1 ? "Photo " + PB.serie.length : "Votre photo"}</p><div><button type="button" class="b" id="pbVr">↺ Refaire</button><button type="button" class="b" id="pbVs">✓ Garder</button></div>`;
+    m.width = s.width * k; m.height = s.height * k; m.getContext("2d").drawImage(s, 0, 0, m.width, m.height); v.prepend(m); $("pbS").appendChild(v); const h = setTimeout(() => v.remove(), 5000);
+    v.querySelector("#pbVs").onclick = () => { clearTimeout(h); v.remove(); }; v.querySelector("#pbVr").onclick = () => { clearTimeout(h); $("pbRf").click(); }; }
   /* 🔁 boomerang ou GIF : mêmes règles que la vidéo (reste sur l'appareil, part dans l'album seulement avec 📤) */
   if(PBPLUS.possible() && !PB.bin) $("pbRec").onclick = () => { if(PB.rec) return pbRecStop(); if(PB.busy) return; PBPLUS.menu(pbRecGo, async mode => { if(PB.busy || PB.rec || !c.isConnected) return; PB.busy = true; $("pbGo").disabled = true; $("pbEn").hidden = true; const tour = PB.tour;
     let h = null, rate = false; try{ h = await PBPLUS.boucle({ mode, vid, t, fond, parti: () => PB.tour !== tour || !c.isConnected, dit: x => { $("pbM").textContent = x; }, chiffre: x => { $("pbD").textContent = x; }, flash: () => { const e = $("pbF"); e.style.transition = "none"; e.style.opacity = 1; requestAnimationFrame(() => { e.style.transition = ""; e.style.opacity = 0; }); } }); }catch(e){ console.warn("boucle", e); rate = true; }
@@ -1342,13 +1349,15 @@ async function pbPrise(t){
     h = Object.assign({ tk: "v" + h.le.toString(36), vid: 1, sent: 0 }, h); PB.hist.unshift(h); pbVidSet(h); pbHist(t); }); };
   const apres = PB.vus; PB.vus = null;   // la photo que l'on vient de valider : combien étaient-ils ?
   if(apres && $("pbDf")) apres.then(nb => { if(nb && c.isConnected && !PB.busy && !PB.defi && !$("dfP")) PBDEFI.suggere($("pbS"), nb, esc, defi); });
-  $("pbGo").onclick = async () => { if(PB.busy) return; PB.busy = true; $("pbGo").disabled = true; $("pbEn").hidden = true; PB.defiLe = Date.now(); const sg = $("pbS").querySelector(".dfs"); if(sg) sg.remove();
+  $("pbGo").onclick = async () => { if(PB.busy) return; PB.busy = true; $("pbGo").disabled = true; $("pbEn").hidden = true; PB.defiLe = Date.now(); $("pbS").querySelectorAll(".dfs,#pbVu").forEach(x => x.remove());
     const tour = PB.tour, parti = () => PB.tour !== tour || !c.isConnected, auto = n > 1 && pbAuto();   // parti : l'invité a touché Cadres, Caméra, Quitter…
     do{
       netSonde();   // 📶 réponse connue avant la fin de l'écran du résultat
       if(auto) $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n;
       puce(); const D = PB.tempo || (t.cub ? PBCUBE.temps() : PB.defi && !ph() ? 10 : 3);   // 🎯 défi : 10 secondes pour prendre la pose ; 📦 cube : le temps d'aller se placer derrière le cadre
-      for(let s = D; s; s--){ $("pbD").textContent = s; await attend(900); if(parti()) return; } $("pbD").textContent = "";
+      const an = $("pbAn"); let stop = false, vite; const coupe = new Promise(ok => { vite = ok; }); an.onclick = () => { stop = true; vite(); }; an.hidden = false;
+      for(let s = D; s && !stop; s--){ $("pbD").textContent = s; await Promise.race([attend(900), coupe]); if(parti()) return; } $("pbD").textContent = ""; an.hidden = true;
+      if(stop){ libre(); $("pbM").textContent = "Compte à rebours annulé. Touchez 📸 quand vous êtes prêts."; return; }   // les poses déjà prises sont gardées
       if(document.hidden) return;   // téléphone mis en veille : on repart de zéro au retour (visibilitychange)
       const f = document.createElement("canvas"); f.width = vid.videoWidth; f.height = vid.videoHeight; f.getContext("2d").drawImage(vid, 0, 0);   // la photo enregistrée n'est pas en miroir (comme un vrai photobooth)
       $("pbF").style.transition = "none"; $("pbF").style.opacity = 1; requestAnimationFrame(() => { const e = $("pbF"); if(e){ e.style.transition = ""; e.style.opacity = 0; } });
@@ -1420,7 +1429,7 @@ function pbPend(S){ const s = S[S.length - 1], c = document.createElement("canva
   const a = { c, shots: pbNeufs(S), le: Date.now(), bin: false, ias: [], defi: PB.defi, cube: 1 }, noms = () => S.map(x => x._le || a.le - a.shots.length + a.shots.indexOf(x));
   (async () => { for(const x of S) await pbPrep(x); if(PB.sus !== a) return; a.cubs = pbCubs(a.shots); if(s._p.nat) a.c = s._p.nat; if(S.length < 2) return; const CM = await PBCM.charge(), r = await CM.montage(S.map(x => x._p), { id: "nature" }, { titre: PBCM.titre(), sous: "" }, PBCUBE.M); if(PB.sus === a){ a.c = r; a.orig = CM.noter(noms()); } })().catch(e => console.warn("cube", e)); return a; }
 /* 📸 mode cube : on enchaîne autant de photos que l'on veut ; les options (nature ou virtuel, motif, couleurs, texte, format) viennent après, sur le vrai montage */
-function pbPose(t){ const S = [...(PB.serie || []), ...PB.shots]; if(S.length >= 12) return pbCube(t); PB.ajout = S; PB.sus = pbPend(S); pbPrise(t); }
+function pbPose(t){ const S = [...(PB.serie || []), ...PB.shots]; if(S.length >= 12) return pbCube(t); PB.ajout = S; PB.sus = pbPend(S); PB.revoir = 1; pbPrise(t); }
 async function pbCube(t, fond, sty){
   pbStop(); const S = [...(PB.serie || []), ...PB.shots], s = S[S.length - 1], neufs = pbNeufs(S); PB.serie = S; PB.shots = []; let c = document.createElement("canvas"); c.width = (s.naturalWidth || s.width) - 2; c.height = (s.naturalHeight || s.height) - 2; c.getContext("2d").drawImage(s, -1, -1);   // 1 px de moins au bord : jamais le même fichier que la prise d'origine (sinon « 🧹 Doublons » les rapproche)
   if(Date.now() - NET.le > 8000) netSonde();

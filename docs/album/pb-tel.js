@@ -23,7 +23,7 @@ export async function lance(o){
     d.onclick = x => { if(x.target.closest(".tp")){ o.temps(1); return dit(); } const b = x.target.closest(".man"); occupe(20); if(b) o.faire("go", 0); }; document.getElementById("pbm").append(d); };
   const touche = e => { if(la() && !(e.target.closest && e.target.closest("#telQ"))) occupe(20); }; document.addEventListener("pointerdown", touche, true);
   /* un ordre n'est exécuté qu'une fois, même s'il arrive par les deux chemins */
-  const ordre = m => { occupe(60); if(!m.a || faits.has(m.id)) return; faits.add(m.id); if(faits.size > 200) faits.delete(faits.values().next().value); o.faire(m.a, m.d); };
+  const ordre = m => { occupe(60); if(!m.a || faits.has(m.id)) return; faits.add(m.id); if(m.de) faits.add(m.de);   /* annulé avant d'être arrivé */ if(faits.size > 200) faits.delete(faits.values().next().value); o.faire(m.a, m.d); };
   const repond = async m => { occupe(60); try{
       if(!m.sdp){ ordre(m); await dormir(60); return { id: m.id, e: o.etat() }; }
       const pc = new RTCPeerConnection(ICE); let dc = null; const ferme = () => { canaux.delete(dc); pc.close(); };
