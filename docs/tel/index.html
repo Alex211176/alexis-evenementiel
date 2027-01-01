@@ -55,7 +55,7 @@ const dire = async m => { const j = await api({ op: "dire", b: B.b, m: { id: num
 /* 🎨 décor choisi avant la photo : la liste vient du photobooth (pbDecors : { l: [{ id, l, c }], id }), et le choix y est gardé d'une photo à l'autre */
 function pastille(i, x){ const k = (x && x.c) || "🎨", h = /^#/.test(k); i.style.background = h ? k : "none"; i.textContent = h ? "" : k; }
 function decors(){ const D = E && E.dec; if(!D) return; touche = Date.now(); const d = document.createElement("div"); d.id = "dl"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Décor"); d.innerHTML = `<p>🎨 Décor des photos<button type="button" class="b">Fermer</button></p><div></div>`; d.querySelector("p button").onclick = () => d.remove();
-  [{ id: "", l: "Celui de la soirée" }, ...D.l.filter(x => x.id)].forEach(x => { const b = document.createElement("button"), i = document.createElement("i"); b.type = "button"; b.setAttribute("aria-pressed", x.id === (D.id || "")); pastille(i, x); b.append(i, x.l); b.onclick = () => { d.remove(); if(E && E.dec) E.dec.id = x.id; fait("dec", x.id); }; d.lastChild.append(b); }); document.body.append(d); }
+  (D.l.some(x => !x.id) ? D.l : [{ id: "", l: "Décor de la soirée" }, ...D.l]).forEach(x => { const b = document.createElement("button"), i = document.createElement("i"); b.type = "button"; b.setAttribute("aria-pressed", x.id === (D.id || "")); pastille(i, x); b.append(i, x.l); b.onclick = () => { d.remove(); if(E && E.dec) E.dec.id = x.id; fait("dec", x.id); }; d.lastChild.append(b); }); document.body.append(d); }
 
 /* l'écran : toujours ce que montre le photobooth */
 function montre(txt){
@@ -66,7 +66,7 @@ function montre(txt){
   const an = s > 0 || (envoi && dernier !== ""); $("an").hidden = !an; $("re").hidden = $("fin").hidden = an; $("mt").hidden = an || envoi || !(E && E.mt && (pret || res)); $("re").className = pret && E.n ? "on" : "";
   $("re").disabled = envoi || !(res || (pret && E.n)); $("fin").disabled = envoi || !(pret && E.n);
   document.querySelectorAll("#t button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.d === d));
-  const D = E && E.dec; $("dc").hidden = !(D && D.l && D.l.length); if(D && D.l){ const x = D.l.find(y => y.id === D.id); pastille($("dc").firstChild, x); $("dc").children[1].textContent = "Décor : " + (x && x.id ? x.l : D.id === "perso" ? "réglé sur place" : "celui de la soirée"); } $("dc").disabled = envoi || !(pret || res);
+  const D = E && E.dec; $("dc").hidden = !(D && D.l && D.l.length); if(D && D.l){ const x = D.l.find(y => y.id === D.id); pastille($("dc").firstChild, x); $("dc").children[1].textContent = "Décor : " + (x ? x.l : "celui de la soirée").replace(/^Décor /, "celui "); } $("dc").disabled = envoi || !pret;
   $("m").textContent = txt || (!E ? "Connexion au photobooth…" : envoi ? "Un instant…" : s ? "Souriez, et cachez le téléphone !" : pret ? E.n ? E.n + (E.n > 1 ? " photos prises" : " photo prise") + ". Encore une, ou ✓ Terminé" : (enleve ? "Photo enlevée. " : "") + "Placez-vous, puis touchez 📸" : res ? "Votre photo est à l'écran !" : e === "choix" ? "Choisissez d'abord un cadre sur l'écran du photobooth" : "Le photobooth est occupé, un instant…");
 }
 function arret(txt, bouton = "↻ Réessayer"){ tour++; clearInterval(estime); coupe(); if($("dl")) $("dl").remove(); B = E = null; envoi = false; dernier = ""; montre(txt); $("go").hidden = true; $("rp").hidden = !bouton; $("rp").textContent = bouton; $("q").textContent = ""; }

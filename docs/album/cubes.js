@@ -2,8 +2,8 @@
    Chargé à la demande depuis « Gérer l'album » ; parle à la galerie par window.ALB. Tout se calcule sur l'appareil ; rien n'est ajouté à l'album sans le bouton. */
 import * as M from "./cubes-moteur.js?v=14";
 import { efface } from "./cubes-equerres.js?v=5";
-import * as P0 from "./cubes-reglage.js?v=6";
-import * as CM from "./cube-menu.js?v=1";
+import * as P0 from "./cubes-reglage.js?v=7";
+import * as CM from "./cube-menu.js?v=2";
 const A = window.ALB, esc = A.escD, s_ = n => n > 1 ? "s" : "", DOSSIER = "Cubes photos", SEULS = "Cubes individuels" /* rempli tout seul par cubes-seuls.js */, APERCU = 240, MAXPX = 16e6;   // 16 millions de pixels : la limite d'une image sur iPhone
 const pause = () => new Promise(r => setTimeout(r));
 async function lit(id, w){   // pixels d'une photo de l'album, à la largeur demandée
@@ -116,7 +116,7 @@ export async function ouvrir(){
   const habitO = o => HB.o ? { ...o, encre: CM.encre(HB.o), bord: HB.o.tr } : o, cleV = c => HB.id + (retourne(c) ? "-" : "");
   const prepareV = async S => { const k = ++vt, h = HB, e = Z.querySelector("[data-ht]"); let i = 0, ko = 0; try{ if(!h.vide) h.vide = await videV(h.o, APERCU); for(const c of S){ i++; if(c.vt && c.vt.k === cleV(c)) continue; if(k !== vt || !m.isConnected) return; e.textContent = `: ${i} sur ${S.length}…`; if(!c.vp) c.vp = await personne(c, 960, 520); if(c.vp.v && !c.vp.v._cv) ko++; const x = data(await CM.boite(enMiroir(c.vp, retourne(c)), h.o, APERCU)); if(k !== vt) return; c.vt = { k: cleV(c), x }; await pause(); } e.textContent = ko ? `: ${ko} photo${s_(ko)} sans personne reconnue, posée${s_(ko)} telle${s_(ko)} quelle${s_(ko)}` : ""; apercu(); }catch(x){ console.warn("habillage", x); if(k === vt){ e.textContent = ": pas de réseau, réessaie."; HB = LH[0]; puceH(); apercu(); } } };
   const puceH = () => Z.querySelectorAll(".hb button").forEach((b, i) => b.setAttribute("aria-pressed", LH[i] === HB));
-  (async () => { const B = Z.querySelector(".hb"); try{ await CM.charge(); }catch(e){ Z.querySelector("[data-hh]").style.display = "none"; return; } let H = []; try{ H = (await P0.lire(A.album)).h.map(CUBEVIRT.relit).filter(Boolean); }catch(e){} if(!m.isConnected) return; LH = CM.styles(H, T); const g = relit(LSHB, "nature"); HB = LH.find(x => x.id === g) || LH[0];
+  (async () => { const B = Z.querySelector(".hb"); try{ await CM.charge(); }catch(e){ Z.querySelector("[data-hh]").style.display = "none"; return; } let R = {}; try{ R = await P0.lire(A.album); }catch(e){} if(!m.isConnected) return; LH = CM.depart(R, T).L; const g = relit(LSHB, "nature"); HB = LH.find(x => x.id === g) || LH[0];
     B.replaceChildren(...LH.map(s => { const b = document.createElement("button"), i = document.createElement("i"); b.type = "button"; b.dataset.s = s.id; b.append(i, s.l); b.onclick = () => { if(occupe || HB === s) return; HB = s; vt++; garde(LSHB, s.id); Z.querySelector("[data-ht]").textContent = ""; puceH(); apercu(); }; return b; })); puceH(); if(HB.o) apercu();
     for(const [i, s] of LH.entries()){ if(!m.isConnected) return; let v; try{ if(s.o) v = await CM.vignette(s, 168); else { v = new Image(); v.src = "/album/cube-choix.jpg"; v.alt = ""; } }catch(e){ continue; } B.children[i].firstChild.replaceChildren(v); await pause(); } })();
   try{ await Promise.all([document.fonts.load('600 40px "Carte titre"'), document.fonts.load('400 40px "Carte texte"')]); }catch(e){}

@@ -86,7 +86,7 @@ window.REPRISE = (() => {
   function jeuxCopies(j, date){
     const J = j.jeux || {}, f = j.fiche || {}, out = {}, garde = (o, L) => { const r = {}; L.forEach(k => { if(o[k] !== undefined) r[k] = o[k]; }); return r; };
     const sansServeur = o => { const r = Object.assign({}, o); ["sid", "sync", "maj", "pdfs"].forEach(k => delete r[k]); return r; };
-    if(J.choix){ out.choix = sansServeur(J.choix); delete out.choix.cubes_mur; }   // thème du mur de cubes : il porte les prénoms
+    if(J.choix){ out.choix = sansServeur(J.choix); delete out.choix.cubes_mur; delete out.choix.cubes_grp; }   // thème du mur de cubes : il porte les prénoms
     if(J.cadenas) out.cadenas = sansServeur(J.cadenas);
     if(J.defis) out.defis = garde(J.defis, ["on", "off", "mode"]);
     if(J.bin) out.bin = Object.assign(garde(J.bin, ["on", "sep", "preuve", "format"]), { duos: [], titre: "", eviter: "" });
