@@ -3,7 +3,7 @@
    Photobooth : l'écran reçoit le montage avec cadre ; la prise d'origine, entière et sans cadre, est lue ici dans « Photobooth (originaux) ».
    Elle ne passe que si son montage est à l'écran : une photo masquée ou en attente de validation n'entre donc jamais dans le mur.
    Exception : une prise rangée dans « Cube originaux » dont le montage a été supprimé reste sur le mur, sauf si elle est masquée (📺). */
-import * as M from "./cubes-moteur.js?v=12";
+import * as M from "./cubes-moteur.js?v=13";
 import { efface } from "./cubes-equerres.js?v=3";
 import * as P0 from "./cubes-reglage.js?v=2";
 const S = 420;

@@ -154,8 +154,8 @@ export function parBords(src, L, strict){
 /* cube décalé dans la photo (appareil bougé, ou un côté hors du cadre) : le cadre habituel est essayé tout autour de sa place ; dedans doit être la paroi, jamais le fond noir (strict),
    et un côté sorti de la photo est replacé d'après la forme habituelle du cube */
 export function bordsLibres(src, L){
-  const { width: W, height: H } = src, r = W / H, P = L.filter(x => Math.abs(x.r / r - 1) < .02); if(P.length < 3) return null;
-  const d = (a, b) => Math.hypot((a[0] - b[0]) * W, (a[1] - b[1]) * H), forme = z => (d(z[0], z[1]) + d(z[3], z[2])) / (d(z[0], z[3]) + d(z[1], z[2])), me = a => a.sort((x, y) => x - y)[a.length >> 1], N = P.slice(-7), q = [0, 1, 2, 3].map(k => [me(N.map(x => x.q[k][0])), me(N.map(x => x.q[k][1]))]);
+  const { width: W, height: H } = src, r = W / H, P = L.filter(x => Math.abs(x.r / r - 1) < .02), DEF = [[.1, .19], [.94, .17], [.94, .64], [.12, .645]].map(z => [z[0], .42 + (z[1] - .415) * r / .5625]);   // DEF : appareil debout devant le cube, quand on n'a encore rien vu
+  const d = (a, b) => Math.hypot((a[0] - b[0]) * W, (a[1] - b[1]) * H), forme = z => (d(z[0], z[1]) + d(z[3], z[2])) / (d(z[0], z[3]) + d(z[1], z[2])), me = a => a.sort((x, y) => x - y)[a.length >> 1], N = P.slice(-7), q = P.length < 3 ? DEF : [0, 1, 2, 3].map(k => [me(N.map(x => x.q[k][0])), me(N.map(x => x.q[k][1]))]);
   const fs = P.map(x => forme(x.q)).filter(f => f > .94 && f < 1.16), F = fs.length ? me(fs) : 1.04; let B = null;
   /* paroi encore visible juste dehors, en haut ou en bas : c'est le bord du fond qui a été pris, pas celui de devant */
   const D = src.data, bande = (z, a, b, e) => { const c = [0, 1].map(k => (z[0][k] + z[1][k] + z[2][k] + z[3][k]) / 4), V = [[], [], []]; for(let i = 0; i < 24; i++){ const t = .2 + .6 * i / 23, x = z[a][0] + (z[b][0] - z[a][0]) * t, y = z[a][1] + (z[b][1] - z[a][1]) * t, X = Math.round((x + (c[0] - x) * e) * W), Y = Math.round((y + (c[1] - y) * e) * H); if(X >= 0 && Y >= 0 && X < W && Y < H) for(let k = 0; k < 3; k++) V[k].push(D[(Y * W + X) * 4 + k]); } return V[0].length > 8 ? V.map(me) : null; };
@@ -163,10 +163,10 @@ export function bordsLibres(src, L){
   const essai = (Q, dx, dy) => { const y = parBords(src, [{ q: Q.map(z => [z[0] + dx, z[1] + dy]), r }], true); if(!y) return; const z = y.q, k = y.bords.findIndex(n => n < .6);
     if(k === 1 || k === 3){ /* côté droit ou gauche hors de la photo */ const g = k === 1, a = g ? z[0] : z[1], b = g ? z[3] : z[2], l = d(a, b) * Math.max(F, 1.04) * .97 * (g ? 1 : -1) / W, pr = (u, v) => { const t = (v[1] - u[1]) / ((v[0] - u[0]) || 1e-6); return [u[0] + l, u[1] + t * l]; }, m = pr(a, g ? z[1] : z[0]), n = pr(b, g ? z[2] : z[3]); if(g ? (m[0] < .97 && n[0] < .97) : (m[0] > .03 && n[0] > .03)) return; const c = (m[0] + n[0]) / 2, e = g ? Math.max(0, c - 1.01) : Math.min(0, c + .01); m[0] -= e; n[0] -= e;   /* jamais plus loin que la photo : au-delà, son dernier trait serait étiré */ if(g){ z[1] = m; z[2] = n; }else{ z[0] = m; z[3] = n; } y.bords[k] = .8; y.sorti = true; }
     const f = forme(z), n = y.bords.reduce((a, b) => a + b, 0) - (y.sorti ? 0 : Math.abs(f / F - 1) * 2) - (Math.abs(dx) + Math.abs(dy)) * .3 - fond(z) * .7, h = d(z[0], z[3]) / d(z[1], z[2]);
-    if(Math.min(...y.bords) < .78 || Math.abs(f / F - 1) > (y.sorti ? .16 : .12) || h < .75 || h > 1.33) return; if(!B || n > B.n) B = { ...y, n }; };
+    if(Math.min(...y.bords) < .78 || q === DEF && y.bords.some((b, i) => b < (y.sorti ? (i === k ? 0 : .93) : .84)) || Math.abs(f / F - 1) > (y.sorti ? .16 : .12) || h < .75 || h > 1.33) return; if(!B || n > B.n) B = { ...y, n }; };
   const tour = Q => { for(const dx of [0, -.07, .07, .14]) for(const dy of [0, -.035, .035]) essai(Q, dx, dy); };
   tour(q); if(!B || B.n < 3.4) for(const x of P) if(Math.abs(forme(x.q) / F - 1) < .12) tour(x.q);   // appareil déplacé pendant la soirée : chaque place déjà vue sert aussi de départ
-  if(!B) tour([[.1, .19], [.94, .17], [.94, .64], [.12, .645]].map(z => [z[0], .42 + (z[1] - .415) * r / .5625]));
+  if(!B && q !== DEF) tour(DEF);
   return B; }
 /* cube fixe (atelier) : quand ses quatre bords sont francs près des places déjà vues, ils valent mieux que le repérage par la couleur, parfois trop serré (équerres alors mal placées) */
 export function affine(src, pl, r){ if(pl.L.length < 3) return r; const l = bordsLibres(src, pl.L); if(l) return l; const y = parBords(src, pl.L); return y && Math.min(...y.bords) >= .85 && y.q.every((z, k) => Math.abs(z[0] - r.q[k][0]) < .08 && Math.abs(z[1] - r.q[k][1]) < .08) ? y : r; }

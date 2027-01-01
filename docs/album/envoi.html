@@ -1177,10 +1177,10 @@ function pbMode(id){
     @media (orientation:landscape) and (max-height:430px){
       #pbm .bar{display:grid;grid-template-columns:1fr 1fr;gap:clamp(4px,1.8vh,8px);width:158px;align-content:center;align-content:safe center;justify-items:center}
       #pbm .bar .b,#pbm .bar .en{width:100%;min-height:0;height:clamp(43px,16.4vh,68px);padding:0 2px;border-radius:16px;font-size:clamp(14px,4vh,16px);line-height:1.2}
-      #pbm .bar :is(#pbBk,#pbSw,#pbRec,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbNv,#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
+      #pbm .bar :is(#pbBk,#pbTp,#pbSw,#pbRec,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbNv,#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
       #pbm .bar:has(#pbNv){grid-auto-flow:dense} #pbm .bar:has(#pbNv) #pbCt{display:none} #pbm .bar:has(#pbNv) #pbIA{grid-column:auto}   /* écran du résultat : tout tient sur 5 rangées */
       #pbm .bar .go{grid-column:1/-1;order:0;width:clamp(60px,22vh,90px);height:clamp(60px,22vh,90px);font-size:clamp(26px,9vh,36px);margin:clamp(2px,1vh,4px) 0}
-      #pbm .bar #pbBk{order:-4} #pbm .bar #pbSw{order:-3} #pbm .bar #pbRec{order:-2} #pbm .bar #pbDf{order:-1}
+      #pbm .bar #pbBk{order:-4} #pbm .bar #pbTp{order:-1} #pbm .bar #pbSw{order:-3} #pbm .bar #pbRec{order:-2} #pbm .bar #pbDf{order:-1}
       #pbm .bar .en{order:1;flex-direction:column;gap:2px;font-size:14px;line-height:1.1} #pbm .bar .en input{width:20px;height:20px} #pbm .bar .dn{order:2;padding:3px} #pbm .bar .dn img{height:100%;max-height:clamp(35px,13vh,58px)} #pbm .bar #pbCt{order:3;font-size:22px} #pbm .bar .b[data-q]{order:4}
     }
     /* téléphone droit : boutons plus hauts et plus larges, sur toute la largeur */
@@ -1242,9 +1242,10 @@ const pbBar = (html) => `<div class="bar">${html}<button type="button" class="b 
 async function pbPrise(t){
   pbValide(); pbStop(); PB.t = t; PB.shots = PB.garde || []; PB.garde = null; if(!PB.bin) PBCUBE.pret();
   $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><canvas id="pbT" role="img" aria-label="Votre montage" hidden></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div><label class="en" id="pbEn" hidden><input type="checkbox" id="pbEnC"><span class="lg">Enchaîner les ${t.slots.length} poses</span><span class="ct">Enchaîner</span></label></div>
-    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button>${!PB.bin && !t.cub && PBDEFI.possible() ? `<button type="button" class="b" id="pbDf" aria-label="Défi photo" hidden>🎯<span> Défi</span></button>` : ""}<button type="button" class="b" id="pbBk">${t.cub ? "↩ Retour" : "🖼 Cadres"}</button><button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
+    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button>${!PB.bin && !t.cub && PBDEFI.possible() ? `<button type="button" class="b" id="pbDf" aria-label="Défi photo" hidden>🎯<span> Défi</span></button>` : ""}<button type="button" class="b" id="pbBk">${t.cub ? "↩ Retour" : "🖼 Cadres"}</button>${t.cub ? `<button type="button" class="b" id="pbTp" title="Temps avant la photo">⏱ ${PBCUBE.temps()}s</button>` : ""}<button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
   $("pbLa").onclick = () => { if(!PB.busy) pbHist(t); }; pbDern();
   $("pbRec").onclick = () => { if(PB.rec) pbRecStop(); else if(!PB.busy) pbRecGo(); };
+  if(t.cub) $("pbTp").onclick = e => { if(!PB.busy && !PB.rec) e.currentTarget.textContent = "⏱ " + PBCUBE.temps(1) + "s"; };
   $("pbBk").onclick = () => { if(t.cub) PBCUBE.reste(false); pbChoix(); }; $("pbCt").onclick = pbCote; $("pbSw").onclick = () => { PB.front = !PB.front; pbCamOff(); pbPrise(t); };
   const vid = document.createElement("video"); vid.playsInline = true; vid.muted = true;
   let [fond, cam] = await Promise.all([t.cub ? 1 : tplImage(t).catch(() => null), pbCam().then(async s => { vid.srcObject = s; await vid.play(); return true; }).catch(() => false)]);
@@ -1312,7 +1313,7 @@ async function pbPrise(t){
     do{
       netSonde();   // 📶 réponse connue avant la fin de l'écran du résultat
       if(auto) $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n;
-      puce(); const D = PB.defi && !ph() ? 10 : 3;   // 🎯 défi : 10 secondes pour prendre la pose
+      puce(); const D = t.cub ? PBCUBE.temps() : PB.defi && !ph() ? 10 : 3;   // 🎯 défi : 10 secondes pour prendre la pose ; 📦 cube : le temps d'aller se placer derrière le cadre
       for(let s = D; s; s--){ $("pbD").textContent = s; await attend(900); if(parti()) return; } $("pbD").textContent = "";
       if(document.hidden) return;   // téléphone mis en veille : on repart de zéro au retour (visibilitychange)
       const f = document.createElement("canvas"); f.width = vid.videoWidth; f.height = vid.videoHeight; f.getContext("2d").drawImage(vid, 0, 0);   // la photo enregistrée n'est pas en miroir (comme un vrai photobooth)
@@ -1343,26 +1344,33 @@ function pbVoir(t, f, W, H, k, n, parti){ return new Promise(ok => {
    Au moindre souci (hors réseau, module absent, analyse trop longue) : photobooth habituel, avec le cadre. */
 const PBCUBE = { M: null, mod: null, cle: "", le: 0,
   pret(){ if(Date.now() - this.le < 60000) return; this.le = Date.now(); this.charge().catch(e => { this.le = Date.now() - 50000; console.warn("cube", e); }); },
-  async charge(){ if(!this.M){ const M = await import("./cubes-moteur.js?v=7"); this.L = M.places(album); this.M = M; }
+  async charge(){ if(!this.M){ const [M, E] = await Promise.all([import("./cubes-moteur.js?v=13"), import("./cubes-equerres.js?v=5")]); this.E = E; this.L = M.places(album); this.M = M; }
     const R = await import("./cubes-reglage.js?v=4"), g = await R.lire(album), m = g.mod, cle = m ? m.id + m.t : ""; const a = g.a.get(await this.moi()), inv = !P.get("ap") && P.get("verrou") !== "1" && g.a.get("invites") === false; this.montre(g.cube && (a === undefined ? !inv : a)); if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
     if(!m){ this.mod = null; this.cle = ""; return; } const r = await fetch("https://drive.google.com/thumbnail?id=" + encodeURIComponent(m.id) + "&sz=w1600"); if(!r.ok) throw new Error("photo modèle"); this.mod = this.M.apprend(this.px(await createImageBitmap(await r.blob())), m.q); this.cle = cle; },
   /* 📦 vignette « cube » parmi les cadres quand « Cube photo » est prévu pour l'événement : elle illustre l'animation, et la choisir vaut mode manuel (photo entière, sans cadre, même si le cube n'est pas reconnu) */
   T: { id: "_cube", cub: 1, slots: [[0, 0, 1, 1]] }, actif(){ return !PB.bin && store.get("cubt:" + album) === "1"; },
   /* atelier fixe : le mode cube tient après chaque photo et même si la page se recharge ; seuls « ↩ Retour » et Quitter en sortent */
   reste(v){ if(v === undefined) return store.get("cubm:" + album) === "1"; store.set("cubm:" + album, v ? "1" : ""); },
+  /* ⏱ secondes entre 📸 et la photo, gardées sur l'appareil ; toucher le bouton passe à la durée suivante */
+  temps(suivant){ const L = [10, 15, 20, 3, 5], v = L.indexOf(+store.get("cubd")), i = Math.max(0, v); if(!suivant) return L[i]; const n = L[(i + 1) % L.length]; store.set("cubd", String(n)); return n; },
   /* le numéro de cet appareil dans « Mes appareils » (même calcul que le script : impPers_) */
   async moi(){ if(!this.id) this.id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("imp|" + rvSec()))), b => b.toString(16).padStart(2, "0")).join("").slice(0, 8); return this.id; },
   /* vignette allumée ou éteinte pour cet appareil (télécommande) : prise en compte sans recharger, jamais au milieu d'une photo */
   montre(on){ const a = this.actif(); store.set("cubt:" + album, on ? "1" : "0"); if(!on) this.reste(false); if(!$("pbm") || PB.bin) return;
     if(a !== this.actif() && document.querySelector("#pbB .ch") || !on && PB.t && PB.t.cub && $("pbGo") && !PB.busy && !PB.rec && !PB.attente && !PB.shots.length) pbChoix(); },
-  px(src){ const L = src.naturalWidth || src.width, H = src.naturalHeight || src.height, z = Math.min(1, 960 / Math.max(L, H)), c = document.createElement("canvas"); c.width = Math.round(L * z); c.height = Math.round(H * z); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); },
+  px(src, max = 960){ const L = src.naturalWidth || src.width, H = src.naturalHeight || src.height, z = Math.min(1, max / Math.max(L, H)), c = document.createElement("canvas"); c.width = Math.round(L * z); c.height = Math.round(H * z); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); },
   async vu(src, t){ if(t.cub) return true; /* vignette « cube » choisie : rien à reconnaître */ if(!this.M) return false; await new Promise(ok => setTimeout(ok, 60));   // l'éclair du flash s'affiche avant l'analyse
-    try{ const r = this.M.cherche(this.px(src), this.mod, this.L); return !!(r && r.sur); }catch(e){ console.warn("cube", e); return false; } } };
-/* résultat d'une photo de cube : la photo entière, sans cadre. Elle suit le chemin habituel (album, écran, partage, tirage) ; le mur la découpe. */
-function pbCube(t, fond){
-  pbStop(); const s = PB.shots[0], c = document.createElement("canvas"); c.width = (s.naturalWidth || s.width) - 2; c.height = (s.naturalHeight || s.height) - 2; c.getContext("2d").drawImage(s, -1, -1);   // 1 px de moins au bord : jamais le même fichier que la prise d'origine (sinon « 🧹 Doublons » les rapproche)
+    try{ const r = this.M.cherche(this.px(src), this.mod, this.L); return !!(r && r.sur); }catch(e){ console.warn("cube", e); return false; } },
+  /* ✂️ la photo découpée sur le cube, sans le décor autour et sans les équerres : c'est elle que l'invité voit, partage et imprime. null si le cube n'est pas trouvé (photo entière) */
+  async coupe(src){ if(!this.M) await this.charge(); await new Promise(ok => setTimeout(ok, 60)); const M = this.M, im = this.px(src); let r = M.bordsLibres(im, this.L.L); if(!r){ r = M.cherche(im, this.mod, this.L); r = r && r.sur ? M.affine(im, this.L, r) : null; } if(!r) return null;
+    const S = 1200, b = 22, t = this.E.efface(M.decoupe(this.px(src, 2400), r.q, S), r.sorti ? 3 : undefined), a = document.createElement("canvas"), c = document.createElement("canvas"); a.width = a.height = S; a.getContext("2d").putImageData(t, 0, 0); c.width = c.height = S; c.getContext("2d").drawImage(a, b, b, S - 2 * b, S - 2 * b, 0, 0, S, S); return c; } };
+/* résultat d'une photo de cube : sans cadre, découpée sur le cube. Elle suit le chemin habituel (album, partage, tirage) ; la prise entière est gardée à part (le mur découpe la sienne). */
+async function pbCube(t, fond){
+  pbStop(); const s = PB.shots[0]; let c = document.createElement("canvas"); c.width = (s.naturalWidth || s.width) - 2; c.height = (s.naturalHeight || s.height) - 2; c.getContext("2d").drawImage(s, -1, -1);   // 1 px de moins au bord : jamais le même fichier que la prise d'origine (sinon « 🧹 Doublons » les rapproche)
   if(Date.now() - NET.le > 8000) netSonde();
-  PB.attente = { c, shots: [s], le: Date.now(), bin: false, ias: [], defi: PB.defi, cube: 1 }; PB.der = { c, le: PB.attente.le }; PB.vus = null;
+  PB.attente = { c, shots: [s], le: Date.now(), bin: false, ias: [], defi: PB.defi, cube: 1 }; PB.vus = null;
+  const moi = PB.attente; $("pbB").innerHTML = `<div class="vue"><div class="st" style="display:grid;place-items:center;font-size:22px">✂️ On découpe le cube…</div></div><p class="msg" id="pbM"></p>`;   // le décor n'est jamais montré ; si l'invité part maintenant, la photo entière est gardée
+  const x = await Promise.race([PBCUBE.coupe(s).catch(e => { console.warn("cube", e); return null; }), new Promise(ok => setTimeout(ok, 8000, null))]); if(PB.attente !== moi || !$("pbB")) return; if(x) c = moi.c = x; PB.der = { c, le: moi.le };
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${c.toDataURL("image/jpeg", .9)}" alt="Votre photo dans le cube"></div>
     ${pbBar(`<button type="button" class="b" id="pbNv">📸 Nouvelle photo</button><button type="button" class="b" id="pbRe">↺ Refaire</button>${t.cub ? "" : `<button type="button" class="b" id="pbCd">🖼 Avec le cadre</button>`}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(false)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM">📦 Photo dans le cube !</p>`;
   $("pbCt").onclick = pbCote; const delai = pbDelai(); PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);

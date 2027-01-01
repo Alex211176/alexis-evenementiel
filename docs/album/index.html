@@ -1613,7 +1613,7 @@ async function boLogin(pw, quiet){
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
   privApply(); rebuildBest(); boLabel(); vueBar(); render();
   if(j.role === "admin" && BO.fcAuto) BO.fcAuto();
-  if(j.role === "admin" && !BO.cubS){ BO.cubS = true; import("/album/cubes-seuls.js?v=4").then(m => m.lance({ album: rootId, pw, appel: boCall, attente: 15000, pause: 1500, relit: 300000 })).catch(e => console.warn("cubes seuls", e)); }   /* 📦 une image par cube, en arrière-plan */
+  if(j.role === "admin" && !BO.cubS){ BO.cubS = true; import("/album/cubes-seuls.js?v=5").then(m => m.lance({ album: rootId, pw, appel: boCall, attente: 15000, pause: 1500, relit: 300000 })).catch(e => console.warn("cubes seuls", e)); }   /* 📦 une image par cube, en arrière-plan */
   /* code événement + lien invités créés tout seuls (créneau par défaut : jour J 12 h → lendemain 8 h) pour un album pas encore passé */
   if(j.role === "admin" && window.__iso && Date.parse(window.__iso) > Date.now() - 864e5) boCall({ action: "evtget", pw: BO.pw }).then(r => {
     if(r.ok && !r.evt){ const t = new Date(window.__iso + "T08:00"); t.setDate(t.getDate() + 1);
@@ -2541,7 +2541,7 @@ function boInit(){
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
     catch(e){ i.checked = !v; BO.settings[k] = !v; $("boCfgSt").textContent = "Enregistrement impossible (" + boErr(e) + ")."; } }));
   $("boCou").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./courrier.js?v=1"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Le courrier n'a pas pu s'ouvrir."); } });
-  $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=19"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
+  $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=20"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe client enregistré : " + np; $("boNew").value = ""; }
