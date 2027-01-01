@@ -1519,7 +1519,7 @@ async function pbCube(t, fond, sty){
   const boite = $("pbm");
   $("pbRe").onclick = () => { PB.attente = null; const r = S.slice(0, s._le ? undefined : -1); PB.ajout = r.length ? r : null; if(pbNeufs(r).length) PB.sus = pbPend(r); pbPrise(t); }; $("pbNv").onclick = () => PB.mt ? pbApres(t) : pbNouv(t);
   if($("pbCd")) $("pbCd").onclick = () => { PB.attente = null; PB.serie = []; PB.shots = [s]; if(t.slots.length < 2) return pbFin(t, fond); PB.garde = [s]; pbPrise(t); };   // cadre à plusieurs poses : on reprend à la deuxième
-  if($("pbCb")) $("pbCb").onclick = () => { veille(90); CM.menu({ boite, L, etat: sty, titre: defaut.titre, vit: () => veille(90), nature: "cube-choix.jpg", choisi: async n => { veille(90); img.style.opacity = .45; if(await habille(n)){ montre(); img.style.opacity = ""; } }, fini: () => veille() }); };
+  if($("pbCb")) $("pbCb").onclick = () => { veille(90); CM.menu({ boite, L, photos: { img, P: () => S.map(x => x._p) }, etat: sty, titre: defaut.titre, vit: () => veille(90), nature: "cube-choix.jpg", choisi: async n => { veille(90); img.style.opacity = .45; if(await habille(n)){ montre(); img.style.opacity = ""; } }, fini: () => veille() }); };
   if($("pbAj")) $("pbAj").onclick = () => { if(PB.mt) return pbCubeListe(t, S, () => {}); veille(90); CM.ajout({ boite, ferme: () => veille(), choisir: () => { pause(); pbCubeListe(t, S, () => veille()); },
     prendre: () => { PB.attente = null; PB.sus = neufs.length ? moi : null; PB.ajout = S; pbPrise(t.cub ? t : PBCUBE.T); } }); };
   $("pbSv").onclick = () => { pause(); const le = PB.der.le; pbValide(); PBQR.ouvrir({ c, le, tk: (PB.hist[0] || {}).tk }, pbPart(false, garde => pbApres(t, garde))); };
