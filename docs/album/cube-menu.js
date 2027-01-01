@@ -3,6 +3,7 @@
      virtuel  la personne détourée, installée dans une boîte dessinée (espace/cube.js pour le dessin, cube-virtuel.js pour la mise en place)
    Le format de l'image suit le nombre réel de photos, de 1 à 12.
    Habillages préparés par Alexis : petites images « cube-h-… » du dossier « _cubes » (voir cubes-reglage.js), le plus récent est celui proposé d'office. */
+import { CLE } from "./cubes-reglage.js?v=7";
 const cnv = (w, h) => Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) }), larg = x => x.naturalWidth || x.width, haut = x => x.naturalHeight || x.height;
 export const MAX = 12;
 /* dessin chargé seulement quand il sert ; l'ordre compte */
@@ -121,7 +122,9 @@ export async function dejaPrises(album, cle, miennes, partage){
   const montages = B.map(f => { let x = {}; try{ x = JSON.parse(f.description || "{}") || {}; }catch(e){} return { id: f.id, L: relire(x.orig), le: +(/(\d{12,})\.jpe?g$/i.exec(f.name) || [])[1] || 0 }; }).filter(x => x.L && x.L.length > 1).sort((a, b) => b.le - a.le);
   return { photos, montages }; }
 export const mini = (id, w = 320) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
-export async function enGrand(id){ const r = await fetch(mini(id, 1920)); if(!r.ok) throw new Error("photo"); const b = await createImageBitmap(await r.blob()), c = cnv(b.width, b.height); c.getContext("2d").drawImage(b, 0, 0); return c; }
+/* photo entière, pour la redécouper : les miniatures de drive.google.com s'affichent, mais le navigateur interdit d'en lire les pixels (pas d'en-tête CORS) ; d'où le fichier lui-même, sinon la copie de lh3, comme la galerie */
+export async function lirePhoto(id){ for(const u of [`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&key=${CLE}`, `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w1920`]) try{ const r = await fetch(u); if(r.ok) return r; }catch(e){ console.warn("photo", e); } throw new Error("photo"); }
+export async function enGrand(id){ const r = await lirePhoto(id), b = await createImageBitmap(await r.blob()), c = cnv(b.width, b.height); c.getContext("2d").drawImage(b, 0, 0); return c; }
 
 /* ---------- les deux panneaux du photobooth ---------- */
 const css = () => { if(document.getElementById("cmcss")) return; document.head.insertAdjacentHTML("beforeend", `<style id="cmcss">
