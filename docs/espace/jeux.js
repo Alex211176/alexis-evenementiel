@@ -1,6 +1,6 @@
 /* Jeux de l'espace client : jeu des binômes et jeu des 12 mois.
    Le client coche dans des écrans simples ; tout s'enregistre en tâche de fond (action espjeu).
-   Alexis envoie les choix dans la copie du Sheet du jeu (action jeusync) : ses menus (tirage, PDF) restent les mêmes. */
+   Le catalogue (objets, gages, cadeaux, binômes) est à Alexis : catalogue.js ; plus aucun Google Sheet. */
 window.JEUX = (() => {
   let CAT = null;
   const PUBI = { Enfant: "👶", Adulte: "🔞", Tous: "" };
@@ -57,15 +57,6 @@ window.JEUX = (() => {
   }
   const diff = (a, b, lab) => { a = a || []; b = b || []; const p = b.filter(x => !a.includes(x)), m = a.filter(x => !b.includes(x)); return [p.length ? "＋ " + p.map(lab).join(", ") : "", m.length ? "− " + m.map(lab).join(", ") : ""].filter(Boolean).join(" ; "); };
 
-  function syncBox(E, j, g){
-    if(j.role !== "admin") return "";
-    const J = j.jeux[g] || {};
-    if(g === "bin" || g === "m12") return `<details class="card priv" style="padding-top:10px;padding-bottom:10px"><summary style="cursor:pointer;color:var(--soft);font-size:14px">📄 Copie dans le Google Sheet (facultatif)${J.sync ? " · dernier envoi " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : ""}</summary>
-      <small style="display:block;color:var(--soft);margin:6px 0 8px">Plus besoin pour le PDF. Utile seulement pour tes menus du Sheet (Bilan, Compléter automatiquement) ou comme sauvegarde.</small>
-      <div class="row">${J.sid ? `<a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/${E.esc(J.sid)}/edit" id="jxopen">Ouvrir</a>` : ""}<button class="btn sm" id="jxsync">⇪ Envoyer dans le Sheet</button></div></details>`;   // binômes : le PDF se fait depuis l'espace
-    return `<div class="card priv"><div class="row" style="justify-content:space-between"><div><b style="font-weight:400">Préparer le matériel</b><small style="display:block;color:var(--soft)" id="jxsyt">Le client fait seulement ses choix ci-dessous. Quand il a fini, appuie ici : ses choix sont recopiés dans le Google Sheet de son jeu (créé si besoin), où tes menus font le tirage et le PDF à imprimer.${J.sync ? "<br>Dernier envoi : " + E.esc(String(J.sync).slice(0, 16).replace(/(\d{4})-(\d{2})-(\d{2}) /, "$3/$2 ")) : ""}</small></div>
-      <div class="row">${J.sid ? `<a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/${E.esc(J.sid)}/edit" id="jxopen">Ouvrir</a>` : ""}<button class="btn sm pri" id="jxsync">⇪ Envoyer dans le Sheet</button></div></div></div>`;
-  }
   /* 🖨️ PDF à imprimer : généré par le serveur (dessin repris de la trame), chaque version est gardée */
   const PDF_OUVERT = true;   // service Slides activé le 14/12
   function pdfBox(E, j, g){
@@ -82,13 +73,6 @@ window.JEUX = (() => {
         const J = j.jeux[g]; J.pdfs = (J.pdfs || []).concat([r.pdf]); E.toast("✓ PDF v" + r.pdf.v + " prêt : " + r.pdf.nb + " " + (g === "bin" ? "étiquettes" : "cartes") + ((r.pdf.manques || []).length ? " · incomplet : " + r.pdf.manques.join(", ") : ""));
         window.open("https://drive.google.com/file/d/" + r.pdf.pdf + "/view", "_blank"); redraw(); }
       catch(err){ E.toast("PDF impossible (" + err.message + ")"); b.disabled = false; b.textContent = "Générer le PDF"; } };
-  }
-  function wireSync(E, j, g, sv){
-    const b = document.getElementById("jxsync"); if(!b) return;
-    b.onclick = async () => { sv.flush(); b.disabled = true; b.textContent = "Envoi…";
-      try{ await new Promise(r => setTimeout(r, 400)); const r = await E.call({ action: "jeusync", album: E.G, pw: E.pw, g }); if(!r.ok) throw new Error(r.error);
-        Object.assign(j.jeux[g], { sid: r.sid, sync: r.sync }); E.toast("✓ Sheet mis à jour"); window.open(r.url, "_blank"); view(E, j, g); }
-      catch(e){ E.toast("Envoi impossible (" + e.message + ")"); b.disabled = false; b.textContent = "⇪ Envoyer dans le Sheet"; } };
   }
 
   /* « Ce jeu vous tente ? » : Oui / Non / À voir, enregistré pour Alexis ; « Non » au défi photo le retire du lien invités */
@@ -162,10 +146,11 @@ window.JEUX = (() => {
             .map((x, i) => [x[0], x[1] && !(U && U.force && U.force(j, "a:" + x[0])), x[2], i]).sort((a, b) => !!a[1] - !!b[1] || (a[1] ? 0 : niv(b[0]) - niv(a[0])) || a[3] - b[3])
             .map(([g, f, h]) => U ? h.replace('<small>', U.etoiles(j, "a:" + g, !!f) + '<small>') : h).join(""); })()}
         </div>`;
-      if(j.role === "admin") app.insertAdjacentHTML("beforeend", `<div class="card priv"><h2 style="font-size:23px">Tes trames</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Ce que tu coches dans les trames devient la présélection proposée à tous les clients.</small>
-        <div class="row"><a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/1bSMczmy79GEPpVx0aj2MHZ5c63c0Iydq7vds9ea8LMI/edit">🎭 Trame binômes</a><a class="btn sm" target="_blank" href="https://docs.google.com/spreadsheets/d/1XDNUq-WFIcvWWHmywRxHmFAN5zduffTOZmp-SpxWlIM/edit">📅 Trame 12 mois</a><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1Pg2da7txrMPuwMVdATRLDZXTdI5Ubdk6">📸 Défis photo</a><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1yh-anDvw14JtlQ32AM9mqaa6QmpvHQLM">📁 Copies des clients</a><button class="btn sm" data-diapo="1">📺 Diaporama en direct</button></div></div>`);
+      if(j.role === "admin") app.insertAdjacentHTML("beforeend", `<div class="card priv"><h2 style="font-size:23px">Ton catalogue</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Objets, gages, cadeaux et binômes proposés à tous les clients. Ce que tu marques ⭐ devient leur présélection.</small>
+        <div class="row"><button class="btn sm pri" data-cata="objets">📚 Ouvrir mon catalogue</button><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1Pg2da7txrMPuwMVdATRLDZXTdI5Ubdk6">📸 Défis photo</a><a class="btn sm" target="_blank" href="https://drive.google.com/drive/folders/1yh-anDvw14JtlQ32AM9mqaa6QmpvHQLM">📁 PDF des clients</a><button class="btn sm" data-diapo="1">📺 Diaporama en direct</button></div></div>`);
       document.getElementById("jxback").onclick = E.back;
       app.querySelectorAll("[data-g]").forEach(a => a.onclick = () => view(E, j, a.dataset.g));
+      app.querySelectorAll("[data-cata]").forEach(b => b.onclick = () => catalogue(E, j, b.dataset.cata, () => view(E, j)));
       app.querySelectorAll("[data-diapo]").forEach(b => b.onclick = () => diapo(E));
       if(j.role === "admin"){   /* 🔒 un cadenas par animation : même cochée, elle reste invisible pour les clients (surprise) ; elle fonctionne normalement pour les invités et l'écran */
         const CAD = j.jeux.cadenas = j.jeux.cadenas || {};
@@ -565,9 +550,8 @@ window.JEUX = (() => {
         <div class="chips" id="jxfm">${[["", "🖨️ Cartes papier"], ["num", "📱 Tout numérique"]].map(([v, l]) => `<label class="chip${(J.format || "") === v ? " on" : ""}"><input type="radio" name="jxfm" value="${v}"${(J.format || "") === v ? " checked" : ""}>${l}</label>`).join("")}</div>
         ${J.format === "num" ? `<small style="display:block;color:var(--soft);margin:8px 0">Chaque invité reçoit sa carte en plein écran dans l'onglet Binômes de la page invités. Tu ouvres la distribution, puis tu la déclares complète, depuis la télécommande. S'il reste une personne seule, tu choisis de jouer avec elle ou de la placer dans un groupe. Les personnages sont figés à l'ouverture.${(j.jeux.choix || {}).bin === "oui" ? "" : " <b>Il faut aussi que le jeu soit retenu (« Oui » en haut de cette page).</b>"}</small><a class="btn sm" target="_blank" href="/album/telecommande.html?g=${encodeURIComponent(E.G)}&t=${encodeURIComponent(f.titre || "")}#binomes">📱 Ouvrir la télécommande</a>` : ""}</div>` : J.format === "num" ? `<div class="card"><b style="font-weight:400">📱 Cartes sur téléphone</b><small style="display:block;color:var(--soft)">Le jour J, chaque invité recevra sa carte sur son téléphone, avec le lien invités. Rien à imprimer.</small></div>` : ""}
       ${J.format === "num" && j.role !== "admin" ? "" : pdfBox(E, j, "bin")}
-      ${syncBox(E, j, "bin")}
       <div class="card">${lock ? "" : `<div class="row" style="justify-content:flex-end;gap:6px;margin-bottom:8px"><button class="btn sm pri" id="jxcompl" hidden></button><button class="btn sm" id="jxreset">↺ Présélection d'Alexis</button><button class="btn sm" id="jxvide">🗑 Tout vider et recommencer</button></div>`}${cats.map(c => { const L = C.bin.filter(x => x.cat === c);
-        return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span>${j.role === "admin" && x.id ? `<button type="button" class="jx-mu priv-in" data-tredit="${E.esc(x.id)}" title="Modifier ce groupe (ta trame)" style="flex:none">✎</button>` : ""}</label>`).join("")}</details>`; }).join("")}</div>
+        return `<details class="jx"><summary><span>${E.esc(c)}</span><small style="color:var(--soft)" data-cc="${E.esc(c)}"></small></summary>${L.map(x => `<label class="jx-g"><input type="checkbox" value="${E.esc(x.id)}"${J.on.includes(x.id) ? " checked" : ""}${dis}><span class="t">${E.esc(x.nom)} <span class="jx-tag">${x.n} pers.</span>${PUBI[x.pub] ? ` <span class="jx-tag">${PUBI[x.pub]} ${x.pub === "Enfant" ? "enfants" : "adultes"}</span>` : ""}<small>${E.esc(x.m.join(" · "))}</small></span>${j.role === "admin" && x.id ? `<button type="button" class="jx-mu priv-in" data-tredit="${E.esc(x.id)}" title="Modifier ce groupe (ton catalogue)" style="flex:none">✎</button>` : ""}</label>`).join("")}</details>`; }).join("")}</div>
       <div class="card"><b style="font-weight:400">Vos groupes à vous</b><small style="display:block;color:var(--soft);margin-bottom:8px">Cherchez d'abord : s'il existe, cochez-le. Sinon, « ✨ Proposer des personnages » vous propose un duo, un trio et un quatuor à ajouter d'un toucher. Ou écrivez un groupe par ligne, les noms séparés par « / ».</small>
         ${lock ? "" : `<div class="jx-add" style="gap:6px;flex-wrap:wrap"><input id="jxq" placeholder="🔎 Un film, une série, un personnage (ex. : Buffy)" autocomplete="off" style="flex:1;min-width:180px"><button class="btn sm" id="jxia">✨ Proposer des personnages</button></div><div id="jxqr" style="margin:6px 0 10px"></div>`}
         <textarea id="jxduos"${dis}>${E.esc((J.duos || []).join("\n"))}</textarea>${j.role === "admin" ? `<div id="jxtr" class="priv-in" style="margin-top:10px"></div>` : ""}
@@ -589,8 +573,8 @@ window.JEUX = (() => {
       cats.forEach(c => { const el = app.querySelector(`[data-cc="${CSS.escape(c)}"]`); const k = C.bin.filter(x => x.cat === c && J.on.includes(x.id)).length; el && (el.textContent = k ? k + " choisi" + (k > 1 ? "s" : "") : ""); }); };
     /* Alexis : faire entrer un groupe proposé par le client dans la trame (pour tous les prochains clients) */
     const drawTr = () => { const box = document.getElementById("jxtr"); if(!box) return; const D = duos();
-      const DU = duosU(); box.innerHTML = D.length ? `<small style="display:block;color:var(--soft);margin:4px 0">Visible par toi seul : ajouter un de ces groupes à ta trame, pour le proposer aux prochains clients.</small>` + D.map((d, i) => { const u = DU[i].u, ia = IAU[u] || {}, nom = u ? u + " - " + TAILLE(d.length) : d.join(" et "), deja = C.bin.some(x => x.nom.toLowerCase() === nom.toLowerCase());
-        return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:140px">${E.esc(nom)}</span>${deja ? '<small style="color:var(--ok)">✓ dans ta trame</small>' : `<select data-tc="${i}" style="width:auto;min-height:36px">${(ia.cat ? [ia.cat] : []).concat(cats, ["Personnalisé"]).filter((c, k, a) => a.indexOf(c) === k).map(c => `<option>${E.esc(c)}</option>`).join("")}</select><select data-tp="${i}" style="width:auto;min-height:36px">${["Tous", "Enfant", "Adulte"].map(p => `<option${p === ia.pub ? " selected" : ""}>${p}</option>`).join("")}</select><button class="btn sm" data-ta="${i}">＋ À ma trame</button>`}</div>`; }).join("") : ""; };
+      const DU = duosU(); box.innerHTML = D.length ? `<small style="display:block;color:var(--soft);margin:4px 0">Visible par toi seul : ajouter un de ces groupes à ton catalogue, pour le proposer aux prochains clients.</small>` + D.map((d, i) => { const u = DU[i].u, ia = IAU[u] || {}, nom = u ? u + " - " + TAILLE(d.length) : d.join(" et "), deja = C.bin.some(x => x.nom.toLowerCase() === nom.toLowerCase());
+        return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="flex:1;min-width:140px">${E.esc(nom)}</span>${deja ? '<small style="color:var(--ok)">✓ dans ton catalogue</small>' : `<select data-tc="${i}" style="width:auto;min-height:36px">${(ia.cat ? [ia.cat] : []).concat(cats, ["Personnalisé"]).filter((c, k, a) => a.indexOf(c) === k).map(c => `<option>${E.esc(c)}</option>`).join("")}</select><select data-tp="${i}" style="width:auto;min-height:36px">${["Tous", "Enfant", "Adulte"].map(p => `<option${p === ia.pub ? " selected" : ""}>${p}</option>`).join("")}</select><button class="btn sm" data-ta="${i}">＋ À mon catalogue</button>`}</div>`; }).join("") : ""; };
     drawTr();
     const qIn = document.getElementById("jxq"), qR = document.getElementById("jxqr");
     const chercher = () => { if(!qIn) return; const q = nrm(qIn.value); if(q.length < 2){ qR.innerHTML = ""; return; }
@@ -602,7 +586,7 @@ window.JEUX = (() => {
     /* 🔒 Alexis : modifier un groupe de sa trame (nom, catégorie, public, personnages) dans une fenêtre simple */
     const editTrame = id => { const x = byId[id] || C.bin.find(y => y.id === id); if(!x) return;
       const ov = document.createElement("div"); ov.className = "jx-pk"; document.body.appendChild(ov);
-      ov.innerHTML = `<div class="jx-pc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">✎ Groupe de ta trame</b><button class="btn sm" data-x="1">Fermer</button></div>
+      ov.innerHTML = `<div class="jx-pc"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b style="font-weight:400">✎ Groupe de ton catalogue</b><button class="btn sm" data-x="1">Fermer</button></div>
         <label class="f">Nom affiché</label><input id="tenom" value="${E.esc(x.nom)}" placeholder="Ex. : Buffy contre les vampires - Duo">
         <label class="f">Catégorie</label><input id="tecat" value="${E.esc(x.cat || "")}" list="tecats" placeholder="Ex. : Séries TV"><datalist id="tecats">${cats.map(c => `<option value="${E.esc(c)}">`).join("")}</datalist>
         <label class="f">Public</label><div class="chips" id="tepub">${["Tous", "Enfant", "Adulte"].map(p => `<label class="chip${(x.pub || "Tous") === p ? " on" : ""}"><input type="radio" name="tepub" value="${p}"${(x.pub || "Tous") === p ? " checked" : ""}>${p}</label>`).join("")}</div>
@@ -622,7 +606,7 @@ window.JEUX = (() => {
             m = ov.querySelector("#tem").value.split(/\n|\s\/\s/).map(t => t.trim()).filter(String);
           if(m.length < 2) return E.toast("Au moins 2 personnages"); e.target.disabled = true;
           try{ const r = await E.call({ action: "trameedit", album: E.G, pw: E.pw, id, nom, cat, pub, membres: m }); if(!r.ok) throw new Error(r.error);
-            Object.assign(x, { nom: nom || m.join(" et "), cat, pub, m: m.slice(0, 8), n: Math.min(8, m.length) }); E.toast("✓ Groupe modifié dans ta trame"); close(); const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y);
+            Object.assign(x, { nom: nom || m.join(" et "), cat, pub, m: m.slice(0, 8), n: Math.min(8, m.length) }); E.toast("✓ Groupe modifié dans ton catalogue"); close(); const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y);
           }catch(err){ E.toast("Non enregistré (" + err.message + ")"); e.target.disabled = false; } } }; };
     const clicQ = async e => {
       const te = e.target.closest("[data-tredit]"); if(te){ e.preventDefault(); editTrame(te.dataset.tredit); return; }
@@ -637,8 +621,8 @@ window.JEUX = (() => {
         }catch(err){ E.toast("Proposition impossible (" + err.message + ")"); } b.disabled = false; b.textContent = "✨ Proposer des personnages"; } };
     app.onclick = async e => { clicQ(e); const b = e.target.closest("[data-ta]"); if(!b) return; const i = +b.dataset.ta, d = duos()[i]; b.disabled = true; b.textContent = "Ajout…";
       try{ const du = duosU()[i], r = await E.call({ action: "trameadd", album: E.G, pw: E.pw, nom: du.u ? du.u + " - " + TAILLE(d.length) : "", cat: app.querySelector(`[data-tc="${i}"]`).value, pub: app.querySelector(`[data-tp="${i}"]`).value, membres: d }); if(!r.ok) throw new Error(r.error);
-        C.bin.push({ id: r.id || "", cat: "", nom: du.u ? du.u + " - " + TAILLE(d.length) : d.join(" et "), pub: "Tous", n: d.length, def: false, m: d }); E.toast(r.deja ? "Déjà dans ta trame" : "✓ Ajouté à ta trame"); drawTr(); }
-      catch(err){ E.toast("Ajout impossible (" + err.message + ")"); b.disabled = false; b.textContent = "＋ À ma trame"; } };
+        C.bin.push({ id: r.id || "", cat: "", nom: du.u ? du.u + " - " + TAILLE(d.length) : d.join(" et "), pub: "Tous", n: d.length, def: false, m: d }); E.toast(r.deja ? "Déjà dans ton catalogue" : "✓ Ajouté à ton catalogue"); drawTr(); }
+      catch(err){ E.toast("Ajout impossible (" + err.message + ")"); b.disabled = false; b.textContent = "＋ À mon catalogue"; } };
     count();
     app.onchange = e => { const t = e.target;
       if(t.name === "jxfm"){ if(t.value) J.format = t.value; else delete J.format; reserve(); sv.later(); const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y); return; }
@@ -651,7 +635,7 @@ window.JEUX = (() => {
       else return; ajoutes = null; count(); sv.later(); };
     document.getElementById("jxduos").addEventListener("input", e => { J.duos = e.target.value.split("\n").map(s => s.trim()).filter(String); count(); });
     document.getElementById("jxback").onclick = () => { sv.flush(); view(E, j); };
-    wireSync(E, j, "bin", sv); wireChoix(E, j, "bin"); wirePdf(E, j, "bin", sv, () => { const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y); });
+    wireChoix(E, j, "bin"); wirePdf(E, j, "bin", sv, () => { const y = scrollY; binomes(E, j, C, lock); scrollTo(0, y); });
     const cp = document.getElementById("jxcompl"); cp && (cp.onclick = () => {
       if(ajoutes){ J.on = J.on.filter(id => !ajoutes.includes(id)); ajoutes = null; E.toast("Ajout annulé"); }
       else{ const L = aAjouter(J.on); if(!L.length) return E.toast("Plus assez de groupes dans la liste : ajoutez les vôtres plus bas"); J.on = J.on.concat(L); ajoutes = L; }
@@ -667,8 +651,9 @@ window.JEUX = (() => {
   let MUSB = null; const DBXL = {}, LECT = { au: new Audio(), key: "" };
   /* ⭐ préconisations d'Alexis (objet / gage → morceau), sans charger toute la discothèque chez les clients */
   let MUSP = null; const musPre = async (E, admin) => MUSP || (admin ? MUSP = (await musBase(E)).map || {} : await E.call({ action: "muspre", album: E.G, pw: E.pw }).then(r => { if(!r.ok) throw new Error(r.error); return MUSP = r.map || {}; }));
+  async function catalogue(E, j, k, retour){ try{ CATALOGUE.open(E, { k, C: await cat(E), base: () => musBase(E), retour }); }catch(err){ E.toast("Catalogue indisponible (" + err.message + ")"); } }
   async function musBase(E){ if(MUSB) return MUSB; const r = await E.call({ action: "musiques", album: E.G, pw: E.pw }); if(!r.ok) throw new Error(r.error);
-    const B = JSON.parse(r.base); B.t.forEach((t, k) => t.k = k); B.n = {}; B.course = r.course; B.sons = r.sons || {}; B.dbx = !!r.dbx; return MUSB = B; }
+    const B = JSON.parse(r.base); if(r.map) B.map = r.map; B.t.forEach((t, k) => t.k = k); B.n = {}; B.course = r.course; B.sons = r.sons || {}; B.dbx = !!r.dbx; return MUSB = B; }
 
   /* Propositions « Spécial » : objets et gages autour des personnes fêtées, accordés selon F / H */
   function special(gens){
@@ -833,7 +818,6 @@ window.JEUX = (() => {
         ${admin ? secretAdmin() : ""}
         <div class="jx-cnt" id="jxcnt"></div>
         ${cpl ? "" : apparence() + pdfBox(E, j, "m12")}
-        ${syncBox(E, j, "m12")}
         <div class="card"><h2>Réglages</h2>
           <label class="f" for="jr_titre">Titre sur les cartes</label><input id="jr_titre" data-t="titre" value="${E.esc(R.titre || "")}"${dis}>
           <label class="f" for="jr_sous">Sous-titre (date, lieu…)</label><input id="jr_sous" data-t="sous" value="${E.esc(R.sous || "")}"${dis}>
@@ -990,7 +974,7 @@ window.JEUX = (() => {
         if(a){ const k = a.dataset.add, inp = document.getElementById("jxa_" + k), v = inp.value.trim(); if(!v) return; J.plus[k].push(v.slice(0, 200)); inp.value = ""; redrawPerso(k); }
         if(d){ const [k, i] = d.dataset.del.split("|"); J.plus[k].splice(+i, 1); redrawPerso(k); } };
       app.querySelectorAll(".jx-add input").forEach(i => i.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); app.querySelector(`[data-add="${i.id.slice(4)}"]`).click(); } });
-      wireSync(E, j, "m12", sv); wireChoix(E, j, "m12"); wirePdf(E, j, "m12", sv, () => { const y = scrollY; draw(); scrollTo(0, y); });
+      wireChoix(E, j, "m12"); wirePdf(E, j, "m12", sv, () => { const y = scrollY; draw(); scrollTo(0, y); });
       const rz = document.getElementById("jxreset"); rz && (rz.onclick = () => { if(!confirm("Tout vider et recommencer ? Les objets et gages des 12 mois seront effacés et les cadeaux remis à la présélection. Les réglages et les musiques choisies restent.")) return;
         J.cal = Array.from({ length: 12 }, () => ({ o: "", g: [] })); J.cadeaux = C.cadeaux.filter(x => x.def).map(x => x.nom); J.plus = { objets: [], gages: [], cadeaux: [] }; syncLists(); sv.later(); redraw(); }); }
     const redraw = () => { const open = [...app.querySelectorAll("details[open] [data-lc]")].map(x => x.dataset.lc), y = scrollY; draw(); scrollTo(0, y);
