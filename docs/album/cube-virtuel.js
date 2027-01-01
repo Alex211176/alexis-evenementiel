@@ -45,12 +45,13 @@ window.CUBEV = (() => {
     const k = Math.min(1, 220 / Math.max(R.w, R.h)), w = Math.max(2, Math.round(R.w * k)), h = Math.max(2, Math.round(R.h * k)), c = cnv(w, h), q = c.getContext("2d"), im = q.createImageData(w, h), r = Math.min(w, h) * .13, f = v => Math.exp(-v / r), D = im.data;
     for(let y = 0; y < h; y++) for(let x = 0; x < w; x++) D[(y * w + x) * 4 + 3] = 255 * Math.min(.92, force * (f(y) + .6 * f(h - 1 - y) + .8 * f(x) + .8 * f(w - 1 - x)));
     q.putImageData(im, 0, 0); g.imageSmoothingQuality = "high"; g.drawImage(c, R.x, R.y, R.w, R.h); const l = Math.max(2, Math.min(R.w, R.h) * .006); g.strokeStyle = "rgba(0,0,0,.72)"; g.lineWidth = l; g.strokeRect(R.x + l / 2, R.y + l / 2, R.w - l, R.h - l); }
-  function composer(t, img, photos){
+  /* deco(g, R) : autre fond derrière les personnes (image, décor), à la place de la couleur de la boîte */
+  function composer(t, img, photos, deco){
     const W = larg(img), H = haut(img), c = cnv(W, H), g = c.getContext("2d"), { d, c: coul, o: force } = code(t), L = placer(t, W, H, photos), chemin = P => { g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.clip(); };
     g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, W, H);
     L.forEach(a => { const { R, p } = a; if(!p) return; g.save(); g.beginPath(); g.rect(R.x, R.y, R.w, R.h); g.clip();
       if(!a.s){ const pw = larg(p), ph = haut(p), s = Math.max(R.w / pw, R.h / ph); g.drawImage(p, R.x + (R.w - pw * s) / 2, R.y + (R.h - ph * s) / 2, pw * s, ph * s); g.restore(); return; }
-      paroi(g, R, coul); const o = a.o = ombre(p._cv, a.pw * a.s, a.ph * a.s, d * .22); g.globalAlpha = .28; g.drawImage(o.c, a.x - o.m + d * .22, a.y - o.m + d * .16, o.w, o.h); g.restore(); });
+      (deco || ((g, R) => paroi(g, R, coul)))(g, R); const o = a.o = ombre(p._cv, a.pw * a.s, a.ph * a.s, d * .22); g.globalAlpha = .28; g.drawImage(o.c, a.x - o.m + d * .22, a.y - o.m + d * .16, o.w, o.h); g.restore(); });
     L.forEach(a => { if(a.p) vignette(g, a.R, force); });
     L.forEach(a => { if(!a.s) return; const { R, m, p } = a, x1 = R.x + R.w, y1 = R.y + R.h, w = a.pw * a.s, h = a.ph * a.s;
       if(a.pose){ g.save(); chemin([[R.x, y1], [x1, y1], [x1 + d, y1 + d], [R.x - d, y1 + d]]); g.globalAlpha = .5; const q = ombre(p._cv, w, h, d * .07); g.drawImage(q.c, a.x - q.m + d * .02, a.y - q.m + d * .07, q.w, q.h); g.globalAlpha = .25; g.drawImage(a.o.c, a.x - a.o.m + d * .1, a.y - a.o.m + d * .14, a.o.w, a.o.h); g.restore(); }   // contact des mains, puis ombre plus large

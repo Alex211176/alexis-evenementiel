@@ -5,10 +5,10 @@
    🎨 Thème unique du mur, choisi dans la fiche : chaque personne est détourée et installée dans la même boîte dessinée, quel que soit l'habillage du montage de son groupe.
    Les prises faites sur une planche, sans vrai cube (« planche-booth »), entrent alors aussi. Sans thème : le vrai cube, comme avant.
    Exception : une prise rangée dans « Cube originaux » dont le montage a été supprimé reste sur le mur, sauf si elle est masquée (📺). */
-import * as M from "./cubes-moteur.js?v=14";
+import * as M from "./cubes-moteur.js?v=15";
 import { efface } from "./cubes-equerres.js?v=5";
 import * as P0 from "./cubes-reglage.js?v=7";
-import * as CM from "./cube-menu.js?v=2";
+import * as CM from "./cube-menu.js?v=3";
 const S = 420, SV = 480;
 /* 📐 colonnes, rangées et titre pour n photos dans un espace W × H (q : une case pour le QR) : les cubes les plus grands possibles, un mur qui remplit l'espace,
    un titre au milieu et lisible. Jamais plus haut que la moitié de l'écran (la découpe serait floue), jamais plus petit qu'un neuvième (au-delà : les photos les plus récentes). */

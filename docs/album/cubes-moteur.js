@@ -71,7 +71,7 @@ export function teinter(t, g){ const o = new ImageData(new Uint8ClampedArray(t.d
 
 /* ---------- cube vide : le vrai cadre (médiane de toutes les photos, les mains disparaissent) et un fond noir ---------- */
 /* profondeur du cadre sur chaque côté (gauche, haut, droite, bas) : jusqu'où la couleur du bord continue vers l'intérieur, loin des coins (équerres) */
-function profondeurs(t){
+export function profondeurs(t){
   const S = t.width, D = t.data, px = (u, v) => { const o = (Math.min(S - 1, v * S | 0) * S + Math.min(S - 1, u * S | 0)) * 4; return [D[o], D[o + 1], D[o + 2]]; }, med = L => [0, 1, 2].map(k => L.map(c => c[k]).sort((a, b) => a - b)[L.length >> 1]);
   return [(a, d) => [d, a], (a, d) => [a, d], (a, d) => [1 - d, a], (a, d) => [a, 1 - d]].map(f => { const ligne = d => Array.from({ length: 41 }, (_, i) => px(...f(.24 + .52 * i / 40, d))), c = casier(...med([.03, .04, .05, .06].flatMap(ligne))); let d = .06;
     const autre = z => { const a = casier(...z); return Math.hypot(a[0] - c[0], a[1] - c[1]) >= 1.7 || Math.abs(a[2] - c[2]) >= 3; }; for(; d < .24; d += .004) if(ligne(d).filter(autre).length > 20) break;
