@@ -600,7 +600,7 @@ const accTxt = {
 const accMetiers = r => { const R = r || [], dj = !R.includes("sansdj"), M = [dj ? "DJ animateur" : "animateur"].concat(R.includes("photo") ? "photographe" : [], R.includes("360") ? "vidéaste 360°" : []);
   return M.length > 1 ? M.slice(0, -1).join(", ") + " et " + M[M.length - 1] : dj ? "le DJ animateur" : "l'animateur"; };
 /* 📦 « Cube photo » prévu pour l'événement (réponse de la fiche, copiée dans « _cubes ») : annoncé même avant la première photo. Retenu sur le téléphone pour s'afficher aussitôt la fois suivante. */
-const accCube = { on: false, tel: false, lu: null, lit(){ return this.lu = this.lu || (this.on = !!store.get("cuba:" + album), this.tel = store.get("cuba:" + album) === "1", import("./cubes-reglage.js?v=7").then(R => R.lire(album)).then(g => { this.on = !!g.cube; this.tel = g.a.get("invites") !== false; store.set("cuba:" + album, g.cube ? this.tel ? "1" : "2" : ""); }).catch(e => console.warn("cube", e))); } };
+const accCube = { on: false, tel: false, lu: null, lit(){ return this.lu = this.lu || (this.on = !!store.get("cuba:" + album), this.tel = store.get("cuba:" + album) === "1", import("./cubes-reglage.js?v=8").then(R => R.lire(album)).then(g => { this.on = !!g.cube; this.tel = g.a.get("invites") !== false; store.set("cuba:" + album, g.cube ? this.tel ? "1" : "2" : ""); }).catch(e => console.warn("cube", e))); } };
 function accueil(chk, n){
   if(FINI) return; const K = "accueil_" + album; accCube.lit();
   /* une ligne par activité ; le cube sans onglet « Mes cubes » mène au photobooth s'il y est proposé sur ce téléphone, sinon la ligne informe seulement */
@@ -1471,8 +1471,8 @@ function pbVoir(t, f, W, H, k, n, parti){ return new Promise(ok => {
    Au moindre souci (hors réseau, module absent, analyse trop longue) : photobooth habituel, avec le cadre. */
 const PBCUBE = { M: null, H: [], mod: null, cle: "", le: 0,
   pret(){ if(Date.now() - this.le < 60000) return; this.le = Date.now(); this.charge().catch(e => { this.le = Date.now() - 50000; console.warn("cube", e); }); },
-  async charge(){ if(!this.M){ const [M, E] = await Promise.all([import("./cubes-moteur.js?v=16"), import("./cubes-equerres.js?v=6")]); this.E = E; this.L = M.places(album); this.M = M; }
-    const R = await import("./cubes-reglage.js?v=7"), g = await R.lire(album), m = g.mod, cle = m ? m.id + m.t : ""; this.H = g.h; this.dep = g.dep; this.part = g.part; const a = g.a.get(await this.moi()), inv = !P.get("ap") && P.get("verrou") !== "1" && g.a.get("invites") === false; this.montre(g.cube && (a === undefined ? !inv : a)); if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
+  async charge(){ if(!this.M){ const [M, E] = await Promise.all([import("./cubes-moteur.js?v=17"), import("./cubes-equerres.js?v=6")]); this.E = E; this.L = M.places(album); this.M = M; }
+    const R = await import("./cubes-reglage.js?v=8"), g = await R.lire(album), m = g.mod, cle = m ? m.id + m.t : ""; this.H = g.h; this.dep = g.dep; this.part = g.part; const a = g.a.get(await this.moi()), inv = !P.get("ap") && P.get("verrou") !== "1" && g.a.get("invites") === false; this.montre(g.cube && (a === undefined ? !inv : a)); if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
     if(!m){ this.mod = null; this.cle = ""; return; } const r = await (await PBCM.charge()).lirePhoto(m.id); this.mod = this.M.apprend(this.px(await createImageBitmap(await r.blob())), m.q); this.cle = cle; },
   /* 📦 vignette « cube » parmi les cadres quand « Cube photo » est prévu pour l'événement : elle illustre l'animation, et la choisir vaut mode manuel (photo entière, sans cadre, même si le cube n'est pas reconnu) */
   T: { id: "_cube", cub: 1, slots: [[0, 0, 1, 1]] }, actif(){ return !PB.bin && store.get("cubt:" + album) === "1"; },
@@ -1496,7 +1496,7 @@ const PBCUBE = { M: null, H: [], mod: null, cle: "", le: 0,
 /* résultat d'une ou plusieurs photos de cube (vrai cube ou planche) : un carré pour une seule photo, sinon un montage au format du nombre de photos. Il suit le chemin habituel (album, partage, tirage) ; les prises entières sont gardées à part (le mur découpe les siennes).
    PB.serie : photos déjà dans le montage ; PB.shots : celle que l'on vient de prendre ; PB.sus : montage en attente pendant que l'on ajoute quelqu'un (envoyé si personne ne vient).
    Chaque photo : _le = heure de sa prise une fois envoyée (son nom de fichier), _p = { src, q, nat } pour cube-menu.js */
-const PBCM = { M: null, fonds: () => ({ image: P.get("verrou") !== "1" }) /* appareil verrouillé : la photothèque d'Alexis ne s'ouvre pas aux invités */, ici: new Map(), H: [], async charge(){ return this.M || (this.M = await import("./cube-menu.js?v=10")); },
+const PBCM = { M: null, fonds: () => ({ image: P.get("verrou") !== "1" }) /* appareil verrouillé : la photothèque d'Alexis ne s'ouvre pas aux invités */, ici: new Map(), H: [], async charge(){ return this.M || (this.M = await import("./cube-menu.js?v=11")); },
   /* prises de cet appareil, gardées en mémoire : proposées même sans réseau */
   retient(H){ try{ const K = "cubp:" + album, L = JSON.parse(store.get(K) || "[]"); store.set(K, JSON.stringify([...new Set([...L, ...H])].slice(-300))); }catch(e){} },
   garde(s){ this.retient([s._le]); const c = document.createElement("canvas"), k = Math.min(1, 1600 / Math.max(s.width, s.height)); c.width = s.width * k; c.height = s.height * k; c.getContext("2d").drawImage(s, 0, 0, c.width, c.height); const h = s._le; c.toBlob(b => { if(!b) return; this.ici.set(h, URL.createObjectURL(b)); if(this.ici.size > 40){ const [v, u] = this.ici.entries().next().value; URL.revokeObjectURL(u); this.ici.delete(v); } }, "image/jpeg", .88); },

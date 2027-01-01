@@ -182,7 +182,8 @@ export function bordsLibres(src, L){
   const tour = Q => { for(const dx of [0, -.07, .07, .14]) for(const dy of [0, -.035, .035]) essai(Q, dx, dy); };
   tour(q); if(!B || B.n < 3.4) for(const x of P) if(Math.abs(forme(x.q) / F - 1) < .12) tour(x.q);   // appareil déplacé pendant la soirée : chaque place déjà vue sert aussi de départ
   if(!B && q !== DEF) tour(DEF);
-  const e = parEquerres(src), t = y => y.bords.reduce((a, b) => a + b, 0); if(e && (!B || t(e) > t(B))) return e;   // jamais vu, ou cube qui a avancé ou reculé : ses équerres noires le désignent, quel que soit le décor
+  const e = parEquerres(src), t = y => y.bords.reduce((a, b) => a + b, 0); if(e && (!B || t(e) > t(B) - .15)) return e;   // à bords presque aussi francs, les équerres l'emportent : le bord trouvé peut être celui du fond du cube (photo p5 du 01/01/2027)
+    // jamais vu, ou cube qui a avancé ou reculé : ses équerres noires le désignent, quel que soit le décor
   return B; }
 /* cube fixe (atelier) : quand ses quatre bords sont francs près des places déjà vues, ils valent mieux que le repérage par la couleur, parfois trop serré (équerres alors mal placées) */
 export function affine(src, pl, r){ if(pl.L.length < 3) return r; const l = bordsLibres(src, pl.L); if(l) return l; const y = parBords(src, pl.L); return y && Math.min(...y.bords) >= .85 && y.q.every((z, k) => Math.abs(z[0] - r.q[k][0]) < .08 && Math.abs(z[1] - r.q[k][1]) < .08) ? y : r; }

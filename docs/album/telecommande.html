@@ -83,7 +83,7 @@ a{color:var(--acc)}
   const call = b => fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ album }, b)) }).then(r => r.json());
   const toast = t => { const e = $("st"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.remove("on"), 1800); };
   /* 📅 jeu des 12 mois coché pour cet événement : un onglet de plus en haut (jeu12.html, qui contient aussi cette page : integre=1) */
-  if(album && pw && !P.get("integre")) (async () => { try{ const r = await call({ action: "espget", pw }); if(!r.ok) return; if(r.role === "admin") import("./cubes-reglage.js?v=7").then(M => M.copieFiche(album, (r.jeux || {}).choix, b => call(Object.assign({ pw }, b)))).catch(e => console.warn("cube", e)); const c = ((r.jeux || {}).choix || {}).m12; if(!(c === "oui" || (!c && (r.rep || {}).m12 === "Oui"))) return;
+  if(album && pw && !P.get("integre")) (async () => { try{ const r = await call({ action: "espget", pw }); if(!r.ok) return; if(r.role === "admin") import("./cubes-reglage.js?v=8").then(M => M.copieFiche(album, (r.jeux || {}).choix, b => call(Object.assign({ pw }, b)))).catch(e => console.warn("cube", e)); const c = ((r.jeux || {}).choix || {}).m12; if(!(c === "oui" || (!c && (r.rep || {}).m12 === "Oui"))) return;
     const d = document.createElement("div"); d.className = "row"; d.style.cssText = "margin:0 0 10px;flex-wrap:nowrap"; d.innerHTML = '<button style="background:var(--acc);color:#1a1408;border-color:var(--acc)">📺 Diaporama</button><button id="ong12">📅 12 mois</button>'; document.body.prepend(d);
     $("ong12").onclick = () => { location.href = "jeu12.html?g=" + encodeURIComponent(album) + "&tel=1"; }; }catch(e){} })();
   let ECL = [];
@@ -337,7 +337,7 @@ a{color:var(--acc)}
       $("ouvrir").href = location.origin + "/album/diaporama.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k);
       $("ti").textContent = P.get("t") || "Écran en direct"; $("app").hidden = false;
       try{ const c = await call({ action: "guestcheck", k }); const H = (c.portrait || {}).hotes || []; $("ptcard").hidden = !H.length;
-        window.PTH = H; ptDraw(); }catch(e){} rvLire(); await lire(); chLire(); imLire(); caLire(); import("./cubes-seuls.js?v=9").then(m => m.lance({ album, pw, appel: call, attente: 30000, pause: 5000, relit: 180000 })).catch(e => console.warn("cubes seuls", e)); setInterval(() => { if(!document.hidden) caLire(); }, 60000); biLire().then(() => { if(location.hash === "#binomes") $("bncard").scrollIntoView(); }); setInterval(() => { if(!document.hidden && (!BI || BI.num)) biLire(); }, 8000); setInterval(() => { if(!document.hidden){ lire(); chLire(); imLire(); } }, 10000); setInterval(() => { if(!document.hidden) rvLire(); }, 5000);
+        window.PTH = H; ptDraw(); }catch(e){} rvLire(); await lire(); chLire(); imLire(); caLire(); import("./cubes-seuls.js?v=10").then(m => m.lance({ album, pw, appel: call, attente: 30000, pause: 5000, relit: 180000 })).catch(e => console.warn("cubes seuls", e)); setInterval(() => { if(!document.hidden) caLire(); }, 60000); biLire().then(() => { if(location.hash === "#binomes") $("bncard").scrollIntoView(); }); setInterval(() => { if(!document.hidden && (!BI || BI.num)) biLire(); }, 8000); setInterval(() => { if(!document.hidden){ lire(); chLire(); imLire(); } }, 10000); setInterval(() => { if(!document.hidden) rvLire(); }, 5000);
     }catch(e){ $("ti").textContent = "Accès impossible (" + e.message + ")."; }
   })();
 })();

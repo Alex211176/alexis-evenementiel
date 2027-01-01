@@ -3,13 +3,13 @@
      virtuel  la personne détourée, installée dans une boîte dessinée (espace/cube.js pour le dessin, cube-virtuel.js pour la mise en place)
    Le format de l'image suit le nombre réel de photos, de 1 à 12.
    Habillages préparés par Alexis : petites images « cube-h-… » du dossier « _cubes » (voir cubes-reglage.js), le plus récent est celui proposé d'office. */
-import { CLE } from "./cubes-reglage.js?v=7";
+import { CLE } from "./cubes-reglage.js?v=8";
 import { ouvertureCube } from "./cubes-equerres.js?v=6";
 const cnv = (w, h) => Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) }), larg = x => x.naturalWidth || x.width, haut = x => x.naturalHeight || x.height;
 export const MAX = 12;
 /* dessin chargé seulement quand il sert ; l'ordre compte */
 const script = (src, n) => window[n] ? 1 : new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error("réseau")); }; document.head.append(s); });
-let ch = null; export const charge = () => ch || (ch = (async () => { await script("/album/cube-virtuel.js?v=5", "CUBEV"); await script("/espace/generer.js?v=6", "GENTPL"); await script("/espace/cube-motifs.js?v=1", "CUBEMOTIFS"); await script("/espace/cube.js?v=5", "CUBEVIRT"); CUBEVIRT.polices(); })().catch(e => { ch = null; throw e; }));
+let ch = null; export const charge = () => ch || (ch = (async () => { await script("/album/cube-virtuel.js?v=5", "CUBEV"); await script("/espace/generer.js?v=6", "GENTPL"); await script("/espace/cube-motifs.js?v=1", "CUBEMOTIFS"); await script("/espace/cube.js?v=6", "CUBEVIRT"); CUBEVIRT.polices(); })().catch(e => { ch = null; throw e; }));
 /* la feuille des écritures peut arriver après : on redemande tant qu'aucune police n'est connue, 2,5 s au plus (hors ligne : écriture de secours) */
 const police = async o => { const P = CUBEVIRT.POLICES[o.police], fin = Date.now() + 2500, lit = f => document.fonts.load(f, "Abc").catch(() => []); for(;;){ const r = await Promise.race([Promise.all([lit(`${P.w} 40px '${P.f}'`), lit("500 40px Montserrat")]), new Promise(ok => setTimeout(ok, 2500, null))]); if(!r || r.every(x => x.length) || Date.now() > fin) return; await new Promise(ok => setTimeout(ok, 120)); } };
 
