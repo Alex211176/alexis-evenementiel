@@ -53,13 +53,13 @@ window.GENTPL = (() => {
       bords: { g: [46, 24], d: [1154, 24], h: [42, 24] } } };
   const PROMO = "Offert par Alexis Événementiel - 06-18-85-58-92", BORDS = { g: "Gauche", d: "Droite", h: "Haut", b: "Bas" };
   const POLICES = { chic: { l: "Élégante", f: "Playfair Display", w: 600 }, manus: { l: "Manuscrite", f: "Great Vibes", w: 400, k: 1.25, bas: .3 }, moderne: { l: "Moderne", f: "Montserrat", w: 600, k: .85 },
-    retro: { l: "Rétro", f: "Lobster", w: 400, k: 1.05 }, ludique: { l: "Ludique", f: "Fredoka", w: 600 } };
+    retro: { l: "Rétro", f: "Lobster", w: 400, k: 1.05 }, ludique: { l: "Ludique", f: "Fredoka", w: 600 }, danse: { l: "Dansante", f: "Dancing Script", w: 600, k: 1.15 } };
   const POLICE2 = "Montserrat";
   const possible = code => !code || !!FORMATS[code];   // sans code : le thème entier, tous les formats sont proposés
 
   const lireImage = async url => { const im = new Image(); im.crossOrigin = "anonymous"; im.src = url; await im.decode(); return im; };
   const polices = () => { if(!document.getElementById("gtpol")) document.head.appendChild(Object.assign(document.createElement("link"), { id: "gtpol", rel: "stylesheet",
-      href: "https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Great+Vibes&family=Lobster&family=Montserrat:wght@500;600&family=Playfair+Display:wght@600&display=swap" })); };
+      href: "https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&family=Fredoka:wght@600&family=Great+Vibes&family=Lobster&family=Montserrat:wght@500;600&family=Playfair+Display:wght@600&display=swap" })); };
 
   /* ---- effacer l'ancien texte ---- */
   const ecart = (d, i, r, g, b) => Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - b);
@@ -131,10 +131,37 @@ window.GENTPL = (() => {
 
   const moy = (g, x, y, w, h) => { const d = g.getImageData(Math.round(x), Math.round(y), Math.round(w), Math.round(h)).data, s = [0, 0, 0]; for(let i = 0; i < d.length; i += 4) for(let k = 0; k < 3; k++) s[k] += d[i + k]; return s.map(v => v * 4 / d.length); };
   const lum = c => c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);
+  /* ---- ❄️ « Nuit de Noël » : notre propre modèle, dessiné (album/nuit-noel.js), assorti au cube. Mêmes formats que les modèles de la bibliothèque.
+     z : là où se voit le paysage [x, y, l, h], pour l'image redressée ; place, slots : à la place de ceux du format quand il n'y a pas de médaillon ---- */
+  const NUIT = "ae-nuit-de-noel", NUITS = {
+    "4x6-portrait-1photo": { z: [0, 1075, 1200, 725], place: { x: 600, y: 1290, w: 690, h: 300, px: 160 }, ruban: [300, 850, 1560, 24, 32], grand: 480 },
+    "4x6-portrait-1photo-bottom": { z: [0, 1447, 1200, 353], place: { x: 600, y: 1572, w: 660, h: 190, px: 120 }, ruban: [330, 870, 1716, 12, 20], grand: 400 },
+    "4x6-landscape-1photo": { z: [0, 955, 1800, 245], place: { x: 900, y: 1052, w: 800, h: 142, px: 100, ligne: .25 }, ruban: [520, 1280, 1157, 9, 15], grand: 470 },
+    "4x6-landscape-3photo": { z: [870, 600, 930, 600], place: { x: 1295, y: 790, w: 620, h: 250, px: 130 }, ruban: [1120, 1470, 985, 14, 20] },
+    "4x6-landscape-3photo-vertical": { z: [0, 845, 1800, 355], place: { x: 900, y: 985, w: 1000, h: 210, px: 140 }, ruban: [480, 1320, 1130, 14, 22], grand: 330 },
+    "2x6-strip-2photo-square": { z: [0, 1141, 600, 659], place: { x: 300, y: 1330, w: 480, h: 260, px: 110 }, ruban: [170, 430, 1520, 12, 15] },
+    "2x6-strip-3photo": { z: [0, 1149, 600, 651], place: { x: 300, y: 1330, w: 480, h: 260, px: 110 }, ruban: [170, 430, 1520, 12, 15] },
+    "2x6-strip-4photo": { z: [0, 1505, 600, 295], place: { x: 300, y: 1600, w: 440, h: 130, px: 76 } },
+    "4x6-portrait-3photo": { z: [0, 1560, 1200, 240] },
+    "square-1photo": { z: [0, 1000, 1200, 200], slots: [[120, 46, 960, 960]], place: { x: 600, y: 1096, w: 640, h: 140, px: 96, ligne: .25 } } };
+  function nuit(code){
+    const F0 = FORMATS[code], X = NUITS[code], F = { ...F0, ...(X.slots ? { slots: X.slots } : {}), ...(X.place ? { place: X.place, flou: [X.place.x, X.place.y, X.place.w * .6, X.place.h * .6] } : {}) }, W = F.tourne ? F.H : F.W, H = F.tourne ? F.W : F.H, c = document.createElement("canvas"); delete F.rond; c.width = W; c.height = H;
+    const g = c.getContext("2d"), N = NUITNOEL, r = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(5801), [zx, zy, zw, zh] = X.z, m = Math.min(W, H), cs = casesDe(F).map(([x, y, w, h]) => [x * W, y * H, w * W, h * H]), P = F.tourne ? null : F.place, txt = P ? [P.x - P.w / 2, P.y - P.h / 2, P.w, P.h] : [985, 400, 215, 960], sol = H - Math.min(zh * .17, 120);
+    N.ciel(g, W, H, r, H); N.lueur(g, zx + zw / 2, sol, zw * .5, "#7fb4f5", .25);
+    /* forêt au loin, puis neige ; les grands sapins restent de part et d'autre du texte */
+    const loin = Math.min(zh * .3, 190), cote = P ? Math.max(70, P.x - P.w / 2 - zx) : zw * .4; for(let i = 0; i < 20; i++){ const x = zx + zw * (i + r() * .6) / 19.5, milieu = P && Math.abs(x - P.x) < P.w * .52; g.globalAlpha = .75; N.sapin(g, x, sol + zh * .04, loin * (milieu ? .4 : .8) * (.7 + r() * .5), r, { f: "#1b4680", s: "#123566", neige: .15 }); } g.globalAlpha = 1;
+    N.neige(g, W, H, sol, r); const grand = X.grand || Math.min(zh * .8, cote * 2.5, m * .5), b = H - (H - sol) * .3; N.sapin(g, zx + grand * .2, b, grand, r); N.sapin(g, zx + grand * .5, b + (H - b) * .3, grand * .55, r); N.sapin(g, zx + zw - grand * .1, b - (H - sol) * .3, grand * .7, r); N.illumine(g, zx + zw - grand * .36, b, grand * .92, r);
+    if(X.ruban){ const [x0, x1, y, a, e] = X.ruban, x = (x0 + x1) / 2; N.ruban(g, x0, x1, y, a, e); g.save(); g.translate(x, y); N.lueur(g, 0, 0, e * 3.4, "#0a2358", .9); N.flocon(g, e * 2.3, 0, "#f4f8fd"); g.restore(); }
+    N.semis(g, W, H, 60, m * .012, m * .04, r, [...cs, txt, ...(X.ruban ? [[X.ruban[0], X.ruban[2] - X.ruban[4] * 3, X.ruban[1] - X.ruban[0], X.ruban[4] * 6]] : []), [zx + zw - grand * .8, sol - grand, grand * .8, grand + H]], sol - zh * .1); N.chute(g, 0, 0, W, H, 260, Math.max(W, H), r);
+    /* filet d'argent autour des photos */
+    const e = Math.max(4, m * .006); cs.forEach(([x, y, w, h]) => { g.save(); g.shadowColor = "rgba(0,0,20,.55)"; g.shadowBlur = e * 3; const d = g.createLinearGradient(x, y, x + w, y + h); ["#ffffff", "#9fb0c6", "#f2f6fb", "#8fa2bb", "#ffffff"].forEach((k, i) => d.addColorStop(i / 4, k)); g.fillStyle = d; g.fillRect(x - e, y - e, w + 2 * e, h + 2 * e); g.restore(); const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, "#c9d6e6"); q.addColorStop(1, "#8ea3bf"); g.fillStyle = q; g.fillRect(x, y, w, h); });
+    return { F, im: c }; }
+
   /* prépare un modèle : image d'origine, version sans texte, couleurs du texte, médaillon */
   async function preparer(slug, code){
-    const F = FORMATS[code], im = await lireImage(CDN + "/" + encodeURIComponent(slug) + "/photo-layout-" + code + "_preview.jpg");
+    if(slug === NUIT && !window.NUITNOEL) await import("/album/nuit-noel.js?v=1"); const N = slug === NUIT && nuit(code), F = N ? N.F : FORMATS[code], im = N ? N.im : await lireImage(CDN + "/" + encodeURIComponent(slug) + "/photo-layout-" + code + "_preview.jpg");
     const c = document.createElement("canvas"); c.width = F.W; c.height = F.H; const g = c.getContext("2d", { willReadFrequently: true }); if(F.tourne){ g.translate(F.W, 0); g.rotate(Math.PI / 2); g.drawImage(im, 0, 0, F.H, F.W); g.setTransform(1, 0, 0, 1, 0, 0); } else g.drawImage(im, 0, 0, F.W, F.H);
+    if(N) return { F, code, slug, net: c, coul: [[255, 255, 255], [226, 236, 248]], rond: null, vus: [] };
     const T = F.zones.map((z, i) => couleurTexte(g, i ? [Math.round(z[0] + z[2] * .2), z[1], Math.round(z[2] * .6), z[3]] : z, F.temoin)), rond = F.rond ? medaillon(g, F) : null;
     if(T[1].sur < .008) T[1] = T[0];
     F.zones.forEach((z, i) => effacer(g, z, T[i].c));
@@ -214,7 +241,7 @@ window.GENTPL = (() => {
      opt (reprise d'un autre événement) : regl = réglages de départ, rang = « 2 sur 3 », suite(réglages) appelé après l'enregistrement, suite(null) si on ferme */
   function ouvrir(E, j, t, fini, opt){
     opt = opt || {}; const G0 = opt.regl || {};
-    polices(); const o = { texte: G0.texte || texteDepart(j), police: POLICES[G0.police] ? G0.police : policeDepart(j), coul: G0.coul || "", fort: !!G0.fort, zt: +G0.zt || 1, zs: +G0.zs || 1 }; let code = FORMATS[t.f] ? t.f : "4x6-portrait-1photo", P = null, tour = 0;
+    polices(); const o = { texte: G0.texte || texteDepart(j), police: POLICES[G0.police] ? G0.police : t.slug === NUIT ? "danse" : policeDepart(j), coul: G0.coul || "", fort: !!G0.fort, zt: +G0.zt || 1, zs: +G0.zs || 1 }; let code = FORMATS[t.f] ? t.f : "4x6-portrait-1photo", P = null, tour = 0;
     const m = Object.assign({ on: false, t: PROMO, bord: "g", z: 1 }, promoLu(), G0.promo || {}), avecPromo = () => Object.assign({}, o, m.on ? { promo: m.t, bord: m.bord, zp: m.z } : {});
     const taille = (id, l, v) => `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><label for="${id}" style="flex:0 0 104px;font-size:14px">${l}</label><input type="range" id="${id}" min="50" max="250" step="5" value="${v * 100}" style="flex:1;min-width:0;height:44px;padding:0"><output for="${id}" style="flex:0 0 52px;text-align:right;font-size:14px">${Math.round(v * 100)} %</output></div>`;
     const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);overflow:auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Générer le fond");
@@ -233,7 +260,8 @@ window.GENTPL = (() => {
             <small style="display:block;color:var(--soft)">Gardé pour les prochaines soirées, sur cet appareil.</small></div></div>
         <button class="btn pri" data-ok="1" style="width:100%;margin-top:14px" disabled>✓ Enregistrer dans les fonds de la soirée</button><small data-st="1" style="display:block;margin-top:8px;color:var(--soft)" aria-live="polite"></small></div></div>`;
     const q = s => ov.querySelector(s), ok = q("[data-ok]"), st = q("[data-st]"), ap = q("[data-ap]"), hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
-    const prete = () => Promise.all([document.fonts.load(POLICES[o.police].w + " 40px '" + POLICES[o.police].f + "'", o.texte || "A"), document.fonts.load("500 40px '" + POLICE2 + "'", o.texte || "A"), document.fonts.load("600 40px '" + POLICE2 + "'", m.t || "A")]).catch(() => {});
+    /* la feuille des polices peut arriver après le premier aperçu : on attend (2,5 s au plus) que l'écriture soit vraiment là */
+    const prete = async () => { const fin = Date.now() + 2500; for(;;){ const r = await ecritures(); if(!r || r.every(x => x.length) || Date.now() > fin) return; await new Promise(x => setTimeout(x, 120)); } }, ecritures = () => Promise.all([document.fonts.load(POLICES[o.police].w + " 40px '" + POLICES[o.police].f + "'", o.texte || "A"), document.fonts.load("500 40px '" + POLICE2 + "'", o.texte || "A"), document.fonts.load("600 40px '" + POLICE2 + "'", m.t || "A")]).catch(() => {});
     const montrer = async () => { const n = ++tour; await prete(); if(n !== tour || !P) return; const c = dessiner(P, avecPromo()); c.style.cssText = "max-width:100%;max-height:42vh;border-radius:8px;vertical-align:top"; ap.replaceChildren(c); q("#gtc").value = o.coul || hex(P.coul[0]); };
     /* bords sans place dans ce format : cachés ; si c'était le choix, le message passe à gauche */
     const bordsVus = () => ov.querySelectorAll('[name="gtb"]').forEach(r => { r.closest(".chip").style.display = P.F.bords[r.value] ? "" : "none"; r.checked = r.value === bordDe(P.F, m.bord); r.closest(".chip").classList.toggle("on", r.checked); });
@@ -251,5 +279,6 @@ window.GENTPL = (() => {
         if(!x.ok) throw new Error(x.error); fini(x.tpl || []); if(opt.suite){ fermer(); opt.suite(regl()); return; } st.textContent = "✓ Fond « " + F.l + " » ajouté. Tu peux faire un autre format, ou fermer."; E.toast("✓ Fond ajouté"); }
       catch(err){ st.textContent = "Non enregistré (" + (err.message || err) + "). Réessaie."; } if(P) ok.disabled = false; };
     document.body.appendChild(ov); document.body.style.overflow = "hidden"; ap.style.top = ov.firstElementChild.offsetHeight + "px"; charger(); }
-  return { ouvrir, possible, preparer, dessiner, casesDe, polices, texteDepart, couper, FORMATS, POLICES };
+  const NUITNOEL_TPL = { slug: NUIT, name: "Nuit de Noël", f: "4x6-portrait-1photo" };   // notre modèle, à ouvrir avec ouvrir(E, j, NUITNOEL_TPL, fini)
+  return { NUITNOEL_TPL, ouvrir, possible, preparer, dessiner, casesDe, polices, texteDepart, couper, FORMATS, POLICES };
 })();

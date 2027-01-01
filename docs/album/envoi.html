@@ -1496,7 +1496,7 @@ const PBCUBE = { M: null, H: [], mod: null, cle: "", le: 0,
 /* résultat d'une ou plusieurs photos de cube (vrai cube ou planche) : un carré pour une seule photo, sinon un montage au format du nombre de photos. Il suit le chemin habituel (album, partage, tirage) ; les prises entières sont gardées à part (le mur découpe les siennes).
    PB.serie : photos déjà dans le montage ; PB.shots : celle que l'on vient de prendre ; PB.sus : montage en attente pendant que l'on ajoute quelqu'un (envoyé si personne ne vient).
    Chaque photo : _le = heure de sa prise une fois envoyée (son nom de fichier), _p = { src, q, nat } pour cube-menu.js */
-const PBCM = { M: null, fonds: () => ({ image: P.get("verrou") !== "1" }) /* appareil verrouillé : la photothèque d'Alexis ne s'ouvre pas aux invités */, ici: new Map(), H: [], async charge(){ return this.M || (this.M = await import("./cube-menu.js?v=12")); },
+const PBCM = { M: null, fonds: () => ({ image: P.get("verrou") !== "1" }) /* appareil verrouillé : la photothèque d'Alexis ne s'ouvre pas aux invités */, ici: new Map(), H: [], async charge(){ return this.M || (this.M = await import("./cube-menu.js?v=13")); },
   /* prises de cet appareil, gardées en mémoire : proposées même sans réseau */
   retient(H){ try{ const K = "cubp:" + album, L = JSON.parse(store.get(K) || "[]"); store.set(K, JSON.stringify([...new Set([...L, ...H])].slice(-300))); }catch(e){} },
   garde(s){ this.retient([s._le]); const c = document.createElement("canvas"), k = Math.min(1, 1600 / Math.max(s.width, s.height)); c.width = s.width * k; c.height = s.height * k; c.getContext("2d").drawImage(s, 0, 0, c.width, c.height); const h = s._le; c.toBlob(b => { if(!b) return; this.ici.set(h, URL.createObjectURL(b)); if(this.ici.size > 40){ const [v, u] = this.ici.entries().next().value; URL.revokeObjectURL(u); this.ici.delete(v); } }, "image/jpeg", .88); },
@@ -1539,7 +1539,8 @@ function pbDecors(){ const D = pbDecL(), h = PB.habit, past = x => x.o ? x.o.c[0
 function pbPose2(h, D, fd){ const n = fd ? PBCM.M.avecFond(h || { id: D.d.id, l: D.d.l, o: D.d.o }, fd) : h; PB.habit = n; PB.habitLe = Date.now(); const ouvert = document.querySelector("#pbm>.cmp [data-f]"); if(ouvert && $("pbHbV")) ouvert.click(); pbHabitVu(); return true; }
 function pbFond(id){ const D = pbDecL(), h = PB.habit; if(!D || PB.busy || !PBCM.M.fondOk(id)) return false; if(id) return pbPose2(h, D, id); if(!h) return D.d.fd ? pbPose2({ id: D.d.id, l: D.d.l, o: D.d.o }, D, "") : true; const x = D.L.find(y => y.id === h.id), n = PBCM.M.avecFond(h, "", h.o ? x && x.o || { fond: "#eceef0" } : null); return pbPose2(x === D.d && !D.d.fd && n.titre == null && n.sous == null && !n.f ? null : n, D, ""); }
 function pbDecor(id){ const D = pbDecL(); if(!D || PB.busy) return false; if(id === "perso") return !!PB.habit; const x = id && D.L.find(y => y.id === id), o = id && !x ? CUBEVIRT.relit(id) : null; if(id && !x && !o) return false;
-  return pbPose2(x && x !== D.d ? { id: x.id, l: x.l, o: x.o } : o ? { id: "perso", o, titre: o.titre !== PBCM.titre() ? o.titre : undefined, sous: o.sous } : null, D, (PB.habit || D.d).fd); }
+  const pr = fd => D.L.some(y => /^m\d+$/.test(y.id) && y.fd && y.fd === fd) ? "" : fd;   /* fond propre à un style : il ne suit pas le suivant */
+  return pbPose2(x && x !== D.d ? { id: x.id, l: x.l, o: x.o } : o ? { id: "perso", o, titre: o.titre !== PBCM.titre() ? o.titre : undefined, sous: o.sous } : null, D, x && x !== D.d && /^m\d+$/.test(x.id) && x.fd || pr((PB.habit || D.d).fd)); }
 async function pbDecorMenu(t){ if(PB.busy || PB.rec) return; const tour = PB.tour, b = $("pbHb"); b.disabled = true; let CM; try{ CM = await PBCM.charge(); await CM.charge(); }catch(e){ if(b.isConnected){ b.disabled = false; $("pbM").textContent = "Pas de réseau : réessayez dans un instant."; } return; } if(PB.tour !== tour || !b.isConnected || PB.busy) return; b.disabled = false;
   const titre = PBCM.titre(), D = CM.depart({ h: PBCUBE.H, dep: PBCUBE.dep }, titre), S = PB.serie, v = document.createElement("div"); let E = PB.habit || D.d, k = 0, fin = 0; v.className = "vu"; v.id = "pbHbV"; v.innerHTML = `<canvas></canvas><p role="status">${S.length ? "Votre montage" : "Exemple, avant la photo"}</p>`; $("pbS").append(v); let vif = null, menu = null;
   /* avant la photo : la personne devant l'appareil est montrée dans chaque style (image prise à l'ouverture, puis en touchant l'aperçu ; elle n'est ni gardée ni envoyée). Personne, ou détourage pas encore téléchargé : des silhouettes */
@@ -1617,7 +1618,7 @@ function pbFin0(t, fond, ia, fi, fo){
   if(!PB.bin && t.cub){ const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbCb"; b.textContent = "📦 Cube"; $("pbRe").after(b); b.onclick = () => { PB.attente = null; PB.serie = []; PB.shots = PB.shots.slice(0, 1); pbCube(PBCUBE.T, null, "virtuel"); }; }
   if(!PB.bin) PBPLUS.bouton({ boite: $("pbB").parentNode, imgs: nues, id: fi, compose: L => TPL.composer(t, fond, L), pause: () => clearTimeout(PB.idle), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, x, fo); } });
   if(!PB.bin && window.PBFOND && !nues.some(x => x._cv)){ PBPLUS.css(); const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbFo"; b.textContent = "🏞 Fond"; $("pbRe").after(b);
-    b.onclick = async () => { if(b.disabled) return; b.disabled = true; clearTimeout(PB.idle); let F; try{ F = await import("./fond.js?v=4"); }catch(e){ if(b.isConnected){ $("pbM").textContent = "Pas de réseau : fond indisponible."; b.disabled = false; PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 4000); } return; } if(!b.isConnected) return;
+    b.onclick = async () => { if(b.disabled) return; b.disabled = true; clearTimeout(PB.idle); let F; try{ F = await import("./fond.js?v=5"); }catch(e){ if(b.isConnected){ $("pbM").textContent = "Pas de réseau : fond indisponible."; b.disabled = false; PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 4000); } return; } if(!b.isConnected) return;
       F.ouvrir({ boite: $("pbB").parentNode, imgs: vraies, etat: fo, compose: L => TPL.composer(t, fond, PBPLUS.applique(L, fi)), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, fi, x); } }); }; }
   $("pbSv").onclick = () => { clearTimeout(PB.idle); const le = PB.der.le, bin = PB.bin; pbValide();   // partager = photo acceptée : elle part dans l'album
     PBQR.ouvrir({ c, le, tk: (PB.hist[0] || {}).tk }, pbPart(bin, garde => pbApres(t, garde))); };
@@ -1966,7 +1967,7 @@ else if(P.get("reste")) restes(); else if(P.get("ecran")) ecran(); else form();
 }
 </script>
 <script src="template.js?v=4"></script>
-<script src="cube-virtuel.js?v=5"></script>
+<script src="cube-virtuel.js?v=6"></script>
 <script src="/ia/vignettes.js?v=2"></script>
 <script src="photobooth-ia.js?v=4"></script>
 </body>
