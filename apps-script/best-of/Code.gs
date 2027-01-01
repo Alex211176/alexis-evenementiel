@@ -1339,9 +1339,10 @@ function rvImages_(files, w, secours) {
   if (secours) files.forEach(f => { if (!out[f.id]) try { const b = DriveApp.getFileById(f.id).getBlob(); out[f.id] = { t: b.getContentType(), b: Utilities.base64Encode(b.getBytes()) }; } catch (e) { console.warn('révélation', f.id, e); } });
   return out;
 }
-/* miniatures floutées manquantes : Drive met parfois quelques secondes à préparer la sienne, on complète à la lecture suivante */
+/* miniatures floutées manquantes : Drive met parfois quelques secondes à préparer la sienne, on complète à la lecture suivante.
+   Sans « rv », la photo vient d'arriver et rvPut_ n'a pas encore écrit sa description : on la laisse, sinon le prénom et l'heure seraient écrasés (vu le 31/12/2026). */
 function rvMinis_(files) {
-  const L = files.filter(f => !f.d.m && f.thumbnailLink).slice(0, 15); if (!L.length) return;
+  const L = files.filter(f => f.d.rv && !f.d.m && f.thumbnailLink).slice(0, 15); if (!L.length) return;
   const im = rvImages_(L, 24, false), faits = L.filter(f => im[f.id] && im[f.id].b.length < 6000); if (!faits.length) return;
   faits.forEach(f => { f.d.m = 'data:' + im[f.id].t + ';base64,' + im[f.id].b; });
   UrlFetchApp.fetchAll(faits.map(f => ({ url: RV_API + '/' + f.id, method: 'patch', contentType: 'application/json', headers: rvH_(), muteHttpExceptions: true, payload: JSON.stringify({ description: JSON.stringify(f.d) }) })));
