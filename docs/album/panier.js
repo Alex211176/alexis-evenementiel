@@ -313,6 +313,8 @@ async function courrier(){
   const P = prixOn() ? T.d.prix : null, o = P && P.port && P.port.on ? P.port : null;
   return { on: T.d.conf.on, stop: !!T.d.conf.stop, codes: T.d.promos.filter(p => !p.act).map(p => ({ c: p.c, n: p.n })), reste: restants(), tarif: P ? tarif(P) : "", poste: !!o, main: !!(o && o.main) };
 }
-const TIR = window.TIR = { ICO, courrier, sync, bouton, ok: p => ouvert() && imprimable(p), nb, touche, lbUpd: null };
+/* ☑︎ sélection de la galerie : un tirage de chaque photo qui n'est pas déjà au panier, dans la limite d'une commande */
+function lot(L){ const N = L.filter(x => imprimable(x.p) && !nb(x.p, x.bw)), P = N.slice(0, Math.max(0, T.d.max - nbL(T.d.panier.l))); if(P.length) pose(P.map(x => ({ ...x, n: 1 }))); return { n: P.length, trop: N.length - P.length, max: T.d.max }; }
+const TIR = window.TIR = { ICO, lot, courrier, sync, bouton, ok: p => ouvert() && imprimable(p), nb, touche, lbUpd: null };
 sync();
 })();

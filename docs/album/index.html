@@ -128,9 +128,9 @@ main{max-width:1400px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 6
 .cover .moiAlex{justify-content:center;margin-top:22px}.cover .moiAlex a{color:#fff;background:rgba(0,0,0,.38);border-color:rgba(255,255,255,.45)}footer b{font-weight:500;color:var(--ink);font-size:15px}footer .moiAlex{justify-content:center;margin:12px 0 16px}
 footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px;border-top:1px solid var(--line)}
 .cell{position:relative}
-/* 📋 coller les réglages : sélection des photos */
-.cell.pick .ph{outline:4px solid #f2c14e;outline-offset:-4px}
-.cell.pick::after{content:"✓";position:absolute;left:8px;top:8px;width:28px;height:28px;border-radius:50%;background:#f2c14e;color:#111;display:grid;place-items:center;font:700 16px/1 system-ui;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+/* ☑︎ sélection de plusieurs photos (actions groupées, collage de réglages) */
+.cell.pick .ph,.cell.pick .vt{outline:4px solid #f2c14e;outline-offset:-4px}
+.cell.pick::after{content:"✓";z-index:3;position:absolute;left:8px;top:8px;width:28px;height:28px;border-radius:50%;background:#f2c14e;color:#111;display:grid;place-items:center;font:700 16px/1 system-ui;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .cell.nopick{opacity:.35}
 .cell.pick,.cell.sel{touch-action:pan-y;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 .cell.nopick .ph{cursor:not-allowed}
@@ -140,6 +140,18 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 #clipb button:disabled{opacity:.4}
 #clipb.up{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px)}
 @media (max-width:760px){#clipb{left:10px;right:10px;transform:none;max-width:none;justify-content:center;gap:6px;padding:8px 10px}#clipb button{padding:9px 12px;font-size:14px;white-space:nowrap}}
+/* pendant la sélection : les pastilles posées sur les photos montrent leur état mais ne se touchent plus, la barre prend tout le bas */
+.selm #grid .cell>button:not(.ph):not(.vt){pointer-events:none;opacity:.6}.selm .ecrb{left:42px!important}.selm #vue,.selm #tirf,.selm .vid .va{display:none!important}
+.selm.lotm main{padding-bottom:190px}.selm .ph,.selm .vt{cursor:pointer}
+#clipb.lot{display:grid;gap:8px;padding:10px;width:max-content;bottom:max(10px,env(safe-area-inset-bottom))}
+#clipb.lot>div{display:flex;gap:6px;justify-content:center}#clipb.lot .t{align-items:center}#clipb.lot .t span{flex:1;padding-left:6px;font-size:15px}
+#clipb.lot .a button{display:grid;justify-items:center;align-content:center;gap:4px;min-width:82px;min-height:56px;padding:6px 8px;border-radius:14px;font-size:12.5px;line-height:1.1}#clipb.lot .a i{font:normal 20px/1 system-ui}
+#clipb.lot .a button.sup{background:#b33}
+@media (max-width:760px){#clipb.lot{width:auto;justify-content:stretch}#clipb.lot .a{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}#clipb.lot .a button{min-width:0;padding:6px 2px;white-space:normal}}
+@media (max-height:480px){#clipb.lot .a{display:flex;overflow-x:auto;justify-content:flex-start}#clipb.lot .a button{flex:1 0 auto;min-width:78px;min-height:48px}.selm.lotm main{padding-bottom:130px}}
+#lotj{position:fixed;left:50%;transform:translateX(-50%);top:max(64px,calc(56px + env(safe-area-inset-top)));z-index:200002;background:#1d1d1f;color:#fff;border-radius:99px;padding:10px 18px;font:500 15px/1.3 Jost,system-ui;box-shadow:0 6px 24px rgba(0,0,0,.4);max-width:calc(100vw - 24px);text-align:center}
+.lotd .nb{display:flex;align-items:center;justify-content:center;gap:16px;font-size:22px}.lotd .nb button{width:48px;height:48px;border-radius:50%;justify-content:center;padding:0;font-size:22px}
+.lotd .cx{display:flex;gap:8px;justify-content:center}.lotd .cx button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .hrt{position:absolute;top:6px;right:6px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.38);color:#fff;display:grid;place-items:center;cursor:pointer;opacity:.8;transition:opacity .2s,transform .15s;padding:0}
 .cell:hover .hrt,.hrt.on,.hrt:focus-visible{opacity:1}
 .hrt.wait{animation:hp .8s ease-in-out infinite}@keyframes hp{50%{transform:scale(.85)}}
@@ -164,7 +176,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
 .autobw img{filter:grayscale(1) contrast(1.08)}
 .bestnote{max-width:760px;margin:0 auto 18px;color:var(--soft);font-size:14px;text-align:center;line-height:1.55}
 .bom{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:safe center;padding:16px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
-.bom[hidden],.bom [hidden],#bo[hidden],#invB[hidden]{display:none!important}
+.bom[hidden],.bom [hidden],#bo[hidden],#invB[hidden],#selB[hidden]{display:none!important}
 .bom form{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(420px,100%);display:grid;gap:12px}
 .bom h3{font:400 30px/1.1 Cormorant,Georgia,serif;margin:0}
 .bom details.sec{border:1px solid var(--line);border-radius:10px;padding:0 12px}
@@ -234,6 +246,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
   <span class="count" id="count"></span>
   <div class="dens" role="group" aria-label="Photos par ligne"><span>Photos par ligne</span><button class="btn" id="dMinus" aria-label="Moins de photos par ligne">−</button><b id="dVal"></b><button class="btn" id="dPlus" aria-label="Plus de photos par ligne">+</button></div>
   <a class="btn" id="moiB" href="#" title="Un selfie suffit : retrouvez les photos où vous apparaissez">🙂 Où j'apparais</a>
+  <button class="btn" type="button" id="selB" hidden>☑︎ Sélectionner</button>
   <a class="btn" id="invB" hidden>➕ Ajouter mes photos</a>
   <button class="btn" id="bo" hidden>🔑 Espace organisateurs</button>
   <span class="svs" id="svs" hidden role="status" aria-live="polite"></span>
@@ -643,6 +656,7 @@ function render(){
   main.style.minHeight = avant !== null ? main.offsetHeight + "px" : "";   /* la page garde sa hauteur pendant qu'on la redessine : le navigateur ne remonte pas */
   RV.attente = null;
   try{ dessine(); }catch(e){ main.style.minHeight = ""; throw e; }
+  selSuite();
   const s = sets[cur]; RV.onglet = s ? (s.best ? "best" : s.id + "|" + s.name) : null; RV.ordre = [gSort, gWho, gPart, likeSort, rawFilter].join("|");
   const jeton = RV.jeton = {}, meme = avant !== null && RV.onglet === avant, lache = () => { if(RV.jeton === jeton) main.style.minHeight = ""; };
   if(!meme || !RV.attente) lache(); else RV.attente.then(lache, lache);   /* livre d'or : dessiné un peu plus tard */
@@ -668,7 +682,7 @@ function dessine(){
   const emptyBest = x => x.best && !x.photos.length && !(x.audioFavs && x.audioFavs.length);
   if(sets[cur] && emptyBest(sets[cur]) && sets.some(x => !emptyBest(x))) cur = sets.findIndex(x => !emptyBest(x));
   const s = sets[cur];
-  clipBar();
+  VUL = []; selVerif();
   $("tabs").innerHTML = "";
   const shown = sets.filter(x => !emptyBest(x));
   if(shown.length > 1 || (shown.length === 1 && shown[0] !== s)) sets.forEach((x,i) => { if(emptyBest(x)) return;
@@ -735,7 +749,7 @@ function dessine(){
     $("status").appendChild(lb);
     if(likeSort){ gl = (gl || s.photos).slice().sort((a, b) => (LK.counts[b.id] || 0) - (LK.counts[a.id] || 0)); }
   }
-  if(s.video){ renderVideos(gl ? { ...s, photos: gl } : s); return; }
+  if(s.video){ VUL = gl || s.photos; renderVideos(gl ? { ...s, photos: gl } : s); return; }
   if(s.audio){ const tk = s._rt = (s._rt || 0) + 1; RV.attente = import("./livredor.js?v=" + LOV).then(m => { if(s._rt === tk && sets[cur] === s){ g.innerHTML = ""; return m.renderAudio(s, g); } }).catch(e => { console.error(e); showMsg("Livre d'or audio indisponible", "Réessayez dans un instant."); }); return; }
   if(s.best && s.photos.length){ const n = document.createElement("p"); n.className = "bestnote"; n.textContent = !BO.role ? "Les photos préférées des personnes fêtées. « Télécharger la sélection » les donne toutes en pleine résolution." : "Votre sélection. Le bouton en bas de chaque photo la passe en noir & blanc ou en couleur ; quand une photo n'a pas de version noir & blanc, elle est créée automatiquement au téléchargement. « Télécharger la sélection » donne toutes les photos en pleine résolution, prêtes pour un album ou des tirages."; $("status").appendChild(n); }
   if(s.gedit){ const n = document.createElement("p"); n.className = "rawnote"; n.textContent = BO.role ? "Les retouches faites par les invités : chacune est une copie, l'original n'a pas changé. « ✓ Garder » remplace la photo d'origine par la retouche (l'original reste récupérable dans l'historique)." : "Vos retouches. Les photos d'origine restent inchangées dans l'album."; $("status").appendChild(n); }
@@ -751,6 +765,7 @@ function dessine(){
       bar.append(mk("Toutes " + s.photos.length, ""), mk("Gardées " + nk, "ok"), mk("Rejetées " + nr, "no"));
       if(rawFilter === "ok") list = s.photos.filter(p => keep.has(p.id)); else if(rawFilter === "no") list = s.photos.filter(p => rej[p.id]); }
     $("status").appendChild(bar); }
+  VUL = list;
   if((s.defis || s.portraits) && !s.raw){ renderDefis(s, list); return; }
   g.style.setProperty("--cols", cols);
   const tw = Math.min(1600, Math.ceil(Math.min(innerWidth, 1400) / cols * (devicePixelRatio || 1) / 100) * 100);
@@ -783,9 +798,9 @@ function dessine(){
             const k = s.photos.findIndex(x => x.id === p.id); if(k >= 0) s.photos.splice(k, 1); render();
             boSend({ action: "defiretire", fileId: p.id }).then(() => { const g = sets.find(x => x.guest); if(g && !g.photos.some(x => x.id === p.id)) g.photos.unshift(p); }).catch(e => { if(k >= 0) s.photos.splice(k, 0, p); render(); alert("Impossible (" + boErr(e) + ")"); }); };
           setTimeout(() => b.parentNode && b.parentNode.appendChild(r), 0); } } }
-    b.addEventListener("click", () => { if(SEL){ selToggle(p, cell); return; } const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
+    b.addEventListener("click", e => { if(SEL){ selToggle(p, cell, e.shiftKey); return; } const id = img.dataset.id || p.id; const k = sets[cur].photos.findIndex(x => x.id === id); openLb(k >= 0 ? k : i); });
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b); cell.__p = p;
-    if(SEL) cell.classList.add(SEL.ids.has(p.id) ? "pick" : pastable(p) ? "sel" : "nopick");
+    if(SEL) selPeint(cell);
     if(BO.role) cell.appendChild(heartBtn(p.id));
     if(BO.role === "admin" && (s.guest || s.ecran || s.cube) && s.ecr !== false && !apresEvt()) cell.appendChild(ecrBtn(CUBJ.get(p.id) || p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
@@ -833,8 +848,8 @@ function renderDefis(s, list){
         m.style.cssText = "position:absolute;left:6px;bottom:6px;width:32%;border:3px solid #fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none"; b.appendChild(m); }
       if(d.win) b.insertAdjacentHTML("beforeend", '<span style="position:absolute;top:6px;left:6px;background:#ffd60a;color:#1b1d1c;border-radius:99px;padding:2px 9px;font-size:12px">🏆 Gagnant</span>');
       if(d.invite) b.insertAdjacentHTML("beforeend", `<span style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;border-radius:99px;padding:2px 8px;font-size:11.5px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escD(d.invite)}</span>`);
-      b.addEventListener("click", () => { const k = sets[cur].photos.findIndex(x => x.id === p.id); openLb(k >= 0 ? k : 0); });
-      const cell = document.createElement("div"); cell.className = "cell"; cell.style.position = "relative"; cell.appendChild(b);
+      b.addEventListener("click", e => { if(SEL){ selToggle(p, cell, e.shiftKey); return; } const k = sets[cur].photos.findIndex(x => x.id === p.id); openLb(k >= 0 ? k : 0); });
+      const cell = document.createElement("div"); cell.className = "cell"; cell.style.position = "relative"; cell.appendChild(b); cell.__p = p; if(SEL) selPeint(cell);
       if(BO.role){ const w = document.createElement("button"); w.type = "button"; w.title = d.win ? "Retirer le titre de gagnant" : "Désigner gagnant(e)"; w.textContent = d.win ? "🏆" : "🏅";
         w.style.cssText = "position:absolute;top:6px;right:6px;z-index:2;border:0;border-radius:99px;width:34px;height:34px;background:rgba(255,255,255,.9);cursor:pointer;font-size:16px";
         w.onclick = ev => { ev.stopPropagation(); d.win = !d.win; p.description = JSON.stringify(d); render(); boSend({ action: "defiwin", fileId: p.id, win: d.win }); }; cell.appendChild(w); }
@@ -848,6 +863,7 @@ function renderDefis(s, list){
           cell.appendChild(rt); } }
       cell.appendChild(likeBtn(p.id)); grid.appendChild(cell); });
     sec.appendChild(grid); g.appendChild(sec); });
+  VUL = groupes.flatMap(gr => gr.ph);   /* ordre affiché */
   if(BO.role === "admin" && s.defis && !apresEvt()){ const b = document.createElement("button"); b.className = "chip"; b.type = "button"; b.textContent = "📺 Écran géant (projection automatique)"; b.style.cssText = "display:block;margin:0 auto 16px";
     b.onclick = async () => { const w = window.open("", "_blank"); try{ const j = await boCall({ action: "guestlink", pw: BO.pw }); if(!j.ok) throw new Error(j.error);
       w.location.href = location.origin + location.pathname.replace(/[^/]*$/, "") + "defis-ecran.html?g=" + encodeURIComponent(rootId) + "&k=" + encodeURIComponent(j.k); }catch(e){ w && w.close(); alert("Lien impossible (" + (e.message || e) + ")"); } };
@@ -888,11 +904,11 @@ function renderVideos(s){
   const g = $("grid"); g.style.setProperty("--cols", 1);
   const wrap = document.createElement("div"); wrap.className = "vids";
   s.photos.forEach(v => {
-    const c = document.createElement("article"); c.className = "vid";
+    const c = document.createElement("article"); c.className = "vid"; c.__p = v; if(SEL){ c.classList.add("cell"); selPeint(c); }
     const t = document.createElement("button"); t.className = "vt"; t.setAttribute("aria-label", (is360(v) ? "Regarder en 360° : " : "Regarder : ") + vname(v.name));
     const im = document.createElement("img"); im.alt = ""; im.loading = "lazy"; im.dataset.pid = v.id; if(v.hasThumbnail !== false) setImg(im, v.id, 900);
     const tag = document.createElement("span"); tag.textContent = is360(v) ? "▶ 360°" : "▶ Vidéo"; t.append(im, tag);
-    t.addEventListener("click", () => play(v, s.photos));
+    t.addEventListener("click", e => SEL ? selToggle(v, c, e.shiftKey) : play(v, s.photos));
     const b = document.createElement("div"); b.className = "vb";
     const nm = document.createElement("div"); nm.className = "vn"; nm.textContent = vname(v.name);
     const m = v.videoMediaMetadata || {};
@@ -1891,9 +1907,14 @@ const pop = v => { v -= (v >>> 1) & 0x55555555; v = (v & 0x33333333) + ((v >>> 2
 const ham = (a, b) => { let n = 0; for(let i = 0; i < 8; i++) n += pop(a[i] ^ b[i]); return n; };   // nombre de points différents sur 256
 async function dupPanel(){
   const d = document.createElement("div"); d.className = "bom"; d.style.zIndex = "200000";
-  d.innerHTML = `<form onsubmit="return false" style="max-width:860px;width:96vw"><h3 style="margin:0 0 6px;font-weight:400">🧹 Doublons</h3><p id="dpSt" style="font-size:14px;margin:0 0 10px">Recherche…</p><div id="dpL"></div>
-    <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn" id="dpX">Fermer</button></div></form>`;
-  document.body.appendChild(d); const st = t => d.querySelector("#dpSt").textContent = t, L = d.querySelector("#dpL");
+  d.innerHTML = `<form onsubmit="return false" style="max-width:860px;width:100%;min-width:0;grid-template-columns:minmax(0,1fr)"><h3 style="margin:0 0 6px;font-weight:400">🧹 Doublons</h3><p id="dpSt" style="font-size:14px;margin:0 0 10px">Recherche…</p><div id="dpL"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:10px;position:sticky;bottom:-24px;padding:10px 0;background:var(--bg)"><button type="button" class="btn" id="dpT" hidden>☑︎ Cocher les copies identiques</button><button type="button" class="btn" id="dpS" hidden style="background:#b33;color:#fff;border-color:#b33"></button><button type="button" class="btn" id="dpX">Fermer</button></div></form>`;
+  document.body.appendChild(d); const COP = [], coches = () => COP.filter(x => x.i.checked && !x.b.disabled), bilan = () => { const n = coches().length, b = d.querySelector("#dpS"); b.hidden = !n; b.textContent = "🗑 Supprimer la sélection (" + n + ")"; d.querySelector("#dpT").hidden = !COP.some(x => x.copie && !x.i.checked && !x.b.disabled); };
+  d.querySelector("#dpT").onclick = () => { COP.forEach(x => { if(x.copie && !x.b.disabled) x.i.checked = true; }); bilan(); };
+  d.querySelector("#dpS").onclick = () => { const C = coches(), vides = new Set(C.map(x => x.g).filter(g => COP.every(y => y.g !== g || y.i.checked || y.b.disabled))).size;
+    if(!confirm("Supprimer " + C.length + " élément" + (C.length > 1 ? "s" : "") + " ?\n\n" + (vides ? "⚠️ Pour " + vides + " groupe" + (vides > 1 ? "s" : "") + ", tout est coché : il ne restera aucun exemplaire.\n\n" : "") + "Ils disparaissent de l'album mais restent récupérables dans l'historique.")) return;
+    const ids = new Set(C.map(x => x.f.id)); lotSupprGo(C.map(x => { const tw = x.tw(); return { fid: x.f.id, twin: tw && (ids.has(tw) || COP.some(y => y.f.id === tw)) ? "" : tw }; })); C.forEach(x => x.fait()); bilan(); };
+  const st = t => d.querySelector("#dpSt").textContent = t, L = d.querySelector("#dpL");
   const close = () => { d.remove(); try{ localStorage.setItem("dh2_" + rootId, JSON.stringify(DH)); }catch(e){} };
   d.querySelector("#dpX").onclick = close; d.addEventListener("click", e => { if(e.target === d) close(); });
   try{
@@ -1932,10 +1953,12 @@ async function dupPanel(){
         c.innerHTML = `<a href="${big(f.id)}" target="_blank" rel="noopener"><img alt="" style="width:150px;height:150px;object-fit:cover;border-radius:8px;${i ? "" : "outline:2px solid #2f6b46"}" src="${thumb(f.id, 300)}"></a>
           <div style="margin:4px 0">${i ? "" : "⭐ à garder<br>"}${f.folder || "Album"}${who ? " · " + who : ""}<br>${f.w ? f.w + "×" + f.h + " · " : ""}${mo(f.size)}${f.dur ? " · " + hms(f.dur) : ""}${LEG.has(f.id) ? "<br>+ sa version légère (téléphone)" : ""}</div>`;
         const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = "🗑 Supprimer"; b.style.cssText = "min-height:32px;padding:0 10px;font-size:12px";
-        b.onclick = () => { const tw = LEG.get(f.id) || CP.get(f.id) || ""; if(PH.has(f.id)) delNow(f.id, tw); else boSend({ action: "delete", fileId: f.id, twinId: LEG.get(f.id) || "" }).catch(e => alert("Suppression impossible (" + boErr(e) + ")."));
-          c.style.opacity = .35; b.disabled = true; b.textContent = "Supprimée"; };
+        const fait = () => { c.style.opacity = .35; b.disabled = true; b.textContent = "Supprimée"; i2.checked = false; i2.disabled = true; };
+        const lab = document.createElement("label"), i2 = document.createElement("input"); i2.type = "checkbox"; i2.style.cssText = "width:22px;height:22px;flex:none"; lab.style.cssText = "display:flex;gap:8px;align-items:center;min-height:40px;cursor:pointer;font-size:14px"; lab.append(i2, "Sélectionner"); i2.onchange = bilan; c.appendChild(lab);
+        COP.push({ f, g, b, i: i2, copie: i > 0 && g.k === "=", fait, tw: () => LEG.get(f.id) || CP.get(f.id) || "" });
+        b.onclick = () => { const tw = LEG.get(f.id) || CP.get(f.id) || ""; if(PH.has(f.id)) delNow(f.id, tw); else boSend({ action: "delete", fileId: f.id, twinId: LEG.get(f.id) || "" }).catch(e => alert("Suppression impossible (" + boErr(e) + ").")); fait(); bilan(); };
         c.appendChild(b); row.lastElementChild.appendChild(c); });
-      L.appendChild(row); });
+      L.appendChild(row); }); bilan();
   }catch(e){ st("Recherche impossible (" + (e.message || e) + ")."); }
 }
 /* 🙂 Photos oubliées : Alexis ou les clients connectés choisissent dans leur galerie un selfie ou une photo d'une personne
@@ -2027,7 +2050,7 @@ function savingUI(d){
   const e = $("svs"); e.hidden = !SAVING.n; e.textContent = t;
   if(SAVING.lb){ SAVING.lb.style.display = SAVING.n ? "" : "none"; SAVING.lb.querySelector("span").textContent = SAVING.n > 1 ? SAVING.n + " en cours" : "enregistrement…"; }
 }
-addEventListener("beforeunload", e => { if(SAVING.n > 0){ e.preventDefault(); e.returnValue = ""; } });
+addEventListener("beforeunload", e => { if(SAVING.n > 0 || LOTJ.size){ e.preventDefault(); e.returnValue = ""; } });
 function showOn(id, url, w, h){
   document.querySelectorAll('img[data-pid="' + id + '"]').forEach(im => { im.src = url; if(w && h){ const b = im.closest(".ph"); if(b) b.style.aspectRatio = w + " / " + h; } });
   if(LBX && LBX.options && LBX.options.dataSource){ const ds = LBX.options.dataSource, k = ds.findIndex(x => x.fid === id);
@@ -2177,19 +2200,34 @@ function rebuildMine(){
 function renderTabsOnly(){ render(); }
 let likeSort = false;
 /* ---- 📋 Coller les réglages (copiés dans l'éditeur) sur une sélection de photos ---- */
-let SEL = null;   /* mode sélection : { set, ids } */
+let SEL = null, VUL = [];   /* mode sélection : { cle (onglet), ids, lot: actions groupées (sinon collage de réglages) } ; VUL = photos affichées, dans l'ordre */
 const clipGet = () => { try{ const c = JSON.parse(localStorage.getItem("ed_clip") || "null"); return c && c.P ? c : null; }catch(e){ return null; } };
 const pastable = p => !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !String(p.id).startsWith("tmp-") && canEdit(p);
 const pasteSet = s => !!s && !s.raw && !s.video && !s.audio && !s.chat && !s.gedit && !s.best && !s.defis && !s.portraits && s.photos.some(pastable);
-function selToggle(p, cell){
-  if(!pastable(p)) return;
-  if(SEL.ids.has(p.id)){ SEL.ids.delete(p.id); cell.classList.remove("pick"); cell.classList.add("sel"); }
-  else { SEL.ids.add(p.id); cell.classList.add("pick"); cell.classList.remove("sel"); }
-  clipBar();
+const selCle = s => !s ? "" : s.best ? "best" : s.id + "|" + s.name;   /* Best of, favoris… sont refaits en cours de route : on compare l'onglet, pas l'objet */
+const selOk = p => !!p && (SEL.lot ? !String(p.id).startsWith("tmp") : pastable(p));
+function selPeint(cell){ const on = !!SEL && SEL.ids.has(cell.__p.id), ok = !!SEL && selOk(cell.__p); cell.classList.toggle("pick", on); cell.classList.toggle("sel", ok && !on); cell.classList.toggle("nopick", !!SEL && !ok); }
+const selPeintTout = () => { document.querySelectorAll("#grid .cell").forEach(c => c.__p && selPeint(c)); clipBar(); };
+/* Maj + clic (ordinateur) : toutes les photos depuis la dernière touchée */
+function selToggle(p, cell, maj){
+  if(!selOk(p)) return;
+  const a = maj && SEL.der ? VUL.findIndex(q => q.id === SEL.der) : -1, b = a < 0 ? -1 : VUL.indexOf(p); SEL.der = p.id;
+  if(a >= 0 && b >= 0){ VUL.slice(Math.min(a, b), Math.max(a, b) + 1).filter(selOk).forEach(q => SEL.ids.add(q.id)); return selPeintTout(); }
+  SEL.ids.has(p.id) ? SEL.ids.delete(p.id) : SEL.ids.add(p.id);
+  selPeint(cell); clipBar();
 }
+function selVerif(){ if(SEL && (SEL.cle !== selCle(sets[cur]) || (!SEL.lot && !clipGet()))) SEL = null; document.body.classList.toggle("selm", !!SEL); document.body.classList.toggle("lotm", !!SEL && !!SEL.lot); }
+/* après chaque dessin : une photo qui n'est plus affichée (supprimée, autre filtre) n'est plus sélectionnée, on n'agit jamais sur ce qu'on ne voit pas */
+function selSuite(){
+  if(SEL){ const V = new Set(VUL.map(p => p.id)); SEL.ids.forEach(id => V.has(id) || SEL.ids.delete(id)); }
+  const b = $("selB"); b.hidden = !lotPossible(sets[cur]); b.textContent = SEL && SEL.lot ? "✕ Terminer" : "☑︎ Sélectionner"; b.setAttribute("aria-pressed", !!(SEL && SEL.lot)); clipBar();
+}
+function selOuvre(lot, ids){ SEL = { cle: selCle(sets[cur]), ids: new Set(ids || []), lot }; if(lot) impgLoad(); rerenderKeep(); }
+function selFerme(){ SEL = null; rerenderKeep(); }
 function clipBar(){
   let b = $("clipb"); const s = sets[cur], c = clipGet();
-  if(SEL && (SEL.set !== s || !c)) SEL = null;
+  selVerif(); if(SEL && SEL.lot) return lotBar(s);
+  if(b && b.classList.contains("lot")){ b.remove(); b = null; }
   const lotE = lotLit(); if(lotE && lotE.encours && !$("edp")) lotRepare();
   const suite = $("edp") ? [] : lotReste(), annul = BO.role === "admin" && lotGet();
   if(!pasteSet(s) || !c && !suite.length && !annul){ if(b) b.remove(); return; }
@@ -2200,14 +2238,14 @@ function clipBar(){
   if(!SEL){
     const t = document.createElement("span"); t.textContent = c ? "📋 Réglages copiés" : "📋 Dernier collage"; t.title = c ? c.ops || "" : ""; b.appendChild(t);
     if(suite.length) b.append(mk("▶︎ Reprendre le collage (" + suite.length + ")", async () => { try{ const m = await import("./editeur.js?v=" + EDV); await m.pasteDialog(lotReste(), lotLit()); }catch(e){ console.error(e); alert("Le collage n'a pas pu reprendre."); } clipBar(); }, "ok"));
-    if(c) b.append(mk("Coller sur des photos…", () => { SEL = { set: s, ids: new Set() }; rerenderKeep(); }, suite.length ? "" : "ok"));
+    if(c) b.append(mk("Coller sur des photos…", () => selOuvre(false), suite.length ? "" : "ok"));
     if(annul) b.append(mk("↩︎ Annuler le dernier collage (" + annul.items.length + ")", async e => { const u = e.currentTarget; if(!confirm("Remettre " + annul.items.length + " photo(s) comme avant le dernier collage ?\n\nLes photos retouchées de nouveau depuis ne changent pas.")) return;
         b.querySelectorAll("button").forEach(x => x.disabled = true); const R = await lotAnnule((k, n) => { u.textContent = "Annulation " + k + "/" + n + "…"; }); if(R) alert(lotBilan(R)); clipBar(); }));
     const f = mk("✕", () => { if(!c && !confirm("Oublier le dernier collage ?\n\nLes photos ne changent pas. Elles restent récupérables une par une dans l'historique.")) return; try{ localStorage.removeItem(c ? "ed_clip" : "ed_lot"); }catch(e){} clipBar(); });
     f.title = c ? "Oublier les réglages copiés" : "Oublier le dernier collage"; f.setAttribute("aria-label", f.title); b.append(f);
     return;
   }
-  const n = SEL.ids.size, all = s.photos.filter(pastable);
+  const n = SEL.ids.size, all = VUL.filter(pastable);
   const t = document.createElement("span"); t.textContent = n ? n + " photo" + (n > 1 ? "s" : "") : "Touchez ou glissez sur les photos"; b.appendChild(t);
   b.append(mk(n < all.length ? "Tout" : "Aucune", () => { SEL.ids = n < all.length ? new Set(all.map(p => p.id)) : new Set(); rerenderKeep(); }),
     mk("Annuler", () => { SEL = null; rerenderKeep(); }),
@@ -2219,14 +2257,145 @@ function clipBar(){
 }
 /* glisser le doigt sur le côté : sélectionne (ou désélectionne) toutes les photos survolées, comme dans Photos */
 (() => { let g = null, fin = 0; const sur = (x, y) => { const e = document.elementFromPoint(x, y), c = e && e.closest && e.closest(".cell"); return c && c.__p ? c : null; };
-  addEventListener("pointerdown", e => { const c = SEL && e.isPrimary && sur(e.clientX, e.clientY); g = c && pastable(c.__p) ? { x: e.clientX, y: e.clientY, c, v: !SEL.ids.has(c.__p.id), on: false } : null; }, true);
+  addEventListener("pointerdown", e => { const c = SEL && e.isPrimary && sur(e.clientX, e.clientY); g = c && selOk(c.__p) ? { x: e.clientX, y: e.clientY, c, v: !SEL.ids.has(c.__p.id), on: false } : null; }, true);
   addEventListener("pointermove", e => { if(!g || !SEL || !e.isPrimary) return; const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
     if(!g.on){ if(dx < 14 || dx < dy) return; g.on = true; if(SEL.ids.has(g.c.__p.id) !== g.v) selToggle(g.c.__p, g.c); }
-    const c = sur(e.clientX, e.clientY); if(c && pastable(c.__p) && SEL.ids.has(c.__p.id) !== g.v) selToggle(c.__p, c); }, true);
+    const c = sur(e.clientX, e.clientY); if(c && selOk(c.__p) && SEL.ids.has(c.__p.id) !== g.v) selToggle(c.__p, c); }, true);
   ["pointerup", "pointercancel"].forEach(t => addEventListener(t, () => { if(g && g.on) fin = Date.now(); g = null; }, true));
   addEventListener("click", e => { if(SEL && Date.now() - fin < 350 && e.target.closest && e.target.closest(".cell")){ e.stopPropagation(); e.preventDefault(); } }, true);
   addEventListener("dragstart", e => { if(SEL) e.preventDefault(); }, true); })();
-addEventListener("keydown", e => { if(e.key === "Escape" && SEL && !document.getElementById("edp")){ SEL = null; rerenderKeep(); } });
+addEventListener("keydown", e => { if(e.key !== "Escape" || document.getElementById("edp")) return; const d = document.querySelector(".lotd"); if(d) d.remove(); else if(SEL && !document.querySelector(".pswp--open")) selFerme(); });
+/* ---- ☑︎ Actions groupées : bouton « Sélectionner » de chaque onglet à miniatures. Chacun n'a que les actions qu'il a déjà photo par photo. ---- */
+const lotPossible = s => !!s && !s.chat && !s.act && !s.audio && s.photos.length > 0 && !(s.raw && !BO.role);
+const lotL = () => VUL.filter(p => SEL.ids.has(p.id) && selOk(p)), pl = (n, m) => n + " " + m + (n > 1 ? "s" : "");
+const lotImage = p => !isRawName(p.name) && /^image\//.test(p.mimeType || ""), lotImprimable = p => !isRawName(p.name) && /^image\/(jpeg|png)$/i.test(p.mimeType || "");
+const lotEcr = p => CUBJ.get(p.id) || p.id, lotDefi = p => !!gedInfo(p).defi;
+function lotBar(s){
+  let b = $("clipb"); if(!b){ b = document.createElement("div"); b.id = "clipb"; b.setAttribute("role", "toolbar"); document.body.appendChild(b); }
+  b.className = "lot"; b.setAttribute("aria-label", "Actions sur les photos sélectionnées"); b.innerHTML = "";
+  const L = lotL(), n = L.length, all = VUL.filter(selOk), adm = BO.role === "admin", mot = s.video ? "vidéo" : "photo";
+  const t = document.createElement("div"), a = document.createElement("div"), sp = document.createElement("span"); t.className = "t"; a.className = "a"; sp.setAttribute("aria-live", "polite");
+  sp.textContent = n ? pl(n, mot) : s.video ? "Touchez les vidéos" : "Touchez ou glissez"; t.append(sp);
+  const mk = (x, fn) => { const k = document.createElement("button"); k.type = "button"; k.textContent = x; k.onclick = fn; t.append(k); };
+  mk(n < all.length ? "Tout (" + all.length + ")" : "Aucune", () => { SEL.ids = new Set(n < all.length ? all.map(p => p.id) : []); selPeintTout(); }); mk("✕ Annuler", selFerme);
+  /* on agit sur les photos cochées au moment du toucher */
+  const act = (ic, nom, fn, cls) => { const k = document.createElement("button"); k.type = "button"; k.innerHTML = `<i aria-hidden="true">${ic}</i>${nom}`; if(cls) k.className = cls; k.disabled = !n; k.onclick = () => { const X = lotL(); if(X.length) fn(X); }; a.append(k); };
+  if(BO.role && !s.video){ const ote = n && L.every(p => favOf(p.id)); act(ote ? "☆" : "★", ote ? "Retirer du Best of" : "Best of", X => lotBest(X, !ote)); }
+  if(!BO.role && !s.raw){ const ote = n && L.every(p => LK.mine.has(p.id)); act(ote ? "♡" : "♥", ote ? "Retirer" : "Favoris", X => lotCoeur(X, !ote)); }
+  if(!s.video && !s.raw){
+    if(window.TIR && VUL.some(p => TIR.ok(p))) act("🛒", "Panier", X => lotPanier(X, s));
+    act("🖨", "Imprimer", X => lotImprime(X, s)); act("⤓", "Télécharger", X => lotZip(X)); }
+  if(BO.role && !s.raw){ const pub = n && L.every(isPriv); act(pub ? "🔓" : "🔒", pub ? "Rendre public" : "Masquer au public", X => lotPriv(X, !pub)); }
+  if(adm && (s.guest || s.ecran || s.cube) && s.ecr !== false && !apresEvt()){ const rem = n && ECRKO && L.every(p => ECRKO.has(lotEcr(p))); act(rem ? "📺" : "🙈", rem ? "Remettre à l'écran" : "Masquer de l'écran", X => lotEcran(X, !rem)); }
+  if(adm && s.defis && !s.video) act("↩︎", "Retirer du défi", X => lotHorsDefi(X, s));
+  if(clipGet() && pasteSet(s)) act("📋", "Coller réglages", async X => { const P = X.filter(pastable); if(!P.length) return alert("Ces photos ne peuvent pas être retouchées."); selFerme();
+    try{ const m = await import("./editeur.js?v=" + EDV); await m.pasteDialog(P); }catch(e){ console.error(e); alert("Le collage des réglages n'a pas pu démarrer."); } clipBar(); });
+  if(BO.role) act("🗑", "Supprimer", lotSuppr, "sup");
+  b.append(t, a);
+}
+/* travaux en tâche de fond, une photo après l'autre : l'écran a déjà changé, la pastille du haut dit où on en est */
+const LOTJ = new Map(); let lotDit = 0;
+function lotPastille(fin){ let e = $("lotj"); const t = [...LOTJ.values()].join(" · ") || fin || ""; if(!t){ if(e) e.remove(); return; }
+  if(!e){ e = document.createElement("div"); e.id = "lotj"; e.setAttribute("role", "status"); document.body.appendChild(e); } e.textContent = t; clearTimeout(lotDit); if(!LOTJ.size) lotDit = setTimeout(() => lotPastille(), 4000); }
+async function lotFile(quoi, items, un, fini){   /* rend [{ x, e }] : ce qui n'est pas passé */
+  const k = {}, rate = []; let stop = null;
+  for(let i = 0; i < items.length; i++){
+    LOTJ.set(k, `${quoi} ${i + 1}/${items.length} · gardez cette page ouverte`); lotPastille();
+    if(stop){ rate.push({ x: items[i], e: stop }); continue; }
+    try{ await un(items[i]); }catch(e){ console.error(e); rate.push({ x: items[i], e }); if(/^(pw|limite|file pleine|impression fermée)$/.test(String(e && e.message))) stop = e; }   /* inutile d'insister sur les suivantes */
+  }
+  LOTJ.delete(k); lotPastille(rate.length < items.length ? "✓ " + fini(items.length - rate.length) : ""); return rate;
+}
+const lotEchec = (quoi, R) => { if(R.length) alert(quoi + " : " + pl(R.length, "photo") + " sur lesquelles l'action n'a pas marché (" + boErr(R[0].e) + "). Elles sont comme avant."); };
+function lotDlg(html, go){
+  const d = document.createElement("div"); d.className = "bom lotd"; d.style.zIndex = "200001"; d.innerHTML = `<form role="dialog" aria-modal="true" onsubmit="return false">${html}</form>`;
+  d.addEventListener("click", e => { if(e.target === d || e.target.closest("[data-non]")) d.remove(); }); document.body.appendChild(d);
+  d.querySelector("[data-oui]").onclick = () => { go(d); d.remove(); }; d.querySelector("[data-oui]").focus(); return d;
+}
+/* 🗑 */
+function lotSuppr(L){
+  const S = new Set(L.map(p => p.id)), J = L.filter(p => CP.has(p.id) && !S.has(CP.get(p.id)) && lotImage(p)), best = L.filter(p => favOf(p.id)).length, vid = L.every(p => (p.mimeType || "").startsWith("video/"));
+  lotDlg(`<h3>Supprimer ${pl(L.length, vid ? "vidéo" : "photo")} ?</h3><p>Elles disparaissent de l'album pour tout le monde, mais restent récupérables par Alexis (historique des retouches).${best ? `<br><b>★ ${best} ${best > 1 ? "sont" : "est"} dans le Best of.</b>` : ""}</p>
+    ${J.length ? `<label style="display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px"><input type="checkbox" data-tw checked style="width:20px;height:20px;flex:none"> Supprimer aussi leur autre version (couleur ou noir &amp; blanc)</label>` : ""}
+    <div class="row"><button type="button" class="btn" data-non>Annuler</button><button type="button" class="btn" data-oui style="background:#b33;color:#fff;border-color:#b33">🗑 Supprimer (${L.length})</button></div>`,
+    d => { const c = d.querySelector("[data-tw]"), tw = !!c && c.checked; SEL = null;
+      lotSupprGo(L.map(p => ({ fid: p.id, twin: (p.mimeType || "").startsWith("video/") ? (p.web && p.web.id !== p.id ? p.web.id : "") : CUBJ.get(p.id) || (tw && CP.get(p.id)) || "" }))); });
+}
+async function lotSupprGo(items){
+  const vus = new Set(), I = []; items.forEach(x => { if(vus.has(x.fid)) return; vus.add(x.fid); const tw = x.twin && !vus.has(x.twin) ? x.twin : ""; if(tw) vus.add(tw); I.push({ fid: x.fid, twin: tw }); });
+  const place = [], fiche = new Map([...vus].map(id => [id, PH.get(id)]));
+  sets.forEach(x => { if(!x.best && !x.mine && !x.moi) x.photos.forEach((p, k) => { if(vus.has(p.id)) place.push({ x, k, p }); }); x.photos = x.photos.filter(p => !vus.has(p.id)); });
+  const suite = () => { buildPairs(); rebuildBest(); rebuildMine(); boLabel(); rerenderKeep(); };
+  vus.forEach(id => PH.delete(id)); suite();
+  const R = await lotFile("🗑 Suppression", I, async x => { const j = await boSend({ action: "delete", fileId: x.fid, twinId: x.twin }); if(!BO.pending && j) boApply(j); }, n => pl(n, "suppression") + " faite" + (n > 1 ? "s" : ""));
+  if(R.length){ const ko = new Set(R.flatMap(r => [r.x.fid, r.x.twin])); place.filter(q => ko.has(q.p.id)).forEach(q => q.x.photos.splice(Math.min(q.k, q.x.photos.length), 0, q.p)); ko.forEach(id => fiche.get(id) && PH.set(id, fiche.get(id)));
+    suite(); alert(`Suppression impossible pour ${pl(R.length, "élément")} (${boErr(R[0].e)}). Remis en place.`); }
+}
+/* 🔒 / 🔓 */
+async function lotPriv(L, on){
+  const I = L.filter(p => isPriv(p) !== on).map(p => ({ p, av: p.description })); if(!I.length) return selFerme();
+  I.forEach(({ p }) => { const d = gedInfo(p); if(on) d.prive = true; else delete d.prive; p.description = JSON.stringify(d); }); selFerme();
+  const R = await lotFile(on ? "🔒 Masquage" : "🔓 Publication", I, ({ p }) => boSend({ action: "setprive", fileId: p.id, prive: on }), n => n + (on ? ` masquée${n > 1 ? "s" : ""} au public` : ` visible${n > 1 ? "s" : ""} par tous`));
+  if(R.length){ R.forEach(r => r.x.p.description = r.x.av); rerenderKeep(); lotEchec(on ? "Masquer au public" : "Rendre public", R); }
+}
+/* 🙈 écran en direct */
+async function lotEcran(L, ko){
+  if(!ECRKO) ECRKO = new Set(); const I = [...new Set(L.map(lotEcr))].filter(id => ECRKO.has(id) !== ko); I.forEach(id => ko ? ECRKO.add(id) : ECRKO.delete(id)); selFerme();
+  const R = await lotFile("📺 Écran en direct", I, id => boSend({ action: "ecrset", id, v: ko ? "ko" : "" }), n => n + (ko ? ` masquée${n > 1 ? "s" : ""} de l'écran` : ` remise${n > 1 ? "s" : ""} à l'écran`));
+  if(R.length){ R.forEach(r => ko ? ECRKO.delete(r.x) : ECRKO.add(r.x)); rerenderKeep(); lotEchec("Écran en direct", R); }
+}
+/* ★ : par lots de 25 pour Alexis, une par une pour les clients (règle du service) */
+async function lotBest(L, on){
+  const I = [...new Set(on ? L.filter(p => !favOf(p.id)).map(p => p.id) : L.flatMap(p => [p.id, CP.get(p.id)]).filter(id => id && BO.favs.has(id)))], bw = new Set(I.filter(id => BO.bw.has(id))); if(!I.length) return selFerme();
+  if(on){ const S = new Set(I); I.slice().forEach(id => { const j = CP.get(id); if(j && S.has(j) && S.has(id) && KIND.get(j) === "nb") S.delete(j); }); I.splice(0, I.length, ...S); }   /* couleur et N&B cochées ensemble : une seule entrée */
+  const pose = (ids, v) => { ids.forEach(id => { if(v){ BO.favs.add(id); if(!on && bw.has(id)) BO.bw.add(id); } else { BO.favs.delete(id); BO.bw.delete(id); } }); };
+  pose(I, on); SEL = null; rebuildBest(); boLabel(); rerenderKeep();
+  const P = []; for(let i = 0; i < I.length; i += on && BO.role === "admin" ? 25 : 1) P.push(I.slice(i, i + (on && BO.role === "admin" ? 25 : 1)));
+  const R = await lotFile("★ Best of", P, async ids => { const j = await boSend(ids.length > 1 ? { action: "bestlot", ids } : { action: "toggle", fileId: ids[0], on });
+    if(ids.length > 1){ const F = new Set(j.faits || []), m = ids.filter(id => !F.has(id)); if(m.length){ ids.splice(0, ids.length, ...m); throw new Error("photos refusées par le service"); } } }, () => on ? "Best of mis à jour" : "Retirées du Best of");
+  if(R.length){ pose(R.flatMap(r => r.x), !on); alert("Best of : " + pl(R.flatMap(r => r.x).length, "photo") + " non enregistrée(s) (" + boErr(R[0].e) + ")."); }
+  rebuildBest(); boLabel(); rerenderKeep();
+}
+/* ♥ */
+async function lotCoeur(L, on){
+  if(!LK.name){ LK.name = await askName(); if(!LK.name) return; await likesLoad(); }
+  const I = L.map(p => p.id).filter(id => LK.mine.has(id) !== on), pose = (ids, v) => ids.forEach(id => { v ? LK.mine.add(id) : LK.mine.delete(id); LK.counts[id] = Math.max(0, (LK.counts[id] || 0) + (v ? 1 : -1)); });
+  pose(I, on); SEL = null; rebuildMine(); rerenderKeep();
+  const R = await lotFile("♥ Favoris", I, async id => { const j = await boCall({ action: "like", name: LK.name, id, on, pw: BO.real === "admin" ? BO.pw : "" }); if(!j.ok) throw new Error(j.error); LK.counts[id] = j.count; }, () => "Favoris enregistrés");
+  if(R.length){ pose(R.map(r => r.x), !on); rebuildMine(); rerenderKeep(); lotEchec("Favoris", R); }
+}
+function lotPanier(L, s){ const r = TIR.lot(L.map(p => ({ p, bw: !!s.best && BO.bw.has(p.id) && !CP.has(p.id) }))); selFerme(); lotPastille(r.n ? "🛒 " + pl(r.n, "photo") + " au panier" : "🛒 Rien à ajouter : déjà au panier, ou pas imprimable"); if(r.trop) alert(`Une commande contient ${r.max} tirages au plus : ${pl(r.trop, "photo")} non ajoutée${r.trop > 1 ? "s" : ""}.`); }
+async function lotZip(L){ L = L.filter(lotImage); if(!L.length || BO.zipping) return; selFerme(); const k = {}; LOTJ.set(k, "⤓ Préparation…"); lotPastille(); const ok = await zipBest(L, t => { LOTJ.set(k, "⤓ " + t); lotPastille(); }); LOTJ.delete(k); lotPastille(ok ? "✓ Téléchargement prêt" : ""); }
+/* ↩︎ défi : même effet que le bouton posé sur chaque photo */
+async function lotHorsDefi(L, s){
+  const I = L.filter(lotDefi); if(!I.length || !confirm(`Retirer ${pl(I.length, "photo")} du défi ?\nElles restent dans l'album, dans « Vos photos ».`)) return;
+  const S = new Set(I); s.photos = s.photos.filter(p => !S.has(p)); selFerme();
+  const R = await lotFile("↩︎ Défis", I, async p => { await boSend({ action: "defiretire", fileId: p.id }); const d = gedInfo(p); delete d.defi; delete d.defiT; delete d.win; p.description = JSON.stringify(d); const g = sets.find(x => x.guest && !x.video); if(g && !g.photos.includes(p)) g.photos.unshift(p); }, n => n + ` retirée${n > 1 ? "s" : ""} du défi`);
+  if(R.length) s.photos.push(...R.map(r => r.x)); rerenderKeep(); lotEchec("Retirer du défi", R);
+}
+/* 🖨 pendant l'événement : la DNP d'Alexis ; sinon l'imprimante de l'appareil, une photo par page */
+async function lotImprime(L0, s){
+  const L = L0.filter(lotImprimable), adm = BO.role === "admin", dnp = (IMPG.on || adm) && !apresEvt(), hors = L0.length - L.length; if(!L.length) return alert("Ces fichiers ne s'impriment pas.");
+  if(dnp && !adm){ if(!LK.name){ LK.name = await askName(); if(!LK.name) return; } if(IMPG.rest === 0) return alert("Vous avez utilisé tous vos tirages."); }
+  const max = !dnp ? 1 : adm ? 5 : IMPG.libre ? Math.max(1, Math.min(5, IMPG.max || 1)) : 1, fixe = dnp && !adm && !IMPG.libre ? IMPG.nb || 1 : 0, cad = adm && (!dnp || IMPG.cadres); let n = 1, cadre = 0;
+  const d = lotDlg(`<h3>Imprimer ${pl(L.length, "photo")}</h3><p data-p></p>${max > 1 ? '<div class="nb"><button type="button" class="btn" data-m aria-label="Un de moins">−</button><b data-n></b><button type="button" class="btn" data-pl aria-label="Un de plus">+</button></div>' : ""}
+    ${cad ? `<div class="cx" role="group" aria-label="Cadre">${["Sans cadre", "Blanc", "Noir"].map((t, i) => `<button type="button" class="btn" data-c="${i}">${t}</button>`).join("")}</div>` : ""}
+    <div class="row"><button type="button" class="btn" data-non>Annuler</button><button type="button" class="btn" data-oui style="background:var(--ink);color:var(--bg)"></button></div>`, () => dnp ? envoi() : chezSoi());
+  const maj = () => { const tot = L.length * (fixe || n), q = x => d.querySelector(x); q("[data-p]").innerHTML = (dnp ? `<b>${pl(tot, "tirage")}</b> sur l'imprimante de l'événement${max > 1 ? ", " + n + " de chaque photo" : ""}.` : "Une photo par page, sur l'imprimante de cet appareil.") + (dnp && !adm && IMPG.rest != null && IMPG.rest < tot ? `<br>Il vous reste ${pl(IMPG.rest, "tirage")} : les premières photos seulement seront imprimées.` : "") + (hors ? `<br>${pl(hors, "fichier")} non imprimable${hors > 1 ? "s" : ""}, laissé${hors > 1 ? "s" : ""} de côté.` : "");
+    if(max > 1) q("[data-n]").textContent = n; q("[data-oui]").textContent = "🖨 Imprimer" + (dnp ? " (" + tot + ")" : ""); d.querySelectorAll("[data-c]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.c === cadre)); };
+  if(max > 1){ d.querySelector("[data-m]").onclick = () => { n = Math.max(1, n - 1); maj(); }; d.querySelector("[data-pl]").onclick = () => { n = Math.min(max, n + 1); maj(); }; }
+  d.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { cadre = +b.dataset.c; maj(); }); maj();
+  const bande = p => { const [w, h] = dims(p), r = w / h; return r > 2.5 || 1 / r > 2.5; };
+  async function envoi(){ const cle = selCle(s); selFerme(); let attente = false;
+    const R = await lotFile("🖨 Envoi à l'imprimante", L, async p => { const j = await boCall(Object.assign({ action: "impdemg", ip: { s: chSec() }, id: p.id, n: fixe || n, name: LK.name || "" }, adm ? { pw: BO.pw, cadre: bande(p) ? 0 : cadre } : {})); if("rest" in j) IMPG.rest = j.rest; if(j.maj) attente = true; if(!j.ok) throw new Error(j.error); }, k => pl(k, "photo") + " à l'imprimante");
+    if(attente) alert("Mets à jour le programme du Mac : les tirages avec ce cadre l'attendent.");
+    if(!R.length) return; const m = String(R[0].e && R[0].e.message);
+    alert(`${pl(R.length, "photo")} non envoyée${R.length > 1 ? "s" : ""} à l'imprimante : ` + ({ "limite": "tous vos tirages sont utilisés", "file pleine": "la file d'attente est pleine, réessayez quand elle aura avancé", "déjà en cours": "déjà en cours d'impression", "impression fermée": "l'impression n'est plus ouverte" }[m] || boErr(R[0].e)) + ".");
+    if(m === "file pleine" && !SEL && selCle(sets[cur]) === cle) selOuvre(true, R.map(r => r.x.id)); }   /* elles restent cochées, prêtes à repartir */
+  function chezSoi(){ const w = window.open("", "_blank"); if(!w) return alert("Autorisez les fenêtres pour imprimer."); selFerme();
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Imprimer</title><style>@page{margin:0}html,body{margin:0;background:#fff}div{height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden;break-after:page}div:last-of-type{break-after:auto}img{max-width:100%;max-height:100vh;object-fit:contain;box-sizing:border-box}.c{border:5mm solid ${cadre === 2 ? "#000" : "#fff"}}.g{filter:grayscale(1) contrast(1.08)}</style></head><body><script>let k=${L.length};function ok(){if(!--k)setTimeout(()=>print(),300)}<\/script>${L.map(p => `<div><img class="${cadre && !bande(p) ? "c" : ""}${s.best && BO.bw.has(p.id) ? " g" : ""}" onload="ok()" onerror="ok()" src="${escD(big(p.id))}"></div>`).join("")}</body></html>`); w.document.close(); }
+}
+
 /* redessine sans bouger : la vignette la plus proche du milieu de l'écran (encore présente) reste à la même hauteur ;
    vu = photo quittée en plein écran : si elle est hors de l'écran, on va dessus */
 function rerenderKeep(vu){ render(); if(vu) voirTuile(vu); }
@@ -2566,6 +2735,7 @@ function boInit(){
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe client enregistré : " + np; $("boNew").value = ""; }
     catch(err){ $("boE").textContent = "Enregistrement impossible."; console.error(err); } });
+  $("selB").addEventListener("click", () => SEL && SEL.lot ? selFerme() : selOuvre(true));
   $("zip").addEventListener("click", e => { if(sets[cur] && (sets[cur].best || zipIci(sets[cur]))){ e.preventDefault(); zipBest(); }
     else if(sets[cur] && sets[cur].audio){ e.preventDefault(); import("./livredor.js?v=" + LOV).then(m => m.downloadSet(sets[cur])); } });
   const saved = store.get(boKey()) || store.get("bo_admin");
@@ -2594,9 +2764,9 @@ async function toBW(buf){
   let q = 2; if(o[2] === 0xFF && o[3] === 0xE0) q = 4 + ((o[4] << 8) | o[5]);
   return new Blob([o.subarray(0,2), ...segs, o.subarray(q)], { type: "image/jpeg" });
 }
-async function zipBest(){
-  const s = sets[cur]; if(!s.photos.length || BO.zipping) return;
-  BO.zipping = true; const z = $("zip"); const label = z.textContent;
+async function zipBest(L, dire){   /* L = photos choisies (sélection), dire = où afficher l'avancement ; sinon tout l'onglet */
+  const s = L ? { ...sets[cur], photos: L } : sets[cur]; if(!s.photos.length || BO.zipping) return false;
+  BO.zipping = true; let ok = true; const label = $("zip").textContent, z = dire ? { set textContent(t){ dire(t); } } : $("zip");
   try{
     const { downloadZip } = await import("https://cdn.jsdelivr.net/npm/client-zip@2.4.5/index.js");
     const names = new Set(), files = [];
@@ -2613,8 +2783,8 @@ async function zipBest(){
     const blob = await downloadZip(files).blob();
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = s.name + " - " + ($("title").textContent || "album") + ".zip";
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  }catch(e){ alert("Le téléchargement de la sélection a échoué. Réessayez, ou téléchargez les photos une par une."); console.error(e); }
-  z.textContent = label; BO.zipping = false;
+  }catch(e){ alert("Le téléchargement de la sélection a échoué. Réessayez, ou téléchargez les photos une par une."); console.error(e); ok = false; }
+  if(!dire) z.textContent = label; BO.zipping = false; return ok;
 }
 
 async function start(){
@@ -2700,6 +2870,6 @@ start();
 }
 </script>
 <script src="template.js?v=4"></script>
-<script src="panier.js?v=7"></script>
+<script src="panier.js?v=8"></script>
 </body>
 </html>
