@@ -1213,7 +1213,20 @@ function pbMode(id){
     ["pointerup", "pointercancel", "pointerleave"].forEach(n => v.addEventListener(n, fin)); v.addEventListener("contextmenu", e => e.preventDefault()); }
   const t0 = id && T.find(t => t.id === id); if(t0) pbPrise(t0); else if(id === "_cube" && !PB.bin){ store.set("cubt:" + album, "1"); PBCUBE.reste(true); pbPrise(PBCUBE.T); } else if(PBCUBE.actif() && PBCUBE.reste()) pbPrise(PBCUBE.T); else pbChoix();
   if(!PB.bin) pbAstuce(); pbVidLoad();
+  if(!PB.bin && P.get("ap")) import("./pb-tel.js?v=1").then(M => M.lance({ api: CONFIG.bestApi, ap: P.get("ap"), moi: () => PBCUBE.moi(), temps: x => PBCUBE.temps(x), etat: pbEtat, faire: pbFaire })).catch(e => console.warn("déclencheur", e));
 }
+/* 📱 déclencheur (pb-tel.js) : ce que le photobooth montre en ce moment, et les boutons qu'un téléphone peut toucher à distance. e : pret, compte, resultat, choix, occupe */
+function pbEtat(){ const o = $("pbm"), go = $("pbGo"), x = { e: "occupe", cub: PBCUBE.actif() && PBCUBE.reste() ? 1 : 0, n: (PB.serie || []).length }; if(!o) return x;
+  if(PB.rec || [...o.children].some(k => !k.matches(".hd,#pbB,#pbA,#pbV,#pbAv,#telQ"))) return x;   // vidéo en cours, ou un panneau ouvert par-dessus (partage, habillage du cube…)
+  const s = go && PB.busy ? +$("pbD").textContent : 0;
+  if(s) return { ...x, e: "compte", s }; if(go && !PB.busy && !go.disabled && PB.stream) return { ...x, e: "pret" };
+  return { ...x, e: $("pbNv") ? "resultat" : document.querySelector("#pbB .ch") ? "choix" : "occupe" }; }
+function pbFaire(a, d){ const e = pbEtat().e, clic = b => { if(b) b.click(); };
+  if(a === "go" && e === "pret"){ PB.tempo = [3, 5, 10, 15, 20].includes(d) ? d : 0; clic($("pbGo")); PB.tempo = 0; }   // temps choisi sur le téléphone, pour la première pose
+  else if(a === "fin" && e === "pret" && (PB.serie || []).length) clic($("pbMt"));
+  else if(a === "nv" && e === "resultat") clic($("pbNv"));
+  else if(a === "re" && e === "resultat") clic($("pbRe"));
+  else if(a === "re" && e === "pret") clic(document.querySelector("#pbS .ser button:last-child")); }   // mode cube : enlève la dernière photo du montage
 /* plein écran quand le navigateur le permet (iPad, Android) ; sur iPhone : « Sur l'écran d'accueil » ouvre la page sans barres */
 function pbPlein(){ const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if(!f || (P.get("verrou") === "1" && pbApp()) /* icône verrouillée : déjà sans barres ; le ✕ du plein écran de l'iPad couvrirait la sortie cachée */ || document.fullscreenElement || document.webkitFullscreenElement) return; try{ const r = f.call(d); if(r && r.catch) r.catch(() => {}); }catch(e){} }
 /* ⇄ boutons à gauche ou à droite (paysage), mémorisé sur ce téléphone */
@@ -1334,7 +1347,7 @@ async function pbPrise(t){
     do{
       netSonde();   // 📶 réponse connue avant la fin de l'écran du résultat
       if(auto) $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n;
-      puce(); const D = t.cub ? PBCUBE.temps() : PB.defi && !ph() ? 10 : 3;   // 🎯 défi : 10 secondes pour prendre la pose ; 📦 cube : le temps d'aller se placer derrière le cadre
+      puce(); const D = PB.tempo || (t.cub ? PBCUBE.temps() : PB.defi && !ph() ? 10 : 3);   // 🎯 défi : 10 secondes pour prendre la pose ; 📦 cube : le temps d'aller se placer derrière le cadre
       for(let s = D; s; s--){ $("pbD").textContent = s; await attend(900); if(parti()) return; } $("pbD").textContent = "";
       if(document.hidden) return;   // téléphone mis en veille : on repart de zéro au retour (visibilitychange)
       const f = document.createElement("canvas"); f.width = vid.videoWidth; f.height = vid.videoHeight; f.getContext("2d").drawImage(vid, 0, 0);   // la photo enregistrée n'est pas en miroir (comme un vrai photobooth)

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111312">
+<title>Déclencheur photo · Alexis Événementiel 81</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+/* 📱 Déclencheur : la page du QR permanent affiché près du cube (/tel/?c=clé), la même pour tous les événements.
+   Le téléphone touche à distance les boutons du photobooth ouvert (album/pb-tel.js) : liaison directe si le réseau le permet, sinon par le script (1 à 2 s de décalage). */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:#111312;color:#ecebe8;font:300 18px/1.4 Jost,system-ui,sans-serif;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+main{height:100dvh;max-width:520px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px}
+h1{font:400 30px/1.1 Cormorant,Georgia,serif;margin:0}#q{font-size:15px;color:#a3a6a3;min-height:21px}
+#m{margin:0;font-size:20px;min-height:56px;display:grid;place-items:center;text-wrap:balance}
+#zone{flex:1;min-height:0;width:100%;display:grid;place-items:center;container-type:size}
+#go{width:min(78cqw,92cqh,330px);aspect-ratio:1;border-radius:50%;border:6px solid #fff;background:#e8c46a;color:#111312;font:400 84px/1 Jost,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+#go small{display:block;font-size:20px;font-weight:500;margin-top:10px}#go:active{transform:scale(.96)}#go:disabled{background:#2b2e2c;border-color:#4a4e4b;color:#ecebe8}#go.c{font-size:130px;font-weight:500}
+#opt{width:100%}#opt p{margin:0 0 6px;font-size:16px;color:#c9cbc8}
+.t{display:flex;gap:8px}.t button,.r button,#ch button,.b{flex:1;min-height:52px;font:inherit;font-weight:400;color:inherit;background:#232624;border:1px solid #4a4e4b;border-radius:16px;cursor:pointer}
+.t button[aria-pressed=true]{background:#ecebe8;color:#111312;font-weight:500}.r{display:flex;gap:8px;width:100%;min-height:52px}.r button:disabled{opacity:.35}
+#ch{display:flex;flex-direction:column;gap:10px;width:100%}#ch button{flex:none;min-height:64px}
+.b{flex:none;padding:0 26px;background:#ecebe8;color:#111312}button:focus-visible{outline:3px solid #e8c46a;outline-offset:2px}
+@media (orientation:landscape) and (max-height:480px){main{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr auto auto;gap:4px 24px}#zone{grid-column:1;grid-row:1/6;align-self:center;container-type:normal}#go{width:min(40vw,80dvh)}h1,#q,#m,#opt,.r,#ch{grid-column:2}#m{min-height:30px;font-size:18px}h1{font-size:24px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Déclencheur photo</h1><div id="q"></div>
+  <p id="m" role="status">Recherche du photobooth…</p>
+  <div id="ch" hidden></div>
+  <div id="zone"><button type="button" id="go" disabled aria-label="Prendre la photo">📸</button><button type="button" class="b" id="rp" hidden>↻ Réessayer</button></div>
+  <div id="opt" hidden><p>Temps avant la photo</p><div class="t" id="t"></div></div>
+  <div class="r" id="r" hidden><button type="button" id="re">↺ Refaire</button><button type="button" id="fin">✓ Terminé</button></div>
+</main>
+<script type="module">
+import { ICE, dormir, glace } from "/album/pb-tel.js?v=1";
+const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
+const $ = x => document.getElementById(x), c = new URLSearchParams(location.search).get("c") || "", num = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
+const TEMPS = [3, 5, 10, 15, 20]; let d = 5; try{ d = TEMPS.find(x => x === +localStorage.getItem("tel_d")) || 5; }catch(e){}
+let B = null, E = null, pc = null, dc = null, envoi = false, tour = 0, touche = Date.now(), estime = 0, seuls = 0;
+const api = async (b, max = 20000) => { const ac = new AbortController(), h = setTimeout(() => ac.abort(), max); try{ return await (await fetch(API, { method: "POST", signal: ac.signal, body: JSON.stringify({ action: "pbtel", c, ...b }) })).json(); }finally{ clearTimeout(h); } };
+const direct = () => !!dc && dc.readyState === "open";
+const dire = async m => { const j = await api({ op: "dire", b: B.b, m: { id: num(), ...m } }); if(!j.ok) throw new Error(j.error); return j.r; };
+
+/* l'écran : toujours ce que montre le photobooth */
+function montre(txt){
+  const e = E ? E.e : "", pret = e === "pret", res = e === "resultat", s = e === "compte" ? E.s : 0, go = $("go");
+  $("ch").hidden = $("rp").hidden = true; go.hidden = false; $("opt").hidden = $("r").hidden = !B;
+  $("q").textContent = B ? (B.n || "Photobooth") + (direct() ? " · ⚡ liaison directe" : E ? " · 🌐 par Internet" : "") : "";
+  go.disabled = envoi || !(pret || res); go.className = s ? "c" : ""; go.textContent = s || "📸"; if(res){ const l = document.createElement("small"); l.textContent = "Nouvelle photo"; go.append(l); } go.setAttribute("aria-label", s ? "Photo dans " + s : res ? "Nouvelle photo" : "Prendre la photo");
+  $("re").disabled = envoi || !(res || (pret && E.n)); $("fin").disabled = envoi || !(pret && E.n);
+  document.querySelectorAll("#t button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.d === d));
+  $("m").textContent = txt || (!E ? "Connexion au photobooth…" : envoi ? "Un instant…" : s ? "Souriez, et cachez le téléphone !" : pret ? E.n ? E.n + (E.n > 1 ? " photos prises" : " photo prise") + ". Encore une, ou ✓ Terminé" : "Placez-vous, puis touchez 📸" : res ? "Votre photo est à l'écran !" : e === "choix" ? "Choisissez d'abord un cadre sur l'écran du photobooth" : "Le photobooth est occupé, un instant…");
+}
+function arret(txt, bouton = "↻ Réessayer"){ tour++; clearInterval(estime); coupe(); B = E = null; envoi = false; montre(txt); $("go").hidden = true; $("rp").hidden = !bouton; $("rp").textContent = bouton; $("q").textContent = ""; }
+function coupe(){ const p = pc; pc = dc = null; if(p) p.close(); }
+
+/* sans liaison directe : le décompte est suivi ici, puis on redemande où en est le photobooth */
+function suit(){ clearInterval(estime); if(direct() || !E || E.e !== "compte") return; const fin = Date.now() + E.s * 900, t = tour;
+  estime = setInterval(() => { if(t !== tour || direct()) return clearInterval(estime); const r = Math.ceil((fin - Date.now()) / 900); if(r > 0){ E.s = r; return montre(); } clearInterval(estime); E = { ...E, e: "occupe", s: 0 }; montre(); setTimeout(relit, 1500); }, 200); }
+async function relit(){ const t = tour; if(!B || direct() || envoi) return; try{ const r = await dire({}); if(t !== tour || direct() || envoi) return; E = r.e; seuls = 0; montre(); suit(); if(E.e === "occupe" && Date.now() - touche < 60000) setTimeout(relit, 3000); }catch(e){ if(t === tour && ++seuls > 1) arret("Le photobooth ne répond plus. Vérifiez qu'il est bien ouvert."); } }
+
+async function fait(a){ touche = Date.now(); if(!B || envoi) return; if(navigator.vibrate) navigator.vibrate(30); const m = { a, d, id: num() };
+  if(direct()) try{ dc.send(JSON.stringify(m)); return; }catch(e){}
+  const t = tour; envoi = true; montre(); let txt = ""; try{ const r = await dire(m); if(t !== tour) return; if(!direct()) E = r.e; }catch(e){ txt = "Pas de réponse. Vérifiez le réseau et réessayez."; } if(t !== tour) return; envoi = false; montre(txt); suit(); }
+
+/* liaison directe : essayée en arrière-plan, la page marche déjà sans elle */
+async function relie(){ const t = tour, p = new RTCPeerConnection(ICE), ch = p.createDataChannel("tel"); pc = p;
+  ch.onopen = () => { if(pc !== p) return; dc = ch; clearInterval(estime); montre(); }; ch.onmessage = e => { if(pc !== p) return; try{ E = JSON.parse(e.data); montre(); }catch(x){} };
+  ch.onclose = () => { if(pc !== p) return; pc = dc = null; p.close(); if(t === tour && !document.hidden){ montre(); setTimeout(relit, 1500); } };
+  try{ await p.setLocalDescription(await p.createOffer()); await glace(p); const r = await dire({ sdp: p.localDescription.sdp }); if(pc !== p || t !== tour) return; if(!direct() && !envoi){ E = r.e; montre(); suit(); } if(r.sdp) await p.setRemoteDescription({ type: "answer", sdp: r.sdp }); setTimeout(() => { if(pc === p && !direct()) coupe(); }, 15000); }
+  catch(e){ if(pc === p) coupe(); if(t === tour && !E){ seuls = 1; relit(); } } }   // téléphone sans liaison directe : on passe par Internet
+function choisit(b){ B = b; E = null; envoi = false; montre(); relie(); }
+
+async function cherche(){ const t = ++tour; coupe(); B = E = null; seuls = 0; touche = Date.now(); montre("Recherche du photobooth…"); $("go").hidden = true;
+  if(!c) return arret("Lien incomplet : scannez le QR affiché près du photobooth.", "");
+  for(let i = 0; i < 12; i++){ let j = null; try{ j = await api({ op: "liste" }); }catch(e){} if(t !== tour) return;
+    if(j && j.error === "lien") return arret("Ce QR n'est plus valable.", "");
+    if(j && j.ok && j.l.length){ const cubes = j.l.filter(x => x.cub), L = cubes.length ? cubes : j.l; if(L.length === 1) return choisit(L[0]);   // le QR est affiché au cube : le photobooth en mode cube passe d'abord
+      montre("Quel photobooth ?"); $("go").hidden = true; $("ch").hidden = false; $("ch").textContent = ""; L.forEach(x => { const b = document.createElement("button"); b.type = "button"; b.textContent = (x.cub ? "📦 " : "📸 ") + (x.n || "Photobooth"); b.onclick = () => choisit(x); $("ch").append(b); }); return; }
+    montre(j ? "Aucun photobooth n'est ouvert pour le moment…" : "Pas de réseau. Nouvel essai…"); $("go").hidden = true; await dormir(5000); if(t !== tour) return; }
+  arret("Aucun photobooth n'est ouvert pour le moment."); }
+
+TEMPS.forEach(x => { const b = document.createElement("button"); b.type = "button"; b.dataset.d = x; b.textContent = x + " s"; b.onclick = () => { d = x; touche = Date.now(); try{ localStorage.setItem("tel_d", x); }catch(e){} montre(); }; $("t").append(b); });
+$("go").onclick = () => fait(E && E.e === "resultat" ? "nv" : "go"); $("re").onclick = () => fait("re"); $("fin").onclick = () => fait("fin"); $("rp").onclick = cherche;
+/* téléphone rangé ou parti avec son invité : il lâche le photobooth */
+setInterval(() => { if(B && Date.now() - touche > 120000) arret("Déclencheur en pause.", "▶ Reprendre"); }, 5000);
+let cache = 0; document.addEventListener("visibilitychange", () => { if(document.hidden){ cache = Date.now(); return; } if(B && Date.now() - cache > 3000 && !direct()) cherche(); });
+cherche();
+</script>
+</body>
+</html>

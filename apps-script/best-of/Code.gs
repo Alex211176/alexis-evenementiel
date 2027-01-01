@@ -47,13 +47,15 @@ function handle_(req) {
   if (req.action === 'evtnow') return evtNow_();
   /* 📸 lien unique du photobooth (alexisevenementiel.fr/booth/?c=…), le même pour tous les événements : clé secrète de l'iPad → événement en cours + lien invités */
   if (req.action === 'boothnow') return boothNow_(String(req.c || ''), req);
+  /* 📱 déclencheur : un téléphone (alexisevenementiel.fr/tel/?c=…) prend la photo sur un photobooth d'Alexis */
+  if (req.action === 'pbtel') return pbTel_(req);
   if (req.action === 'boothapp') {   // 📱 un de mes appareils photobooth (Alexis seul) : nom, test du changement de fond, oubli
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
-    impAppSet_('', { id: req.id, nom: req.nom, fond: req.fond, oubli: req.oubli }); return { ok: true, apps: impApps_() }; }
+    impAppSet_('', { id: req.id, nom: req.nom, fond: req.fond, qr: req.qr, oubli: req.oubli }); return { ok: true, apps: impApps_() }; }
   if (req.action === 'boothlink') {   // la clé du lien unique (Alexis seul) ; reset : l'ancien lien ne marche plus
     if (!req.pw || String(req.pw) !== props_().getProperty('ADMIN_PW')) { Utilities.sleep(800); return { ok: false, error: 'pw' }; }
     let c = props_().getProperty('BOOTH_C'); if (!c || req.reset) { c = Utilities.getUuid().replace(/-/g, ''); props_().setProperty('BOOTH_C', c); }
-    const e = evtEnCours_(boothPret_); return { ok: true, c: c, ap: impAp_(), apps: impApps_(), titre: e ? evtTitre_(e.a) : '', prochain: e ? null : evtProchain_() }; }
+    const e = evtEnCours_(boothPret_); return { ok: true, c: c, tel: telC_(), ap: impAp_(), apps: impApps_(), titre: e ? evtTitre_(e.a) : '', prochain: e ? null : evtProchain_() }; }
   /* liens courts pour les QR codes : alexisevenementiel.fr/L/AB12CD → une page du site (QR plus petit, lisible de plus loin) */
   if (req.action === 'short') return short_(String(req.url || ''));
   /* 🔗 programme partagé (page publique, sans mot de passe) : version client, invités ou complète selon le lien */
@@ -2114,7 +2116,7 @@ function impPers_(album, ip) {
 }
 /* 🏞 changement de fond du photobooth, en test : seulement sur les appareils qu'Alexis a choisis (IMP_APP[id].f) ; l'appel inscrit aussi l'appareil, même sans impression */
 function appFond_(album, ip) { try { const p = impPers_(album, ip); return !!p && !!(impLis_('IMP_APP')[p.id] || {}).f; } catch (e) { console.warn('appareil', e); return false; } }
-function impApps_() { const A = impLis_('IMP_APP'); return Object.keys(A).sort((x, y) => A[x].n.localeCompare(A[y].n)).map(k => ({ id: k, nom: A[k].n, t: A[k].t, le: A[k].le, fond: !!A[k].f })); }
+function impApps_() { const A = impLis_('IMP_APP'); return Object.keys(A).sort((x, y) => A[x].n.localeCompare(A[y].n)).map(k => ({ id: k, nom: A[k].n, t: A[k].t, le: A[k].le, fond: !!A[k].f, sansqr: !!A[k].q })); }
 function impReste_(p) { return !p ? {} : { lim: p.lim, rest: p.lim ? Math.max(0, p.lim - p.n) : null, app: p.app }; }
 /* un tirage annulé ou raté est rendu à la personne */
 function impRend_(x) { if (!x || !x.p) return; const lk = LockService.getScriptLock(); lk.waitLock(20000);
@@ -2125,6 +2127,7 @@ function impAppSet_(album, req) {
     if (req.nom != null) A[id].n = String(req.nom || '').replace(/\s+/g, ' ').trim().slice(0, 30) || A[id].n;
     if ('q' in req) { const q = Math.max(0, Math.min(999, Math.floor(+req.q || 0))); if (q) c.apps[id] = q; else delete c.apps[id]; props_().setProperty('imp_' + album, JSON.stringify(c)); }
     if (req.fond != null) { if (req.fond) A[id].f = 1; else delete A[id].f; }
+    if (req.qr != null) { if (req.qr) delete A[id].q; else A[id].q = 1; }   // 📱 QR du déclencheur en grand, en attente (mode cube)
     if (req.oubli) delete A[id];
     props_().setProperty('IMP_APP', JSON.stringify(A)); } finally { lk.releaseLock(); }
 }
@@ -2697,6 +2700,31 @@ function boothNow_(c, req) {
     return { ok: true, album: a, k: g, titre: x.t, ap: impAp_() }; }
   const e = evtEnCours_(boothPret_), k = e && props_().getProperty('gst_' + e.a);
   return k ? { ok: true, album: e.a, k: k, to: e.to, titre: evtTitre_(e.a), ap: impAp_() } : { ok: false, error: 'aucun', prochain: evtProchain_(), liste: req.liste ? boothAVenir_().slice(0, 12).map(x => Object.assign(x, { vide: !tplListe_(x.id).length })) : null };
+}
+/* 📱 déclencheur : met en relation un téléphone et un photobooth ouvert. Rien n'est gardé (mémoire courte, 2 min au plus) ; ensuite les deux se parlent en direct quand le réseau le permet.
+   op = booth : un appareil d'Alexis (ap) se signale, rend ses réponses (rep) et attend 20 s un message ; liste : les photobooths ouverts ; dire : un message pour l'un d'eux, avec sa réponse */
+function telC_() { let t = props_().getProperty('TEL_C'); if (!t) { t = Utilities.getUuid().replace(/-/g, '').slice(0, 12); props_().setProperty('TEL_C', t); } return t; }   // clé du QR : ne change jamais, il peut être imprimé
+function pbTel_(req) {
+  const c = CacheService.getScriptCache(), propre = v => /^[\w-]{6,20}$/.test(String(v || '')) ? String(v) : '', b = propre(req.b);
+  const ouverts = () => JSON.parse(c.get('ptl') || '[]').filter(x => Date.now() - x.le < 50000);
+  if (req.op === 'booth') {
+    if (!b || !req.ap || String(req.ap) !== impAp_()) { Utilities.sleep(900); return { ok: false, error: 'lien' }; }
+    (req.rep || []).slice(0, 8).forEach(r => { const t = JSON.stringify(r); if (propre(r.id) && t.length < 20000) c.put('ptr_' + r.id, t, 60); });
+    const a = impApps_().find(x => x.id === b), tel = a && a.sansqr ? '' : telC_(), s = Utilities.getUuid(), ks = 'pts_' + b, K = [0, 1, 2, 3, 4, 5].map(i => 'ptm_' + b + '_' + i), fin = Date.now() + 20000;
+    c.put('ptl', JSON.stringify(ouverts().filter(x => x.b !== b).concat({ b: b, n: a ? a.nom : '', cub: req.cub ? 1 : 0, le: Date.now() })), 120);
+    c.put(ks, s, 120);   // page rechargée : l'ancienne attente s'efface, sinon elle prendrait les messages de la nouvelle
+    if (req.un) return { ok: true, m: [], tel: tel };   // premier appel : réponse immédiate, pour montrer le QR sans attendre
+    do { const g = c.getAll(K.concat(ks)); if (g[ks] && g[ks] !== s) return { ok: true, m: [], tel: tel }; delete g[ks];
+      const k = Object.keys(g); if (k.length) { c.removeAll(k); return { ok: true, m: k.map(x => JSON.parse(g[x])), tel: tel }; }
+      Utilities.sleep(350); } while (Date.now() < fin);
+    return { ok: true, m: [], tel: tel };   // tel : clé du QR à montrer en attente (vide : masqué sur cet appareil)
+  }
+  const ref = props_().getProperty('TEL_C'); if (!ref || String(req.c || '') !== ref) { Utilities.sleep(900); return { ok: false, error: 'lien' }; }
+  if (req.op === 'liste') return { ok: true, l: ouverts().map(x => ({ b: x.b, n: x.n, cub: x.cub })) };
+  const m = req.m || {}, t = JSON.stringify(m); if (req.op !== 'dire' || !b || !propre(m.id) || t.length > 20000) return { ok: false, error: 'message' };
+  c.put('ptm_' + b + '_' + Math.floor(Math.random() * 6), t, 10);   // 10 s : une photo ne part jamais longtemps après le toucher
+  for (const fin = Date.now() + 11000; Date.now() < fin;) { const r = c.get('ptr_' + m.id); if (r) return { ok: true, r: JSON.parse(r) }; Utilities.sleep(300); }
+  return { ok: false, error: 'attente' };
 }
 /* événements à venir (aujourd'hui compris) où le photobooth est prévu, du plus proche au plus lointain */
 function boothAVenir_() {
