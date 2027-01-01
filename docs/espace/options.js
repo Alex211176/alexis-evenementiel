@@ -98,7 +98,7 @@ window.OPTIONS = (() => {
               : R.pb_tpl ? `<p style="margin:0 0 8px">${E.esc(R.pb_tpl)}</p>` : `<p class="sub" style="margin:0 0 8px">Pas encore choisi.</p>`}
             ${lock ? "" : `<button class="btn${L.length ? "" : " pri"}" id="opgal" style="margin-top:10px">🖼 ${L.length ? "Ajouter un autre modèle" : "Parcourir les modèles"}</button>`}</div>
           ${admin ? `<div class="card priv"><h2>🔒 Les fonds de la soirée</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Tes fonds LumaBooth (JPG/PNG) : les cases photo (aplats de couleur) sont repérées toutes seules. Les photos des invités y sont mises en page (dossier Photobooth + écran).</small>
-            ${fondsHtml()}<label class="btn" style="display:inline-block;cursor:pointer;margin-top:10px">＋ Importer des fonds<input type="file" id="opfonds" accept="image/jpeg,image/png" multiple hidden></label> <button class="btn" id="oprep" style="margin-top:10px">📑 Reprendre d'un autre événement</button> <small id="opfst"></small></div>`
+            ${fondsHtml()}<label class="btn" style="display:inline-block;cursor:pointer;margin-top:10px">＋ Importer des fonds<input type="file" id="opfonds" accept="image/jpeg,image/png" multiple hidden></label> <button class="btn" id="opcube" style="margin-top:10px">📦 Cube virtuel</button> <button class="btn" id="oprep" style="margin-top:10px">📑 Reprendre d'un autre événement</button> <small id="opfst"></small></div>`
             : (FONDS && FONDS.length ? `<div class="card"><h2>✓ Votre cadre est prêt</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Préparé par Alexis : les photos de vos invités y seront mises en page.</small>${fondsHtml()}</div>` : "")}
           ${admin ? `<div class="card priv"><h2>🔒 Lien photobooth verrouillé</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Pour l'iPad laissé aux convives : ouvre directement le photobooth, sans bouton Quitter.</small><button class="btn" id="opver">Afficher le lien et le QR code</button></div>
           <div class="card priv"><h2>✨ Photobooth IA</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Tes invités transforment leur photo avec les thèmes que tu as choisis.</small><div id="opia0"></div></div>
@@ -113,6 +113,7 @@ window.OPTIONS = (() => {
         const oi = document.getElementById("opia0"); oi && PBIAREG.carte(E, j, oi);
         const op = document.getElementById("opplus"); op && window.PBPLUSREG && PBPLUSREG.carte(E, j, op);
         const ve = document.getElementById("opver"); ve && (ve.onclick = () => PBVERROU.ouvrir(E, j));
+        const cu = document.getElementById("opcube"); cu && (cu.onclick = () => CUBEVIRT.ouvrir(E, j, T => { FONDS = T; if(document.getElementById("opcube")) draw(); }));
         const rp = document.getElementById("oprep"); rp && (rp.onclick = () => reprendre());
         document.getElementById("optx").oninput = e => save("pb_texte", e.target.value, 700);
         document.getElementById("open").oninput = e => save("pb_envie", e.target.value, 700);

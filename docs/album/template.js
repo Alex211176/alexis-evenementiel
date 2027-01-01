@@ -50,6 +50,7 @@
     DESSUS.set(img, c); return c;
   }
   function composer(tpl, img, photos){
+    if(window.CUBEV && CUBEV.est(tpl)) return CUBEV.composer(tpl, img, photos);   // 📦 cube virtuel : photo ou personnes détourées dans la boîte
     const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; const g = c.getContext("2d");
     g.drawImage(img, 0, 0);
     tpl.slots.forEach((z, k) => { const p = photos[k % photos.length]; if(!p) return;

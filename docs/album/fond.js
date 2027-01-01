@@ -15,6 +15,7 @@ async function modele(st){
 let seg = null;
 const charge = st => seg || (seg = (async () => { const u = await modele(st); st && st("Préparation du détourage…"); const { FilesetResolver, ImageSegmenter } = await import(MP + "/vision_bundle.mjs");
   return ImageSegmenter.createFromOptions(await FilesetResolver.forVisionTasks(MP + "/wasm"), { baseOptions: { modelAssetBuffer: u, delegate: "CPU" }, runningMode: "IMAGE", outputConfidenceMasks: true, outputCategoryMask: false }); })().catch(e => { seg = null; throw e; }));
+export const pret = st => charge(st);   // modèle téléchargé à l'avance (cube virtuel)
 /* moyenne sur une fenêtre carrée, puis filtre guidé : le contour se cale sur celui de la photo (cheveux, doigts) */
 function boite(a, w, h, r){ const t = new Float32Array(w * h), o = new Float32Array(w * h);
   for(let y = 0; y < h; y++){ let s = 0, n = 0; const L = y * w; for(let x = 0; x < Math.min(r, w); x++){ s += a[L + x]; n++; } for(let x = 0; x < w; x++){ if(x + r < w){ s += a[L + x + r]; n++; } if(x - r - 1 >= 0){ s -= a[L + x - r - 1]; n--; } t[L + x] = s / n; } }

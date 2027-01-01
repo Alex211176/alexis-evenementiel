@@ -30,7 +30,9 @@ window.PBPLUS = (() => {
   const FILTRES = [["", "Original", null], ["nb", "Noir et blanc", con(sat(0), 1.08)], ["glam", "N&B glamour", con(sat(0), 1.35, 16)], ["sepia", "Sépia", teinte(con(sat(0), .95), [1.1, .95, .74], [10, 4, 0])],
     ["retro", "Années 70", teinte(con(sat(.8), .86), [1.08, .98, .84], [20, 8, 14])], ["soleil", "Soleil", teinte(con(sat(1.12), 1.03), [1.08, 1.01, .86])], ["glace", "Glacé", teinte(con(sat(.85), 1.06), [.93, 1.01, 1.12])], ["pop", "Pop", con(sat(1.5), 1.12)], ["doux", "Doux", con(sat(.9), .85, 16)]];
   const larg = x => x.naturalWidth || x.videoWidth || x.width, haut = x => x.naturalHeight || x.videoHeight || x.height;
-  function filtre(src, id, W){
+  /* 📦 cube virtuel : la version détourée suit la photo */
+  function filtre(src, id, W){ const c = filtre0(src, id, W); if(src._cv && c !== src){ c._cv = filtre0(src._cv, id, W); c._cvm = src._cvm; } return c; }
+  function filtre0(src, id, W){
     const m = (FILTRES.find(f => f[0] === id) || [])[2], k = W ? Math.min(1, W / larg(src)) : 1; if(!m && !W) return src;
     const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(larg(src) * k)); c.height = Math.max(1, Math.round(haut(src) * k)); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); if(!m) return c;
     const im = g.getImageData(0, 0, c.width, c.height), d = im.data, [[a, b, e, o], [a1, b1, e1, o1], [a2, b2, e2, o2]] = m;
