@@ -137,7 +137,7 @@ function handle_(req) {
     if (req.action === 'chatget') return chatGet_(album, req, false);
     if (/^chat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(album, req, false); } finally { lk.releaseLock(); } }
     if (req.action === 'eclair') { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return eclair_(album, req); } finally { lk.releaseLock(); } }
-    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, fin: (evtGet_(album) || {}).to || '', faces: true, roles: rolesFiche_(album), defis: defisAlbum_(album), missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album, req.ip) : null, ia: iaPub_(album), plus: pbpPub_(album), fond: pbOn_(album) && (pbpConf_(album).fond || appFond_(album, req.ip)) ? 1 : 0, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
+    if (req.action === 'guestcheck') { const og = ogmFile_(album); return { ok: true, fin: (evtGet_(album) || {}).to || '', faces: true, roles: rolesFiche_(album), defis: defisAlbum_(album), defisPb: pbOn_(album) ? defisAlbum_(album, true) : [], missions: misConf_(album), livre: livreOn_(album), binomes: binConf_(album), portrait: portConf_(album), tpl: pbOn_(album) ? tplListe_(album) : [], eclairs: (ecrEtat_(album).src || {}).eclair !== false, rev: rvPub_(album, req.sec), chat: (d => !d.off || d.l.length > 0)(chatData_(album)),   /* 💬 clôturé par Alexis : reste lisible s'il y a des messages */ imp: pbOn_(album) ? impPub_(album, req.ip) : null, ia: iaPub_(album), plus: pbpPub_(album), fond: pbOn_(album) && (pbpConf_(album).fond || appFond_(album, req.ip)) ? 1 : 0, accueil: og ? { id: og.getId(), name: og.getName(), who: ogmQui_(album), mime: og.getMimeType(), t: loText_(album, og.getId()), le: (() => { try { return JSON.parse(og.getDescription() || '{}').le || ''; } catch (e) { return ''; } })() } : null }; }
     if (req.action === 'tplget') { const t = tplListe_(album).find(x => x.id === String(req.id || '')); if (!t) return { ok: false, error: 'template' };
       const b = DriveApp.getFileById(t.id).getBlob(); return { ok: true, mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) }; }
     if (req.action === 'pbtir') return pbpTirage_(album, String(req.id || ''));   // 🎁 un ticket par photo du photobooth
@@ -1690,9 +1690,9 @@ function defisAll_() {
   try { c.put('defis1', JSON.stringify(out), 600); } catch (e) {}
   return out;
 }
-function defisAlbum_(album) {   // tous les défis, sauf si les clients n'en ont coché que certains
+function defisAlbum_(album, pb) {   // tous les défis, sauf si les clients n'en ont coché que certains ; pb : ceux du photobooth, proposés même si les clients n'en veulent pas sur la page invités
   const all = defisAll_(), d = espData_(album), D = (d && d.jeux && d.jeux.defis) || {}, on = D.on || [], off = D.off || [];
-  if (d && d.jeux && d.jeux.choix && d.jeux.choix.defis === 'non') return [];   // les clients n'en veulent pas : rien sur le lien invités
+  if (!pb && d && d.jeux && d.jeux.choix && d.jeux.choix.defis === 'non') return [];   // les clients n'en veulent pas : rien sur le lien invités
   const mode = D.mode || (on.length ? 'garder' : 'tous');   // « exclure » : tous sauf ceux écartés
   if (mode === 'exclure') return all.filter(x => off.indexOf(x.id) < 0);
   return mode === 'garder' && on.length ? all.filter(x => on.indexOf(x.id) >= 0) : all;
