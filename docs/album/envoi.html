@@ -1764,8 +1764,13 @@ async function send0(files){
   $("more").onclick = pick;
 }
 
+/* 📤 reste=1 : page invisible ouverte par /booth/ quand l'événement est passé : la file d'attente de l'appareil part (outRun, tous événements), et vid=<tk> envoie une vidéo gardée */
+async function restes(){ const tk = P.get("vid"); if(!tk) return; const x = (await pbVidOp("readonly", st => st.getAll())).find(v => v.tk === tk && v.album === album); let ok = false;
+  try{ ok = !!x && await video(new File([x.blob], "photobooth-" + x.le + (/mp4/.test(x.blob.type) ? ".mp4" : ".webm"), { type: x.blob.type || "video/mp4" }), pbWho(), () => {}); if(ok) await pbVidOp("readwrite", st => st.put(Object.assign(x, { sent: 1 }))); }catch(e){ console.warn(e); }
+  parent.postMessage({ vid: tk, ok }, location.origin); }
+
 if(!/^[\w-]{10,}$/.test(album) || (!key && P.get("moi") !== "1")){ $("ld").textContent = "Lien incomplet. Vérifiez l'adresse ou scannez à nouveau le QR code."; $("ld").classList.add("err"); }
-else if(P.get("ecran")) ecran(); else form();
+else if(P.get("reste")) restes(); else if(P.get("ecran")) ecran(); else form();
 }
 </script>
 <script src="template.js?v=4"></script>

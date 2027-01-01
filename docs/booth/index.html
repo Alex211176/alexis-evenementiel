@@ -26,10 +26,12 @@ main{max-width:560px;padding:32px 24px;text-align:center}
 h1{font:400 clamp(44px,8vw,64px)/1.05 Cormorant,Georgia,serif;margin:0}
 p{margin:20px 0 0;text-wrap:pretty}ol{text-align:left;margin:20px 0 0;padding-left:26px}li{margin:8px 0}b{font-weight:500}
 .btn{display:inline-flex;align-items:center;justify-content:center;font:inherit;min-height:56px;padding:0 28px;margin-top:26px;border-radius:999px;border:1px solid #ecebe8;background:#ecebe8;color:#111312;cursor:pointer}
+#r{margin-top:28px;font-size:18px}#r:empty{display:none}#r .e{margin:0;padding:12px 16px;border-radius:14px;background:#1f2a24}#r .e.att{background:#7a4a00}
+.v{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px;text-align:left}.v img{width:72px;height:54px;object-fit:cover;border-radius:8px;background:#333}.v span{flex:1}.v button{font:inherit;font-size:17px;min-height:48px;padding:0 16px;border-radius:99px;border:1px solid #ecebe8;background:none;color:inherit;cursor:pointer}.v button:disabled{opacity:.6}.v video{width:100%;max-height:50vh;border-radius:10px;background:#000}
 </style>
 </head>
 <body>
-<main><p class="brand">Alexis Événementiel 81</p><h1>📸 Photobooth</h1><div id="x"><p>Un instant…</p></div></main>
+<main><p class="brand">Alexis Événementiel 81</p><h1>📸 Photobooth</h1><div id="x"><p>Un instant…</p></div><div id="r"></div></main>
 <script>
 {
 const API = "https://script.google.com/macros/s/AKfycbx4f9TCyf_5gSg3_CD9DtFMX45YSn1AqL-1Uu4kjCdcNURv4-fl-LacbxgfHDmk6XFePQ/exec";
@@ -59,6 +61,29 @@ async function chercher(){
   if(j.liste && j.liste.length) liste(j);
   else if(!montre) dire(fin ? "Le photobooth est terminé. Merci et à bientôt !" : j.prochain ? "Le photobooth ouvrira " + quand(j.prochain.from) + "." : "Aucun événement en cours pour le moment."); setTimeout(chercher, 60000);
 }
+/* 📤 ce qui est resté sur CET appareil (photos en file d'attente, vidéos jamais envoyées) : les photos partent seules d'ici, même si leur événement n'est plus proposé ;
+   la page invités fait l'envoi dans un cadre invisible (reste=1). Les vidéos ne partent que si Alexis le demande. L'icône et Safari ont chacun leur mémoire. */
+const base = (nom, mag, cle) => new Promise((ok, ko) => { const r = indexedDB.open(nom, 1); r.onupgradeneeded = () => r.result.createObjectStore(mag, { keyPath: cle }); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+const lis = (db, mag, f) => new Promise((ok, ko) => { const r = f(db.transaction(mag, "readonly").objectStore(mag)); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+const clef = a => { const e = lire(); if(e && e.album === a) return e.k; try{ const m = JSON.parse(localStorage.getItem("mon_evt") || "null"); if(m && m.g === a) return m.k; }catch(x){} return localStorage.getItem("inv_" + a) || ""; };
+const cadre = (a, k, plus) => { const f = document.createElement("iframe"), e = lire(); f.hidden = true; f.title = "Envoi"; f.src = "/album/envoi.html?reste=1&verrou=1&g=" + encodeURIComponent(a) + "&k=" + encodeURIComponent(k) + (e && e.ap ? "&ap=" + encodeURIComponent(e.ap) : "") + (plus || ""); document.body.appendChild(f); return f; };
+async function restes(){
+  let q, v, f = null, vu = false; try{ q = await base("envois_invites", "q", "id"); v = await base("pbvideos", "v", "tk"); }catch(e){ return; }
+  $("r").innerHTML = '<p class="e" role="status"></p><div></div>'; const E = $("r").firstChild, V = $("r").lastChild;
+  const tour = async () => { const n = await lis(q, "q", s => s.count()), s = n > 1 ? "s" : "";
+    if(n){ vu = true; if(!f){ const cu = await lis(q, "q", s => s.openCursor()); if(cu) f = cadre(cu.value.album, cu.value.k); } }
+    else if(f){ f.remove(); f = null; }
+    E.className = n ? "e att" : "e"; E.textContent = n ? (navigator.onLine ? "📤 Encore " + n + " envoi" + s + " en attente sur cet appareil. Garde cette page ouverte." : "📶 Pas de réseau : " + n + " envoi" + s + " en attente sur cet appareil.") : vu ? "✓ Tout est parti de cet appareil." : "✓ Aucune photo en attente sur cet appareil.";
+    setTimeout(tour, 2000); };
+  tour(); if(fin) return;   // fin de créneau : les convives n'ont pas à voir les vidéos
+  const L = (await lis(v, "v", s => s.getAll())).filter(x => !x.sent).sort((a, b) => b.le - a.le); if(!L.length) return;
+  V.insertAdjacentHTML("beforeend", "<p>🎥 " + (L.length > 1 ? L.length + " vidéos gardées ici, jamais envoyées :" : "1 vidéo gardée ici, jamais envoyée :") + "</p>");
+  L.forEach(x => { const d = document.createElement("div"), k = clef(x.album); d.className = "v"; d.innerHTML = '<img alt=""><span></span><button>▶ Voir</button><button>📤 Envoyer</button>'; if(x.u) d.firstChild.src = x.u;
+    d.querySelector("span").textContent = quand(x.le); const [b, e] = d.querySelectorAll("button"); e.hidden = !k; V.appendChild(d);
+    b.onclick = () => { const w = document.createElement("video"); w.controls = w.playsInline = true; w.src = URL.createObjectURL(x.blob); d.appendChild(w); b.hidden = true; w.play().catch(() => {}); };
+    e.onclick = () => { e.disabled = true; e.textContent = "Envoi…"; const g = cadre(x.album, k, "&vid=" + encodeURIComponent(x.tk)), rep = m => { if(m.origin !== location.origin || !m.data || m.data.vid !== x.tk) return; removeEventListener("message", rep); g.remove(); e.textContent = m.data.ok ? "✓ Envoyée" : "↻ Réessayer"; e.disabled = m.data.ok; }; addEventListener("message", rep); }; });
+}
+restes();
 if(!c) dire("Lien incomplet. Reprends-le dans « Mes événements ».");
 else if(app) chercher();
 else { $("x").innerHTML = `<ol><li>Touche <b>Partager</b>, puis <b>« Sur l'écran d'accueil »</b>.</li><li>Ouvre ensuite le photobooth avec la nouvelle icône : elle trouvera l'événement en cours à chaque fois.</li></ol><button class="btn" id="o">Ouvrir sans créer l'icône</button>`;
