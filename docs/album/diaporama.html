@@ -99,13 +99,22 @@ body.bandeau #bar{bottom:6.4vh}body.bandeau #mos{bottom:15vh}body.bandeau #ecl{b
 .dcp b{position:relative;font:400 38vh/1 Georgia,serif;font-variant-numeric:tabular-nums lining-nums;opacity:.6;text-shadow:0 .8vh 5vh rgba(0,0,0,.75),0 0 1.2vh rgba(0,0,0,.6);transition:opacity .8s}
 .dcp.minute b{font-size:52vh;opacity:.72}.dcp.dix b{font-size:72vh;opacity:.9}.dcp.dix small{display:none}.dcp.dix b.p{animation:dcp 1s ease-out}#dcm h1{position:relative;margin:0;padding:0 4vw;font:400 17vh/1.05 Georgia,serif;color:#ffe9a8;text-shadow:0 .8vh 5vh #000,0 0 1.6vh rgba(0,0,0,.9);animation:splpop .8s cubic-bezier(.2,.9,.3,1.25);text-wrap:balance}#dcm canvas{position:absolute;inset:0;width:100%;height:100%}#dcm{transition:opacity 1.5s}#dcm.fini{opacity:0}
 @keyframes dcp{from{transform:scale(1.3);opacity:.35}35%{opacity:.95}to{transform:none}}
-body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
+/* 🎯 défi relevé : la photo modèle dans un coin (masquable depuis la télécommande : src.defi_modele === false) */
+.mdl{position:fixed;right:2.5vw;bottom:3vh;z-index:4;background:#fff;padding:.7vh .7vh 0;border-radius:1.4vh;box-shadow:0 1vh 4vh rgba(0,0,0,.6);animation:apparait .7s ease;text-align:center}
+.mdl img,#spl .mdl img{display:block;width:auto;height:auto;max-width:24vw;max-height:30vh;border-radius:.9vh;margin:0 auto;box-shadow:none;animation:none}
+.mdl small{display:block;color:#222;font-size:2vh;font-weight:600;line-height:3.6vh}
+body.bandeau .mdl{bottom:9vh}#bar.am>div{max-width:66vw}#bar.am #cm{max-width:none}#spl .mdl{z-index:1}
+#mos .mini,#pelr .mini{position:absolute;inset:auto 1vh 1vh auto;width:auto;height:auto;max-width:36%;max-height:42%;object-fit:contain;border:.4vh solid #fff;border-radius:1vh;box-shadow:0 .6vh 2vh rgba(0,0,0,.6);z-index:1}
+#mos .am span{padding-right:38%}#pelr .pm{position:relative;flex:none;height:100%}
+body.sans-mdl .mdl,body.sans-mdl .mini{display:none!important}body.sans-mdl #mos .am span{padding-right:1.2vw}body.sans-mdl #bar.am>div{max-width:none}
+body.rvp .mdl,body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
 </style></head>
 <body class="t-nuit m-plein">
 <div id="fond"></div>
 <div id="s"></div><div id="mos" hidden></div><div id="cub" hidden></div><div id="pel" hidden><div id="pelr"></div></div>
 <div id="vb"><p id="vide">📸 Les photos de vos invités arrivent ici dès qu'ils les envoient…</p></div>
 <div id="bar" hidden><div><div id="t"></div><div id="w"></div><div id="cm"></div></div></div>
+<div id="mdl" class="mdl" hidden></div>
 <div id="qr" hidden></div>
 <div id="hl" hidden>📡 Hors ligne · le diaporama continue avec les photos déjà chargées</div>
 <div id="bnd" hidden><div></div></div>
@@ -143,6 +152,11 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   let TOUT = [], L = [], vus = new Set(), file = [], pause = false, tmr = 0, dur = +(P.get("s") || 8) * 1000, M = null, ouvertes = new Set(), clTmr = 0, debut = true;
   let E = { mode: P.get("mode") || "plein", theme: P.get("theme") || "nuit", son: P.get("son") === "1", qr: P.get("qr") !== "0", mod: false, partie: "" }, cmdN = null, local = false, cur = null;
   const libelle = { defi: "📸 Défi photo", mission: "🎯 Mission", binome: "🎭 Binôme", portrait: "🎨 Portrait-robot", photobooth: "🎞 Photobooth", alexis: "📷 Album", message: "💌 Livre d'or", audio: "🎙 Livre d'or" };
+  /* 🎯 photo modèle d'un défi relevé : montrée seulement une fois chargée (modèle supprimé du Drive ou hors ligne : rien) */
+  const mdlU = x => x && x.k === "defi" && x.defi ? th(x.defi, 700) : "";
+  function modele(el, x){ const u = mdlU(x), b = el.id === "mdl" ? $("bar") : null; el._u = u; el.hidden = true; if(b) b.classList.remove("am"); if(!u) return;
+    const im = new Image(); im.alt = ""; im.onload = () => { if(el._u !== u) return; el.replaceChildren(im, Object.assign(document.createElement("small"), { textContent: "🎯 Le modèle" })); el.hidden = false; if(b) b.classList.add("am"); }; im.src = u; }
+  const mini = x => mdlU(x) ? `<img class="mini" src="${mdlU(x)}" alt="" onerror="this.remove()">` : "";
   /* catégories réglables depuis la télécommande (E.src[cat] === false : jamais à l'écran) */
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   const montre = x => (E.src || {})[cat(x)] !== false;
@@ -161,7 +175,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   const estCube = x => cubOn && !!CUB && CUB.etat(x.id) === 1;
   const libre = x => { if(!cubOn || x.txt || x.v || x.k === "binome") return true; const s = CUB ? CUB.etat(x.id) : undefined; if(s !== undefined) return s === 0; if(!cubVu.has(x.id)) cubVu.set(x.id, Date.now()); return Date.now() - cubVu.get(x.id) > 40000; };
   function cubes(){ const on = cubOn; if(CUB){ CUB.allumer(on); CUB.voir(on && E.mode === "cubes" && !rvPlein() && !prioOn); return; } if(!on || cubT) return;
-    cubT = import("./cubes-ecran.js?v=16").then(m => { CUB = m.creer($("cub"), { album, cle: KEY, liste: () => TOUT.filter(x => !x.att && (montre(x) || x.k === "photobooth") && !enBandeau(x) && (!E.partie || x.rv || x.p === E.partie)), /* « Photobooth » décoché : ses montages ne passent plus, mais les prises du cube restent dans le mur */ ecr: () => E, change: () => filtrer(), vignette: th, arret: () => pause, pret: () => !debut, qr: () => E.qr ? $("qr").innerHTML : "",
+    cubT = import("./cubes-ecran.js?v=20").then(m => { CUB = m.creer($("cub"), { album, cle: KEY, liste: () => TOUT.filter(x => !x.att && (montre(x) || x.k === "photobooth") && !enBandeau(x) && (!E.partie || x.rv || x.p === E.partie)), /* « Photobooth » décoché : ses montages ne passent plus, mais les prises du cube restent dans le mur */ ecr: () => E, change: () => filtrer(), vignette: th, arret: () => pause, pret: () => !debut, qr: () => E.qr ? $("qr").innerHTML : "",
       titre: () => { let t = ""; try{ t = localStorage.getItem("diapo:nom:" + album) || ""; }catch(e){} const i = t.lastIndexOf(" · "); return i > 0 ? [t.slice(0, i), t.slice(i + 3)] : [t, ""]; } }); cubes(); }).catch(e => { console.warn("cubes", e); setTimeout(() => { cubT = null; cubes(); }, 10000); }); }
   /* QR invités : la carte commune (carte-qr.js), avec le lien court (QR moins dense, lisible de loin), le nom et la date de l'événement (gardés pour le hors ligne) */
   { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), NK = "diapo:nom:" + album; let bas = "", lien = u, mot = "";
@@ -178,13 +192,13 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     const sc = document.createElement("script"); sc.src = "/court.js?v=1";
     sc.onload = async () => { const c = await COURT(u); if(c.qr !== u){ lien = c.qr; carte(); } }; document.head.appendChild(sc); }
   /* réglages de l'écran (venus de la télécommande) */
-  function habille(){ document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim(); }
+  function habille(){ document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim(); document.body.classList.toggle("sans-mdl", (E.src || {}).defi_modele === false); }
   const CATS = ["photos", "videos", "defi", "mission", "binome", "photobooth", "alexis", "lv_ecrit", "lv_audio", "lv_video", "portrait"], change = src => CATS.some(c => (src[c] === false) !== ((E.src || {})[c] === false));
   const remises = src => CATS.forEach(c => { if((E.src || {})[c] === false && src[c] !== false){ PCAT.delete(c); TOUT.forEach(x => { if(cat(x) === c) PASSE.delete(x.id); }); } });   // catégorie remise : elle passe tout de suite
   function appliquer(n){ { const src = n.src || E.src || {}, neuf = !!n.mode && n.mode !== BASE, on = src.sans_cubes === false; if(n.mode) BASE = n.mode; if(on && !cubOn){ cubV = true; cubA = 0; } else if(on && !debut && cubV && (neuf || change(src))){ cubV = false; cubA = cubN = 0; }   /* une catégorie ou l'affichage des photos touché pendant le mur : on voit le résultat tout de suite */
-      cubOn = on; n = Object.assign({}, n, { mode: on && cubV ? "cubes" : BASE }); if(!debut) remises(src); } const avant = JSON.stringify([E.mode, E.partie, E.mod, E.src || {}]); Object.assign(E, n);
+      cubOn = on; n = Object.assign({}, n, { mode: on && cubV ? "cubes" : BASE }); if(!debut) remises(src); } const sig = () => JSON.stringify([E.mode, E.partie, E.mod, Object.assign({}, E.src, { defi_modele: 0 })]), avant = sig(); Object.assign(E, n);   /* le modèle des défis s'affiche ou se masque sans relancer la photo */
     habille(); qrVu(); if(E.mode === "mosaique" && $("mos").dataset.q !== String(!!E.qr)) mosaique(true); const v = document.querySelector("#s video"); if(v) v.muted = !E.son;
-    filtrer(); if(!debut && avant !== JSON.stringify([E.mode, E.partie, E.mod, E.src || {}])) demarrer(); }
+    filtrer(); if(!debut && avant !== sig()) demarrer(); }
   /* 🎙 option « vocaux en bandeau » (télécommande) : les messages vocaux défilent en bas de l'écran, sous les photos, au lieu de passer en plein écran */
   const enBandeau = x => x.k === "audio" && (E.src || {}).audio_plein === false;
   const sansGuillemets = t => String(t || "").trim().replace(/^[«"“\s]+|[»"”\s]+$/g, "");
@@ -220,7 +234,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   const PRE = new Map();   // id → "load" | "ok" | "ko"
   function pre(x, w){ w = w || W; if(!x || x.txt) return Promise.resolve(true); const key = x.id + "@" + w, e = PRE.get(key); if(e && e.p && (e.st !== "ko" || Date.now() - e.t < 120000)) return e.p;
     const o = { st: "load", t: Date.now() }; o.p = new Promise(ok => { const im = new Image(); let fin = false; const done = v => { if(fin) return; fin = true; o.st = v ? "ok" : "ko"; o.t = Date.now(); ok(v); };
-      im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { garde(im.src); done(true); }); im.onerror = () => done(false); setTimeout(() => done(false), 30000); im.src = th(x.id, w); });
+      im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => { garde(im.src); done(true); }); im.onerror = () => done(false); setTimeout(() => done(false), 30000); im.src = th(x.id, w); if(mdlU(x)) new Image().src = mdlU(x); });
     PRE.set(key, o); return o.p; }
   const ko = (x, w) => !!x && !x.txt && (PRE.get(x.id + "@" + (w || W)) || {}).st === "ko";
   const pret = (x, w) => !!x && (x.txt || (PRE.get(x.id + "@" + (w || W)) || {}).st === "ok");
@@ -232,7 +246,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     if(prioOn || rvOcc() || !$("clt").hidden){ SPL.unshift(x); splOn = false; return setTimeout(splash, 4000); }   // ⭐ priorité lancée entre-temps : la nouveauté attend   // pas chargée : on ne la montre pas à moitié
     const el = $("spl"), dur = SPL.length ? 4500 : 6500;
     el.innerHTML = `<div class="t">✨ Nouveau${x.v ? "lle vidéo" : ""} !</div><img src="${th(x.id, W)}" alt="" onerror="this.style.visibility='hidden'"><div class="w">${binL(x) ? esc(binL(x)) : (libelle[x.k] ? libelle[x.k] + " · " : "") + esc(x.who || "")}</div>`;
-    el.hidden = false; setTimeout(() => { el.hidden = true; splOn = false; setTimeout(splash, 400); }, dur); }); }
+    { const m = document.createElement("div"); m.className = "mdl"; el.appendChild(m); modele(m, x); } el.hidden = false; setTimeout(() => { el.hidden = true; splOn = false; setTimeout(splash, 400); }, dur); }); }
   /* 📡 hors ligne : la dernière liste reçue est gardée sur l'ordinateur ; si Internet coupe, l'écran continue avec les photos déjà chargées
      (même après un rechargement de la page), sans message d'erreur, et reprend les nouvelles photos dès que le réseau revient */
   const MEMO = "diapo:" + album + ":" + k, VIDE = $("vide").textContent;
@@ -300,7 +314,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
   function prioritaire(x){ fermer(); devant(); clearTimeout(tmr); prioOn = true; prioFin = x.v ? 0 : Date.now() + Math.max(dur, 20000);   // une photo reste au moins 20 s, une vidéo jusqu'à sa fin
     $("mos").hidden = true; $("pel").hidden = true; $("s").hidden = false; if(CUB) CUB.voir(false); montrer(x); }
   function finPrio(){ if(!prioOn) return false; prioOn = false; prioFin = 0; demarrer(); return true; }
-  function demarrer(){ clearTimeout(tmr); cur = null; qrVu(); $("mos").hidden = E.mode !== "mosaique"; $("pel").hidden = E.mode !== "pellicule"; $("s").hidden = E.mode === "mosaique" || E.mode === "pellicule" || E.mode === "cubes"; cubes();
+  function demarrer(){ clearTimeout(tmr); cur = null; modele($("mdl"), null); qrVu(); $("mos").hidden = E.mode !== "mosaique"; $("pel").hidden = E.mode !== "pellicule"; $("s").hidden = E.mode === "mosaique" || E.mode === "pellicule" || E.mode === "cubes"; cubes();
     $("s").innerHTML = ""; $("bar").hidden = true; if(E.mode === "mosaique") return mosaique(true); if(E.mode === "pellicule") return pellicule(true); if(E.mode === "cubes"){ $("vide").hidden = true; $("fond").style.backgroundImage = ""; return cubTour(); } suivant(); }
   /* 🎭 binômes : le nom du groupe célèbre à la place de l'expéditeur */
   const binL = x => x.k === "binome" ? "🎭 Jeu des binômes" + (x.t ? " : " + x.t : "") : "";
@@ -309,7 +323,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     $("t").innerHTML = tag + esc(x.t); $("w").textContent = [x.who ? (x.k === "message" ? "de " : "par ") + x.who : "", x.table ? (/^\d+$/.test(x.table) ? "table " : "") + x.table : ""].filter(Boolean).join(" · ");
     $("cm").textContent = x.com ? "💬 « " + x.com.t + " » — " + x.com.n + (x.com.nb > 1 ? " (+" + (x.com.nb - 1) + ")" : "") : ""; $("bar").hidden = !(tag || x.who || x.com) || !!x.txt; }
   function montrer(x){
-    clearTimeout(tmr); cur = x; const s = $("s"); s.innerHTML = ""; $("vide").hidden = true;
+    clearTimeout(tmr); cur = x; modele($("mdl"), x); const s = $("s"); s.innerHTML = ""; $("vide").hidden = true;
     let ok = false; const fini = () => { if(!ok){ ok = true; prochain(); } };
     if(x.txt){ $("fond").style.backgroundImage = ""; s.innerHTML = `<div class="msg"><small style="display:block;font-size:2vh;letter-spacing:.2em;text-transform:uppercase;color:var(--acc);margin-bottom:2vh">${x.k === "audio" ? "🎙 Livre d'or · message vocal" : "💌 Livre d'or"}</small><q>${esc(sansGuillemets(x.msg))}</q>${x.who || heureMsg(x.le) ? `<b>${[x.who ? "— " + esc(x.who) : "", heureMsg(x.le)].filter(Boolean).join(" · ")}</b>` : ""}</div>`; $("bar").hidden = true; tmr = setTimeout(fini, Math.min(25000, 7000 + String(x.msg).length * 70)); x.nouveau = 0; return; }
     $("fond").style.backgroundImage = `url("${th(x.id, 400)}")`;
@@ -330,7 +344,7 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
     suivant(); }
   function cubTour(){ clearTimeout(tmr); cubes(); tmr = setTimeout(prochain, 3000); }   // le mur vit tout seul ; « prochain » garde le classement des missions
   function suivant(){ if(E.mode === "cubes") return cubTour(); if(rvPlein()){ clearTimeout(tmr); tmr = setTimeout(suivant, 1500); return; } if(E.mode === "mosaique") return mosaique(false); if(E.mode === "pellicule") return;
-    if(!L.length && !file.length){ cur = null; $("s").innerHTML = ""; $("bar").hidden = true; $("vide").hidden = false; return; }
+    if(!L.length && !file.length){ cur = null; modele($("mdl"), null); $("s").innerHTML = ""; $("bar").hidden = true; $("vide").hidden = false; return; }
     const C = choix(L, 12); file.slice(0, 3).forEach(x => pre(x)); C.slice(0, 4).forEach(x => pre(x));   // on charge d'avance les suivantes (en grand)
     const va = x => { attN = 0; if(cubOn) cubN++; passe(x); if(HIST[HIST.length - 1] !== x.id) HIST.push(x.id); if(HIST.length > 60) HIST.shift(); montrer(x); };
     const f = file.findIndex(x => libre(x) && pret(x)); if(f >= 0) return va(file.splice(f, 1)[0]);
@@ -348,19 +362,19 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
       deb.forEach(y => pre(y, 900)); if(deb.some(y => !pret(y, 900)) && (mosAtt = (mosAtt || 0) + 1) < 20){ tmr = setTimeout(() => mosaique(true), 700); return; }   // on attend que les photos soient chargées (14 s max)
       const sel = mosAtt ? ph.filter(y => pret(y, 900)).concat(ph.filter(y => !pret(y, 900))).slice(0, n) : deb; mosAtt = 0; sel.forEach(passe);   // toujours pas chargées (hors ligne) : les photos prêtes d'abord
       box.dataset.q = q; box.style.gridTemplateColumns = `repeat(${c},1fr)`; box.style.gridTemplateRows = `repeat(${r},1fr)`;
-      box.innerHTML = sel.map(x => `<div>${tuile(x)}</div>`).join("") + (q ? `<div class="mqr" style="grid-column:${c > 1 ? 2 : 1};grid-row:${r}">${$("qr").innerHTML}</div>` : ""); mosK = 0; }
+      box.innerHTML = sel.map(x => `<div class="${mdlU(x) ? "am" : ""}">${tuile(x)}</div>`).join("") + (q ? `<div class="mqr" style="grid-column:${c > 1 ? 2 : 1};grid-row:${r}">${$("qr").innerHTML}</div>` : ""); mosK = 0; }
     else if(ph.length > n || file.length){ file.filter(y => !y.txt).slice(0, 3).forEach(y => pre(y, 900)); const C = choix(ph, 8, 900); C.slice(0, 3).forEach(y => pre(y, 900));
       const f = file.findIndex(y => !y.txt && libre(y) && pret(y, 900)); let x = f >= 0 ? file.splice(f, 1)[0] : null;
       if(!x) x = C.find(y => pret(y, 900));
-      if(x){ passe(x); box.children[mosK++ % n].innerHTML = tuile(x); } }   // pas encore chargée : la case attend le tour suivant
+      if(x){ passe(x); const d = box.children[mosK++ % n]; d.innerHTML = tuile(x); d.className = mdlU(x) ? "am" : ""; } }   // pas encore chargée : la case attend le tour suivant
     if(!pause) tmr = setTimeout(prochain, 3500); }
   const qrVu = () => { $("qr").hidden = !E.qr || E.mode === "mosaique" || E.mode === "cubes"; if(CUB) CUB.maj(); };   // en mosaïque, le QR a sa propre case
-  const tuile = x => x ? `<img src="${th(x.id, 900)}" alt="">${binL(x) ? `<span>${esc(binL(x))}</span>` : x.who ? `<span>${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who)}</span>` : ""}` : "";
+  const tuile = x => x ? `<img src="${th(x.id, 900)}" alt="">${binL(x) ? `<span>${esc(binL(x))}</span>` : x.who ? `<span>${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who)}</span>` : ""}${mini(x)}` : "";
   /* pellicule : bande qui défile en continu (les 30 plus récentes, en double pour boucler) */
   let pelSig = "";
   function pellicule(init){ const ph = melange(L.filter(x => !x.txt)).slice(0, 30), sig = ph.map(x => x.id).join(); if(!init && sig === pelSig) return; pelSig = sig;
     $("vide").hidden = ph.length > 0; $("pelr").style.setProperty("--dur", Math.max(30, ph.length * 6) + "s");
-    $("pelr").innerHTML = ph.concat(ph).map(x => `<img src="${th(x.id, 700)}" alt="" onerror="this.style.display='none'">`).join(""); }
+    $("pelr").innerHTML = ph.concat(ph).map(x => { const im = `<img src="${th(x.id, 700)}" alt="" onerror="this.style.display='none'">`; return mdlU(x) ? `<div class="pm">${im}${mini(x)}</div>` : im; }).join(""); }
   /* 🎯 missions : nouvelles missions annoncées, classement / podium */
   async function missions(){
     try{ const c = await call({ action: "guestcheck" }); PORT = c.portrait || null; M = c.missions || null; if(!M || !M.lance){ $("msn").hidden = true; return; }
@@ -522,6 +536,8 @@ body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none}
      Lu avec le mot de passe d'Alexis déjà enregistré sur cet ordinateur, gardé pour tourner sans Internet ; tout se déduit de l'heure (heure de Paris). */
   const DCK = "dcm:" + album; let DCM = [], dcVu = ""; try{ DCM = JSON.parse(localStorage.getItem(DCK) || "[]"); }catch(e){}
   const paris = (jour, mn) => { const [a, m, j] = jour.split("-").map(Number), u = Date.UTC(a, m - 1, j, 0, mn), f = t => { const o = {}; new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(t).forEach(x => { o[x.type] = +x.value; }); return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute); }; return u - (f(u) - u); };
+  /* 📦 une image par cube dans « Cubes individuels », en arrière-plan, seulement sur l'ordinateur où Alexis est connecté */
+  { let pw = ""; try{ pw = localStorage.getItem("bo_admin") || ""; }catch(e){} if(pw && album) setTimeout(() => import("./cubes-seuls.js?v=6").then(m => m.lance({ album, pw, appel: call, attente: 0, pause: 12000, relit: 120000 })).catch(e => console.warn("cubes seuls", e)), 90000); }
   async function dcLire(){ let ms = 120000; try{ const pw = localStorage.getItem("bo_admin") || ""; if(pw){
       if(!window.LIENS_MUS) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "/espace/liens.js?v=21"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
       const r = await call({ action: "espget", pw }), d = r.ok && (r.fiche || {}).date; if(r.ok && r.role === "admin"){ const LM = window.LIENS_MUS;

@@ -1082,7 +1082,7 @@ function pbEnter(id){ PB.bin = false; store.set(PBK, "1"); pbMode(id); }
 /* 🎭 le même photobooth pour une photo de binôme : onglet « Binômes », impression à la demande seulement, puis retour à la page.
    Pas mémorisé (ni PBK ni pb=1) : une page rechargée ne doit pas rouvrir le photobooth classique à la place. */
 function pbBin(){ PB.bin = true; pbMode(); }
-const pbSuite = t => { if(!PB.bin && t && t.cub) return pbPrise(t);   /* 📦 atelier cube fixe : on y reste, « ↩ Retour » pour en sortir */
+const pbSuite = t => { if(!PB.bin && t && t.cub && PBCUBE.actif()) return pbPrise(t);   /* 📦 atelier cube fixe : on y reste, « ↩ Retour » pour en sortir */
   if(!PB.bin) return (window.TPLG || []).filter(x => x.slots && x.slots.length).length > 1 || PBCUBE.actif() ? pbChoix() : pbPrise(t); /* retour au choix : chaque groupe prend le sien */ pbExit(); if($("bnSt")) $("bnSt").textContent = "✓ Bravo ! Votre photo rejoint l'onglet « Binômes » de l'album 🎉"; };   // après une photo validée
 const pbImpr = () => { const I = window.IMP; return I && PB.bin ? Object.assign({}, I, { mode: "demande" }) : I; };   // réglage d'impression de la photo en cours
 /* pb=1 dans l'adresse tant qu'on est dans le photobooth : « Partager › Sur l'écran d'accueil » crée une icône qui s'ouvre en plein écran, droit dans le photobooth */
@@ -1136,6 +1136,11 @@ function pbMode(id){
     #pbm .sd{display:none}
     #pbm #pbBk{order:-1} #pbm .go{order:0} #pbm #pbSw{order:1} #pbm #pbCt{order:2} #pbm .bar [data-q]{order:3}   /* 📸 toujours au centre */
     #pbm .ch .cu{position:relative;order:-1;justify-self:center;color:#fff} #pbm .ch .cu span{position:absolute;inset:14% 18% 21%;display:flex;align-items:center;justify-content:center;text-align:center;font:500 clamp(17px,2.4vw,24px)/1.25 Jost,system-ui,sans-serif}
+    /* ⌄ cadres hors de l'écran : bas en fondu et bouton « + 3 cadres » ; rien quand tout se voit ou une fois au bout */
+    #pbm .chw{position:relative;width:100%;min-height:0;display:flex;flex-direction:column;align-items:center} #pbm .chw .ch{min-height:0}
+    #pbm .chw.reste .ch{-webkit-mask-image:linear-gradient(#000 calc(100% - 70px),rgba(0,0,0,.12));mask-image:linear-gradient(#000 calc(100% - 70px),rgba(0,0,0,.12))}
+    #pbm .chp{display:none;position:absolute;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2;align-items:center;gap:10px;min-height:52px;padding:6px 24px;border:0;border-radius:99px;background:#e8c56b;color:#1b1d1c;font:500 20px/1.2 Jost,system-ui,sans-serif;white-space:nowrap;box-shadow:0 6px 24px rgba(0,0,0,.55);cursor:pointer}
+    #pbm .chw.reste .chp{display:flex} #pbm .chp i{width:11px;height:11px;border:solid currentColor;border-width:0 3px 3px 0;transform:rotate(45deg);margin-top:-6px;animation:pbchp 1.4s ease-in-out infinite alternate} @keyframes pbchp{to{margin-top:2px}} @media (prefers-reduced-motion:reduce){#pbm .chp i{animation:none}}
     #pbm .chq{display:none;justify-content:flex-end;width:100%;margin-bottom:6px}
     /* 📱 paysage (mobilebooth) : pas de bandeau, les boutons en colonne compacte sur le côté (Quitter compris), le cadre prend toute la hauteur */
     @media (orientation:landscape){
@@ -1177,9 +1182,10 @@ function pbMode(id){
     @media (orientation:landscape) and (max-height:430px){
       #pbm .bar{display:grid;grid-template-columns:1fr 1fr;gap:clamp(4px,1.8vh,8px);width:158px;align-content:center;align-content:safe center;justify-items:center}
       #pbm .bar .b,#pbm .bar .en{width:100%;min-height:0;height:clamp(43px,16.4vh,68px);padding:0 2px;border-radius:16px;font-size:clamp(14px,4vh,16px);line-height:1.2}
-      #pbm .bar :is(#pbBk,#pbSw,#pbRec,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
+      #pbm .bar :is(#pbBk,#pbTp,#pbSw,#pbRec,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbNv,#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
+      #pbm .bar:has(#pbNv){grid-auto-flow:dense} #pbm .bar:has(#pbNv) #pbCt{display:none} #pbm .bar:has(#pbNv) #pbIA{grid-column:auto}   /* écran du résultat : tout tient sur 5 rangées */
       #pbm .bar .go{grid-column:1/-1;order:0;width:clamp(60px,22vh,90px);height:clamp(60px,22vh,90px);font-size:clamp(26px,9vh,36px);margin:clamp(2px,1vh,4px) 0}
-      #pbm .bar #pbBk{order:-4} #pbm .bar #pbSw{order:-3} #pbm .bar #pbRec{order:-2} #pbm .bar #pbDf{order:-1}
+      #pbm .bar #pbBk{order:-4} #pbm .bar #pbTp{order:-1} #pbm .bar #pbSw{order:-3} #pbm .bar #pbRec{order:-2} #pbm .bar #pbDf{order:-1}
       #pbm .bar .en{order:1;flex-direction:column;gap:2px;font-size:14px;line-height:1.1} #pbm .bar .en input{width:20px;height:20px} #pbm .bar .dn{order:2;padding:3px} #pbm .bar .dn img{height:100%;max-height:clamp(35px,13vh,58px)} #pbm .bar #pbCt{order:3;font-size:22px} #pbm .bar .b[data-q]{order:4}
     }
     /* téléphone droit : boutons plus hauts et plus larges, sur toute la largeur */
@@ -1217,10 +1223,20 @@ function pbChoix(){
   const T = (window.TPLG || []).filter(t => t.slots && t.slots.length), pays = innerWidth > innerHeight;
   if(!PB.bin) PBCUBE.pret(); const cub = PBCUBE.actif();
   if(T.length === 1 && !cub){ pbPrise(T[0]); return; }
-  $("pbB").innerHTML = `<div class="chq"><button type="button" class="b" data-q>✕ Quitter</button></div><div class="ch">${cub ? `<button type="button" class="cu" id="pbCuT"><img src="cube-choix.jpg" alt=""><span>📦<br>Photo dans<br>le cube</span></button>` : ""}${T.map(t => `<button type="button" data-t="${esc(t.id)}"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w900" alt="Cadre"></button>`).join("")}</div>`;
+  $("pbB").innerHTML = `<div class="chq"><button type="button" class="b" data-q>✕ Quitter</button></div><div class="chw"><div class="ch">${cub ? `<button type="button" class="cu" id="pbCuT"><img src="cube-choix.jpg" alt=""><span>📦<br>Photo dans<br>le cube</span></button>` : ""}${T.map(t => `<button type="button" data-t="${esc(t.id)}"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(t.id)}=w900" alt="Cadre"></button>`).join("")}</div><button type="button" class="chp"><i></i><span></span></button></div>`;
+  pbReste0();
   if(cub) $("pbCuT").onclick = () => { PBCUBE.reste(true); pbPrise(PBCUBE.T); };
   $("pbB").querySelectorAll("[data-t]").forEach(b => { b.onclick = () => pbPrise(T.find(t => t.id === b.dataset.t));
     const im = b.querySelector("img"); im.onload = () => { b.style.order = (im.naturalWidth > im.naturalHeight) === pays ? 0 : 1; }; });
+}
+/* ⌄ combien de cadres sont plus bas que l'écran (moins de 60 % visibles) ; toucher fait défiler jusqu'au prochain */
+function pbReste0(){
+  const ch = document.querySelector("#pbB .ch"), w = ch.parentNode, b = w.querySelector(".chp");
+  const bas = () => { const y = ch.getBoundingClientRect().bottom; return [...ch.children].map(x => ({ x, r: x.getBoundingClientRect() })).filter(o => o.r.height && y - o.r.top < o.r.height * .6); };
+  const maj = () => { const n = bas().length; w.classList.toggle("reste", n > 0); if(n) b.lastChild.textContent = `+ ${n} cadre${n > 1 ? "s" : ""}`; };
+  const suite = () => { const L = bas().sort((p, q) => p.r.top - q.r.top); if(L[0]) ch.scrollBy({ top: L[0].r.top - ch.getBoundingClientRect().top - 4, behavior: "smooth" }); };
+  b.onclick = () => { const y = ch.scrollTop; suite(); setTimeout(() => { if(Math.abs(ch.scrollTop - y) < 8) suite(); }, 450); };   // 1er toucher : le passage en plein écran peut couper le défilement
+  ch.addEventListener("scroll", maj, { passive: true }); const ro = new ResizeObserver(maj); ro.observe(ch); [...ch.children].forEach(x => ro.observe(x)); maj();
 }
 async function pbCam(){
   if(PB.stream && PB.stream.getVideoTracks().some(t => t.readyState === "live")) return PB.stream;
@@ -1239,11 +1255,13 @@ const pbAutoSet = on => { if(pbVerrou()) PB.manuel = !on; else store.set("pb_enc
 const pbBar = (html) => `<div class="bar">${html}<button type="button" class="b sd" id="pbCt" title="Boutons de l'autre côté">⇄</button><button type="button" class="b sd" data-q>✕ Quitter</button></div>`;
 /* écran 2 : on se voit en direct, le plus grand possible, au format exact de la case à remplir ; le montage en cours reste visible en petit (#pbT) ; un toucher = décompte 3-2-1 puis photo (autant que de cases) */
 async function pbPrise(t){
+  if(t.cub) t = PBCUBE.T;   // après une photo sans cube (cadre posé), retour à la vue du cube
   pbValide(); pbStop(); PB.t = t; PB.shots = PB.garde || []; PB.garde = null; if(!PB.bin) PBCUBE.pret();
   $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbS"><canvas id="pbC"></canvas><canvas id="pbT" role="img" aria-label="Votre montage" hidden></canvas><div class="cd" id="pbD"></div><div class="fl" id="pbF"></div><label class="en" id="pbEn" hidden><input type="checkbox" id="pbEnC"><span class="lg">Enchaîner les ${t.slots.length} poses</span><span class="ct">Enchaîner</span></label></div>
-    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button>${!PB.bin && !t.cub && PBDEFI.possible() ? `<button type="button" class="b" id="pbDf" aria-label="Défi photo" hidden>🎯<span> Défi</span></button>` : ""}<button type="button" class="b" id="pbBk">${t.cub ? "↩ Retour" : "🖼 Cadres"}</button><button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
+    ${pbBar(`<button type="button" class="go" id="pbGo" aria-label="Prendre la photo" disabled>📸</button>${!PB.bin && !t.cub && PBDEFI.possible() ? `<button type="button" class="b" id="pbDf" aria-label="Défi photo" hidden>🎯<span> Défi</span></button>` : ""}<button type="button" class="b" id="pbBk">${t.cub ? "↩ Retour" : "🖼 Cadres"}</button>${t.cub ? `<button type="button" class="b" id="pbTp" title="Temps avant la photo">⏱ ${PBCUBE.temps()}s</button>` : ""}<button type="button" class="b" id="pbSw">🔄 Caméra</button><button type="button" class="b" id="pbRec" title="Filmer (la vidéo reste sur ce téléphone)">🎥 Vidéo</button><button type="button" class="b dn" id="pbLa" hidden title="Photos précédentes"></button>`)}</div><p class="msg" id="pbM">⏳ Préparation…</p>`;
   $("pbLa").onclick = () => { if(!PB.busy) pbHist(t); }; pbDern();
   $("pbRec").onclick = () => { if(PB.rec) pbRecStop(); else if(!PB.busy) pbRecGo(); };
+  if(t.cub) $("pbTp").onclick = e => { if(!PB.busy && !PB.rec) e.currentTarget.textContent = "⏱ " + PBCUBE.temps(1) + "s"; };
   $("pbBk").onclick = () => { if(t.cub) PBCUBE.reste(false); pbChoix(); }; $("pbCt").onclick = pbCote; $("pbSw").onclick = () => { PB.front = !PB.front; pbCamOff(); pbPrise(t); };
   const vid = document.createElement("video"); vid.playsInline = true; vid.muted = true;
   let [fond, cam] = await Promise.all([t.cub ? 1 : tplImage(t).catch(() => null), pbCam().then(async s => { vid.srcObject = s; await vid.play(); return true; }).catch(() => false)]);
@@ -1311,7 +1329,7 @@ async function pbPrise(t){
     do{
       netSonde();   // 📶 réponse connue avant la fin de l'écran du résultat
       if(auto) $("pbM").textContent = "Photo " + (ph() + 1) + " sur " + n;
-      puce(); const D = PB.defi && !ph() ? 10 : 3;   // 🎯 défi : 10 secondes pour prendre la pose
+      puce(); const D = t.cub ? PBCUBE.temps() : PB.defi && !ph() ? 10 : 3;   // 🎯 défi : 10 secondes pour prendre la pose ; 📦 cube : le temps d'aller se placer derrière le cadre
       for(let s = D; s; s--){ $("pbD").textContent = s; await attend(900); if(parti()) return; } $("pbD").textContent = "";
       if(document.hidden) return;   // téléphone mis en veille : on repart de zéro au retour (visibilitychange)
       const f = document.createElement("canvas"); f.width = vid.videoWidth; f.height = vid.videoHeight; f.getContext("2d").drawImage(vid, 0, 0);   // la photo enregistrée n'est pas en miroir (comme un vrai photobooth)
@@ -1342,26 +1360,41 @@ function pbVoir(t, f, W, H, k, n, parti){ return new Promise(ok => {
    Au moindre souci (hors réseau, module absent, analyse trop longue) : photobooth habituel, avec le cadre. */
 const PBCUBE = { M: null, mod: null, cle: "", le: 0,
   pret(){ if(Date.now() - this.le < 60000) return; this.le = Date.now(); this.charge().catch(e => { this.le = Date.now() - 50000; console.warn("cube", e); }); },
-  async charge(){ if(!this.M){ const M = await import("./cubes-moteur.js?v=7"); this.L = M.places(album); this.M = M; }
-    const R = await import("./cubes-reglage.js?v=3"), g = await R.lire(album), m = g.mod, cle = m ? m.id + m.t : ""; this.montre(g.cube); if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
+  async charge(){ if(!this.M){ const [M, E] = await Promise.all([import("./cubes-moteur.js?v=13"), import("./cubes-equerres.js?v=5")]); this.E = E; this.L = M.places(album); this.M = M; }
+    const R = await import("./cubes-reglage.js?v=5"), g = await R.lire(album), m = g.mod, cle = m ? m.id + m.t : ""; const a = g.a.get(await this.moi()), inv = !P.get("ap") && P.get("verrou") !== "1" && g.a.get("invites") === false; this.montre(g.cube && (a === undefined ? !inv : a)); if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
     if(!m){ this.mod = null; this.cle = ""; return; } const r = await fetch("https://drive.google.com/thumbnail?id=" + encodeURIComponent(m.id) + "&sz=w1600"); if(!r.ok) throw new Error("photo modèle"); this.mod = this.M.apprend(this.px(await createImageBitmap(await r.blob())), m.q); this.cle = cle; },
   /* 📦 vignette « cube » parmi les cadres quand « Cube photo » est prévu pour l'événement : elle illustre l'animation, et la choisir vaut mode manuel (photo entière, sans cadre, même si le cube n'est pas reconnu) */
   T: { id: "_cube", cub: 1, slots: [[0, 0, 1, 1]] }, actif(){ return !PB.bin && store.get("cubt:" + album) === "1"; },
   /* atelier fixe : le mode cube tient après chaque photo et même si la page se recharge ; seuls « ↩ Retour » et Quitter en sortent */
   reste(v){ if(v === undefined) return store.get("cubm:" + album) === "1"; store.set("cubm:" + album, v ? "1" : ""); },
-  montre(on){ const a = this.actif(); store.set("cubt:" + album, on ? "1" : "0"); if(a !== this.actif() && document.querySelector("#pbB .ch")) pbChoix(); },
-  px(src){ const L = src.naturalWidth || src.width, H = src.naturalHeight || src.height, z = Math.min(1, 960 / Math.max(L, H)), c = document.createElement("canvas"); c.width = Math.round(L * z); c.height = Math.round(H * z); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); },
+  /* ⏱ secondes entre 📸 et la photo, gardées sur l'appareil ; toucher le bouton passe à la durée suivante */
+  temps(suivant){ const L = [10, 15, 20, 3, 5], v = L.indexOf(+store.get("cubd")), i = Math.max(0, v); if(!suivant) return L[i]; const n = L[(i + 1) % L.length]; store.set("cubd", String(n)); return n; },
+  /* le numéro de cet appareil dans « Mes appareils » (même calcul que le script : impPers_) */
+  async moi(){ if(!this.id) this.id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("imp|" + rvSec()))), b => b.toString(16).padStart(2, "0")).join("").slice(0, 8); return this.id; },
+  /* vignette allumée ou éteinte pour cet appareil (télécommande) : prise en compte sans recharger, jamais au milieu d'une photo */
+  montre(on){ const a = this.actif(); store.set("cubt:" + album, on ? "1" : "0"); if(!on) this.reste(false); if(!$("pbm") || PB.bin) return;
+    if(a !== this.actif() && document.querySelector("#pbB .ch") || !on && PB.t && PB.t.cub && $("pbGo") && !PB.busy && !PB.rec && !PB.attente && !PB.shots.length) pbChoix(); },
+  px(src, max = 960){ const L = src.naturalWidth || src.width, H = src.naturalHeight || src.height, z = Math.min(1, max / Math.max(L, H)), c = document.createElement("canvas"); c.width = Math.round(L * z); c.height = Math.round(H * z); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); },
   async vu(src, t){ if(t.cub) return true; /* vignette « cube » choisie : rien à reconnaître */ if(!this.M) return false; await new Promise(ok => setTimeout(ok, 60));   // l'éclair du flash s'affiche avant l'analyse
-    try{ const r = this.M.cherche(this.px(src), this.mod, this.L); return !!(r && r.sur); }catch(e){ console.warn("cube", e); return false; } } };
-/* résultat d'une photo de cube : la photo entière, sans cadre. Elle suit le chemin habituel (album, écran, partage, tirage) ; le mur la découpe. */
-function pbCube(t, fond){
-  pbStop(); const s = PB.shots[0], c = document.createElement("canvas"); c.width = (s.naturalWidth || s.width) - 2; c.height = (s.naturalHeight || s.height) - 2; c.getContext("2d").drawImage(s, -1, -1);   // 1 px de moins au bord : jamais le même fichier que la prise d'origine (sinon « 🧹 Doublons » les rapproche)
+    try{ const r = this.M.cherche(this.px(src), this.mod, this.L); return !!(r && r.sur); }catch(e){ console.warn("cube", e); return false; } },
+  /* le cadre à une seule photo dont la case va le mieux à cette image */
+  cadre(c){ const q = z => { const t = z.t, s = t.slots[0]; return Math.abs(Math.log(s[2] * (t.w || 1) / (s[3] * (t.h || 1)) / (c.width / c.height))); }; return ((window.TPLG || []).filter(t => t.slots && t.slots.length === 1).map(t => ({ t })).sort((a, b) => q(a) - q(b))[0] || {}).t; },
+  /* ✂️ la photo découpée sur le cube, sans le décor autour et sans les équerres : c'est elle que l'invité voit, partage et imprime. null si le cube n'est pas trouvé (photo entière) */
+  async coupe(src){ if(!this.M) await this.charge(); await new Promise(ok => setTimeout(ok, 60)); const M = this.M, im = this.px(src); let r = M.bordsLibres(im, this.L.L); if(!r){ r = M.cherche(im, this.mod, this.L); r = r && r.sur ? M.affine(im, this.L, r) : null; } if(!r) return null;
+    const S = 1200, b = 22, t = this.E.efface(M.decoupe(this.px(src, 2400), r.q, S), r.sorti ? 3 : undefined), a = document.createElement("canvas"), c = document.createElement("canvas"); a.width = a.height = S; a.getContext("2d").putImageData(t, 0, 0); c.width = c.height = S; c.getContext("2d").drawImage(a, b, b, S - 2 * b, S - 2 * b, 0, 0, S, S); return c; } };
+/* résultat d'une photo de cube : sans cadre, découpée sur le cube. Elle suit le chemin habituel (album, partage, tirage) ; la prise entière est gardée à part (le mur découpe la sienne). */
+async function pbCube(t, fond){
+  pbStop(); const s = PB.shots[0]; let c = document.createElement("canvas"); c.width = (s.naturalWidth || s.width) - 2; c.height = (s.naturalHeight || s.height) - 2; c.getContext("2d").drawImage(s, -1, -1);   // 1 px de moins au bord : jamais le même fichier que la prise d'origine (sinon « 🧹 Doublons » les rapproche)
   if(Date.now() - NET.le > 8000) netSonde();
-  PB.attente = { c, shots: [s], le: Date.now(), bin: false, ias: [], defi: PB.defi, cube: 1 }; PB.der = { c, le: PB.attente.le }; PB.vus = null;
+  PB.attente = { c, shots: [s], le: Date.now(), bin: false, ias: [], defi: PB.defi, cube: 1 }; PB.vus = null;
+  const moi = PB.attente; $("pbB").innerHTML = `<div class="vue"><div class="st" style="display:grid;place-items:center;font-size:22px">✂️ On découpe le cube…</div></div><p class="msg" id="pbM"></p>`;   // le décor n'est jamais montré ; si l'invité part maintenant, la photo entière est gardée
+  const x = await Promise.race([PBCUBE.coupe(s).then(r => { moi.net = 1; return r; }).catch(e => { console.warn("cube", e); return null; }), new Promise(ok => setTimeout(ok, 8000, null))]); if(PB.attente !== moi || !$("pbB")) return; /* vignette « cube » choisie mais pas de cube sur la photo (selfie, groupe) : c'est une photo habituelle, elle reçoit le cadre à une photo de la soirée, puis retour en mode cube */
+  if(!x && t.cub && moi.net){ const k = PBCUBE.cadre(c), f = k && await tplImage(k).catch(() => null); if(PB.attente !== moi || !$("pbB")) return; if(f){ PB.attente = null; return pbFin({ ...k, cub: 1 }, f); } }
+  if(x) c = moi.c = x; PB.der = { c, le: moi.le };
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${c.toDataURL("image/jpeg", .9)}" alt="Votre photo dans le cube"></div>
-    ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button>${t.cub ? "" : `<button type="button" class="b" id="pbCd">🖼 Avec le cadre</button>`}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(false)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM">📦 Photo dans le cube !</p>`;
+    ${pbBar(`<button type="button" class="b" id="pbNv">📸 Nouvelle photo</button><button type="button" class="b" id="pbRe">↺ Refaire</button>${t.cub ? "" : `<button type="button" class="b" id="pbCd">🖼 Avec le cadre</button>`}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(false)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM">📦 Photo dans le cube !</p>`;
   $("pbCt").onclick = pbCote; const delai = pbDelai(); PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);
-  $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); };
+  $("pbRe").onclick = () => { PB.attente = null; pbPrise(t); }; $("pbNv").onclick = () => pbNouv(t);
   if($("pbCd")) $("pbCd").onclick = () => { PB.attente = null; if(t.slots.length < 2) return pbFin(t, fond); PB.garde = [s]; pbPrise(t); };   // cadre à plusieurs poses : on reprend à la deuxième
   $("pbSv").onclick = () => { clearTimeout(PB.idle); const le = PB.der.le; pbValide(); PBQR.ouvrir({ c, le, tk: (PB.hist[0] || {}).tk }, pbPart(false, garde => pbApres(t, garde))); };
   pbImp(t, delai);
@@ -1372,13 +1405,13 @@ function pbFin(t, fond, ia, fi, fo){
   if(Date.now() - NET.le > 8000) netSonde();
   PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin, ias: ia ? ia.etat.V.filter(v => v.ia) : [], defi: PB.defi }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
-    ${pbBar(`<button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${!ia ? "✨ Avec l'IA" : t.slots.length > 1 ? "✨ Modifier" : "✨ Autre version"}</button>` : ""}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(PB.bin)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM"></p>`;
+    ${pbBar(`<button type="button" class="b" id="pbNv">📸 Nouvelle photo</button><button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${!ia ? "✨ Avec l'IA" : t.slots.length > 1 ? "✨ Modifier" : "✨ Autre version"}</button>` : ""}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(PB.bin)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM"></p>`;
   $("pbCt").onclick = pbCote;
   /* 🎯 combien sont-ils sur la photo ? compté pendant qu'ils la regardent, pour leur proposer un défi au retour en direct (pas juste après un défi) */
   PB.vus = !PB.bin && !PB.defi && PBDEFI.possible() ? PBDEFI.limite(PBDEFI.compter(PB.shots[0], t.slots[0], fond.naturalWidth || fond.width, fond.naturalHeight || fond.height), 15000) : null;
-  const delai = pbDelai() + (avecIA ? 4 : 0);   // ✨ le temps de voir le bouton de l'IA, ou l'image transformée
+  const d0 = pbDelai(), delai = d0 + (avecIA && d0 < 20 ? 4 : 0);   // ✨ le temps de voir le bouton de l'IA, ou l'image transformée
   PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
-  $("pbRe").onclick = () => { PB.attente = null; PB.vus = null; pbPrise(t); };
+  $("pbRe").onclick = () => { PB.attente = null; PB.vus = null; pbPrise(t); }; $("pbNv").onclick = () => pbNouv(t);
   if(avecIA) $("pbIA").onclick = () => { clearTimeout(PB.idle);   // PB.attente reste la photo affichée : si l'invité part ou abandonne, c'est elle qui est envoyée
     PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, etat: ia && ia.etat, call, esc, montage: L => TPL.composer(t, fond, L), maj: (x, V) => { if(PB.attente){ PB.attente.c = x; PB.attente.ias = V; } if(PB.der) PB.der.c = x; }, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
       fini: (imgs, etat) => { PB.attente = null; pbFin(t, fond, { imgs, etat }, fi); }, normal: () => { if(PB.attente) pbFin(t, fond, ia, fi, fo); else pbSuite(t); } }); };
@@ -1401,6 +1434,8 @@ if(P.get("lu") === "1") setInterval(() => { if(!$("pbm") || PB.busy || PB.rec ||
   try{ const e = JSON.parse(store.get("booth_evt") || "null"); if(e && e.c && e.album === album && Date.now() > Date.parse(e.to)) location.replace("/booth/?c=" + encodeURIComponent(e.c) + "&fin=1"); }catch(x){} }, 60000);
 /* après le résultat : retour en live, sauf sans réseau si la photo n'a pas été enregistrée */
 function pbApres(t, garde){ pbValide(); if(garde || !PB.der || !netKo()) return pbSuite(t); pbSansReseau(t); }
+/* « 📸 Nouvelle photo » : ne pas attendre la fin de l'écran du résultat. La photo affichée est gardée et envoyée (« Refaire », lui, la jette), puis retour direct en live avec le même cadre. */
+function pbNouv(t){ clearTimeout(PB.idle); pbValide(); if(PB.bin) return pbSuite(t); netKo() ? pbSansReseau(t) : pbPrise(t); }
 /* 📶 sans réseau : la photo est déjà en file d'attente (elle partira seule) ; en plus, « 📥 Enregistrer dans la galerie » en grand pour l'enregistrer dans Photos.
    Affiché aussi en mode verrouillé. Jamais bloquant : « Continuer sans enregistrer » après 10 s ou si le partage échoue, retour en live seul après 45 s, ou dès que la photo est envoyée. */
 async function pbSansReseau(t){
@@ -1513,8 +1548,9 @@ function pbHist(t, i0){
    auto + nombre fixe → rien à toucher, chaque photo sort ; à la demande → bouton « 🖨 Imprimer » ;
    nombre au choix de l'invité → le bouton ouvre 1, 2, 3… (sans choix en mode auto : le nombre prévu). Le tirage part avec la photo. */
 /* ⏱ durée de l'écran du résultat (la photo part, et s'imprime en auto, à la fin) : &delai=N dans l'adresse (secondes, gardé sur ce téléphone pour l'album),
-   sinon 5 s en impression auto, 7 s à la demande, 3 s sans impression */
-const pbDelai = () => { const v = +P.get("delai") || +store.get("pbdelai_" + album); if(v >= 1) return Math.min(60, v); const I = pbImpr(); return !I ? 3 : pbRest() === 0 ? 4 : I.mode === "auto" && !I.libre ? 5 : I.mode === "auto" ? 8 : 7; };
+   sinon 5 s en impression auto, 20 s pour choisir le nombre, 3 s sans impression. À la demande : toujours au moins 20 s pour toucher 🖨
+   (demande d'Alexis, 31/12) ; ceux qui ne veulent pas attendre touchent « 📸 Nouvelle photo ». */
+const pbDelai = () => { const v = Math.min(60, +P.get("delai") || +store.get("pbdelai_" + album) || 0), I = pbImpr(); if(I && I.mode !== "auto" && pbRest() !== 0) return Math.max(20, v); if(v >= 1) return v; return !I ? 3 : pbRest() === 0 ? 4 : I.libre ? 20 : 5; };
 if(+P.get("delai") >= 1) store.set("pbdelai_" + album, String(+P.get("delai")));
 /* 👤 tirages restants pour ce téléphone : null = pas de limite (ou script pas à jour). Le serveur a toujours le dernier mot. */
 const pbRest = () => window.IMP && window.IMP.rest != null ? window.IMP.rest : null, pbReste = r => { if(window.IMP && r !== undefined) window.IMP.rest = r; };
@@ -1558,6 +1594,7 @@ function pbFonds(T){ const sig = L => JSON.stringify((L || []).map(t => [t.id, t
   if(PB.busy || PB.rec || PB.attente || PB.shots.length) return;   // on réessaie à la minute suivante
   window.TPLG = T; T.forEach(t => tplImage(t).catch(() => {}));
   if(!PB.t || !PB.t.cub && !T.some(t => t.id === PB.t.id && JSON.stringify(t.slots) === JSON.stringify(PB.t.slots))){ PB.t = null; pbChoix(); } else if(document.querySelector("#pbB .ch")) pbChoix(); }
+setInterval(() => { if($("pbm") && !document.hidden && !PB.bin) PBCUBE.pret(); }, 61000);   // 📦 vignette « cube » coupée ou remise pour cet appareil
 setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; window.IA = f.ia || null; window.PBFOND = !!f.fond; PBDEFI.liste(f.defis); PBPLUS.regle(f.plus); if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
 /* la photo acceptée rejoint la file d'envoi (invisible pour l'invité) */
 function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.conv++; PB.defi = null;
@@ -1569,7 +1606,7 @@ function pbValide(){ const a = PB.attente; PB.attente = null; if(!a) return; PB.
     try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "", orig: a.cube ? "cube" : "" } });   // 📦 « cube » : la galerie range la photo dans « Cube originaux » (Alexis seul)
     outRun();
       await outAdd({ pb: { who, shots: await Promise.all(a.shots.map(b64)), c: "", fait: 1, le: a.le, cube: a.cube || 0, defi: a.defi ? { id: a.defi.id, t: a.defi.t } : null, ias: (a.ias || []).map(v => ({ t: v.nom, m: (v.img.src.match(/^data:([^;]+)/) || [])[1] || "image/jpeg", d: v.img.src.split(",")[1] })) } }); }catch(e){ console.warn("photobooth : mise en file impossible", e); } finally{ PB.conv--; } outRun(); })(); }
-addEventListener("beforeunload", e => { if(PB.conv || PB.attente){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
+addEventListener("beforeunload", e => { if(PB.conv || PB.attente || EV.on){ pbValide(); e.preventDefault(); e.returnValue = ""; } });
 /* 📶 envois hors réseau : tout ce qui n'a pas pu partir est gardé sur le téléphone (IndexedDB) et repart tout seul
    dès que la connexion revient, ou à la prochaine ouverture de la page (même le lendemain). Repli en mémoire si IndexedDB est indisponible. */
 const OUT = { db: null, mem: [], busy: false, ess: 0, tm: 0 };   // ess : essais ratés de suite
@@ -1590,11 +1627,11 @@ async function outPost(it, b){
     if(j.ok) return j;
     if(j.error === "encours" && t < 8){ await new Promise(r => setTimeout(r, 3000)); continue; }
     if(it.rv && /^(lien|type|quota|ferme|taille|nom|revelation)$/.test(j.error)) return j;
-    if(/^(lien|type|template)$/.test(j.error)) return null;   // lien révoqué : on abandonne cet envoi
+    if(/^(lien|type|template)$/.test(j.error)) { if(!b.pbsrc) EV.perdu++; return null; }   // lien révoqué : on abandonne cet envoi
     throw Object.assign(new Error(j.error), { srv: 1 }); } }
 /* une étape d'un envoi (une seule requête) ; vrai = envoi terminé */
 async function outPas(it){
-  if(it.b){ const j = await outPost(it, it.b); if(it.rv){ await outDel(it); rvSuite(it, j); return true; } }
+  if(it.b){ const j = await outPost(it, it.b); if(it.rv){ await outDel(it); if(!j.ok) EV.vus = false; rvSuite(it, j); return true; } }
   else if(it.pb){ const x = it.pb, le = x.le || it.le;   // noms fixes : un envoi arrivé mais dont la réponse s'est perdue n'est pas enregistré (ni imprimé) deux fois
     if(!x.fait){ const j = await outPost(it, { action: "guestput", who: x.who, name: "photobooth-" + le + ".jpg", mime: "image/jpeg", ...(x.bin ? { binome: x.binN || "" } : { pb: 1, orig: x.orig || "" }), imp: x.imp || 0, data: x.c });
       if(j && j.tirage) pbReste(j.tirage.rest); if(it.album === album && Date.now() - le < 600000) pbTire(j, x.imp); if(j && j.id && x.tk){ PBID[x.tk] = j.id; if(!x.bin) PBPLUS.ticket(call, esc, j.id, x.le); } x.fait = 1; x.c = ""; }
@@ -1611,25 +1648,58 @@ async function outRun(){
   try{ let l = await outAll();
     for(;;){ if(OUT.re){ OUT.re = false; l = await outAll(); }
       const it = l.filter(x => !saut.has(x.id)).sort((a, b) => outRang(a) - outRang(b) || a.le - b.le)[0]; if(!it) break;
-      try{ if(await outPas(it)) l = l.filter(x => x !== it); OUT.ess = 0; NET.ko = false; }
+      try{ if(await outPas(it)) l = l.filter(x => x !== it); OUT.ess = 0; NET.ko = false; if(evInvite()) evMaj(); }
       catch(e){ console.warn("envoi reporté", e); rate = true; NET.ko = !e.srv; if(e.srv){ saut.add(it.id); continue; } break; } }   // refusé par le serveur : on passe aux suivantes ; pas de réseau : on réessaie
   }finally{ OUT.busy = false; outMaj();
     if(rate){ const d = [500, 3000, 8000, 15000][OUT.ess++]; if(d && navigator.onLine) OUT.tm = setTimeout(outRun, d); }   // ensuite : le tour toutes les 30 s
     else if(OUT.re) setTimeout(outRun, 50); }
 }
-async function outMaj(){ const n = (await outAll()).filter(x => x.album === album && !(x.rv && Date.now() - x.le < 45000)).length; let b = $("outB");
+/* ⏳ téléphone d'un invité (pas un appareil d'Alexis : ni ap, ni verrou) : « ne fermez pas » tant qu'il reste quelque chose à envoyer, puis « ✓ Transfert terminé »
+   seulement quand le serveur a confirmé chaque envoi. L'écran reste allumé pendant l'envoi : en veille, le téléphone suspend la page. */
+const EV = { on: false, lot: 0, env: false, n: 0, ko: 0, perdu: 0, vus: false, att: false, tour: 0, fin: 0, lock: null };   // lot : photos choisies pas encore envoyées ; n : défi, mission, binôme en route ; ko / perdu : ratés
+const evInvite = () => !P.get("ap") && P.get("verrou") !== "1";
+function evVeille(on){ try{ if(!on){ if(EV.lock){ EV.lock.release().catch(() => {}); EV.lock = null; } return; }
+  if(EV.lock || document.hidden || !navigator.wakeLock) return; const l = EV.lock = { release: async () => {} };
+  navigator.wakeLock.request("screen").then(w => { if(EV.lock !== l) return w.release(); EV.lock = w; w.addEventListener("release", () => { if(EV.lock === w) EV.lock = null; }); }).catch(() => { if(EV.lock === l) EV.lock = null; }); }catch(e){} }
+async function evMaj(){ const tour = ++EV.tour, L = (await outAll()).filter(x => x.album === album); if(tour !== EV.tour) return;
+  const q = new Set(L.map(x => x.pb ? "p" + (x.pb.le || x.le) : x.id)).size;   // un montage et ses prises d'origine = une photo
+  const reel = q + EV.n + (EV.env ? Math.max(1, EV.lot) : 0) || (PB.conv ? 1 : 0), n = reel || (PB.attente ? 1 : 0), net = !navigator.onLine || NET.ko, s = n > 1 ? "s" : "";
+  EV.on = n > 0; EV.att = !!PB.attente; if(reel) EV.vus = true; evVeille(EV.on && !net);
+  if(n){ EV.fin = 0; return net ? evDit("net", "📶 Pas de réseau : " + n + " envoi" + s + " en attente", OUT.mem.length ? "Ne fermez pas cette page, sinon " + (n > 1 ? "ils seront perdus." : "il sera perdu.") : "Gardez cette page ouverte. Si vous la fermez, rouvrez-la plus tard pour finir l'envoi.", "Ne fermez pas la page")
+    : evDit("go", "📤 Envoi en cours" + (n > 1 ? " · encore " + n : "") + "…", "Ne fermez pas cette page avant le message « Transfert terminé ».", "Ne fermez pas la page"); }
+  if(EV.ko || EV.perdu){ const k = EV.ko + EV.perdu; EV.vus = false; return evDit("ko", "⚠️ " + k + " envoi" + (k > 1 ? "s n'ont" : " n'a") + " pas abouti", EV.ko ? "Touchez ici pour réessayer, avant de fermer cette page." : "Prévenez l'organisateur de la soirée.", "Envoi non abouti"); }
+  if(EV.vus){ EV.vus = false; EV.fin = $("pbm") ? 6 : 30; return evDit("ok", "✓ Transfert terminé", "Tout est bien arrivé dans l'album. Vous pouvez fermer cette page.", "Bien arrivé dans l'album"); }
+  if(!EV.fin && $("outB")) $("outB").remove(); }
+function evDit(etat, titre, texte, court){ let b = $("outB");
+  if(!b){ document.head.insertAdjacentHTML("beforeend", $("evCss") ? "" : `<style id="evCss">
+    #outB{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;box-sizing:border-box;width:min(440px,calc(100vw - 20px));background:#7a4a00;color:#fff;border-radius:16px;padding:11px 16px;font:400 16px/1.3 Jost,system-ui,sans-serif;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+    body:has(#outB):not(:has(#pbm)){padding-bottom:calc(130px + env(safe-area-inset-bottom))}   /* le bas de la page reste accessible */
+    #outB b{display:block;font-weight:500;font-size:18px} #outB i{display:none;font-style:normal} #outB.ok{background:#1f6b3c} #outB.ko{background:#a32020}
+    /* dans le photobooth : à la place du titre (téléphone droit), ou petite étiquette en haut (couché) ; ne gêne aucun bouton */
+    #pbm~#outB,body:has(#pbm) #outB{z-index:10000;pointer-events:none;left:10px;right:130px;width:auto;transform:none;top:max(6px,env(safe-area-inset-top));bottom:auto;padding:5px 10px;font-size:14px;line-height:1.2;border-radius:12px}
+    body:has(#pbm) #outB b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} body:has(#pbm) #outB span{display:none} body:has(#pbm) #outB i{display:block}
+    @media (orientation:landscape){body:has(#pbm) #outB{left:50%;right:auto;width:max-content;max-width:60vw;transform:translateX(-50%)}}
+  </style>`); b = document.createElement("div"); b.id = "outB"; b.setAttribute("role", "status"); document.body.appendChild(b);
+    b.onclick = () => { if(EV.on) return outRun(); if(EV.ko) return window.__again(); EV.fin = EV.ko = EV.perdu = 0; b.remove(); }; }
+  const h = `<b>${titre}</b><span>${texte}</span><i>${court}</i>`; if(b.className !== etat || b.dataset.h !== h){ b.className = etat; b.dataset.h = h; b.innerHTML = h; } }
+if(evInvite()){ setInterval(() => { if(!!PB.attente !== EV.att) evMaj(); if(EV.fin && !document.hidden && !--EV.fin && $("outB")) $("outB").remove(); }, 1000);
+  ["offline", "online", "visibilitychange"].forEach(t => (t[0] === "v" ? document : window).addEventListener(t, () => evMaj())); }
+async function outMaj(){ if(evInvite()) return evMaj(); const n = (await outAll()).filter(x => x.album === album && !(x.rv && Date.now() - x.le < 45000)).length; let b = $("outB");
   if(!n){ if(b) b.remove(); return; }
   if(!b){ b = document.createElement("div"); b.id = "outB"; b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;background:#1f2a24;color:#fff;border-radius:99px;padding:9px 16px;font-size:13px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100vw - 24px);text-align:center"; document.body.appendChild(b); b.onclick = outRun; }
   b.textContent = "⏳ " + n + " envoi" + (n > 1 ? "s" : "") + " en attente de réseau · " + (n > 1 ? "ils partiront" : "il partira") + " tout seul" + (n > 1 ? "s" : "") + " dès que la connexion revient"; }
 /* petit envoi (défi, mission, binôme) : 3 essais, sinon mis en file d'attente */
-async function putFile(body){ let j = null;
+async function putFile(body){ EV.n++; outMaj(); let j = null; try{ return j = await putFile0(body); } finally{ EV.n--; if(!j || !j.ok) EV.vus = false; outMaj(); } }   // refus : la page le dit elle-même
+async function putFile0(body){ let j = null;
   for(let t = 0; t < 3 && !(j && j.ok); t++){ if(t && !navigator.onLine) break; try{ j = await call(body); }catch(e){ j = null; await new Promise(r => setTimeout(r, 1500)); } }
   if(j) return j; await outAdd({ b: body }); setTimeout(outRun, 5000); return { ok: true, queued: true }; }
 addEventListener("online", () => outRun());
 setInterval(() => { if(!document.hidden) outRun(); }, 30000);
 document.addEventListener("visibilitychange", () => { if(!document.hidden) outRun(); });
 setTimeout(outRun, 1500);   // à l'ouverture : on renvoie ce qui attendait (même d'une visite précédente)
-async function send(files){
+async function send(files){ EV.env = true; EV.lot = files.length; EV.ko = EV.perdu = 0; outMaj(); let ko = files.length;
+  try{ await send0(files); ko = window.__retry.length; } finally{ EV.env = false; EV.lot = 0; EV.ko = ko; outMaj(); } }
+async function send0(files){
   const who = $("who").value.trim(); $("go").disabled = true; $("who").disabled = true;
   $("pr").innerHTML = `<div class="prog"><div class="pbar"><i id="pb"></i></div><p class="pst" id="ps"></p><div class="thumbs" id="th"></div></div>`;
   const isV = f => (f.type || "").startsWith("video/") || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name);
@@ -1667,17 +1737,17 @@ async function send(files){
     const j = await call({ action: "guestdup", h: [...vus.keys()] });
     if(j.ok) (j.dup || []).forEach(h => dejaLa.add(vus.get(h)));
   }catch(e){ console.warn("vérification des doublons impossible", e); }
-  let dup = 0; dejaLa.forEach(i => { cells[i].className = "ok"; cells[i].title = "Déjà dans l'album"; cells[i].insertAdjacentHTML("beforeend", '<small class="deja">déjà là</small>'); dup++; fin++; });
+  let dup = 0; dejaLa.forEach(i => { cells[i].className = "ok"; cells[i].title = "Déjà dans l'album"; cells[i].insertAdjacentHTML("beforeend", '<small class="deja">déjà là</small>'); dup++; fin++; }); EV.lot -= dup; outMaj();
   $("ps").textContent = "Envoi de " + (files.length - dup) + " fichier" + (files.length - dup > 1 ? "s" : "") + "… Gardez cette page ouverte.";
   /* photos 3 par 3, puis les vidéos une par une (plus lourdes) ; les doublons ne partent pas */
   const ph = files.map((f, i) => i).filter(i => !isV(files[i]) && !dejaLa.has(i)), vi = files.map((f, i) => i).filter(i => isV(files[i]) && !dejaLa.has(i));
-  await Promise.all([0, 1, 2].map(async () => { while(next < ph.length) await one(ph[next++]); }));
-  for(const i of vi) await one(i);
+  await Promise.all([0, 1, 2].map(async () => { while(next < ph.length){ await one(ph[next++]); EV.lot--; outMaj(); } }));
+  for(const i of vi){ await one(i); EV.lot--; outMaj(); }
   if(PBQ.length) await photobooth(PBQ.sort((a, b) => a.i - b.i), who);
   window.__retry = files.filter((f, i) => cells[i].classList.contains("ko"));
   $("ps").innerHTML = ko ? `<span class="err">${ko} fichier${ko > 1 ? "s n'ont" : " n'a"} pas pu être envoyé${ko > 1 ? "s" : ""}.</span> <button class="btn alt" type="button" onclick="window.__again()">Réessayer ${ko > 1 ? "les " + ko + " envois" : "l'envoi"}</button>` : "";
-  if(att){ $("ps").insertAdjacentHTML("beforeend", `<span style="display:block;margin-top:6px">⏳ ${att} photo${att > 1 ? "s" : ""} en attente de réseau : ${att > 1 ? "elles sont gardées" : "elle est gardée"} sur votre téléphone et ${att > 1 ? "partiront" : "partira"} toute${att > 1 ? "s" : ""} seule${att > 1 ? "s" : ""} dès que la connexion revient, même si vous fermez cette page.</span>`); setTimeout(outRun, 5000); }
-  $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : dup || att ? "" : "Rien n'a été envoyé."}${dup ? " " + dup + (dup > 1 ? " étaient déjà dans l'album : elles n'ont pas été renvoyées." : " était déjà dans l'album : elle n'a pas été renvoyée.") : ""}</p>
+  if(att){ $("ps").insertAdjacentHTML("beforeend", `<span style="display:block;margin-top:6px">⏳ ${att} photo${att > 1 ? "s" : ""} en attente de réseau : ${att > 1 ? "elles sont gardées" : "elle est gardée"} sur votre téléphone et ${att > 1 ? "partiront" : "partira"} toute${att > 1 ? "s" : ""} seule${att > 1 ? "s" : ""} dès que la connexion revient. Gardez cette page ouverte ; si vous la fermez, rouvrez-la plus tard pour finir l'envoi.</span>`); setTimeout(outRun, 5000); }
+  $("pr").insertAdjacentHTML("beforeend", `<p class="done">${ok && !ko && !att ? "✓ Transfert terminé. " : ""}${ok ? "Merci ! " + ok + " fichier" + (ok > 1 ? "s ajoutés" : " ajouté") + "." : dup || att ? "" : "Rien n'a été envoyé."}${dup ? " " + dup + (dup > 1 ? " étaient déjà dans l'album : elles n'ont pas été renvoyées." : " était déjà dans l'album : elle n'a pas été renvoyée.") : ""}</p>
     <button class="btn" type="button" id="more">Ajouter d'autres photos ou vidéos</button>
     <a class="btn alt" href="./?g=${encodeURIComponent(album)}#${ph.length || !vi.length ? "vos-photos" : "vos-videos"}">Voir l'album</a>`);
   $("go").disabled = false; $("who").disabled = false; showSent();
