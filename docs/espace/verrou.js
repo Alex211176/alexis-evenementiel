@@ -44,6 +44,8 @@ window.PBVERROU = (() => {
     return { u: SITE + "/album/envoi.html?g=" + encodeURIComponent(E.G) + "&k=" + encodeURIComponent(r.k) + "&pb=1&verrou=1" + (b && b.ap ? "&ap=" + b.ap : ""), court: 1,
       avant: vide ? alerte("Aucun fond photobooth dans cet événement : le photobooth ne s'ouvrira pas tant que tu n'en as pas importé un (Photobooth › Les fonds de la soirée).") : "",
       note: "Lien propre à cet événement ; un « Nouveau lien » invités l'annule. Le lien unique, valable pour tous, est dans « Mes événements »." }; });
+  /* lien direct, pour essayer tout de suite un cadre (bouton Quitter présent) : lien(E) → adresse */
+  const lien = async E => { const [r, b] = await Promise.all([E.call({ action: "guestlink", album: E.G, pw: E.pw }), E.call({ action: "boothlink", pw: E.pw }).catch(() => null)]); if(!r.ok) throw new Error(r.error); return SITE + "/album/envoi.html?g=" + encodeURIComponent(E.G) + "&k=" + encodeURIComponent(r.k) + "&pb=1" + (b && b.ap ? "&ap=" + b.ap : ""); };
   /* 📱 les appareils reconnus : renommer, oublier, et 🏞 changement de fond visible ou non sur chacun */
   function appareils(E, z, L){
     let dit = "";   // affiché ici : un message de la page serait caché par la fenêtre
@@ -68,5 +70,5 @@ window.PBVERROU = (() => {
         : alerte("Aucun créneau à venir : il faudra choisir l'événement dans la liste. Pour l'ouvrir tout seul, enregistre Du / Au dans l'événement (⚙️ Codes et accès › Code animation).")) + (r.apps ? '<div id="pvA"></div>' : "") + '<h3 style="margin:16px 0 10px;font-size:18px">Ajouter un appareil</h3>',
       pret: q => r.apps && appareils(E, q("pvA"), r.apps),
       note: "Garde ce lien pour toi : il ouvre l'événement en cours sans code." }; });
-  return { ouvrir, unique };
+  return { ouvrir, unique, lien };
 })();

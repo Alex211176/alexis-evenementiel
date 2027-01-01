@@ -676,7 +676,7 @@ async function form(){
   }
   $("who").value = store.get("invite_nom"); showSent(); if(chk.livre !== false) vocal(chk.accueil);   /* 💌 livre d'or (écrit, vocal, vidéo) : seulement si l'option est prévue sur la fiche */ if(chk.faces) moi(); if(chk.chat) chat();   /* 💬 le chat reste après la fête, jusqu'à ce qu'Alexis le clôture ; clôturé, il reste lisible */
   if(FINI) store.set(PBK, "");   /* 🗓 après la fête : plus d'animations de la soirée (une icône photobooth sur l'écran d'accueil rouvre la page normale) */
-  else { if((chk.tpl || []).length){ pbSection(chk.tpl); if(store.get(PBK)) pbMode(); else chk.tpl.forEach(t => tplImage(t).catch(() => {})); } if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis); }
+  else { if((chk.tpl || []).length){ pbSection(chk.tpl); if(store.get(PBK)) pbMode(P.get("cadre") || undefined); /* cadre= : ouvert depuis l'espace, droit sur le cadre qui vient d'être enregistré */ else chk.tpl.forEach(t => tplImage(t).catch(() => {})); } if(chk.eclairs && chk.livre === false) eclair();   /* avec le livre d'or, un écrit court défile déjà en éclair : une seule entrée */ if(chk.portrait) portrait(chk.portrait); if(chk.binomes) binome(chk.binomes); if(chk.missions) missions(chk.missions); if(chk.defis && chk.defis.length) defis(chk.defis); }
   accueil(chk, n);
   if(rvOn) return;
   $("f").addEventListener("submit", e => { e.preventDefault(); const w = $("who").value.trim(); if(w.length < 2){ $("who").focus(); return; } store.set("invite_nom", w); pick(); });
