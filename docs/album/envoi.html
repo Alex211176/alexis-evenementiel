@@ -29,6 +29,7 @@ input[type=text]:focus{outline:2px solid var(--acc);outline-offset:1px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:17px;font-weight:400;min-height:54px;width:100%;margin-top:18px;padding:12px 22px;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;text-decoration:none}
 .btn.alt{background:transparent;color:var(--ink);border-color:var(--line)}
 .btn:disabled{opacity:.45;cursor:default}
+.btn[hidden]{display:none}
 .btn:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 .note{font-size:13px;color:var(--soft);margin:14px 0 0}
 .prog{margin:28px 0 0;text-align:left}
@@ -692,11 +693,11 @@ async function mtPage(){
   const un = H.length === 1, b = document.createElement("section"); b.className = "moi"; b.id = "mt"; ld.hidden = true;
   b.innerHTML = `<style>#mt .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:14px 0 0}#mt .g div{aspect-ratio:1;border-radius:12px;background:var(--line);display:grid;place-items:center;font-size:26px;overflow:hidden}#mt .g canvas{width:100%;height:100%;object-fit:cover;display:block}#mt #mtE{font-size:20px;margin:0}</style>
     <h2>📦 ${un ? "Votre photo" : "Vos photos"} du cube</h2><p id="mtE" role="status">⏳ ${un ? "Votre photo arrive" : "Vos photos arrivent"}…</p><div class="g">${H.map(() => "<div>⏳</div>").join("")}</div>
-    <button class="btn" type="button" id="mtGo" hidden>📦 Faire mon montage</button>${tel ? `<a class="btn alt" href="/tel/?c=${encodeURIComponent(tel)}">📸 Prendre d'autres photos</a>` : ""}<button class="btn alt" type="button" id="mtL">📌 Garder ce lien</button>
+    <button class="btn" type="button" id="mtGo" disabled>📦 Faire mon montage</button>${tel ? `<a class="btn alt" href="/tel/?c=${encodeURIComponent(tel)}">📸 Prendre d'autres photos</a>` : ""}<button class="btn alt" type="button" id="mtL">📌 Garder ce lien</button>
     <p class="note" id="mtN">Pas le temps maintenant ? Envoyez-vous ce lien par message ou par e-mail, et faites le montage plus tard.</p><p class="note"><a href="./?g=${encodeURIComponent(album)}" style="color:inherit">📖 Voir l'album</a></p>`;
   ld.after(b); const C = new Map(), G = b.querySelectorAll(".g div"), dit = x => { $("mtE").textContent = x; }, t0 = document.title; let ids = new Map(), att = Date.now(), fini = false;
   $("mtL").onclick = async () => { const url = location.href; if(navigator.share) return navigator.share({ title: "Nos photos du cube", url }).catch(() => {}); try{ await navigator.clipboard.writeText(url); $("mtL").textContent = "✓ Lien copié"; }catch(e){ prompt("Votre lien :", url); } };
-  const pret = () => { PB.mt = H.filter(h => C.has(h)).map(h => C.get(h)); $("mtGo").hidden = !PB.mt.length; $("mtGo").textContent = PB.mt.length < H.length ? `📦 Faire le montage avec ${PB.mt.length > 1 ? "ces " + PB.mt.length + " photos" : "cette photo"}` : "📦 Faire mon montage"; };
+  const pret = () => { PB.mt = H.filter(h => C.has(h)).map(h => C.get(h)); $("mtGo").disabled = !PB.mt.length;   /* grisé tant qu'aucune photo n'est là */ $("mtGo").textContent = PB.mt.length && PB.mt.length < H.length ? `📦 Faire le montage avec ${PB.mt.length > 1 ? "ces " + PB.mt.length + " photos" : "cette photo"}` : "📦 Faire mon montage"; };
   $("mtGo").onclick = async () => { if($("mtGo").disabled) return; $("mtGo").disabled = true; await Promise.race([Promise.all([PBCUBE.charge(), CM.charge()]).catch(() => {}), new Promise(ok => setTimeout(ok, 8000))]); $("mtGo").disabled = false; pret(); document.title = t0; pbMode(); };   // décor de départ de la fiche lu avant le montage PBCUBE.charge().catch(() => {}); CM.charge().catch(() => {});
   for(let n = 0; !fini && Date.now() - att < 1800e3; n++){
     if(!document.hidden && !$("pbm")) try{ if(H.some(h => !ids.has(h))) ids = (await CM.dejaPrises(album, CONFIG.apiKey, new Set(H), false)).photos;
@@ -1433,7 +1434,7 @@ const PBCUBE = { M: null, H: [], mod: null, cle: "", le: 0,
   pret(){ if(Date.now() - this.le < 60000) return; this.le = Date.now(); this.charge().catch(e => { this.le = Date.now() - 50000; console.warn("cube", e); }); },
   async charge(){ if(!this.M){ const [M, E] = await Promise.all([import("./cubes-moteur.js?v=16"), import("./cubes-equerres.js?v=5")]); this.E = E; this.L = M.places(album); this.M = M; }
     const R = await import("./cubes-reglage.js?v=7"), g = await R.lire(album), m = g.mod, cle = m ? m.id + m.t : ""; this.H = g.h; this.dep = g.dep; this.part = g.part; const a = g.a.get(await this.moi()), inv = !P.get("ap") && P.get("verrou") !== "1" && g.a.get("invites") === false; this.montre(g.cube && (a === undefined ? !inv : a)); if(cle === this.cle) return;   // cube montré à la main par Alexis pour cette soirée
-    if(!m){ this.mod = null; this.cle = ""; return; } const r = await fetch("https://drive.google.com/thumbnail?id=" + encodeURIComponent(m.id) + "&sz=w1600"); if(!r.ok) throw new Error("photo modèle"); this.mod = this.M.apprend(this.px(await createImageBitmap(await r.blob())), m.q); this.cle = cle; },
+    if(!m){ this.mod = null; this.cle = ""; return; } const r = await (await PBCM.charge()).lirePhoto(m.id); this.mod = this.M.apprend(this.px(await createImageBitmap(await r.blob())), m.q); this.cle = cle; },
   /* 📦 vignette « cube » parmi les cadres quand « Cube photo » est prévu pour l'événement : elle illustre l'animation, et la choisir vaut mode manuel (photo entière, sans cadre, même si le cube n'est pas reconnu) */
   T: { id: "_cube", cub: 1, slots: [[0, 0, 1, 1]] }, actif(){ return !PB.bin && store.get("cubt:" + album) === "1"; },
   /* atelier fixe : le mode cube tient après chaque photo et même si la page se recharge ; seuls « ↩ Retour » et Quitter en sortent */
@@ -1456,7 +1457,7 @@ const PBCUBE = { M: null, H: [], mod: null, cle: "", le: 0,
 /* résultat d'une ou plusieurs photos de cube (vrai cube ou planche) : un carré pour une seule photo, sinon un montage au format du nombre de photos. Il suit le chemin habituel (album, partage, tirage) ; les prises entières sont gardées à part (le mur découpe les siennes).
    PB.serie : photos déjà dans le montage ; PB.shots : celle que l'on vient de prendre ; PB.sus : montage en attente pendant que l'on ajoute quelqu'un (envoyé si personne ne vient).
    Chaque photo : _le = heure de sa prise une fois envoyée (son nom de fichier), _p = { src, q, nat } pour cube-menu.js */
-const PBCM = { M: null, fonds: () => ({ image: P.get("verrou") !== "1" }) /* appareil verrouillé : la photothèque d'Alexis ne s'ouvre pas aux invités */, ici: new Map(), H: [], async charge(){ return this.M || (this.M = await import("./cube-menu.js?v=5")); },
+const PBCM = { M: null, fonds: () => ({ image: P.get("verrou") !== "1" }) /* appareil verrouillé : la photothèque d'Alexis ne s'ouvre pas aux invités */, ici: new Map(), H: [], async charge(){ return this.M || (this.M = await import("./cube-menu.js?v=6")); },
   /* prises de cet appareil, gardées en mémoire : proposées même sans réseau */
   retient(H){ try{ const K = "cubp:" + album, L = JSON.parse(store.get(K) || "[]"); store.set(K, JSON.stringify([...new Set([...L, ...H])].slice(-300))); }catch(e){} },
   garde(s){ this.retient([s._le]); const c = document.createElement("canvas"), k = Math.min(1, 1600 / Math.max(s.width, s.height)); c.width = s.width * k; c.height = s.height * k; c.getContext("2d").drawImage(s, 0, 0, c.width, c.height); const h = s._le; c.toBlob(b => { if(!b) return; this.ici.set(h, URL.createObjectURL(b)); if(this.ici.size > 40){ const [v, u] = this.ici.entries().next().value; URL.revokeObjectURL(u); this.ici.delete(v); } }, "image/jpeg", .88); },
