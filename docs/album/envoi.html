@@ -124,6 +124,7 @@ body.ecran{background:#111312;color:#ecebe8;height:100svh;overflow:hidden}
 <script src="defis-booth.js?v=2"></script>
 <script src="photobooth-plus.js?v=4"></script>
 <script src="qr-perso.js?v=2"></script>
+<script src="pb-oeil.js?v=1"></script>
 <script>
 {
 const CONFIG = {
@@ -1363,6 +1364,7 @@ async function pbPrise(t){
   if(!fond){ $("pbM").textContent = "Le cadre n'a pas pu être chargé. Vérifiez la connexion."; return; }
   if(!$("pbC")) return;   // l'invité est déjà ailleurs
   const c = $("pbC"), g = c.getContext("2d"), mini = $("pbT"), W = fond.naturalWidth || fond.width, H = fond.naturalHeight || fond.height;
+  PBOEIL.met($("pbS"), !!cam && PB.front);   // 👁 flèche vers l'objectif, au bon bord selon l'appareil et son sens
   const ph = () => PB.shots.length, dz = TPL.dessus ? TPL.dessus(t, fond) : null;   // premier plan du cadre (ex. cercle qui mord sur la photo)
   const cle = () => Math.min(ph(), t.slots.length - 1);   // la case que l'on est en train de remplir
   let vue = "";
@@ -1378,14 +1380,14 @@ async function pbPrise(t){
   /* la prise de vue prend toute la place ; le petit montage va dans l'espace resté libre (au-dessus ou à côté), sinon dans un coin de l'image */
   const tail = () => { const s = $("pbS"); if(!s || !s.clientWidth || !s.clientHeight) return; const A = s.clientWidth, B = s.clientHeight, r = Math.min(2, devicePixelRatio || 1), z = cam ? t.slots[cle()] : [0, 0, 1, 1], q = z[2] * W / (z[3] * H);
     const w = Math.min(A, B * q), h = w / q, met = (e, x, y, w, h) => { e.style.cssText = `position:absolute;left:${Math.round(x)}px;top:${Math.round(y)}px;width:${Math.round(w)}px;height:${Math.round(h)}px`; e.width = Math.round(w * r); e.height = Math.round(h * r); };
-    if(t.cub){ const x = (A - w) / 2, y = (B - h) / 2; met(c, x, y, w, h); mini.hidden = true; vue = cle() + "/" + ph(); $("pbD").style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;right:auto;bottom:auto`; return; }
+    if(t.cub){ const x = (A - w) / 2, y = (B - h) / 2; met(c, x, y, w, h); mini.hidden = true; vue = cle() + "/" + ph(); $("pbD").style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;right:auto;bottom:auto`; PBOEIL.cale($("pbD").style.cssText); return; }
     let bas = t.slots.length > 1 && innerHeight >= innerWidth ? 62 : 0; if(B - h - bas - 8 < 64) bas = 0;   // place de la case « Enchaîner » (portrait), si elle ne prive pas de place le petit montage
     const place = (l, m) => { const k = Math.min(l / W, m / H); return [W * k, H * k]; }, haut = Math.min(B - h - bas - 8, B * .36), cote = Math.min(A - w - 10, A * .3);
     let x = (A - w) / 2, y = (B - h) / 2, P; vue = cle() + "/" + ph();
     if(haut >= 64){ P = place(A * .36, haut); y = P[1] + 8 + (B - h - bas - P[1] - 8) / 2; P = [(A - P[0]) / 2, (y - P[1]) / 2, ...P]; }
     else if(cote >= 64){ P = place(cote, B * .7); x = P[0] + 10 + (A - w - P[0] - 10) / 2; P = [(x - P[0]) / 2, 4, ...P]; }
     else { const m = Math.max(84, Math.min(150, Math.min(A, B) * .22)); P = place(m, m * 1.25); P = [x + 8, y + h - P[1] - 8, ...P]; }   // en bas : les visages sont plutôt en haut
-    met(c, x, y, w, h); $("pbD").style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;right:auto;bottom:auto`;   // décompte au milieu de l'image
+    met(c, x, y, w, h); $("pbD").style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;right:auto;bottom:auto`; PBOEIL.cale($("pbD").style.cssText);   // décompte au milieu de l'image
     mini.hidden = !cam; if(cam){ met(mini, ...P); montage(mini.getContext("2d"), mini.width, mini.height, r); } };
   const ro = new ResizeObserver(() => { if(c.isConnected) tail(); }); tail(); ro.observe($("pbS"));
   /* dessin : la caméra (miroir) au format de la case ; sans caméra en direct, le montage en grand */
