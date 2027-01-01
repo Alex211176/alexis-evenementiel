@@ -4,17 +4,18 @@
 import * as M from "./cubes-moteur.js?v=16";
 import { efface } from "./cubes-equerres.js?v=6";
 import * as P0 from "./cubes-reglage.js?v=7";
-import * as CM from "./cube-menu.js?v=9";
+import * as CM from "./cube-menu.js?v=10";
 const A = window.ALB, DOSSIER = "Cubes photos", s_ = n => n > 1 ? "s" : "", pause = () => new Promise(r => setTimeout(r, 20));
 const PRISE = /(?:cube|planche)-booth-(\d{10,})\.jpe?g$/i, MONT = /photobooth-(\d{10,})\.jpe?g$/i, cnv = (w, h) => Object.assign(document.createElement("canvas"), { width: Math.round(w), height: Math.round(h) });
 const source = p => { const d = A.gedInfo(p), m = /cm-[0-9a-z]+(?:-[0-9a-z]+)*/.exec(String(d.orig || "") + " " + String(d.ops || "")); return m ? CM.relire(m[0]) : null; };
 const seule = p => /^Cube \d{4}-\d\d-\d\d \d\dh\d\dm\d\d /.test(p.name || "");   // une image déjà découpée par cubes-seuls.js
 export const possible = p => /^image\//.test(p.mimeType || "") && (PRISE.test(p.name || "") || seule(p) || !!source(p) || A.gedInfo(p).orig === "cube");
-/* photos choisies → ce qui sera fabriqué : { P: prises, r: image à remplacer ou null } */
+/* RÈGLE (Alexis, 01/01/2027) : le fond d'une photo de cube seule n'est jamais remplacé, ni la prise d'origine, ni son image de « Cubes individuels » : tout le monde doit pouvoir refaire ses montages avec. Seul un montage de plusieurs photos peut l'être.
+   photos choisies → ce qui sera fabriqué : { P: prises, r: image à remplacer ou null } */
 function unites(L){
   const H = new Map(); A.PH.forEach(p => { const m = PRISE.exec(p.name || ""); if(m) H.set(+m[1], p); }); const U = [], manque = [], vus = new Set();
-  L.forEach(p => { const S = source(p); if(S){ const P = S.map(h => H.get(h)); if(P.some(x => !x)) return manque.push(p); return U.push({ P, r: p, mont: true }); }
-    if(seule(p)) return U.push({ P: [p], r: p }); let q = p; const m = MONT.exec(p.name || ""); if(!PRISE.test(p.name || "") && m) q = H.get(+m[1] - 1) || p; if(vus.has(q.id)) return; vus.add(q.id); U.push({ P: [q], r: null }); });
+  L.forEach(p => { const S = source(p); if(S){ const P = S.map(h => H.get(h)); if(P.some(x => !x)) return manque.push(p); return U.push({ P, r: P.length > 1 ? p : null, mont: true }); }
+    if(seule(p)) return U.push({ P: [p], r: null }); let q = p; const m = MONT.exec(p.name || ""); if(!PRISE.test(p.name || "") && m) q = H.get(+m[1] - 1) || p; if(vus.has(q.id)) return; vus.add(q.id); U.push({ P: [q], r: null }); });
   return { U, manque }; }
 
 export async function ouvrir(L){
@@ -56,7 +57,7 @@ export async function ouvrir(L){
           if(quoi === "r"){ const S = source(u.r), x = { blob: b, data, w: c.width, h: c.height }; if(!await A.startSave({ photo: u.r, mode: "replace", who: "Alexis", ops: ops + (S ? " " + CM.noter(S) : ""), preview: x, full: x, quiet: true })) throw new Error("non enregistrée"); }
           else { const j = await A.boSend({ action: "putfiles", folderName: DOSSIER, items: [{ name: nom(u, i), data }] }); if(!j.ok) throw new Error(j.error || "refus"); const id = ((j.items || [])[0] || {}).id; if(id && u.P.some(p => A.isPriv(p))) await A.boSend({ action: "setprive", fileId: id, prive: true }); fait = true; } }
         n++; }catch(e){ console.error(e); rate.push([u, e]); if(/^(pw|admin)$/.test(e.message)) break; } if(i !== k) u.S = null; await pause(); }
-    if(F.length){ const { zip } = await import("./cubes.js?v=29"), b = F.length > 1 ? await zip(F) : F[0].blob, a = document.createElement("a"), x = URL.createObjectURL(b); a.href = x; a.download = F.length > 1 ? F[0].nom.replace(/^(Montage|Photo cube)/, "Photos du cube").replace(/jpg$/, "zip") : F[0].nom; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(x), 6e4); }
+    if(F.length){ const { zip } = await import("./cubes.js?v=30"), b = F.length > 1 ? await zip(F) : F[0].blob, a = document.createElement("a"), x = URL.createObjectURL(b); a.href = x; a.download = F.length > 1 ? F[0].nom.replace(/^(Montage|Photo cube)/, "Photos du cube").replace(/jpg$/, "zip") : F[0].nom; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(x), 6e4); }
     occupe = false; if(rate.length && n){ U = rate.map(x => x[0]); k = 0; } barre(); const t = (n ? `✓ ${n} image${s_(n)} ${mot}${s_(n)}.` : "") + (rate.length ? ` ${rate.length} n'${rate.length > 1 ? "ont" : "a"} pas marché (${rate[0][1].message || rate[0][1]}).` : "");
     const p = CM.panneau(d, "cmp", "Terminé", `<div class="t"><h3></h3></div><div class="g"><button type="button" data-f>✓ Terminé</button><button type="button" data-c>${rate.length ? "↻ Réessayer" : "🎨 Autre fond ou décor"}</button></div>`); p.querySelector("h3").textContent = t; dit(""); p.querySelector("[data-f]").onclick = ferme; p.querySelector("[data-c]").onclick = () => { p.remove(); rate.length ? garder() : suite(); }; }
   suite(); }
