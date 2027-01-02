@@ -3,6 +3,7 @@
    + ombre intérieure (1, sur 15) + détourage (1 : oui, 0 : photo entière au fond de la boîte) + couleur du fond de la boîte (6).
    La case photo est le fond de la boîte ; autour, sur « profondeur » pixels, les parois ; en bas, le plancher : la vraie planche où l'on pose mains et bras.
      prepare(t, photo) : détourage (fond.js, sur l'appareil), noté sur la photo : _cv = personnes seules, _cvm = leurs mesures
+     _dv (facultatif, cubes-devant.js) : { c, x, y, w, h } en parts de la photo, l'objet qui passait devant le vrai cube ; posé entier, par-dessus les boîtes voisines
      composer(t, img, photos) : montage ; une photo sans détourage est posée telle quelle dans la case
    Cadrage : centré sur les personnes ; même échelle d'une boîte à l'autre, à un tiers près (un groupe ne rend pas minuscules ceux qui sont seuls). */
 window.CUBEV = (() => {
@@ -23,6 +24,7 @@ window.CUBEV = (() => {
     if(!enCours.has(photo)) enCours.set(photo, module().then(F => F.decoupe(photo, st)).then(cv => note(photo, cv)).catch(e => { console.warn("cube virtuel", e); enCours.delete(photo); return false; })); return enCours.get(photo); };
   const chauffe = t => { if(detoure(t)) module().then(F => F.pret()).catch(() => {}); };   // modèle téléchargé pendant que l'invité se place
 
+  const p_ = a => a.p && a.p._dv;
   /* échelle et place de chaque personne, en pixels du montage */
   function placer(t, W, H, photos){
     const { d } = code(t), L = t.slots.map((z, k) => { const p = photos[k % photos.length], R = { x: z[0] * W, y: z[1] * H, w: z[2] * W, h: z[3] * H }; if(!p || !p._cv) return { p, R };
@@ -33,6 +35,8 @@ window.CUBEV = (() => {
     L.forEach(a => { if(!a.s) return; const { R, m, pw, ph } = a; let s = a.s = Math.min(a.s, mini * 1.33 * R.h / ph);
       if(m.g && m.d) s = a.s = Math.max(s, R.w / pw);   // coupé des deux côtés : les coupes restent cachées derrière les parois
       a.x = R.x + R.w / 2 - (m.x0 + m.x1) / 2 * pw * s; if(m.g && !m.d) a.x = Math.min(a.x, R.x); if(m.d && !m.g) a.x = Math.max(a.x, R.x + R.w - pw * s);
+      /* quelque chose est tendu hors du cube : le bord du vrai cube vient sur celui de la boîte, pour que l'objet sorte vraiment chez le voisin */
+      const v = p_(a), b = v && (v.d != null ? [v.d, R.x + R.w + d * .9] : v.g != null ? [v.g, R.x - d * .9] : null); if(b) a.x += Math.max(-R.w * .3, Math.min(R.w * .3, b[1] - a.x - b[0] * pw * s));
       a.y = a.pose ? Math.min(R.y + R.h + 2 - m.ar * ph * s, R.y + R.h + d * .68 - m.av * ph * s) : R.y + R.h - ph * s; });
     return L; }
   /* ombre floue sans ctx.filter (absent de certains Safari) : la silhouette en tout petit, agrandie */
@@ -56,6 +60,10 @@ window.CUBEV = (() => {
     L.forEach(a => { if(!a.s) return; const { R, m, p } = a, x1 = R.x + R.w, y1 = R.y + R.h, w = a.pw * a.s, h = a.ph * a.s;
       if(a.pose){ g.save(); chemin([[R.x, y1], [x1, y1], [x1 + d, y1 + d], [R.x - d, y1 + d]]); g.globalAlpha = .5; const q = ombre(p._cv, w, h, d * .07); g.drawImage(q.c, a.x - q.m + d * .02, a.y - q.m + d * .07, q.w, q.h); g.globalAlpha = .25; g.drawImage(a.o.c, a.x - a.o.m + d * .1, a.y - a.o.m + d * .14, a.o.w, a.o.h); g.restore(); }   // contact des mains, puis ombre plus large
       const gx = m.g ? 0 : d, dx = m.d ? 0 : d, by = a.pose ? d : 0; g.save(); chemin([[R.x - gx, R.y - d * .9], [x1 + dx, R.y - d * .9], [x1 + dx, y1 + by], [R.x - gx, y1 + by]]); g.drawImage(p._cv, a.x, a.y, w, h); g.restore(); });
+    /* en dernier : ce que l'on tend hors de sa boîte passe devant les voisines, avec une ombre légère */
+    c._dv = L.filter(a => a.s && a.p._dv).map(a => { const v = a.p._dv, w = a.pw * a.s, h = a.ph * a.s; return { c: v.c, x: a.x + v.x * w, y: a.y + v.y * h, w: v.w * w, h: v.h * h, R: [a.R.x - d, a.R.y - d, a.R.w + 2 * d, a.R.h + 2 * d] }; }); c._dv.forEach(v => devant(g, v));
     return c; }
-  return { code, detoure, paroi, vignette, est: t => !!code(t), prepare, chauffe, note, composer, mesure };
+  /* v : { c, x, y, w, h } en pixels ; R : sa propre boîte, où l'ombre ne se pose pas */
+  function devant(g, v){ const f = Math.max(v.w, v.h) * .035, o = ombre(v.c, v.w, v.h, f), W = g.canvas.width, H = g.canvas.height; g.save(); if(v.R){ g.beginPath(); g.rect(0, 0, W, H); g.rect(...v.R); g.clip("evenodd"); } g.globalAlpha = .4; g.drawImage(o.c, v.x - o.m + f * .5, v.y - o.m + f * .9, o.w, o.h); g.restore(); g.imageSmoothingQuality = "high"; g.drawImage(v.c, v.x, v.y, v.w, v.h); }
+  return { devant, code, detoure, paroi, vignette, est: t => !!code(t), prepare, chauffe, note, composer, mesure };
 })();
