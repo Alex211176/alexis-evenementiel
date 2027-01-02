@@ -2,8 +2,8 @@
    Chargé à la demande depuis « Gérer l'album » ; parle à la galerie par window.ALB. Tout se calcule sur l'appareil ; rien n'est ajouté à l'album sans le bouton. */
 import * as M from "./cubes-moteur.js?v=17";
 import { efface } from "./cubes-equerres.js?v=6";
-import * as P0 from "./cubes-reglage.js?v=9";
-import * as CM from "./cube-menu.js?v=16";
+import * as P0 from "./cubes-reglage.js?v=10";
+import * as CM from "./cube-menu.js?v=18";
 const A = window.ALB, esc = A.escD, s_ = n => n > 1 ? "s" : "", DOSSIER = "Cubes photos", SEULS = "Cubes individuels" /* rempli tout seul par cubes-seuls.js */, APERCU = 240, MAXPX = 16e6;   // 16 millions de pixels : la limite d'une image sur iPhone
 const pause = () => new Promise(r => setTimeout(r));
 async function lit(id, w){   // pixels d'une photo de l'album, à la largeur demandée
@@ -194,7 +194,7 @@ export async function ouvrir(){
     [["libre", "Automatique"], ["carre", "Carré"], ["p32", "Tirage couché 10x15"], ["p23", "Tirage debout 10x15"], ["a4l", "A4 couché"], ["a4p", "A4 debout"], ["ecran", "Écran 16/9"]].forEach(([v, n]) => { const b = tuile("f", M.FORMATS[v]); b.append(n); met("format", v, b); }); const s = document.createElement("span"); s.className = "sep"; l.append(s);
     [["vide", "Cases libres : cube vide"], ["mot", "Cases libres : un mot"], ["noir", "Cases libres : rien"]].forEach(([v, n]) => { const b = tuile("l", 1, v); b.append(n); met("libres", v, b); }); l.append(mo); B.forEach(([c, x, y]) => y.setAttribute("aria-pressed", OP[c] === x)); };
   const ongletP = l => { const d = document.createElement("div"); d.className = "po w"; d.append(N.mi, N.er); l.append(N.e, d); m.classList.add("zon"); return () => { m.classList.remove("zon"); modeM = false; if(sel) sel.b.setAttribute("aria-pressed", "false"); sel = null; }; };
-  const ouvreMenu = () => { MENU = CM.menu({ boite: m, L: LH, etat: E, titre: T, sous: SOUS, nature: "/album/cube-choix.jpg", fonds: { image: true }, vif: () => { const c = choix().find(c => c.vp && c.vp.v && c.vp.v._cv); return c ? c.vp : null; }, propres: { p: ongletP, f: ongletF }, vit: () => {}, choisi: e => { dit(""); pose(e, true); }, fini: () => { MENU = null; enregistrer(); } }); MENU.querySelectorAll(".t [data-o]").forEach(b => b.addEventListener("click", () => { onglet = b.dataset.o; })); const b = MENU.querySelector(`[data-o="${onglet}"]`); if(b) b.click(); };
+  const ouvreMenu = () => { MENU = CM.menu({ boite: m, L: LH, etat: E, titre: T, sous: SOUS, nature: "/album/cube-choix.jpg", fonds: { image: true, partage: 1 }, vif: () => { const c = choix().find(c => c.vp && c.vp.v && c.vp.v._cv); return c ? c.vp : null; }, propres: { p: ongletP, f: ongletF }, vit: () => {}, choisi: e => { dit(""); pose(e, true); }, fini: () => { MENU = null; enregistrer(); } }); MENU.querySelectorAll(".t [data-o]").forEach(b => b.addEventListener("click", () => { onglet = b.dataset.o; })); const b = MENU.querySelector(`[data-o="${onglet}"]`); if(b) b.click(); };
   /* prises du cube restées dans « Photobooth (originaux) » (prises avant la reconnaissance, ou gardées avec le cadre) : notées dans « _cubes », la galerie les montre dans « Cube originaux » (Alexis seul) ; les fichiers ne bougent pas */
   async function rangeOrig(C){ if(!A.cubManque || A.BO.role !== "admin") return; const ids = A.cubManque(C.filter(c => c.sur).map(c => c.p.id)), P = new Map(C.map(c => [c.p.id, c])), t = Date.now(), ok = [];
     try{ for(let i = 0; i < ids.length; i += 10){ const l = ids.slice(i, i + 10), j = await A.boCall({ action: "putfiles", pw: A.BO.pw, folderName: P0.DOS, items: l.map(id => ({ name: `cube-o-${t}-${id}.jpg`, data: petite(P.get(id).brut) })) }); if(!j.ok) throw new Error(j.error || "refus"); ok.push(...l); } }catch(e){ console.warn("Cube originaux", e); }
