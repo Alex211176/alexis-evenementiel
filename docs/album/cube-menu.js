@@ -10,7 +10,7 @@ const cnv = (w, h) => Object.assign(document.createElement("canvas"), { width: M
 export const MAX = 12;
 /* dessin chargé seulement quand il sert ; l'ordre compte */
 const script = (src, n) => window[n] ? 1 : new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error("réseau")); }; document.head.append(s); });
-let ch = null; export const charge = () => ch || (ch = (async () => { await script("/album/cube-virtuel.js?v=9", "CUBEV"); await script("/espace/generer.js?v=8", "GENTPL"); await script("/album/nuit-noel.js?v=2", "NUITNOEL"); await script("/espace/cube-motifs.js?v=3", "CUBEMOTIFS"); await script("/espace/cube.js?v=11", "CUBEVIRT"); CUBEVIRT.polices(); })().catch(e => { ch = null; throw e; }));
+let ch = null; export const charge = () => ch || (ch = (async () => { await script("/album/cube-virtuel.js?v=9", "CUBEV"); await script("/espace/generer.js?v=8", "GENTPL"); await script("/album/nuit-noel.js?v=2", "NUITNOEL"); await script("/espace/cube-motifs.js?v=3", "CUBEMOTIFS"); await script("/espace/cube.js?v=12", "CUBEVIRT"); CUBEVIRT.polices(); })().catch(e => { ch = null; throw e; }));
 /* la feuille des écritures peut arriver après : on redemande tant qu'aucune police n'est connue, 2,5 s au plus (hors ligne : écriture de secours) */
 const police = async o => { const P = CUBEVIRT.POLICES[o.police], fin = Date.now() + 2500, lit = f => document.fonts.load(f, "Abc").catch(() => []); for(;;){ const r = await Promise.race([Promise.all([lit(`${P.w} 40px '${P.f}'`), lit("500 40px Montserrat")]), new Promise(ok => setTimeout(ok, 2500, null))]); if(!r || r.every(x => x.length) || Date.now() > fin) return; await new Promise(ok => setTimeout(ok, 120)); } };
 
