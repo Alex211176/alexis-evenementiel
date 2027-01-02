@@ -133,7 +133,7 @@ a{color:var(--acc)}
     $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false, mdl = (E.src || {}).defi_modele !== false;
       const bt = `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "✓ " : "🚫 "}${l}${nb[k] ? " · " + nb[k] : on ? " · 0" : ""}</button>`;
       return k === "defi" && on && nb.defi ? `<span class="avec">${bt}<button data-mdl="1" role="checkbox" aria-checked="${mdl}"><i aria-hidden="true">${mdl ? "✓" : ""}</i>avec photo modèle</button></span>` : bt; }).join("")
-      + `<button data-cub="1" class="${cubOn() ? "on" : ""}">${cubOn() ? "✓ " : "🚫 "}📦 Mur de cubes</button>`
+      + `<button data-cub="1" class="${cubOn() ? "on" : ""}">${cubOn() ? "✓ " : "🚫 "}📦 Mur de cubes</button><button data-cubu="1" class="${(E.src || {}).cubes_un === false ? "on" : ""}">${(E.src || {}).cubes_un === false ? "✓ " : ""}🎞 Cubes un par un (seuls)</button>`
       + (nb.lv_audio ? `<button data-bnd="1" class="${(E.src || {}).audio_plein === false ? "on" : ""}">🎙 Vocaux en bandeau sous les photos</button>` : "");   /* option : les messages vocaux défilent en bas de l'écran au lieu de passer en plein écran */
     $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
     /* une phrase pour l'affichage choisi : ce qu'on voit vraiment sur l'écran */
@@ -196,6 +196,7 @@ a{color:var(--acc)}
     if(b.id === "pp"){ pause = !pause; return set({ cmd: { a: pause ? "pause" : "play" } }, pause ? "⏸ Pause" : "▶ Reprise"); }
     if(b.id === "annok"){ const t = $("ann").value.trim(); if(!t) return; $("ann").value = ""; return set({ cmd: { a: "ann", txt: t } }, "📣 Affiché"); }
     if(d.mode) return set({ set: { mode: d.mode } }, "Affichage des photos : " + b.textContent.replace(/^\S+ /, ""));
+    if(d.cubu){ const on = (E.src || {}).cubes_un === false; E.src = Object.assign({}, E.src, { cubes_un: false }); if(on) delete E.src.cubes_un; draw(); return set({ set: { src: { cubes_un: on } } }, on ? "📺 Retour à l'affichage normal" : "🎞 Cubes un par un à l'écran"); }
     if(d.cub){ const on = cubOn(); E.src = Object.assign({}, E.src, { sans_cubes: false }); if(on) delete E.src.sans_cubes; draw(); return set({ set: { src: { sans_cubes: on } } }, (on ? "🚫 Retiré de l'écran" : "✓ À l'écran") + " : Mur de cubes"); }
     if(d.theme) return set({ set: { theme: d.theme } }, "Thème changé");
     if(d.partie != null) return set({ set: { partie: d.partie } }, "Partie : " + (b.textContent));

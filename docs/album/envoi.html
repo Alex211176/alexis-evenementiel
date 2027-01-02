@@ -1272,7 +1272,7 @@ function pbMode(id){
   if(!PB.bin && P.get("ap")) import("./pb-tel.js?v=4").then(M => M.lance({ api: CONFIG.bestApi, ap: P.get("ap"), moi: () => PBCUBE.moi(), temps: x => PBCUBE.temps(x), etat: pbEtat, faire: pbFaire, photos: pbPhotos })).catch(e => console.warn("déclencheur", e));
 }
 /* 📱 déclencheur (pb-tel.js) : ce que le photobooth montre en ce moment, et les boutons qu'un téléphone peut toucher à distance. e : pret, compte, revue (pose à garder ou refaire), resultat, choix, occupe, defi (panneau ouvert : dp) ; po : idée de pose du cube ; df : défi du photobooth ; cad : les cadres proposés (mode photobooth) ; p : [poses prises, poses du cadre] */
-function pbEtat(){ const o = $("pbm"), go = $("pbGo"), x = { e: "occupe", cub: PBCUBE.actif() && PBCUBE.reste() ? 1 : 0, n: (PB.serie || []).length }; if(!o) return x;
+function pbEtat(){ const o = $("pbm"), go = $("pbGo"), x = { e: "occupe", cub: PBCUBE.actif() && PBCUBE.reste() ? 1 : 0, n: (PB.serie || []).length, g: album }; if(!o) return x;
   const dp = $("dfP"); if(dp && !PB.rec) return { ...x, e: "defi", dp: PBDEFI.dit(dp) };   // 💡 🎯 le panneau d'une idée de pose ou d'un défi : le téléphone montre le même
   if(PB.rec || [...o.children].some(k => !k.matches(".hd,#pbB,#pbA,#pbV,#pbAv,#telQ"))) return x;   // vidéo en cours, ou un panneau ouvert par-dessus (partage, habillage du cube…)
   const s = go && PB.busy ? +$("pbD").textContent : 0;

@@ -166,17 +166,17 @@ body.rvp .mdl,body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none
   /* 📦 le mur se coche à la télécommande comme une catégorie (défis, photobooth…), quel que soit l'affichage des photos : 1 min de mur, puis un tour des photos cochées (3 min au plus), et ainsi de suite.
      Seul le temps vraiment à l'écran compte : attente de la révélation, priorité, classement et pause arrêtent l'horloge. */
   const CUB_MUR = 60000, CUB_PHOTOS = 180000;
-  let BASE = E.mode, cubOn = false, cubV = true, cubA = 0, cubN = 0, cubH = Date.now(), LM = []; const cubVu = new Map();   // cubN : photos passées depuis la fin du mur
+  let BASE = E.mode, cubUn = false /* 🎞 src.cubes_un === false : les cubes un par un, en grand, et rien d'autre, jusqu'à ce qu'on l'arrête (télécommande ou téléphone qui déclenche) */, cubOn = false, cubV = true, cubA = 0, cubN = 0, cubH = Date.now(), LM = []; const cubVu = new Map();   // cubN : photos passées depuis la fin du mur
   let MUR = "";
   function cubPhase(v){ cubV = v; cubA = 0; cubN = 0; E.mode = v ? "cubes" : BASE; habille(); demarrer(); }
   setInterval(() => { const d = Math.min(3000, Date.now() - cubH); cubH = Date.now(); if(!cubOn || debut || pause || prioOn || rvPlein() || !$("clt").hidden || !$("ann").hidden) return; cubA += d;
-    if(cubV){ if(cubA >= CUB_MUR && L.length && (!CUB || !CUB.enCours() || cubA > CUB_MUR + 30000)) cubPhase(false); }   // que des photos du cube : le mur reste
+    if(cubUn) return; if(cubV){ if(cubA >= CUB_MUR && L.length && (!CUB || !CUB.enCours() || cubA > CUB_MUR + 30000)) cubPhase(false); }   // que des photos du cube : le mur reste
     else { const v = cur && cur.v && document.querySelector("#s video"), tour = (E.mode === "plein" || E.mode === "polaroid") && cubN > L.length && cubA > 30000; if(!L.length || tour || (cubA >= CUB_PHOTOS && (!(v && !v.ended && !v.paused) || cubA > CUB_PHOTOS + 45000))) cubPhase(true); } }, 1000);   // une vidéo commencée se termine
   /* une photo prise dans le cube est déjà dans le mur : ni elle ni son montage avec cadre ne passent avec les autres. Pas encore examinée : elle attend 40 s au plus */
   const estCube = x => cubOn && !!CUB && CUB.etat(x.id) === 1;
   const libre = x => { if(!cubOn || x.txt || x.v || x.k === "binome") return true; const s = CUB ? CUB.etat(x.id) : undefined; if(s !== undefined) return s === 0; if(!cubVu.has(x.id)) cubVu.set(x.id, Date.now()); return Date.now() - cubVu.get(x.id) > 40000; };
-  function cubes(){ const on = cubOn; if(CUB){ CUB.allumer(on); CUB.voir(on && E.mode === "cubes" && !rvPlein() && !prioOn); return; } if(!on || cubT) return;
-    cubT = import("./cubes-ecran.js?v=39").then(m => { CUB = m.creer($("cub"), { album, cle: KEY, theme: () => MUR, liste: () => TOUT.filter(x => !x.att && (montre(x) || x.k === "photobooth") && !enBandeau(x) && (!E.partie || x.rv || x.p === E.partie)), /* « Photobooth » décoché : ses montages ne passent plus, mais les prises du cube restent dans le mur */ ecr: () => E, change: () => filtrer(), vignette: th, arret: () => pause, pret: () => !debut, qr: () => E.qr ? $("qr").innerHTML : "",
+  function cubes(){ const on = cubOn; if(CUB){ CUB.allumer(on); CUB.voir(on && E.mode === "cubes" && !rvPlein() && !prioOn, cubUn); return; } if(!on || cubT) return;
+    cubT = import("./cubes-ecran.js?v=40").then(m => { CUB = m.creer($("cub"), { album, cle: KEY, theme: () => MUR, liste: () => TOUT.filter(x => !x.att && (montre(x) || x.k === "photobooth") && !enBandeau(x) && (!E.partie || x.rv || x.p === E.partie)), /* « Photobooth » décoché : ses montages ne passent plus, mais les prises du cube restent dans le mur */ ecr: () => E, change: () => filtrer(), vignette: th, arret: () => pause, duree: () => dur, pret: () => !debut, qr: () => E.qr ? $("qr").innerHTML : "",
       titre: () => { let t = ""; try{ t = localStorage.getItem("diapo:nom:" + album) || ""; }catch(e){} const i = t.lastIndexOf(" · "); return i > 0 ? [t.slice(0, i), t.slice(i + 3)] : [t, ""]; } }); cubes(); }).catch(e => { console.warn("cubes", e); setTimeout(() => { cubT = null; cubes(); }, 10000); }); }
   /* QR invités : la carte commune (carte-qr.js), avec le lien court (QR moins dense, lisible de loin), le nom et la date de l'événement (gardés pour le hors ligne) */
   { const u = location.origin + "/album/envoi.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(k), NK = "diapo:nom:" + album; let bas = "", lien = u, mot = "";
@@ -196,7 +196,7 @@ body.rvp .mdl,body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none
   function habille(){ document.body.className = (document.body.className.replace(/\b[tm]-\w+/g, "") + " t-" + E.theme + " m-" + E.mode).replace(/\s+/g, " ").trim(); document.body.classList.toggle("sans-mdl", (E.src || {}).defi_modele === false); }
   const CATS = ["photos", "videos", "defi", "mission", "binome", "photobooth", "alexis", "lv_ecrit", "lv_audio", "lv_video", "portrait"], change = src => CATS.some(c => (src[c] === false) !== ((E.src || {})[c] === false));
   const remises = src => CATS.forEach(c => { if((E.src || {})[c] === false && src[c] !== false){ PCAT.delete(c); TOUT.forEach(x => { if(cat(x) === c) PASSE.delete(x.id); }); } });   // catégorie remise : elle passe tout de suite
-  function appliquer(n){ { const src = n.src || E.src || {}, neuf = !!n.mode && n.mode !== BASE, on = src.sans_cubes === false; if(n.mode) BASE = n.mode; if(on && !cubOn){ cubV = true; cubA = 0; } else if(on && !debut && cubV && (neuf || change(src))){ cubV = false; cubA = cubN = 0; }   /* une catégorie ou l'affichage des photos touché pendant le mur : on voit le résultat tout de suite */
+  function appliquer(n){ { const src = n.src || E.src || {}, neuf = !!n.mode && n.mode !== BASE, un = src.cubes_un === false, on = un || src.sans_cubes === false; if(n.mode) BASE = n.mode; if(on && !cubOn){ cubV = true; cubA = 0; } else if(on && !debut && cubV && (neuf || change(src))){ cubV = false; cubA = cubN = 0; } if(un !== cubUn){ cubUn = un; cubV = true; cubA = 0; } if(un) cubV = true;   /* une catégorie ou l'affichage des photos touché pendant le mur : on voit le résultat tout de suite */
       cubOn = on; n = Object.assign({}, n, { mode: on && cubV ? "cubes" : BASE }); if(!debut) remises(src); } const sig = () => JSON.stringify([E.mode, E.partie, E.mod, Object.assign({}, E.src, { defi_modele: 0 })]), avant = sig(); Object.assign(E, n);   /* le modèle des défis s'affiche ou se masque sans relancer la photo */
     habille(); qrVu(); if(E.mode === "mosaique" && $("mos").dataset.q !== String(!!E.qr)) mosaique(true); const v = document.querySelector("#s video"); if(v) v.muted = !E.son;
     filtrer(); if(!debut && avant !== sig()) demarrer(); }
@@ -300,7 +300,7 @@ body.rvp .mdl,body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none
       if(!local) appliquer(e); neuves(r.nv); }catch(e){ if(e.reseau) horsLigne(true); }
   }
   function commande(c){
-    if(c.a === "next"){ fermer(); pause = false; $("pz").hidden = true; if(!finPrio()){ if(E.mode === "cubes" && L.length) cubPhase(false); else suivant(); } } else if(c.a === "prev"){ fermer(); precedent(); }
+    if(c.a === "next"){ fermer(); pause = false; $("pz").hidden = true; if(!finPrio()){ if(cubUn && E.mode === "cubes"){ if(CUB) CUB.suite(); } else if(E.mode === "cubes" && L.length) cubPhase(false); else suivant(); } } else if(c.a === "prev"){ fermer(); precedent(); }
     else if(c.a === "pause"){ pause = true; clearTimeout(tmr); $("pz").hidden = false; } else if(c.a === "play"){ pause = false; $("pz").hidden = true; suivant(); }
     else if(c.a === "cl") classement(false, suivant); else if(c.a === "pod") classement(true);
     else if(c.a === "ann") annonce("", c.txt, true); else if(c.a === "off"){ fermer(); finPrio(); }
@@ -369,7 +369,7 @@ body.rvp .mdl,body.rvp #qr,body.rvp #msn,body.rvp #bar,body.rvp #vb{display:none
       if(!x) x = C.find(y => pret(y, 900));
       if(x){ passe(x); const d = box.children[mosK++ % n]; d.innerHTML = tuile(x); d.className = mdlU(x) ? "am" : ""; } }   // pas encore chargée : la case attend le tour suivant
     if(!pause) tmr = setTimeout(prochain, 3500); }
-  const qrVu = () => { $("qr").hidden = !E.qr || E.mode === "mosaique" || E.mode === "cubes"; if(CUB) CUB.maj(); };   // en mosaïque, le QR a sa propre case
+  const qrVu = () => { $("qr").hidden = !E.qr || E.mode === "mosaique" || E.mode === "cubes" && !cubUn; if(CUB) CUB.maj(); };   // en mosaïque, le QR a sa propre case
   const tuile = x => x ? `<img src="${th(x.id, 900)}" alt="">${binL(x) ? `<span>${esc(binL(x))}</span>` : x.who ? `<span>${libelle[x.k] ? libelle[x.k] + " · " : ""}${esc(x.who)}</span>` : ""}${mini(x)}` : "";
   /* pellicule : bande qui défile en continu (les 30 plus récentes, en double pour boucler) */
   let pelSig = "";
