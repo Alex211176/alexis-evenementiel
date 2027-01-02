@@ -19,6 +19,9 @@ button:active{transform:scale(.97)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{flex:none;padding:8px 12px;font-size:14px;border-radius:99px}
 .chips button,.sw button:not(.tg){min-height:42px}
 .chips button.on{background:var(--acc);color:#1a1408;border-color:var(--acc)}
+/* 📸 Défis + sa case « avec photo modèle » : un seul bloc, la case n'a de sens qu'avec les défis */
+.chips .avec{display:flex;flex:none;max-width:100%;border:1px solid var(--acc);border-radius:99px}.chips .avec button{border-color:transparent}.chips .avec [data-mdl]{background:none;display:flex;align-items:center;gap:7px;padding:8px 14px 8px 10px}
+.avec i{flex:none;width:20px;height:20px;border:2px solid var(--acc);border-radius:5px;font:700 14px/16px system-ui;text-align:center;color:#1a1408}.avec [aria-checked=true] i{background:var(--acc)}
 .sw{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.sw:first-of-type{border-top:0}
 .sw small{display:block;color:var(--soft);font-size:12px}
 .tg{width:52px;height:30px;border-radius:99px;padding:0;position:relative;flex:none}.tg:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#bbb;transition:.2s}
@@ -124,10 +127,10 @@ a{color:var(--acc)}
   let annN = null, annH = 0; const annVu = () => { if(!E.cmd) return; const c = E.cmd, n = c.n || 0; if(annN !== null && n > annN){ clearTimeout(annH); if(c.a === "ann"){ $("ann").dataset.vu = "📺 « " + c.txt + " »"; annH = setTimeout(() => { delete $("ann").dataset.vu; draw(); }, 22000); } else if(c.a === "off") delete $("ann").dataset.vu; else if($("ann").dataset.vu) annH = setTimeout(() => { delete $("ann").dataset.vu; draw(); }, 22000); } annN = n; };
   function draw(){ annVu();
     const nb = {}; R.forEach(x => { if(!x.ko){ const c = cat(x); nb[c] = (nb[c] || 0) + 1; } }); nb.eclair = ECL.length;
-    $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false;
-      return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "✓ " : "🚫 "}${l}${nb[k] ? " · " + nb[k] : on ? " · 0" : ""}</button>`; }).join("")
+    $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false, mdl = (E.src || {}).defi_modele !== false;
+      const bt = `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "✓ " : "🚫 "}${l}${nb[k] ? " · " + nb[k] : on ? " · 0" : ""}</button>`;
+      return k === "defi" && on && nb.defi ? `<span class="avec">${bt}<button data-mdl="1" role="checkbox" aria-checked="${mdl}"><i aria-hidden="true">${mdl ? "✓" : ""}</i>avec photo modèle</button></span>` : bt; }).join("")
       + `<button data-cub="1" class="${cubOn() ? "on" : ""}">${cubOn() ? "✓ " : "🚫 "}📦 Mur de cubes</button>`
-      + (nb.defi && (E.src || {}).defi !== false ? `<button data-mdl="1" class="${(E.src || {}).defi_modele !== false ? "on" : ""}">${(E.src || {}).defi_modele !== false ? "✓ " : "🚫 "}🎯 Photo modèle des défis</button>` : "")   /* la photo à reproduire, dans un coin : affichée par défaut */
       + (nb.lv_audio ? `<button data-bnd="1" class="${(E.src || {}).audio_plein === false ? "on" : ""}">🎙 Vocaux en bandeau sous les photos</button>` : "");   /* option : les messages vocaux défilent en bas de l'écran au lieu de passer en plein écran */
     $("mode").innerHTML = MODES.map(([v, l]) => `<button data-mode="${v}" class="${E.mode === v ? "on" : ""}">${l}</button>`).join("");
     /* une phrase pour l'affichage choisi : ce qu'on voit vraiment sur l'écran */
