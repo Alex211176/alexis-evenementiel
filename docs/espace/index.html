@@ -125,12 +125,12 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <script src="musique.js?v=48"></script>
 <script src="disco.js?v=10"></script>
 <script src="generer.js?v=9"></script>
-<script src="reprise.js?v=9"></script>
+<script src="reprise.js?v=10"></script>
 <script src="/album/nuit-noel.js?v=2"></script>
 <script src="cube-motifs.js?v=3"></script>
 <script src="cube.js?v=13"></script>
 <script src="vider.js?v=1"></script>
-<script src="bord.js?v=1"></script>
+<script src="bord.js?v=2"></script>
 <script src="verrou.js?v=7"></script>
 <script src="/ia/vignettes.js?v=2"></script><script src="ia-moteur.js?v=1"></script>
 <script src="ia.js?v=3"></script>
@@ -288,6 +288,7 @@ function etatBloc(b){ const q = s => b.querySelectorAll(s).length, nb = TIROIRS.
   if(b.querySelector("#hist")) return q("#hist li") ? (b.querySelector("#hist li").textContent.match(/^\d\d\/\d\d\/\d{4}/) || [""])[0].replace(/^(.+)$/, "dernier : $1") : "";
   if(/fonds de la soirée/.test(T)) return q("figure") ? nb(q("figure"), "cadre") : /Aucun fond/.test(b.textContent) ? "aucun" : "";
   if(T === "Votre modèle") return q("[data-tdel]") ? nb(q("[data-tdel]"), "modèle") : /Pas encore choisi/.test(b.textContent) ? "pas choisi" : "";
+  if(b.querySelector("#bordt")) return b.querySelector("#bordt").dataset.r || "";
   if(b.querySelector("#optx") && !b.querySelector("#optx").value.trim()) return "sans texte";
   return TIROIRS.etat(b); }
 function showEspace(j, pw){
@@ -349,7 +350,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
     ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">🔒 Notes et moments secrets</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Surprises des proches, animations cachées, choses à ne pas oublier.</small><div id="sx"></div>
       <div class="jx-add" style="display:flex;gap:8px;margin-top:8px"><input id="sxin" placeholder="Ex. : surprise des témoins au dessert, vidéo à projeter…" style="flex:1"><button class="btn sm" id="sxadd">Ajouter</button></div></div>` : ""}
-    ${admin && OPTIONS.aPhotobooth(j) ? `<div class="card priv"><h2 style="margin-bottom:2px">🖼 Bord des tirages</h2><small style="display:block;color:var(--soft);margin-bottom:10px">5 mm autour de tous les tirages de cet événement, photobooth des invités compris (sauf bandes 2x6). Quand tu imprimes toi-même depuis la galerie ou la télécommande, tu peux l'enlever ou le changer.</small><div id="bordt"><small style="color:var(--soft)">Chargement…</small></div></div>` : ""}
+    ${admin && OPTIONS.aPhotobooth(j) ? `<div class="card priv"><h2 style="margin-bottom:2px">🖼 Bord des tirages</h2><small style="display:block;color:var(--soft);margin-bottom:10px">5 mm autour des tirages de cet événement, photobooth des invités compris (sauf bandes 2x6) : le même partout, ou un par type de montage. Quand tu imprimes toi-même depuis la galerie ou la télécommande, tu peux l'enlever ou le changer.</small><div id="bordt"><small style="color:var(--soft)">Chargement…</small></div></div>` : ""}
     ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">📑 Dupliquer l'événement</h2><small style="display:block;color:var(--soft);margin-bottom:10px">Un nouvel événement avec les mêmes réglages et templates photobooth, sans les photos ni les messages.</small><button class="btn" id="dup">Dupliquer</button></div>
     <div class="card priv"><h2 style="margin-bottom:2px">🗑 Vider la galerie</h2><small style="display:block;color:var(--soft);margin-bottom:10px">Après des essais : supprime du Drive les photos, vidéos et messages de cet événement. La fiche, les réglages, les liens et les QR restent.</small><button class="btn" id="vid">Vider la galerie…</button></div>` : ""}
     ${admin ? `<div class="card priv"><h2>Historique</h2><div id="histf"></div><ul class="hist" id="hist"></ul></div>
