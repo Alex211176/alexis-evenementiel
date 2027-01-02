@@ -10,7 +10,7 @@ const cnv = (w, h) => Object.assign(document.createElement("canvas"), { width: M
 export const MAX = 12;
 /* dessin chargé seulement quand il sert ; l'ordre compte */
 const script = (src, n) => window[n] ? 1 : new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); ko(new Error("réseau")); }; document.head.append(s); });
-let ch = null; export const charge = () => ch || (ch = (async () => { await script("/album/cube-virtuel.js?v=9", "CUBEV"); await script("/espace/generer.js?v=8", "GENTPL"); await script("/album/nuit-noel.js?v=2", "NUITNOEL"); await script("/espace/cube-motifs.js?v=3", "CUBEMOTIFS"); await script("/espace/cube.js?v=12", "CUBEVIRT"); CUBEVIRT.polices(); })().catch(e => { ch = null; throw e; }));
+let ch = null; export const charge = () => ch || (ch = (async () => { await script("/album/cube-virtuel.js?v=9", "CUBEV"); await script("/espace/generer.js?v=8", "GENTPL"); await script("/album/nuit-noel.js?v=2", "NUITNOEL"); await script("/espace/cube-motifs.js?v=3", "CUBEMOTIFS"); await script("/espace/cube.js?v=13", "CUBEVIRT"); CUBEVIRT.polices(); })().catch(e => { ch = null; throw e; }));
 /* la feuille des écritures peut arriver après : on redemande tant qu'aucune police n'est connue, 2,5 s au plus (hors ligne : écriture de secours) */
 const police = async o => { const P = CUBEVIRT.POLICES[o.police], fin = Date.now() + 2500, lit = f => document.fonts.load(f, "Abc").catch(() => []); for(;;){ const r = await Promise.race([Promise.all([lit(`${P.w} 40px '${P.f}'`), lit("500 40px Montserrat")]), new Promise(ok => setTimeout(ok, 2500, null))]); if(!r || r.every(x => x.length) || Date.now() > fin) return; await new Promise(ok => setTimeout(ok, 120)); } };
 
@@ -110,7 +110,7 @@ export const marge = () => DV ? DV.MARGE : .4, poseDv = (g, c, x, y, S) => { con
 const rogne = p => p.nat && p.nat._r || .008;   // part du bord rognée par cubes-moteur.js (et par le photobooth, qui coupe encore 22 points sur 1200)
 const CODE = { nom: "#cv04071eceef0" };
 /* p : { src, q, nat } ; nat : carré « nature » déjà découpé. Détourage gardé dans p.v ; impossible → la photo telle quelle au fond de la boîte */
-export async function detoure(p, dit){ if(!p.v){ await charge(); p.v = cadrer(p.src, p.q); } if(p.v._cv && (p.v._net || !p.v._q)) return true; const [ok, dv] = await Promise.all([CUBEV.prepare(CODE, p.v, dit), avant(p)]); if(ok && !p.v._net){ p.v._net = true; sansPassants(p.v); if(p.q) accroche(p.v, dv); } return ok; }
+export async function detoure(p, dit){ if(p.ia) return false; if(!p.v){ await charge(); p.v = cadrer(p.src, p.q); } if(p.v._cv && (p.v._net || !p.v._q)) return true; const [ok, dv] = await Promise.all([CUBEV.prepare(CODE, p.v, dit), avant(p)]); if(ok && !p.v._net){ p.v._net = true; sansPassants(p.v); if(p.q) accroche(p.v, dv); } return ok; }
 /* ↔ miroir et 🔀 place dans le montage : notés sur la photo (p.mi, p.pos), elle les garde d'un décor à l'autre et quand on ajoute quelqu'un.
    Place devenue impossible (photo ajoutée, autre format) : seul l'ordre est repris, les nouvelles à la fin. */
 let POK = "", POV = null;
@@ -128,7 +128,9 @@ export function voisins(C, L){ const V = { g: [-1, 0], d: [1, 0], h: [0, -1], b:
 const retourne = c => { const o = cnv(larg(c), haut(c)), g = o.getContext("2d"); g.translate(o.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0, o.width, o.height); return o; };
 /* photo retournée, avec ses personnes détourées et ce qui passe devant */
 export const miroir = v => { const c = retourne(v), d = v._dv; if(v._cv) CUBEV.note(c, retourne(v._cv)); if(d) c._dv = { ...d, c: retourne(d.c), x: 1 - d.x - d.w, g: d.d == null ? null : 1 - d.d, d: d.g == null ? null : 1 - d.g }; return c; };
-const enPlace = (p, det) => { const v = det && p.v && p.v._cv ? p.v : p.nat || p.v || p.src; if(!p.mi) return v; if(!p._mi || p._mi.de !== v){ p._mi = { de: v, c: miroir(v) }; } return p._mi.c; };
+/* ✨ version IA retenue pour une photo (p.va, posée par cube-ia.js) : elle garde le décor de son thème et remplit la case, sans détourage ni autre fond ; la prise d'origine reste dans p */
+const avecIA = P => P.map(p => p.va ? { ...p, src: p.va.src, nat: p.va.nat, v: p.va.src, q: null, dv: null, uni: null, _mi: null, ia: 1, reg: p.reg || tend(p) } : p);
+const enPlace = (p, det) => { const v = p.ia && det !== undefined ? p.src : det && p.v && p.v._cv ? p.v : p.nat || p.v || p.src; if(!p.mi) return v; if(!p._mi || p._mi.de !== v){ p._mi = { de: v, c: miroir(v) }; } return p._mi.c; };
 const virtuelle = (P, o, F, deco) => { const pos = places(P, F), T = P.map((p, i) => i).sort((a, b) => pos[a] - pos[b]), R = CUBEVIRT.dessiner(o, { ...F, pris: pos }, true), code = "#cv" + R.d.toString(16).padStart(3, "0") + Math.round(Math.min(1, o.ombre) * 15).toString(16) + (o.det === false ? 0 : 1) + o.fond.slice(1); return CUBEV.composer({ nom: code, slots: R.slots.slice(0, P.length) }, R.c, T.map(i => enPlace(P[i], o.det !== false)), deco); };
 /* une seule boîte carrée (case du mur de cubes de la galerie) ; sans photo : boîte vide */
 export async function boite(p, o, cote){ await charge(); await police(o); const F = { W: cote, H: cote, x: 1, y: 1, n: 1 }; if(!p) return CUBEVIRT.dessiner(await pare(o), F, true).c; await Promise.race([detoure(p), new Promise(ok => setTimeout(ok, 30000))]); const c = virtuelle([p], o, F, o.fd ? await peintre(o.fd).catch(() => null) : null), L = c._dv || []; c._dv = null; if(L.length){ const m = Math.round(marge() * cote), t = cnv(cote + 2 * m, cote + 2 * m), g = t.getContext("2d"); g.translate(m, m); L.forEach(v => g.drawImage(v.c, v.x, v.y, v.w, v.h)); { const r = cote * .012; g.clearRect(r, r, cote - 2 * r, cote - 2 * r); } c._dv = t; } return c; }
@@ -144,11 +146,11 @@ export function encre(o){ const l = h => { const v = [1, 3, 5].map(i => parseInt
 /* profondeur automatique (sauf réglée à la main par Alexis : o.pm), la même pour tout le montage : boîte profonde pour une personne seule, moins profonde quand le groupe est large, pour lui laisser de la place */
 export const profondeur = (P, o) => { const L = o.pm ? [] : P.filter(p => p.v && p.v._cvm).map(({ v }) => { const m = v._cvm, h = ((m.b ? 1 : m.ar) - m.y0) * v._cv.height; return (m.x1 - m.x0) * v._cv.width / Math.max(1, h); }); return L.length ? Math.round(1000 * (.15 - .06 * Math.min(1, Math.max(0, (Math.max(...L) - 1.1) / .8)))) / 1000 : o.prof; };
 /* P : photos { src, q, nat, v } ; s : habillage ; t : { titre, sous } ; M : cubes-moteur.js (nature seulement) */
-export async function montage(P, s, t, M, dit){
+export async function montage(P, s, t, M, dit){ P = avecIA(P);
   const sous = s.sous != null ? s.sous : t.sous || ""; t = { ...t, sous };
   const F = format(P.length, s.f), peint = s.fd && !(s.o && s.fd === "auto") ? await peintre(s.fd).catch(e => { console.warn("fond", e); return null; }) : null;
   if(s.o){ await charge(); await police(s.o); for(const p of P) await Promise.race([detoure(p, dit), new Promise(ok => setTimeout(ok, 30000))]); return virtuelle(P, { ...s.o, prof: profondeur(P, s.o), ...(s.o.sous == null && s.o.titre && !CUBEVIRT.lignes(s.o)[1] ? { sous } : {}) }, F, peint); }
-  await Promise.all(P.map(p => p.nat ? avant(p) : null)); const nf = []; if(peint && !(s.fd === "auto" && uniforme(await Promise.all(P.map(p => uni(p, M)))))) for(const p of P) nf.push(await surFond(p, peint, M));
+  await Promise.all(P.map(p => p.nat ? avant(p) : null)); const nf = []; if(peint && !(s.fd === "auto" && uniforme(await Promise.all(P.map(p => uni(p, M)))))) for(const p of P) nf.push(p.ia ? null : await surFond(p, peint, M));
   if(P.length === 1 && P[0].nat && !s.f && s.titre == null && s.sous == null) return nf[0] || enPlace(P[0]);   // une seule photo : le carré seul, comme avant
   const c = cnv(F.W, F.H), g = c.getContext("2d"), lc = F.W / F.x, hc = (F.H - F.bande) / F.y, S = Math.floor(Math.min(lc, hc)), pos = places(P, F), px = i => Math.round((i % F.x) * lc + (lc - S) / 2), py = i => Math.round(Math.floor(i / F.x) * hc + (hc - S) / 2), im = P.map((p, i) => { const k = cnv(S, S), x = k.getContext("2d", { willReadFrequently: true }), a = nf[i] || (p.mi ? enPlace({ ...p, v: null }) : p.nat || p.src), z = Math.min(larg(a), haut(a)); x.imageSmoothingQuality = "high"; x.drawImage(a, (larg(a) - z) / 2, (haut(a) - z) / 2, z, z, 0, 0, S, S); return x.getImageData(0, 0, S, S); });
   /* même lumière d'une photo à l'autre, même prises à des heures différentes */
