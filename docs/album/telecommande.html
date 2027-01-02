@@ -66,14 +66,20 @@ a{color:var(--acc)}
   <div class="card"><b>2 · AFFICHAGE DES PHOTOS</b><div class="chips" id="mode"></div><small style="display:block;color:var(--soft);font-size:13px;margin-top:8px" id="modeT" aria-live="polite"></small><div style="font-size:14px;color:var(--soft);margin:12px 0 6px">Couleurs</div><div class="chips" id="theme"></div></div>
   <div class="card" id="pcard" hidden><b>PARTIE DE LA FÊTE</b><div class="chips" id="partie"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Rangées d'après les heures du déroulé. Ex. : repasser le vin d'honneur pendant le repas.</small></div>
   <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
-  <div class="card"><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
+  <div class="card"><b>🛡 MODÉRATION ET QR CODE</b><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
     <div class="sw"><div>▦ QR code à l'écran</div><button class="tg" data-t="qr"></button></div></div>
-  <div class="card"><b id="lt">PHOTOS</b><div class="chips" id="flt" style="margin-bottom:8px"></div><div class="grid" id="grid"></div>
+  <div class="card"><b id="lt" data-tir="photos">PHOTOS</b><div class="chips" id="flt" style="margin-bottom:8px"></div><div class="grid" id="grid"></div>
     <small style="display:block;color:var(--soft);font-size:12px;margin-top:8px">Touche une photo pour la montrer tout de suite · ✓ valider · 🙈 masquer de l'écran (elle reste dans l'album) · ☑︎ Sélectionner pour agir sur plusieurs à la fois.</small></div>
   <p style="text-align:center;margin-top:18px"><a id="ouvrir" target="_blank">Ouvrir l'écran sur cet appareil</a></p>
 </div>
 <div id="selb" role="toolbar" aria-label="Actions sur les photos sélectionnées" hidden></div>
 <div id="st"></div>
+<script src="/tiroirs.js?v=1"></script>
+<script>
+/* 🗂 chaque bloc se replie ; fermé, il garde un mot sur ce qui compte (imprimante à vérifier, photos à valider…) */
+TIROIRS.suit(document.getElementById("app"), { cle: "tel", bloc: "#app > .card", titre: "b", tout: 1, resume: b => { const t = b.textContent, n = b.querySelectorAll(".tg").length, x = t.match(/À valider \((\d+)\)/);
+  return b.id === "imcard" ? (/❌|⚠️/.test(document.getElementById("imMac").textContent) ? "⚠️" : "") : x ? (+x[1] ? "⏳ " + x[1] : "") : n ? b.querySelectorAll(".tg.on").length + " / " + n : ""; } });
+</script>
 <script>
 /* 📺 Télécommande de l'écran en direct (diaporama.html), pour Alexis : réservée à l'administrateur (mot de passe enregistré dans l'espace). */
 (() => {
