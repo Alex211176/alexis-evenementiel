@@ -25,19 +25,26 @@ const TYPES = { ".js": "text/javascript", ".html": "text/html; charset=utf-8" };
 
   const tel = async (nom, w, h) => {
     const res = Array.from({ length: 5 }, (_, i) => ({ id: "A".repeat(27) + i, name: "p" + i + ".jpg", mime: "image/jpeg", t: Date.now() - i * 1e5, cat: "inv" }));
-    const p = await page(w, h, "admin", { guestlink: () => ({ ok: true, k: "cle" }), gstlist: () => ({ ok: true, res, ecr: { ok: [], ko: [], mod: true, mode: "plein", theme: "nuit" }, parties: [] }) });
+    const ecr = { ok: [], ko: [], mod: true, qr: false, mode: "plein", theme: "nuit", src: {}, cmd: { n: 7, a: "ann", txt: "vieille annonce" } };
+    const p = await page(w, h, "admin", { guestlink: () => ({ ok: true, k: "cle" }), gstlist: () => ({ ok: true, res, ecr, parties: [], ecl: [] }), chatadm: () => ({ ok: true, l: [], bl: {}, off: false }),
+      ecrset: b => { if(b.cmd) ecr.cmd = Object.assign({ n: ecr.cmd.n + 1 }, b.cmd); if(b.set) Object.assign(ecr, b.set, { src: Object.assign({}, ecr.src, b.set.src) }); return { ok: true, ecr }; } });
     await p.goto(base + "/album/telecommande.html?g=" + ALB + "&t=Repas"); await p.waitForSelector("#app:not([hidden])"); await p.waitForTimeout(300);
     const montre = () => p.evaluate(() => { const g = id => document.getElementById(id); g("imcard").hidden = false; g("imMac").textContent = "❌ aucune DNP vue par le Mac"; g("cacard").hidden = false;
       g("caL").innerHTML = '<div class="sw"><div>📱 iPad</div><button class="tg on"></button></div><div class="sw"><div>👥 Téléphones des invités</div><button class="tg"></button></div>'; });
     await montre(); await p.screenshot({ path: S + "/tir-" + nom + "-ouvert.png" });
     const t = id => p.locator("#" + id + " > b");
-    await t("cacard").click(); assert(!await p.isVisible("#caL")); assert.equal(await t("cacard").getAttribute("data-r"), "1 / 2");
+    await t("cacard").click(); assert(!await p.isVisible("#caL")); assert.equal(await t("cacard").getAttribute("data-r"), "1 appareil sur 2");
     await t("imcard").click(); assert.equal(await t("imcard").getAttribute("data-r"), "⚠️");
     await p.reload(); await p.waitForSelector("#app:not([hidden])"); await p.waitForTimeout(300); await montre();
     assert(!await p.isVisible("#caL"), "gardé au rechargement"); await t("cacard").click(); assert(await p.isVisible("#caL"));
     await p.click(".tir-b"); assert.equal(await p.textContent(".tir-b"), "▾ Tout ouvrir");
     assert(await p.isVisible("#pp"), "les commandes restent"); assert(!await p.isVisible("#ann"));
-    await p.evaluate(() => scrollTo(0, 0)); await p.screenshot({ path: S + "/tir-" + nom + "-ferme.png" }); await p.large();
+    /* l'état de chaque bloc est dans sa ligne, et suit les réglages */
+    const et = async () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#app > .card:not([hidden]) > .tir-t")].map(t => [t.textContent.replace(/^[^A-ZÀ-Ý]+/, "").slice(0, 9), t.dataset.r || ""])));
+    let e = await et(); assert.deepEqual([e["ANNONCE À"], e["CHAT DES "], e["CE QUI PA"], e["AFFICHAGE"], e["MODÉRATIO"], e["PHOTOS"]], ["rien à l'écran", "✓ ouvert", "tout sauf Mur de cubes", "🖼 Plein écran · 🌙 Nuit", "🛡 oui · QR non", "5 photos · ⏳ 5 à valider"]);
+    await p.evaluate(() => { document.querySelector("[data-src=photos]").click(); document.querySelector("[data-theme=or]").click(); document.querySelector("[data-t=mod]").click(); document.getElementById("ann").value = "Le gâteau arrive dans cinq minutes, tous à table !"; document.getElementById("annok").click(); }); await p.waitForTimeout(500);
+    e = await et(); assert.deepEqual([e["ANNONCE À"], e["CE QUI PA"], e["AFFICHAGE"], e["MODÉRATIO"], e["PHOTOS"]], ["📺 « Le gâteau arrive dans cinq minutes, tous à table ! »", "tout sauf Photos des invités, Mur de cubes", "🖼 Plein écran · ✨ Or", "🛡 non · QR non", "5 photos"]);
+    await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(1900); await p.screenshot({ path: S + "/tir-" + nom + "-ferme.png", fullPage: true }); await p.large();
     for(const b of await p.$$(".tir-t")) if(await b.isVisible()) assert((await b.boundingBox()).height >= 43, "titre trop petit");
     await p.evaluate(() => document.getElementById("ann").scrollIntoView()); assert(await p.isVisible("#ann"), "s'ouvre quand un écran y amène");
     assert.deepEqual(p.err, []); console.log("✓ télécommande", nom); };
@@ -49,10 +56,10 @@ const TYPES = { ".js": "text/javascript", ".html": "text/html; charset=utf-8" };
     if(role !== "admin"){ assert.equal(await p.locator(".tir-t, .tir-b").count(), 0, "aucun tiroir pour les clients"); assert.deepEqual(p.err, []); return console.log("✓ espace client inchangé"); }
     const n = await p.locator("#app .tir-t").count(); assert(n > 2); await p.screenshot({ path: S + "/tir-" + nom + "-fiche.png", fullPage: true });
     await p.locator("#app h2.tir-t", { hasText: "Fiche client" }).click({ position: { x: 60, y: 15 } }); assert(!await p.isVisible("#fiche"));
-    await p.click(".tir-b"); await p.screenshot({ path: S + "/tir-" + nom + "-fiche-ferme.png", fullPage: true }); await p.large();
+    await p.click(".tir-b"); assert.equal(await p.locator("#app h2.tir-t", { hasText: "Fiche client" }).getAttribute("data-r"), "Photobooth"); await p.screenshot({ path: S + "/tir-" + nom + "-fiche-ferme.png", fullPage: true }); await p.large();
     await p.evaluate(() => document.getElementById("fiche").scrollIntoView()); assert(await p.isVisible("#fiche"));
     assert(await p.$("#pbopen"), "page Photobooth absente"); await p.evaluate(() => document.getElementById("pbopen").click()); await p.waitForSelector("#opthm"); await p.waitForTimeout(300);
-    await p.screenshot({ path: S + "/tir-" + nom + "-pb.png" }); await p.click(".tir-b"); assert(!await p.isVisible("#opthm")); await p.screenshot({ path: S + "/tir-" + nom + "-pb-ferme.png" }); await p.large();
+    await p.screenshot({ path: S + "/tir-" + nom + "-pb.png" }); await p.click(".tir-b"); assert(!await p.isVisible("#opthm")); await p.screenshot({ path: S + "/tir-" + nom + "-pb-ferme.png", fullPage: true }); await p.large();
     assert.deepEqual(p.err, []); console.log("✓ fiche", nom, n, "tiroirs"); };
 
   await Promise.all([tel("tel", 402, 740), tel("couche", 756, 330), esp("esp", 402, 740, "admin"), esp("espc", 756, 330, "admin"), esp("client", 402, 740, "client")]);

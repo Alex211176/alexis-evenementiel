@@ -115,7 +115,7 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <script src="secrets.js?v=1"></script>
 <script src="/album/defis-nb.js?v=1"></script>
 <script src="catalogue.js?v=1"></script>
-<script src="jeux.js?v=105"></script>
+<script src="jeux.js?v=107"></script>
 <script src="/album/template.js?v=4"></script>
 <script src="/album/cube-virtuel.js?v=9"></script>
 <script src="liens.js?v=21"></script>
@@ -125,16 +125,17 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <script src="musique.js?v=48"></script>
 <script src="disco.js?v=10"></script>
 <script src="generer.js?v=9"></script>
-<script src="reprise.js?v=8"></script>
+<script src="reprise.js?v=10"></script>
 <script src="/album/nuit-noel.js?v=2"></script>
 <script src="cube-motifs.js?v=3"></script>
-<script src="cube.js?v=13"></script>
+<script src="cube.js?v=15"></script>
 <script src="vider.js?v=1"></script>
+<script src="bord.js?v=2"></script>
 <script src="verrou.js?v=7"></script>
 <script src="/ia/vignettes.js?v=2"></script><script src="ia-moteur.js?v=1"></script>
-<script src="ia.js?v=3"></script>
+<script src="ia.js?v=4"></script>
 <script src="pb-plus.js?v=3"></script>
-<script src="/tiroirs.js?v=1"></script>
+<script src="/tiroirs.js?v=2"></script>
 <script src="options.js?v=30"></script>
 <script src="urgences.js?v=29"></script>
 <script>
@@ -279,8 +280,19 @@ async function espace(){
 }
 /* 🗂 les blocs à titre se replient, pour Alexis seulement ; l'espace du client reste tel quel */
 let TIR = null;
+/* 🗂 tiroir fermé : son état en quelques mots, sur sa ligne (Alexis seul) */
+function etatBloc(b){ const q = s => b.querySelectorAll(s).length, nb = TIROIRS.nb, T = [...b.children].find(x => x.matches("h2")).textContent;
+  if(b.id === "urgc") return q("[data-urg]") ? q("[data-urg]") + " à faire" : "✓ rien";
+  if(b.querySelector("#qopen")){ const m = b.textContent.match(/(\d+) \/ (\d+) réponses/); return m ? "📝 " + m[1] + " / " + m[2] : ""; }
+  if(b.querySelector("#sx")){ const n = q("[data-sx]"), r = n - q("[data-sx]:checked"); return !n ? "" : r ? r + " à faire sur " + n : "✓ tout est fait"; }
+  if(b.querySelector("#hist")) return q("#hist li") ? (b.querySelector("#hist li").textContent.match(/^\d\d\/\d\d\/\d{4}/) || [""])[0].replace(/^(.+)$/, "dernier : $1") : "";
+  if(/fonds de la soirée/.test(T)) return q("figure") ? nb(q("figure"), "cadre") : /Aucun fond/.test(b.textContent) ? "aucun" : "";
+  if(T === "Votre modèle") return q("[data-tdel]") ? nb(q("[data-tdel]"), "modèle") : /Pas encore choisi/.test(b.textContent) ? "pas choisi" : "";
+  if(b.querySelector("#bordt")) return b.querySelector("#bordt").dataset.r || "";
+  if(b.querySelector("#optx") && !b.querySelector("#optx").value.trim()) return "sans texte";
+  return TIROIRS.etat(b); }
 function showEspace(j, pw){
-  const deb = !TIR; TIR = j; if(deb) TIROIRS.suit(app, { cle: "espace", bloc: ".card", titre: "h2", tout: 1, actif: () => TIR.role === "admin" && !TIR._vueClient });
+  const deb = !TIR; TIR = j; if(deb) TIROIRS.suit(app, { cle: "espace", bloc: ".card", titre: "h2", tout: 1, resume: etatBloc, actif: () => TIR.role === "admin" && !TIR._vueClient });
   const admin = j.role === "admin", f = j.fiche || {}; let statut = j.statut || "";
   (j.hist || []).forEach(h => { if(h.par === "Photographe") h.par = "Alexis"; });   // anciennes entrées
   const TK = QTYPE(f.type), qtot = secsVue(j, TK).reduce((t, sc) => { const p = prog(sc, j.rep || {}, TK); return [t[0] + p[0], t[1] + p[1]]; }, [0, 0]);
@@ -338,6 +350,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
     <div class="card"><h2>${admin ? "Fiche client" : "Vos coordonnées"} <span class="saved" id="sv"></span></h2><div id="fiche"></div></div>
     ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">🔒 Notes et moments secrets</h2><small style="display:block;color:var(--soft);margin-bottom:8px">Surprises des proches, animations cachées, choses à ne pas oublier.</small><div id="sx"></div>
       <div class="jx-add" style="display:flex;gap:8px;margin-top:8px"><input id="sxin" placeholder="Ex. : surprise des témoins au dessert, vidéo à projeter…" style="flex:1"><button class="btn sm" id="sxadd">Ajouter</button></div></div>` : ""}
+    ${admin && OPTIONS.aPhotobooth(j) ? `<div class="card priv"><h2 style="margin-bottom:2px">🖼 Bord des tirages</h2><small style="display:block;color:var(--soft);margin-bottom:10px">5 mm autour des tirages de cet événement, photobooth des invités compris (sauf bandes 2x6) : le même partout, ou un par type de montage. Quand tu imprimes toi-même depuis la galerie ou la télécommande, tu peux l'enlever ou le changer.</small><div id="bordt"><small style="color:var(--soft)">Chargement…</small></div></div>` : ""}
     ${admin ? `<div class="card priv"><h2 style="margin-bottom:2px">📑 Dupliquer l'événement</h2><small style="display:block;color:var(--soft);margin-bottom:10px">Un nouvel événement avec les mêmes réglages et templates photobooth, sans les photos ni les messages.</small><button class="btn" id="dup">Dupliquer</button></div>
     <div class="card priv"><h2 style="margin-bottom:2px">🗑 Vider la galerie</h2><small style="display:block;color:var(--soft);margin-bottom:10px">Après des essais : supprime du Drive les photos, vidéos et messages de cet événement. La fiche, les réglages, les liens et les QR restent.</small><button class="btn" id="vid">Vider la galerie…</button></div>` : ""}
     ${admin ? `<div class="card priv"><h2>Historique</h2><div id="histf"></div><ul class="hist" id="hist"></ul></div>
@@ -367,6 +380,7 @@ ${OPTIONS.aLivre(j) ? `<div class="sec"><span class="ic">🎙</span><div class="
   $("mopen") && ($("mopen").onclick = () => { MUSIQUE.view({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } }, j); });
   const optE = () => ({ app, G, pw, call, esc, toast, fdate, back: () => { app.onchange = app.onclick = app.oninput = null; showEspace(j, pw); scrollTo(0, 0); } });
   $("pbopen") && ($("pbopen").onclick = () => OPTIONS.view(optE(), j, "pb"));
+  $("bordt") && BORDTIR.carte(optE(), $("bordt"));
   $("dup") && ($("dup").onclick = () => REPRISE.dupliquer(optE(), j));
   $("vid") && ($("vid").onclick = () => VIDER.view(optE(), j));
   /* « Votre événement » : toute la ligne s'ouvre (comme « À faire en priorité ») ; le bouton de droite devient un › */
