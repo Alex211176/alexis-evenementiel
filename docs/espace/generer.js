@@ -204,7 +204,7 @@ window.GENTPL = (() => {
         if(!best || note > best.note) best = { note, R }; break; } });
     return best ? best.R : []; }
   function ecrire(g, P, o){
-    const { F } = P, pol = POLICES[o.police] || POLICES.chic, [t, s] = couper(o.texte); g.textAlign = "center"; g.textBaseline = "alphabetic"; if(!t) return;
+    const { F } = P, pol = o.pol || POLICES[o.police] || POLICES.chic, [t, s] = couper(o.texte); g.textAlign = "center"; g.textBaseline = "alphabetic"; if(!t) return;
     const A = F.place, zt = o.zt || 1, zs = o.zs || 1, R = miseEnLigne(g, F, t, s, pol); if(!R.length) return;
     /* tailles réglées à la main (zt : titre, zs : petite ligne) : les lignes s'écartent d'autant, autour du même centre */
     const T = R.filter(r => !r.s), S = R.find(r => r.s), il = (T[1] ? T[1].y - T[0].y : T[0].px / (pol.k || 1) * 1.12) * zt, ec = S ? (S.y - T[T.length - 1].y - S.px * .95 - il / zt / 2) * zt : 0, max = F.W * .94;
@@ -280,5 +280,5 @@ window.GENTPL = (() => {
       catch(err){ st.textContent = "Non enregistré (" + (err.message || err) + "). Réessaie."; } if(P) ok.disabled = false; };
     document.body.appendChild(ov); document.body.style.overflow = "hidden"; ap.style.top = ov.firstElementChild.offsetHeight + "px"; charger(); }
   const NUITNOEL_TPL = { slug: NUIT, name: "Nuit de Noël", f: "4x6-portrait-1photo" };   // notre modèle, à ouvrir avec ouvrir(E, j, NUITNOEL_TPL, fini)
-  return { NUITNOEL_TPL, ouvrir, possible, preparer, dessiner, casesDe, polices, texteDepart, couper, FORMATS, POLICES };
+  return { NUITNOEL_TPL, ouvrir, possible, preparer, dessiner, casesDe, polices, texteDepart, couper, ecrire, promo, FORMATS, ZONES: NUITS, POLICES };
 })();
