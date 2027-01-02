@@ -194,24 +194,24 @@ window.GENTPL = (() => {
   function coupures(t){ const L = t.split("\n").map(x => x.trim()).filter(Boolean); if(L.length > 1) return [L]; const m = (L[0] || "").replace(/\s+([!?:;»]+)/g, "\u00a0$1").replace(/«\s+/g, "«\u00a0").split(/[ \t]+/), out = [[m.join(" ")]];
     for(let a = 1; a < m.length; a++){ out.push([m.slice(0, a).join(" "), m.slice(a).join(" ")]); for(let b = a + 1; b < m.length; b++) out.push([m.slice(0, a).join(" "), m.slice(a, b).join(" "), m.slice(b).join(" ")]); }
     return out; }
-  function miseEnLigne(g, F, t, s, pol){
-    const A = F.place, IL = 1.12, k = pol.k || 1, larg = (x, p) => { g.font = p.w + " 100px '" + p.f + "'"; return g.measureText(x).width / 100; }, P2 = { f: POLICE2, w: 500 }, l2 = s ? larg(s, P2) : 0; let best = null;
+  function miseEnLigne(g, F, t, s, pol, pol2){
+    const A = F.place, IL = 1.12, k = pol.k || 1, larg = (x, p) => { g.font = p.w + " 100px '" + p.f + "'"; return g.measureText(x).width / 100; }, P2 = pol2 || { f: POLICE2, w: 500 }, k2 = P2.k || 1, l2 = s ? larg(s, P2) : 0; let best = null;
     coupures(t).forEach(L => { const w = L.map(x => larg(x, pol));
       for(let px = A.px; px >= 14; px -= 2){ const pt = px * k, ps = s ? Math.max(Math.min(px * .46, A.px * .42), Math.min(30, A.px * .4)) : 0, ht = px * IL * L.length, sup = s ? px * (pol.bas || 0) : 0, H = ht + sup + (s ? ps * 1.5 : 0); if(H > A.h) continue;
-        const R = L.map((x, i) => ({ t: x, p: pol, px: pt, w: w[i] * pt, y: -H / 2 + px * IL * (i + .5) })); if(s) R.push({ t: s, p: P2, px: ps, w: l2 * ps, y: -H / 2 + ht + sup + ps * .95, s: 1 });
+        const R = L.map((x, i) => ({ t: x, p: pol, px: pt, w: w[i] * pt, y: -H / 2 + px * IL * (i + .5) })); if(s) R.push({ t: s, p: P2, px: ps * k2, w: l2 * ps * k2, y: -H / 2 + ht + sup + ps * .95, s: 1 });
         const tient = r => { const max = A.R ? 2 * Math.sqrt(Math.max(0, A.R ** 2 - (Math.abs(r.y) + r.px * .3) ** 2)) : A.w; if(r.w <= max) return true; if(!r.s || max < 80) return false; r.px *= max / r.w; return r.px >= 18; };
         if(!R.every(tient)) continue; const note = px * (1 - (A.ligne || .07) * (L.length - 1) - .12 * L.slice(0, -1).filter(x => /(^|\s)(\d+|l[ea]s?|d[eu]s?|et|à|au|aux|en|un|une|&)$/i.test(x)).length);   // on évite de couper « 40 / ans » ou « de / Julie »
         if(!best || note > best.note) best = { note, R }; break; } });
     return best ? best.R : []; }
   function ecrire(g, P, o){
-    const { F } = P, pol = POLICES[o.police] || POLICES.chic, [t, s] = couper(o.texte); g.textAlign = "center"; g.textBaseline = "alphabetic"; if(!t) return;
-    const A = F.place, zt = o.zt || 1, zs = o.zs || 1, R = miseEnLigne(g, F, t, s, pol); if(!R.length) return;
+    const { F } = P, pol = o.pol || POLICES[o.police] || POLICES.chic, [t, s] = couper(o.texte); g.textAlign = "center"; g.textBaseline = "alphabetic"; if(!t) return;
+    const A = F.place, zt = o.zt || 1, zs = o.zs || 1, R = miseEnLigne(g, F, t, s, pol, o.pol2); if(!R.length) return;
     /* tailles réglées à la main (zt : titre, zs : petite ligne) : les lignes s'écartent d'autant, autour du même centre */
     const T = R.filter(r => !r.s), S = R.find(r => r.s), il = (T[1] ? T[1].y - T[0].y : T[0].px / (pol.k || 1) * 1.12) * zt, ec = S ? (S.y - T[T.length - 1].y - S.px * .95 - il / zt / 2) * zt : 0, max = F.W * .94;
     R.forEach(r => { const z = r.s ? zs : zt, k = Math.min(1, max / (r.w * z)); r.px *= z * k; });
     const H = il * T.length + (S ? ec + S.px * 1.5 : 0); T.forEach((r, i) => r.y = -H / 2 + il * (i + .5)); if(S) S.y = -H / 2 + il * T.length + ec + S.px * .95;
     const bas = o.promo && !F.tourne && bordDe(F, o.bord) === "b" ? axePromo(F, "b", F.bords.b[1] * (o.zp || 1)) - F.bords.b[1] * (o.zp || 1) - 4 : F.H - 14, y0 = Math.min(A.y, bas - H / 2);   // ne déborde ni en bas, ni sur le message promotionnel
-    R.forEach(r => { g.font = r.p.w + " " + r.px + "px '" + r.p.f + "'"; g.fillStyle = o.coul || `rgb(${P.coul[r.s ? 1 : 0].join(",")})`; g.fillText(r.t, A.x, y0 + r.y + r.px * .34); }); }
+    R.forEach(r => { g.font = r.p.w + " " + r.px + "px '" + r.p.f + "'"; g.fillStyle = o.coul || `rgb(${P.coul[r.s ? 1 : 0].join(",")})`; const y = y0 + r.y + r.px * .34; if(o.peint) o.peint(g, r, A.x, y); else g.fillText(r.t, A.x, y); }); }   // peint : couleur et effets à soi (themes.js)
   /* message promotionnel le long d'un bord, sur une pastille claire ou sombre selon le décor : toujours lisible */
   const bordDe = (F, b) => F.bords[b] ? b : "g";
   /* axe de la pastille : ramené dans la partie qui sort sur le papier. La DNP rogne les bords : sur une bande 2x6, environ 43 px en haut et en bas
@@ -280,5 +280,5 @@ window.GENTPL = (() => {
       catch(err){ st.textContent = "Non enregistré (" + (err.message || err) + "). Réessaie."; } if(P) ok.disabled = false; };
     document.body.appendChild(ov); document.body.style.overflow = "hidden"; ap.style.top = ov.firstElementChild.offsetHeight + "px"; charger(); }
   const NUITNOEL_TPL = { slug: NUIT, name: "Nuit de Noël", f: "4x6-portrait-1photo" };   // notre modèle, à ouvrir avec ouvrir(E, j, NUITNOEL_TPL, fini)
-  return { NUITNOEL_TPL, ouvrir, possible, preparer, dessiner, casesDe, polices, texteDepart, couper, FORMATS, POLICES };
+  return { NUITNOEL_TPL, ouvrir, possible, preparer, dessiner, casesDe, polices, texteDepart, couper, ecrire, promo, PROMO, BORDS, promoLu, promoGarde, FORMATS, ZONES: NUITS, POLICES };
 })();
