@@ -1625,7 +1625,7 @@ function pbFin0(t, fond, ia, fi, fo){
   if(!PB.bin && t.cub){ const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbCb"; b.textContent = "📦 Cube"; $("pbRe").after(b); b.onclick = () => { PB.attente = null; PB.serie = []; PB.shots = PB.shots.slice(0, 1); pbCube(PBCUBE.T, null, "virtuel"); }; }
   if(!PB.bin) PBPLUS.bouton({ boite: $("pbB").parentNode, imgs: nues, id: fi, compose: L => TPL.composer(t, fond, L), pause: () => clearTimeout(PB.idle), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, x, fo); } });
   if(!PB.bin && window.PBFOND && !nues.some(x => x._cv)){ PBPLUS.css(); const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbFo"; b.textContent = "🏞 Fond"; $("pbRe").after(b);
-    b.onclick = async () => { if(b.disabled) return; b.disabled = true; clearTimeout(PB.idle); let F; try{ F = await import("./fond.js?v=5"); }catch(e){ if(b.isConnected){ $("pbM").textContent = "Pas de réseau : fond indisponible."; b.disabled = false; PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 4000); } return; } if(!b.isConnected) return;
+    b.onclick = async () => { if(b.disabled) return; b.disabled = true; clearTimeout(PB.idle); let F; try{ F = await import("./fond.js?v=6"); }catch(e){ if(b.isConnected){ $("pbM").textContent = "Pas de réseau : fond indisponible."; b.disabled = false; PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 4000); } return; } if(!b.isConnected) return;
       F.ouvrir({ boite: $("pbB").parentNode, imgs: vraies, etat: fo, compose: L => TPL.composer(t, fond, PBPLUS.applique(L, fi)), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, fi, x); } }); }; }
   $("pbSv").onclick = () => { clearTimeout(PB.idle); const le = PB.der.le, bin = PB.bin; pbValide();   // partager = photo acceptée : elle part dans l'album
     PBQR.ouvrir({ c, le, tk: (PB.hist[0] || {}).tk }, pbPart(bin, garde => pbApres(t, garde))); };
@@ -1974,7 +1974,7 @@ else if(P.get("reste")) restes(); else if(P.get("ecran")) ecran(); else form();
 }
 </script>
 <script src="template.js?v=4"></script>
-<script src="cube-virtuel.js?v=7"></script>
+<script src="cube-virtuel.js?v=8"></script>
 <script src="/ia/vignettes.js?v=2"></script>
 <script src="photobooth-ia.js?v=5"></script>
 </body>

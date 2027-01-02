@@ -159,7 +159,7 @@ window.GENTPL = (() => {
 
   /* prépare un modèle : image d'origine, version sans texte, couleurs du texte, médaillon */
   async function preparer(slug, code){
-    if(slug === NUIT && !window.NUITNOEL) await import("/album/nuit-noel.js?v=1"); const N = slug === NUIT && nuit(code), F = N ? N.F : FORMATS[code], im = N ? N.im : await lireImage(CDN + "/" + encodeURIComponent(slug) + "/photo-layout-" + code + "_preview.jpg");
+    if(slug === NUIT && !window.NUITNOEL) await import("/album/nuit-noel.js?v=2"); const N = slug === NUIT && nuit(code), F = N ? N.F : FORMATS[code], im = N ? N.im : await lireImage(CDN + "/" + encodeURIComponent(slug) + "/photo-layout-" + code + "_preview.jpg");
     const c = document.createElement("canvas"); c.width = F.W; c.height = F.H; const g = c.getContext("2d", { willReadFrequently: true }); if(F.tourne){ g.translate(F.W, 0); g.rotate(Math.PI / 2); g.drawImage(im, 0, 0, F.H, F.W); g.setTransform(1, 0, 0, 1, 0, 0); } else g.drawImage(im, 0, 0, F.W, F.H);
     if(N) return { F, code, slug, net: c, coul: [[255, 255, 255], [226, 236, 248]], rond: null, vus: [] };
     const T = F.zones.map((z, i) => couleurTexte(g, i ? [Math.round(z[0] + z[2] * .2), z[1], Math.round(z[2] * .6), z[3]] : z, F.temoin)), rond = F.rond ? medaillon(g, F) : null;
