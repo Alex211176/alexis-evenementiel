@@ -9,7 +9,7 @@
 window.CUBEV = (() => {
   const code = t => { const m = String((t && t.nom) || "").match(/#cv([0-9a-f]{3})([0-9a-f])([01])([0-9a-f]{6})$/i); return m && { d: parseInt(m[1], 16), o: parseInt(m[2], 16) / 15, det: m[3] === "1", c: "#" + m[4] }; };
   const larg = x => x.naturalWidth || x.width, haut = x => x.naturalHeight || x.height, cnv = (w, h) => Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
-  const module = () => import("/album/fond.js?v=5");
+  const module = () => import("/album/fond.js?v=6");
   /* mesures sur une petite copie, en parts de la photo : x0 x1 y0 (tête) ; av = contact le plus proche (mains, coudes) ; ar = bas du buste ; g d b : coupé par le bord gauche, droit, bas de la photo */
   function mesure(cv){
     const W = 200, H = Math.max(1, Math.round(W * cv.height / cv.width)), c = cnv(W, H), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(cv, 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data, on = (x, y) => d[(y * W + x) * 4 + 3] > 120;
