@@ -41,7 +41,7 @@ window.PBPLUS = (() => {
   const applique = (L, id) => id ? L.map(x => x && filtre(x, id)) : L;
   /* bouton « 🎨 Filtres » sur l'écran du résultat. o : { boite, imgs (sans filtre), id (filtre en cours), compose(imgs) → canvas, pause(), fini(id) }.
      La photo affichée avant l'ouverture reste celle qui partira si l'invité s'en va. */
-  function bouton(o){ if(!ouvert("filtres") || !$("pbRe")) return; css(); const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbFl"; b.textContent = "🎨 Filtres"; $("pbRe").after(b); b.onclick = () => choisir(o); }
+  function bouton(o){ if(!ouvert("filtres") && !o.tous || !$("pbRe")) return; css(); const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbFl"; b.textContent = "🎨 Filtres"; $("pbRe").after(b); b.onclick = () => choisir(o); }
   function choisir(o){
     o.pause(); const p = document.createElement("div"); p.className = "plp"; p.id = "plP"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Choisir un filtre"); let id = o.id || "", tm = 0;
     p.innerHTML = `<div class="pli"></div><div class="pld"><div class="plf">${FILTRES.map(f => `<button type="button" data-f="${f[0]}" aria-pressed="false">${f[1]}</button>`).join("")}</div><div class="plb"><button type="button" class="b" data-x>Annuler</button><button type="button" class="b ok" data-ok>✓ Garder</button></div></div>`;

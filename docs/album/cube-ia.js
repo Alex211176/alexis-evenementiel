@@ -14,6 +14,8 @@ function variante(v, p, B){ if(v.va) return v.va; const z = Math.min(1200, larg(
   if(p.nat && B){ nat = cnv(B.c.width, B.c.height); const g = nat.getContext("2d"); g.drawImage(B.c, 0, 0); g.save(); g.beginPath(); g.rect(B.R.x, B.R.y, B.R.w, B.R.h); g.clip(); remplit(g, src, B.R); CUBEV.vignette(g, B.R, .4, false); g.restore(); nat._r = p.nat._r; }
   return v.va = { src, nat }; }
 
+/* photo rouverte plus tard (« ✨ Modifier ») : s._r = rang de la version IA retenue */
+export function remet(S, M){ const B = bois(S, M); S.forEach(s => { if(s._r >= 0 && s._ia && s._ia[s._r]) s._p.va = variante(s._ia[s._r], s._p, B); delete s._r; }); }
 /* o : { boite, S : photos du montage, c : montage affiché, F : son format, places, M : cubes-moteur.js, call, esc, veille, refait() → montage redessiné, fini() } */
 export function ouvrir(o){
   const { S, F, c } = o, B = bois(S, o.M), E0 = new Map(), pos = o.places(S.map(s => s._p), F), carre = S.length === 1 && c.width === c.height, h = (F.H - F.bande) / F.H / F.y;
