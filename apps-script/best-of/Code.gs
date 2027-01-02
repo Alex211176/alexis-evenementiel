@@ -121,6 +121,11 @@ function handle_(req) {
   }
   if (/^rv(etat|put|sync|cle|cmd|liste|img)$/.test(req.action)) return rv_(album, req);   // ✨ révélation photos
   if (req.action === 'binget' && req.k && CacheService.getScriptCache().get('gk_' + album) === String(req.k)) return binInvite_(album, req);   // 🎭 relu souvent par tous les téléphones : clé vérifiée en mémoire
+  /* 📅 télécommande du jeu des 12 mois confiée à quelqu'un, sans mot de passe : la clé (t) ne permet que de se présenter à l'ordinateur du jeu */
+  if (req.action === 'j12sig' && req.t) {
+    if (!j12Cle_(album) || String(req.t) !== j12Cle_(album)) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
+    return req.op === 'offre' || req.op === 'reponse' ? j12Sig_(album, req) : { ok: false, error: 'op' };
+  }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
   if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair' || req.action === 'tplget' || req.action === 'chatget' || req.action === 'chatpost' || req.action === 'chatdel' || req.action === 'chatreac' || req.action === 'binget' || req.action === 'binjoin' || req.action === 'bintrouve' || req.action === 'binscan' || req.action === 'binnom' || req.action === 'iapb' || req.action === 'pbtir') {
     const k = props_().getProperty('gst_' + album);
@@ -217,6 +222,10 @@ function handle_(req) {
   }
   /* 📅 jeu des 12 mois dans la galerie (docs/album/jeu12.html), Alexis seul */
   if (req.action === 'j12sig') return role === 'admin' ? j12Sig_(album, req) : { ok: false, error: 'admin' };
+  if (req.action === 'j12lien') {   // 👤 lien invité de cette télécommande : lire, neuf (l'ancien ne marche plus), couper
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    if (req.op === 'neuf') props_().setProperty('j12t_' + album, Utilities.getUuid().replace(/-/g, '').slice(0, 16)); else if (req.op === 'couper') props_().deleteProperty('j12t_' + album);
+    return { ok: true, t: j12Cle_(album) }; }
   if (req.action === 'muspre') {   // ⭐ préconisations d'Alexis (objet / gage → morceau), proposées d'office aux clients
     if (role !== 'admin' && role !== 'couple') return { ok: false, error: 'accès' };
     return { ok: true, map: preMap_() };
@@ -633,14 +642,15 @@ function dbxToken_() {
   c.put('dbx_at', j.access_token, 3 * 3600); return j.access_token;
 }
 /* Présente le téléphone et l'ordinateur du jeu l'un à l'autre (liaison directe WebRTC) : rien n'est gardé plus de 5 minutes */
+function j12Cle_(album) { return props_().getProperty('j12t_' + album) || ''; }
 function j12Sig_(album, req) {
   const c = CacheService.getScriptCache(), id = String(req.id || ''), sdp = String(req.sdp || ''), kO = 'j12o_' + album, kR = 'j12r_' + album + '_' + id;
   const offres = () => JSON.parse(c.get(kO) || '[]').filter(x => Date.now() - x.ms < 60000);
-  if (req.op === 'lire') return { ok: true, l: offres().map(x => ({ id: x.id, sdp: x.sdp })) };
+  if (req.op === 'lire') { const t = j12Cle_(album); return { ok: true, inv: t, l: offres().filter(x => !x.t || x.t === t).map(x => ({ id: x.id, sdp: x.sdp, t: x.t || '' })) }; }   // inv : l'ordinateur ferme les télécommandes dont le lien a été coupé
   if (!/^[a-z0-9]{4,12}$/.test(id)) return { ok: false, error: 'id' };
   if (req.op === 'reponse') return { ok: true, sdp: c.get(kR) || '' };
   if (!/^v=0/.test(sdp) || sdp.length > 20000) return { ok: false, error: 'sdp' };
-  if (req.op === 'offre') { c.put(kO, JSON.stringify(offres().filter(x => x.id !== id).concat({ id: id, sdp: sdp, ms: Date.now() }).slice(-4)), 120); return { ok: true }; }
+  if (req.op === 'offre') { c.put(kO, JSON.stringify(offres().filter(x => x.id !== id).concat({ id: id, sdp: sdp, ms: Date.now(), t: String(req.t || '') }).slice(-4)), 120); return { ok: true }; }
   if (req.op === 'repond') { c.put(kR, sdp, 300); return { ok: true }; }
   return { ok: false, error: 'op' };
 }
