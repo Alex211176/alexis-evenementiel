@@ -69,7 +69,7 @@ function handle_(req) {
     if (req.action === 'likes') return Object.assign(likes_(al, String(req.name || '')), { ged: gedOn_(al) });   // + retouche ouverte aux invités ?
     if (req.action === 'gedit') return gedSave_(al, req);   // ✎ retouche d'un invité : toujours enregistrée en copie dans « Retouches des invités »
     if (req.action === 'activite') return actGet_(al, role_(al, String(req.pw || '')));   // 🕘 onglet « Activité » : tout le monde ; les invités ne voient pas les suppressions, le masquage ni les retouches des autres invités
-    if (req.action === 'impgal') { const c = impConf_(al); return Object.assign({ ok: true, cadres: 2, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }, impReste_(impPers_(al, req.ip))); }   // 🖨 bouton Imprimer de la galerie
+    if (req.action === 'impgal') { const c = impConf_(al); return Object.assign({ ok: true, cadres: 2, bord: c.bord, bords: c.bords, on: impGalOuvert_(al, c), nb: c.nb, libre: c.libre, max: c.max }, impReste_(impPers_(al, req.ip))); }   // 🖨 bouton Imprimer de la galerie
     if (req.action === 'impdemg') return impDemG_(al, req);
     if (req.action === 'chatvue') return chatGet_(al, req, false);   // 💬 le chat vit dans la galerie (onglet « Chat ») : lecture…
     if (/^gchat(post|del|reac)$/.test(req.action)) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { return chatEcrit_(al, Object.assign({}, req, { action: req.action.slice(1) }), false); } finally { lk.releaseLock(); } }   // … et écriture, comme depuis la page invités
@@ -423,7 +423,7 @@ function handle_(req) {
         if (req.action === 'iabib') return iaBibPut_(req.prompts);
         if (req.action === 'iaessai') return iaEssai_(album, req);
         if (req.action === 'iaetat') return iaEtat_(album);
-        if (req.action === 'iaon') return iaActive_(album, req.on === true);
+        if (req.action === 'iaon') return iaActive_(album, req.on === true, req.cube === true);
         return { ok: true, cle: !!props_().getProperty('GEMINI_KEY'), bib: iaBib_(), conf: iaConf_(album) };
       case 'tplput':  // 🖼 template photobooth (fond LumaBooth) : image + zones photo détectées sur la page
         if (role !== 'admin') return { ok: false, error: 'admin' };
@@ -491,8 +491,8 @@ function handle_(req) {
         { const r = impRegSet_(req); return r.ok ? impEtat_(album) : r; }
       case 'impadd':    // 🖨 Alexis imprime (ou réimprime) une photo de l'album depuis la télécommande
         if (role !== 'admin') return { ok: false, error: 'admin' };
-        { const id = String(req.id || ''); if (!/^[\w-]{10,}$/.test(id) || !inAlbum_(id, album)) return { ok: false, error: 'photo' };
-          const r = impAdd_(album, id, Math.max(1, Math.min(10, +req.n || 1)), 'Alexis'); return r.ok ? impEtat_(album) : r; }
+        { let f; const id = String(req.id || ''); if (!/^[\w-]{10,}$/.test(id) || !(f = inAlbum_(id, album))) return { ok: false, error: 'photo' };
+          const r = impAdd_(album, id, Math.max(1, Math.min(10, +req.n || 1)), 'Alexis', null, impCadre_(req), impType_(f.getDescription())); return r.ok ? impEtat_(album) : r; }
       case 'impannule': // retire un tirage pas encore imprimé (ou toute la file de l'album : tout = true)
         if (role !== 'admin') return { ok: false, error: 'admin' };
         { const Q = impQ_(), garde = x => x.a !== album || (!req.tout && x.j !== String(req.j || '')); impQSave_(Q.filter(garde)); Q.filter(x => !garde(x)).forEach(impRend_); tirPompe_(); return impEtat_(album); }
@@ -1171,9 +1171,9 @@ function guestPut_(album, req) {
   const f = folder.createFile(Utilities.newBlob(bytes, mime, name)), le = stamp_();
   /* 🖨 et 📺 d'abord : le tirage et l'écran n'attendent pas la description */
   if (pbOrig || bin) try { const ic = impConf_(album), dem = Math.floor(+req.imp || 0);   // 🖨 automatique, ou demandé par l'invité sur l'écran du résultat ; 🎭 binôme : seulement sur demande, même en automatique
-    if (ic.mode !== 'off' && (dem > 0 || (pbOrig && ic.mode === 'auto'))) { c.put('impm_' + f.getId(), JSON.stringify({ nom: name, t: bytes.length }), 21600); const add = () => impAdd_(album, f.getId(), ic.libre && dem > 0 ? Math.min(dem, ic.max) : ic.nb, who, pers), pers = impPers_(album, req.ip); try { tirage = add(); } catch (e) { tirage = add(); } } } catch (e) { console.warn('impression', e); }
+    if (ic.mode !== 'off' && (dem > 0 || (pbOrig && ic.mode === 'auto'))) { c.put('impm_' + f.getId(), JSON.stringify({ nom: name, t: bytes.length }), 21600); const add = () => impAdd_(album, f.getId(), ic.libre && dem > 0 ? Math.min(dem, ic.max) : ic.nb, who, pers, undefined, bin ? 'binome' : impType_({ pb: 1, orig: pbOrig })), pers = impPers_(album, req.ip); try { tirage = add(); } catch (e) { tirage = add(); } } } catch (e) { console.warn('impression', e); }
   if (!pbSrc) try { if (tabOpt_(fo, folder.getDescription()).ecran) nvAdd_(album, { id: f.getId(), v: 0, txt: 0, msg: '', k: pbOrig ? 'photobooth' : mis ? 'mission' : por ? 'portrait' : bin ? 'binome' : defi ? 'defi' : '', who: who,
-    t: mis ? mis.t : defi ? String(req.defiT || '').slice(0, 120) : por ? 'Portrait de ' + por.n : binT, por: por ? por.n : '', defi: defi, table: table, orig: '', le: le }); } catch (e) { console.warn('écran', e); }
+    t: mis ? mis.t : defi ? String(req.defiT || '').slice(0, 120) : por ? 'Portrait de ' + por.n : binT, por: por ? por.n : '', defi: defi, table: table, orig: impType_({ pb: 1, orig: pbOrig }) === 'cube' ? 'cube' : '', le: le }); } catch (e) { console.warn('écran', e); }
   f.setDescription(JSON.stringify(Object.assign({ invite: who, le: le }, pbOrig ? { pb: 1, orig: pbOrig } : {}, pbSrc ? Object.assign({ pbsrc: 1 }, req.mont ? { mont: 1 } : {}, pbIa ? { pbia: 1, iaT: String(req.iaT || '').slice(0, 80) } : {}) : {}, MD5_RX.test(String(req.md5 || '')) ? { md5o: String(req.md5) } : {}, defi ? { defi: defi, defiT: String(req.defiT || '').slice(0, 120) } : {}, mis ? { mission: mis.id, missionT: mis.t } : {}, bin ? { binome: binT || 'binôme' } : {}, por ? { portrait: por.n } : {}, table ? { table: table } : {})));
   if (defi) CacheService.getScriptCache().remove('dr_' + album);
   if (mis) CacheService.getScriptCache().remove('mr_' + album);
@@ -2156,7 +2156,11 @@ function guestMsg_(album, req) {
    télécharge la photo (action file), l'imprime et répond impfait. imph_<album> : les 40 derniers tirages (pour la télécommande). */
 const IMP_MAXQ = 80;
 function impConf_(album) { let c = {}; try { c = JSON.parse(props_().getProperty('imp_' + album) || '{}'); } catch (e) {}
-  return Object.assign({ mode: 'off', nb: 1, libre: false, max: 2, galerie: false, lim: 0, apps: {} }, c); }
+  return Object.assign({ mode: 'off', nb: 1, libre: false, max: 2, galerie: false, lim: 0, apps: {}, bord: 0, bords: null }, c); }
+/* 🖼 type de montage d'une photo (d = sa description) et bord voulu pour lui : conf.bords = { photobooth, cube, binome, photo } si Alexis règle chaque type, sinon conf.bord pour tous */
+const IMP_TYPES = ['photobooth', 'cube', 'binome', 'photo'];
+function impType_(d) { if (typeof d === 'string') { try { d = JSON.parse(d || '{}'); } catch (e) { d = {}; } } d = d || {}; return d.binome ? 'binome' : d.pb ? (/^(cube$|cm-)/.test(d.orig || '') ? 'cube' : 'photobooth') : 'photo'; }
+const impBord_ = (c, type) => (c.bords ? c.bords[type || 'photo'] : c.bord) || 0;
 function impPub_(album, ip) { const c = impConf_(album); return c.mode === 'off' ? null : Object.assign({ mode: c.mode, nb: c.nb, libre: c.libre, max: c.max }, impReste_(impPers_(album, ip))); }
 /* 👤 limite de tirages par personne. Une personne = un téléphone (ip.s, numéro tiré au hasard gardé par la page, jamais son nom) :
    conf.lim = tirages par téléphone pour l'événement (0 = illimité) ; impl_<album> = { téléphone: tirages demandés }.
@@ -2196,6 +2200,8 @@ function impSet_(album, p) {
   const c = impConf_(album);
   if (['off', 'auto', 'demande'].indexOf(p.mode) >= 0) c.mode = p.mode;
   if ('libre' in p) c.libre = !!p.libre;
+  if ('bord' in p && [0, 1, 2].indexOf(+p.bord) >= 0) c.bord = +p.bord;   // 🖼 bord de tous les tirages de l'événement : 0 sans, 1 blanc, 2 noir
+  if ('bords' in p) { const o = p.bords; c.bords = o && typeof o === 'object' ? IMP_TYPES.reduce((r, t) => { r[t] = [0, 1, 2].indexOf(+o[t]) >= 0 ? +o[t] : 0; return r; }, {}) : null; }   // un bord par type de montage ; null = le même pour tous
   if ('galerie' in p) c.galerie = !!p.galerie;
   if ('lim' in p) c.lim = Math.max(0, Math.min(50, Math.floor(+p.lim || 0)));
   if (p.raz === true) props_().deleteProperty('impl_' + album);   // compteurs remis à zéro
@@ -2210,12 +2216,13 @@ function impSet_(album, p) {
 function impQ_() { try { return JSON.parse(props_().getProperty('IMPQ') || '[]'); } catch (e) { return []; } }
 function impQSave_(q) { props_().setProperty('IMPQ', JSON.stringify(q)); CacheService.getScriptCache().put('impn', String(q.length), 21600); }
 function impHist_(album) { try { return JSON.parse(props_().getProperty('imph_' + album) || '[]'); } catch (e) { return []; } }
-function impAdd_(album, id, n, who, pers, cadre) {   // cadre : 1 = blanc, 2 = noir (5 mm)
+function impAdd_(album, id, n, who, pers, cadre, type) {   // cadre choisi pour ce tirage : 0 sans, 1 blanc, 2 noir (5 mm) ; non précisé = celui de l'événement pour ce type de montage
+  const impose = cadre === undefined ? impBord_(impConf_(album), type) : 0, b = impose || cadre || 0;
   const lk = LockService.getScriptLock(); lk.waitLock(20000);
   try { const q = impQ_(); if (q.length >= IMP_MAXQ) return { ok: false, error: 'file pleine' };
     const d = pers ? impLis_('impl_' + album) : null, lim = pers ? pers.lim : 0; let rest = lim ? Math.max(0, lim - (d[pers.id] || 0)) : null;   // recompté sous le verrou : deux envois à la fois ne dépassent pas
     n = Math.max(1, Math.min(10, n || 1)); if (rest === 0) return { ok: false, error: 'limite', n: 0, rest: 0 }; if (rest !== null) n = Math.min(n, rest);
-    const x = Object.assign({ j: Utilities.getUuid().replace(/-/g, '').slice(0, 10), a: album, id: id, n: n, who: String(who || '').slice(0, 40) + (pers && pers.app ? ' · ' + pers.app : ''), le: stamp_() }, pers ? { p: pers.id } : {}, cadre ? { b: cadre } : {});
+    const x = Object.assign({ j: Utilities.getUuid().replace(/-/g, '').slice(0, 10), a: album, id: id, n: n, who: String(who || '').slice(0, 40) + (pers && pers.app ? ' · ' + pers.app : ''), le: stamp_() }, pers ? { p: pers.id } : {}, b ? { b: b } : {}, impose ? { bi: 1 } : {});
     q.push(x); impQSave_(q);
     if (pers) try { d[pers.id] = (d[pers.id] || 0) + n; props_().setProperty('impl_' + album, JSON.stringify(d)); if (rest !== null) rest -= n; } catch (e) { console.warn('compteur', e); }
     return { ok: true, j: x.j, n: n, rest: rest };
@@ -2231,6 +2238,7 @@ function impGalOuvert_(album, c) {
   const e = evtGet_(album); if (!e || !e.from || !e.to) return true;
   const now = Date.now(); return now >= Date.parse(e.from) && now <= Date.parse(e.to);
 }
+const impCadre_ = req => [0, 1, 2].indexOf(req.cadre) >= 0 ? req.cadre : undefined;
 function impDemG_(album, req) {
   const c = impConf_(album), admin = req.pw && String(req.pw) === props_().getProperty('ADMIN_PW');
   if (!admin && !impGalOuvert_(album, c)) return { ok: false, error: 'impression fermée' };
@@ -2239,8 +2247,8 @@ function impDemG_(album, req) {
   if (impQ_().some(x => x.a === album && x.id === id)) return { ok: false, error: 'déjà en cours' };
   const who = String(req.name || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Galerie';
   const n = admin ? Math.max(1, Math.min(10, Math.floor(+req.n || 1))) : c.libre ? Math.max(1, Math.min(c.max, Math.floor(+req.n || 1))) : c.nb;
-  const b = admin && (+req.cadre === 1 || +req.cadre === 2) ? +req.cadre : 0;   // 🖼 cadre blanc ou noir : choix d'Alexis seulement
-  const r = impAdd_(album, id, n, (admin ? 'Alexis' : who) + ' (galerie)', admin ? null : impPers_(album, req.ip), b); if (!r.ok) return r;
+  const b = admin ? impCadre_(req) : undefined;   // 🖼 choix d'Alexis seulement ; les invités ont le bord de l'événement
+  const r = impAdd_(album, id, n, (admin ? 'Alexis' : who) + ' (galerie)', admin ? null : impPers_(album, req.ip), b, impType_(f.getDescription())); if (!r.ok) return r;
   let vu = null; if (b) try { vu = JSON.parse(CacheService.getScriptCache().get('imp_vu') || 'null'); } catch (e) {}
   return Object.assign({ ok: true, n: r.n, rest: r.rest }, vu && (vu.bn || 0) < b ? { maj: 1 } : {});   // maj : le programme du Mac ne connaît pas ce cadre, le tirage l'attend
 }
@@ -2282,9 +2290,10 @@ function impNext_(req) {
   c.put('imp_vu', JSON.stringify({ le: Date.now(), etat: String(req.etat || '').slice(0, 200), imp: String(req.imprimante || '').slice(0, 80), bord: !!req.bord, bn: +req.bord || 0, br: G.br, vues: G.vues }), 21600);
   let A = {}; try { A = JSON.parse(props_().getProperty('IMP_ALB') || '{}'); } catch (e) {}
   if (c.get('impn') === '0') return Object.assign({ ok: true, q: [], albums: A }, G.rep);
-  const q = impQ_().filter(x => (x.b || 0) <= (+req.bord || 0)).slice(0, 10), m = q.length ? c.getAll(q.map(x => 'impm_' + x.id)) : {};   // nom et taille du fichier : le Mac le télécharge directement, sans passer par ce service
-  /* x.b = 1 bord blanc, 2 cadre noir (req.bord = le plus haut que le programme sait faire) : gardé en file tant que le programme du Mac ne sait pas le faire (il l'imprimerait sans bord) */
-  return Object.assign({ ok: true, q: q.map(x => { let i = {}; try { i = JSON.parse(m['impm_' + x.id] || '{}'); } catch (e) {} return Object.assign({}, x, i); }), albums: A }, G.rep);
+  const q = impQ_().filter(x => x.bi || (x.b || 0) <= (+req.bord || 0)).slice(0, 10), m = q.length ? c.getAll(q.map(x => 'impm_' + x.id)) : {};   // nom et taille du fichier : le Mac le télécharge directement, sans passer par ce service
+  /* x.b = 1 bord blanc, 2 cadre noir (req.bord = le plus haut que le programme sait faire) : gardé en file tant que le programme du Mac ne sait pas le faire (il l'imprimerait sans bord).
+     x.bi = bord de l'événement, pas choisi pour ce tirage : il n'arrête jamais la file, un programme pas à jour imprime sans bord */
+  return Object.assign({ ok: true, q: q.map(x => { let i = {}; try { i = JSON.parse(m['impm_' + x.id] || '{}'); } catch (e) {} const y = Object.assign({}, x, i); if ((y.b || 0) > (+req.bord || 0)) delete y.b; return y; }), albums: A }, G.rep);
 }
 function impFait_(req) {
   const j = String(req.j || ''), q = impQ_(), x = q.find(y => y.j === j); if (!x) return { ok: true, absent: true };
@@ -3759,29 +3768,31 @@ function pbpTirage_(album, id) {
     const lot = L[Math.floor(Math.random() * L.length)]; G.push({ c: code, l: lot, id: id, le: stamp_() }); props_().setProperty('pbg_' + album, JSON.stringify(G)); return { ok: true, gagne: true, lot: lot, code: code };
   } finally { lk.releaseLock(); }
 }
-/* interrupteur par événement : propriété ia_on_<album>. Ce que les invités reçoivent (iaPub_) est gardé 2 min en mémoire, oublié à chaque changement */
+/* interrupteurs par événement : propriété ia_on_<album> (photobooth) et ia_cube_<album> (mode cube, à part : plusieurs images payées par montage). Mêmes thèmes, même maximum. Ce que les invités reçoivent (iaPub_) est gardé 2 min en mémoire, oublié à chaque changement */
 function iaOn_(album) { return props_().getProperty('ia_on_' + album) === '1'; }
+function iaCubOn_(album) { return props_().getProperty('ia_cube_' + album) === '1'; }
 function iaOubli_(album) { CacheService.getScriptCache().remove('iap_' + album); }
-function iaEtat_(album) { const c = iaConf_(album); return { ok: true, on: iaOn_(album), n: c.n, max: c.max, themes: c.themes.length, cle: !!props_().getProperty('GEMINI_KEY'), pb: pbOn_(album) }; }
-function iaActive_(album, on) {
+function iaEtat_(album) { const c = iaConf_(album); return { ok: true, on: iaOn_(album), cube: iaCubOn_(album), n: c.n, max: c.max, themes: c.themes.length, cle: !!props_().getProperty('GEMINI_KEY'), pb: pbOn_(album) }; }
+function iaActive_(album, on, cube) {
+  const k = (cube ? 'ia_cube_' : 'ia_on_') + album;
   if (on) { const e = iaEtat_(album); if (!e.cle) return { ok: false, error: 'la clé IA manque' }; if (!e.themes) return { ok: false, error: 'coche au moins un thème' }; if (!e.pb) return { ok: false, error: "le photobooth n'est pas prévu sur cet événement" };
-    props_().setProperty('ia_on_' + album, '1'); }
-  else props_().deleteProperty('ia_on_' + album);
+    props_().setProperty(k, '1'); }
+  else props_().deleteProperty(k);
   iaOubli_(album); return iaEtat_(album);
 }
 /* pour la page des invités : null si l'IA est désactivée, incomplète ou épuisée ; jamais les textes envoyés à l'IA */
 function iaPub_(album) {
-  if (!iaOn_(album)) return null;
+  if (!iaOn_(album) && !iaCubOn_(album)) return null;
   try { const k = CacheService.getScriptCache(), m = k.get('iap_' + album); if (m) return JSON.parse(m);
     let o = null; const c = iaConf_(album);
     if (props_().getProperty('GEMINI_KEY') && pbOn_(album) && c.n < c.max) { const B = iaBib_(), T = PBIA.themes(B).filter(t => c.themes.indexOf(t.id) >= 0), L = PBIA.options(B), opts = {};
       c.ouv.forEach(x => { if (L[x]) opts[x] = { nom: PBIA.CLES[x], l: L[x].map(p => ({ id: p.id, name: p.name, emoji: p.emoji })) }; });
-      if (T.length) o = { themes: T.map(t => ({ id: t.id, name: t.name })), opts: opts }; }
+      if (T.length) o = { themes: T.map(t => ({ id: t.id, name: t.name })), opts: opts, pb: iaOn_(album), cube: iaCubOn_(album) }; }
     k.put('iap_' + album, JSON.stringify(o), 120); return o; } catch (e) { console.warn('ia', e); return null; }
 }
 /* photo d'un invité : seulement un thème coché et les options ouvertes par Alexis ; ses textes à lui, jamais ceux du téléphone */
 function iaInvite_(album, req) {
-  if (!iaOn_(album) || !pbOn_(album)) return { ok: false, genre: 'off', error: 'IA désactivée' };
+  if (!(req.cube === 1 ? iaCubOn_(album) : iaOn_(album)) || !pbOn_(album)) return { ok: false, genre: 'off', error: 'IA désactivée' };
   const c = iaConf_(album); if (c.themes.indexOf(String(req.theme || '')) < 0) return { ok: false, genre: 'off', error: 'thème' };
   const x = iaEssai_(album, Object.assign({}, req, { champs: c.champs }), c.ouv);
   if (x.ok) return { ok: true, data: x.data, mime: x.mime };
