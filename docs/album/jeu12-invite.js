@@ -1,0 +1,24 @@
+/* 👤 Jeu des 12 mois : lien invité de la télécommande (QR code, lien à envoyer), sans le code d'Alexis.
+   Ouvert depuis l'ordinateur du jeu, le téléphone d'Alexis et l'espace : J12INVITE(album, appel), appel(corps) -> réponse du script. */
+(function(){ "use strict";
+const CSS = `.j12i{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));font-family:-apple-system,system-ui,"Helvetica Neue",sans-serif}
+.j12i>div{background:#1b1a18;color:#f4f1ea;border:1px solid #3a372f;border-radius:18px;padding:14px;width:100%;max-width:420px;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px;font-size:16px;line-height:1.4}
+.j12i .h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:17px;font-weight:600}.j12i p{margin:0}.j12i small{color:#b5afa4;font-size:14px}
+.j12i button{font:inherit;color:inherit;background:#26241f;border:1px solid #3a372f;border-radius:12px;padding:10px 12px;min-height:44px;cursor:pointer;flex:1 1 0}.j12i button.x{flex:none;width:44px}.j12i button.p{background:#d9b45a;border-color:#d9b45a;color:#1a1408}.j12i button:disabled{opacity:.4}
+.j12i .r{display:flex;gap:8px}.j12i .q{background:#fff;border-radius:12px;padding:10px;width:min(230px,45vh);align-self:center}.j12i .q svg{display:block;width:100%;height:auto}.j12i .u{word-break:break-all;font-size:13px;color:#b5afa4;user-select:all;-webkit-user-select:all}
+@media (max-height:520px) and (orientation:landscape){.j12i>div{max-width:760px}.j12i .c{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:start}.j12i .c .q{grid-row:span 5}}.j12i .c{display:flex;flex-direction:column;gap:10px}`;
+const qrlib = () => window.qrcode ? Promise.resolve() : new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "/album/jeu12-qr.js?v=2"; s.onload = ok; s.onerror = () => ko(new Error("QR code non chargé")); document.head.append(s); });
+window.J12INVITE = async function(album, appel){ const v = document.createElement("div"); v.className = "j12i"; v.innerHTML = `<style>${CSS}</style><div role="dialog" aria-label="Lien invité"><div class="h"><span>👤 Lien invité de la télécommande</span><button class="x" aria-label="Fermer">✕</button></div><div class="c" role="status"><p>Chargement…</p></div></div>`; document.body.append(v);
+  const z = v.querySelector(".c"); let t = "", sur = "";
+  const demande = async op => { z.querySelectorAll("button").forEach(b => b.disabled = true); try{ const r = await appel({ action: "j12lien", op }); if(!r.ok) throw new Error(r.error === "pw" || r.error === "admin" ? "ton code est nécessaire" : /inconnue|action/i.test(r.error || "") ? "la mise à jour du script de la galerie manque" : r.error || "refusé"); t = r.t || ""; await qrlib(); voir(); }catch(e){ z.innerHTML = `<p></p><button class="p" data-a="">Réessayer</button>`; z.firstChild.textContent = "⚠️ Pas possible : " + (/fetch|load/i.test(e.message) ? "pas d'Internet" : e.message) + "."; } };
+  const voir = () => { sur = ""; if(!t){ z.innerHTML = `<p>La personne ouvre la télécommande du jeu sur son téléphone, sans ton code. Elle commande le jeu et n'a accès à rien d'autre.</p><button class="p" data-a="neuf">Créer le lien</button>`; return; }
+    const u = location.origin + "/album/jeu12.html?g=" + encodeURIComponent(album) + "&tel=1#t=" + t, q = window.qrcode(0, "M"); q.addData(u); q.make();
+    z.innerHTML = `<div class="q">${q.createSvgTag({ scalable: true, margin: 0 })}</div><p>À scanner, ou à envoyer. La personne commande le jeu sans ton code et n'a accès à rien d'autre.</p><div class="u"></div><div class="r">${navigator.share ? '<button class="p" data-a="part">📤 Envoyer</button>' : ""}<button data-a="cop"${navigator.share ? "" : ' class="p"'}>📋 Copier</button></div><div class="r"><button data-a="neuf">🔁 Changer</button><button data-a="couper">🚫 Couper</button></div><small>Changer ou couper : l'ancien lien ne marche plus, et les télécommandes ouvertes avec lui se ferment.</small>`;
+    z.querySelector(".u").textContent = u; v.url = u; };
+  v.onclick = async e => { if(e.target === v || e.target.closest(".x")) return v.remove(); const b = e.target.closest("[data-a]"); if(!b) return; const a = b.dataset.a;
+    if(a === "part"){ try{ await navigator.share({ title: "Télécommande du jeu des 12 mois", url: v.url }); }catch(x){} return; }
+    if(a === "cop"){ try{ await navigator.clipboard.writeText(v.url); b.textContent = "✓ Copié"; }catch(x){ b.textContent = "Garde le doigt sur le lien"; } return; }
+    if((a === "neuf" && t || a === "couper") && sur !== a){ sur = a; b.textContent = a === "couper" ? "Confirmer : couper" : "Confirmer : changer"; return; }
+    demande(a); };
+  demande(""); };
+})();

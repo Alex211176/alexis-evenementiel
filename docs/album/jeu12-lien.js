@@ -23,10 +23,11 @@ class Hote {
   dire(x){ this.C.forEach(c => c.dire(x)); }
   arreter(){ this.actif = false; }
   async guetter(){ if(this.actif) return; this.actif = true; while(this.actif){
-      if(navigator.onLine) try{ const r = await this.appel({ action: "j12sig", op: "lire" }); this.err = r.ok ? "" : "script"; if(r.ok) for(const o of r.l || []) if(!this.vus.has(o.id)){ this.vus.add(o.id); this.repondre(o).catch(() => {}); } if(!r.ok) this.etat(); if(!r.ok && ++this.rates > 4){ this.actif = false; return; } }catch(e){}
+      if(navigator.onLine) try{ const r = await this.appel({ action: "j12sig", op: "lire" }); this.err = r.ok ? "" : "script"; if(r.ok && r.inv != null) this.C.forEach(c => { if(c.inv && c.inv !== r.inv) c.dc.close(); });   // lien invité changé ou coupé
+        if(r.ok) for(const o of r.l || []) if(!this.vus.has(o.id)){ this.vus.add(o.id); this.repondre(o).catch(() => {}); } if(!r.ok) this.etat(); if(!r.ok && ++this.rates > 4){ this.actif = false; return; } }catch(e){}
       await dormir(this.nb ? 6000 : 3000); } }
   async repondre(o){ const pc = new RTCPeerConnection(ICE); let c = null;
-    pc.ondatachannel = e => { c = new Canal(e.channel, this.recu, (oui, k) => { if(oui) this.C.add(k); else this.C.delete(k); this.etat(oui && k); }); };
+    pc.ondatachannel = e => { c = new Canal(e.channel, this.recu, (oui, k) => { k.inv = o.t || ""; if(oui) this.C.add(k); else this.C.delete(k); this.etat(oui && k); }); };
     pc.onconnectionstatechange = () => { if(["failed", "closed"].includes(pc.connectionState)){ if(c) this.C.delete(c); pc.close(); this.etat(); } };
     await pc.setRemoteDescription({ type: "offer", sdp: o.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await attendreIce(pc); await this.appel({ action: "j12sig", op: "repond", id: o.id, sdp: pc.localDescription.sdp }); }
 }
@@ -36,7 +37,7 @@ class Tel {
   constructor(appel, recu, etat){ Object.assign(this, { appel, recu, etat, c: null, essai: false }); }
   get ouvert(){ return !!this.c && this.c.ouvert; }
   async relier(){ if(this.essai || this.ouvert) return; this.essai = true; let pause = 1500;
-    while(!this.ouvert){ try{ await this.tenter(); }catch(e){ this.etat("attente", e.message); } if(this.ouvert) break; await dormir(pause); pause = Math.min(12000, pause * 1.6); } this.essai = false; }
+    while(!this.ouvert){ try{ await this.tenter(); }catch(e){ this.etat("attente", e.message); if(e.message === "lien") return; } if(this.ouvert) break; await dormir(pause); pause = Math.min(12000, pause * 1.6); } this.essai = false; }
   async tenter(){ if(this.pc) this.pc.close(); const pc = this.pc = new RTCPeerConnection(ICE), id = Math.random().toString(36).slice(2, 12), dc = pc.createDataChannel("j12"); this.etat("attente", "");
     const perdu = () => { if(this.pc !== pc) return; this.c = null; this.etat("perdu", ""); this.relier(); };
     const ouvert = new Promise(ok => { new Canal(dc, this.recu, (oui, k) => { if(oui){ this.c = k; this.etat("ok", ""); ok(true); } else if(this.c === k) perdu(); }); });

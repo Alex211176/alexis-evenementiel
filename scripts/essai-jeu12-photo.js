@@ -38,7 +38,7 @@ const ok = (c, t) => { console.log((c ? "✅ " : "❌ ") + t); if(!c) process.ex
   /* liaison coupée pendant l'envoi : elle repart seule */
   await lent(true); await prendre("Février"); await dort(500); await q.evaluate(() => { window.LENT = false; window.DC.forEach(d => d.close()); }); await attendre(1, 45000); ok(true, "liaison coupée : photo repartie seule en février");
   /* page du téléphone rechargée avant l'envoi */
-  await q.waitForFunction(() => !document.querySelector(".toast.on")); await suiv(2); await lent(true); await prendre("Mars"); await q.waitForFunction(async () => ((await J12.Reserve.lire("jeu", "file:ALB")) || []).length === 1, null, { timeout: 8000 }); await q.reload(); await attendre(2, 45000); ok(true, "page rechargée : photo de mars envoyée quand même");
+  await q.waitForFunction(() => !document.querySelector(".toast.on")); await suiv(2); await lent(true); await prendre("Mars"); for(let i = 0; i < 40 && !(await q.evaluate(async () => ((await J12.Reserve.lire("jeu", "file:ALB")) || []).some(x => x.but.k === 2))); i++) await dort(200); await q.reload(); await attendre(2, 45000); ok(true, "page rechargée : photo de mars envoyée quand même");
   await q.waitForSelector("#pil:not([hidden]) .p-suiv"); await q.setViewportSize({ width: 874, height: 402 }); await dort(300); await q.screenshot({ path: SORTIE + "/p5.png" }); await q.setViewportSize({ width: 402, height: 874 });
   /* prénom et photo à l'élimination : passage au gage, comme avant */
   ok(/dernier/.test(await act()), await act()); await q.click("[data-f=nom]"); await q.fill(".fen input", "Zoé"); await q.click("[data-ok]"); await dort(600); ok(/gage/i.test(await act()), "prénom et photo : " + await act());

@@ -121,6 +121,11 @@ function handle_(req) {
   }
   if (/^rv(etat|put|sync|cle|cmd|liste|img)$/.test(req.action)) return rv_(album, req);   // ✨ révélation photos
   if (req.action === 'binget' && req.k && CacheService.getScriptCache().get('gk_' + album) === String(req.k)) return binInvite_(album, req);   // 🎭 relu souvent par tous les téléphones : clé vérifiée en mémoire
+  /* 📅 télécommande du jeu des 12 mois confiée à quelqu'un, sans mot de passe : la clé (t) ne permet que de se présenter à l'ordinateur du jeu */
+  if (req.action === 'j12sig' && req.t) {
+    if (!j12Cle_(album) || String(req.t) !== j12Cle_(album)) { Utilities.sleep(800); return { ok: false, error: 'lien' }; }
+    return req.op === 'offre' || req.op === 'reponse' ? j12Sig_(album, req) : { ok: false, error: 'op' };
+  }
   /* « Vos photos » : envoi par les invités, sans mot de passe, avec la clé du lien invités (k) créée par Alexis */
   if (req.action === 'guestcheck' || req.action === 'guestput' || req.action === 'facefind' || req.action === 'faceerase' || req.action === 'faceadd' || req.action === 'guestvid' || req.action === 'guestaudio' || req.action === 'facefb' || req.action === 'guestdup' || req.action === 'defires' || req.action === 'misres' || req.action === 'gstlist' || req.action === 'ecrget' || req.action === 'guestmsg' || req.action === 'eclair' || req.action === 'tplget' || req.action === 'chatget' || req.action === 'chatpost' || req.action === 'chatdel' || req.action === 'chatreac' || req.action === 'binget' || req.action === 'binjoin' || req.action === 'bintrouve' || req.action === 'binscan' || req.action === 'binnom' || req.action === 'iapb' || req.action === 'pbtir') {
     const k = props_().getProperty('gst_' + album);
@@ -191,7 +196,7 @@ function handle_(req) {
       return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: JSON.stringify({ v: B.v, dirs: dirs, tags: B.tags || [], t: t, map: {} }) };
     }
     const cd = props_().getProperty('MUS_COURSE');   // musique de course par défaut d'Alexis (pour tous ses clients)
-    return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] } };
+    return { ok: true, dbx: !!props_().getProperty('DBX_REFRESH'), base: it.next().getBlob().getDataAsString(), course: cd ? JSON.parse(cd) : { mode: 'alternance', l: [{ p: '/Musique/Playlists 320 kbps/Benny Hill (F5).mp3', titre: 'Benny Hill', artiste: '', d: 0 }] }, sons: JSON.parse(props_().getProperty('MUS_SONS') || '{}'), map: preMap_() };
   }
   /* 🎧 Écoute depuis Dropbox (Alexis) : il colle lui-même la clé et le secret de son appli Dropbox, puis le code d'autorisation */
   if (req.action === 'dbxsetup') {   // connexion PKCE : Dropbox renvoie le code sur /espace/dropbox.html, personne ne recopie rien
@@ -208,12 +213,30 @@ function handle_(req) {
   }
   if (req.action === 'dbxlink') {   // lien temporaire (4 h) vers le fichier, pour l'écouter dans la page
     const p = String(req.p || ''); if (!/^\//.test(p) || /(^|\/)\.\.(\/|$)/.test(p)) return { ok: false, error: 'chemin' };   /* refuse « /../ », pas « Ah... » dans un titre */
-    if (role !== 'admin' && p.indexOf(MUS_CLIENT + '/') !== 0 && !(album && p.indexOf('/' + FICH_DOSSIER + '/' + evNomDossier_(album) + '/') > 0)) return { ok: false, error: 'admin' };   // + les fichiers joints de SON événement   // le client n'écoute que les Playlists 320 kbps
+    if (role !== 'admin' && p.indexOf(MUS_CLIENT + '/') !== 0 && !(album && p.indexOf('/' + FICH_DOSSIER + '/' + evNomDossier_(album) + '/') > 0) && preChemins_().indexOf(p) < 0) return { ok: false, error: 'admin' };   // + ses préconisations + les fichiers joints de SON événement   // le client n'écoute que les Playlists 320 kbps
     const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
     const r = UrlFetchApp.fetch('https://api.dropboxapi.com/2/files/get_temporary_link', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + t }, payload: JSON.stringify({ path: p }) });
     const j = JSON.parse(r.getContentText() || '{}');
     return j.link ? { ok: true, link: j.link } : { ok: false, error: (j.error_summary || r.getResponseCode() + '').slice(0, 120) };
+  }
+  /* 📅 jeu des 12 mois dans la galerie (docs/album/jeu12.html), Alexis seul */
+  if (req.action === 'j12sig') return role === 'admin' ? j12Sig_(album, req) : { ok: false, error: 'admin' };
+  if (req.action === 'j12lien') {   // 👤 lien invité de cette télécommande : lire, neuf (l'ancien ne marche plus), couper
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    if (req.op === 'neuf') props_().setProperty('j12t_' + album, Utilities.getUuid().replace(/-/g, '').slice(0, 16)); else if (req.op === 'couper') props_().deleteProperty('j12t_' + album);
+    return { ok: true, t: j12Cle_(album) }; }
+  if (req.action === 'muspre') {   // ⭐ préconisations d'Alexis (objet / gage → morceau), proposées d'office aux clients
+    if (role !== 'admin' && role !== 'couple') return { ok: false, error: 'accès' };
+    return { ok: true, map: preMap_() };
+  }
+  if (req.action === 'dbxpart') return role === 'admin' ? dbxPart_(req) : { ok: false, error: 'admin' };
+  if (req.action === 'sonsdef') {   // « ⭐ Mes sons habituels » du jeu des 12 mois, proposés pour les prochains événements
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const o = {}, un = m => ({ p: String(m.p).slice(0, 400), titre: String(m.titre || '').slice(0, 120), artiste: String(m.artiste || '').slice(0, 120), d: Math.max(0, +m.d || 0) });
+    ['intro', 'annonce', 'elimination', 'gage', 'transition', 'finale', 'bonne', 'mauvaise'].forEach(k => { const m = (req.sons || {})[k]; if (m && m.p) o[k] = un(m); });
+    const txt = JSON.stringify(o); if (txt.length > 8500) return { ok: false, error: 'trop long' };
+    props_().setProperty('MUS_SONS', txt); return { ok: true, n: Object.keys(o).length };
   }
   if (req.action === 'musidees') {   // suggestions de moments (écran Musique) : la liste d'Alexis, modifiable par lui seul
     if (req.idees) {
@@ -320,9 +343,13 @@ function handle_(req) {
     if (role !== 'admin') return { ok: false, error: 'admin' };
     const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return trameAdd_(String(req.cat || 'Personnalisé'), req.membres || [], String(req.pub || 'Tous'), String(req.nom || '')); } finally { lk.releaseLock(); }
   }
-  if (req.action === 'espjeu' || req.action === 'jeusync') {
+  if (req.action === 'catedit') {   // 📚 le catalogue d'Alexis : objets, gages, cadeaux, binômes, musique conseillée
+    if (role !== 'admin') return { ok: false, error: 'admin' };
+    const lk = LockService.getScriptLock(); lk.waitLock(25000); try { return catEdit_(req); } finally { lk.releaseLock(); }
+  }
+  if (req.action === 'espjeu') {
     const lk = LockService.getScriptLock(); lk.waitLock(25000);
-    try { return req.action === 'espjeu' ? espJeu_(album, role, String(req.g || ''), req.data || {}, String(req.resume || ''), String(req.who || '')) : jeuSync_(album, role, String(req.g || '')); } finally { lk.releaseLock(); }
+    try { return espJeu_(album, role, String(req.g || ''), req.data || {}, String(req.resume || ''), String(req.who || '')); } finally { lk.releaseLock(); }
   }
   if (req.action === 'jeupdf') return jeuPdf_(album, role, String(req.g || ''), role === 'admin' ? 'Alexis' : (String(req.who || '').slice(0, 60) || 'Client'));
   if (req.action === 'espforms') return role === 'admin' ? espForms_() : { ok: false, error: 'admin' };
@@ -342,6 +369,7 @@ function handle_(req) {
   if (req.action === 'raws') return raws_(album);          // négatifs fermés au public : liste, aperçus et fichiers servis aux seules personnes connectées
   if (req.action === 'histth') return role === 'admin' ? histTh_(album, req.ids || []) : { ok: false, error: 'admin' };   // vignettes des anciennes versions (_historique peut être fermé au public)
   if (req.action === 'putthumbs') return role === 'admin' ? putThumbs_(album, req.items || []) : { ok: false, error: 'admin' };   // aperçus des négatifs, plusieurs envois à la fois
+  if (req.action === 'putvid') return role === 'admin' ? putVid_(album, req) : { ok: false, error: 'admin' };   // 🎬 vidéos du jeu des 12 mois envoyées par le programme du Mac
   if (req.action === 'rawth') return rawTh_(album, req.ids || []);
   if (req.action === 'part') return part_(album, req, role);
   if (req.action === 'galvide') return role === 'admin' ? galVide_(album, req) : { ok: false, error: 'admin' };   // 🗑 vider la galerie (Alexis seul), hors verrou : les envois des autres événements n'attendent pas
@@ -413,7 +441,7 @@ function handle_(req) {
           const slots = (req.slots || []).slice(0, 8).map(z => (z || []).slice(0, 4).map(v => Math.max(0, Math.min(1, +v || 0)))).filter(z => z.length === 4 && z[2] > .03 && z[3] > .03);
           if (!slots.length) return { ok: false, error: 'zones' };
           const f = subFolder_(album, '_apercus').createFile(Utilities.newBlob(bytes, mime, 'Template photobooth - ' + String(req.nom || 'fond').replace(/[\/\\]/g, ' ').slice(0, 60) + (mime === 'image/png' ? '.png' : '.jpg')));
-          const T = tplData_(album); T.items.push(Object.assign({ id: f.getId(), nom: String(req.nom || 'Fond').slice(0, 60), w: +req.w || 0, h: +req.h || 0, slots: slots }, req.pp ? { pp: 1 } : {}, tplGen_(req.gen))); tplSave_(album, T);   // pp : ce qui n'est pas vert dans la case passe par-dessus la photo
+          const T = tplData_(album); T.items.push(Object.assign({ id: f.getId(), nom: String(req.nom || 'Fond').slice(0, 60), w: +req.w || 0, h: +req.h || 0, slots: slots }, req.pp ? { pp: 1 } : {})); tplSave_(album, T);   // pp : ce qui n'est pas vert dans la case passe par-dessus la photo
           return { ok: true, tpl: T.items }; }
       case 'tpldel':
         if (role !== 'admin') return { ok: false, error: 'admin' };
@@ -612,6 +640,32 @@ function dbxToken_() {
     payload: { grant_type: 'refresh_token', refresh_token: rt, client_id: DBX_APP } });
   const j = JSON.parse(r.getContentText() || '{}'); if (!j.access_token) return '';
   c.put('dbx_at', j.access_token, 3 * 3600); return j.access_token;
+}
+/* Présente le téléphone et l'ordinateur du jeu l'un à l'autre (liaison directe WebRTC) : rien n'est gardé plus de 5 minutes */
+function j12Cle_(album) { return props_().getProperty('j12t_' + album) || ''; }
+function j12Sig_(album, req) {
+  const c = CacheService.getScriptCache(), id = String(req.id || ''), sdp = String(req.sdp || ''), kO = 'j12o_' + album, kR = 'j12r_' + album + '_' + id;
+  const offres = () => JSON.parse(c.get(kO) || '[]').filter(x => Date.now() - x.ms < 60000);
+  if (req.op === 'lire') { const t = j12Cle_(album); return { ok: true, inv: t, l: offres().filter(x => !x.t || x.t === t).map(x => ({ id: x.id, sdp: x.sdp, t: x.t || '' })) }; }   // inv : l'ordinateur ferme les télécommandes dont le lien a été coupé
+  if (!/^[a-z0-9]{4,12}$/.test(id)) return { ok: false, error: 'id' };
+  if (req.op === 'reponse') return { ok: true, sdp: c.get(kR) || '' };
+  if (!/^v=0/.test(sdp) || sdp.length > 20000) return { ok: false, error: 'sdp' };
+  if (req.op === 'offre') { c.put(kO, JSON.stringify(offres().filter(x => x.id !== id).concat({ id: id, sdp: sdp, ms: Date.now(), t: String(req.t || '') }).slice(-4)), 120); return { ok: true }; }
+  if (req.op === 'repond') { c.put(kR, sdp, 300); return { ok: true }; }
+  return { ok: false, error: 'op' };
+}
+/* Un morceau de la Dropbox par tranches, quand le navigateur ne peut pas le lire directement */
+function dbxPart_(req) {
+  const p = String(req.p || ''); if (!/^\//.test(p) || /(^|\/)\.\.(\/|$)/.test(p) || !/\.(mp3|m4a|mp4|aac|wav|flac|ogg)$/i.test(p)) return { ok: false, error: 'chemin' };
+  const t = dbxToken_(); if (!t) return { ok: false, error: 'Dropbox non connecté' };
+  const de = Math.max(0, Math.floor(+req.de || 0)), n = Math.min(8388608, Math.max(1, Math.floor(+req.n || 4194304)));
+  const arg = JSON.stringify({ path: p }).replace(/[\u007f-\uffff]/g, x => '\\u' + ('000' + x.charCodeAt(0).toString(16)).slice(-4));
+  const r = UrlFetchApp.fetch('https://content.dropboxapi.com/2/files/download', { method: 'post', muteHttpExceptions: true, contentType: 'application/octet-stream',
+    headers: { Authorization: 'Bearer ' + t, 'Dropbox-API-Arg': arg, Range: 'bytes=' + de + '-' + (de + n - 1) } }), k = r.getResponseCode();
+  if (k !== 200 && k !== 206) return { ok: false, error: 'Dropbox ' + k };
+  const b = r.getBlob().getBytes(), H = r.getHeaders(), cr = String(H['Content-Range'] || H['content-range'] || '').split('/')[1];
+  if (k === 200 && de > 0) return { ok: false, error: 'tranche' };
+  return { ok: true, total: +cr || de + b.length, data: Utilities.base64Encode(b) };
 }
 function props_() { return PropertiesService.getScriptProperties(); }
 
@@ -1012,6 +1066,23 @@ function putFiles_(album, req) {
     const f = folder.createFile(Utilities.newBlob(Utilities.base64Decode(it.data), 'image/jpeg', fname)); out.push({ name: fname, id: f.getId() });
   });
   return { ok: true, folderId: folder.getId(), items: out };
+}
+
+/** Vidéo envoyée par un programme d'Alexis (jeu des 12 mois) dans un sous-dossier de l'album : donne une adresse d'envoi direct vers le Drive.
+    Un nom déjà présent n'est pas renvoyé. */
+function putVid_(album, req) {
+  const mime = String(req.mime || ''), size = Math.floor(+req.size || 0), name = String(req.name || '').replace(/[\/\\]/g, '-').slice(0, 120);
+  if (!/^video\//.test(mime)) return { ok: false, error: 'type' };
+  if (!name || !(size > 0) || size > 4e9) return { ok: false, error: 'taille' };
+  const dossier = String(req.folderName || 'Jeu des 12 mois').replace(/[\/\\]/g, '-').slice(0, 60);
+  let folder; { const lk = LockService.getScriptLock(); lk.waitLock(25000); try { folder = subFolder_(album, dossier); } finally { lk.releaseLock(); } }
+  if (folder.getFilesByName(name).hasNext()) return { ok: true, skipped: true, name: name };
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable', {
+    method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size) },
+    payload: JSON.stringify({ name: name, parents: [folder.getId()] }) });
+  const h = r.getHeaders(), loc = h.Location || h.location;
+  return r.getResponseCode() === 200 && loc ? { ok: true, url: loc, name: name } : { ok: false, error: 'drive ' + r.getResponseCode() };
 }
 
 /** Photo envoyée par un invité (lien « Vos photos ») : rangée dans le sous-dossier « Vos photos », créé au premier envoi.
@@ -2444,14 +2515,7 @@ function impEtat_(album) {
 function tplFile_(album, creer) { const fo = subFolder_(album, '_apercus'), it = fo.getFilesByName('_templates.json'); return it.hasNext() ? it.next() : creer ? fo.createFile('_templates.json', '{"items":[]}', 'application/json') : null; }
 function tplData_(album) { const f = tplFile_(album, false); try { const d = f ? JSON.parse(f.getBlob().getDataAsString()) : {}; return { items: Array.isArray(d.items) ? d.items : [] }; } catch (e) { return { items: [] }; } }
 function tplSave_(album, d) { const lk = LockService.getScriptLock(); lk.waitLock(20000); try { tplFile_(album, true).setContent(JSON.stringify(d)); } finally { lk.releaseLock(); } CacheService.getScriptCache().remove('tp_' + album); }
-function tplListe_(album) { const c = CacheService.getScriptCache(), h = c.get('tp_' + album); if (h) return JSON.parse(h); const l = tplData_(album).items.map(t => { const x = Object.assign({}, t); delete x.gen; return x; }); try { c.put('tp_' + album, JSON.stringify(l), 300); } catch (e) {} return l; }
-/* ✨ réglages d'un fond généré (modèle, format, texte, écriture, tailles, message) : pour le refaire avec un autre texte ; pas envoyés aux invités (tplListe_) */
-function tplGen_(g) {
-  if (!g || typeof g !== 'object' || !/^[\w-]{1,120}$/.test(String(g.slug || ''))) return {};
-  const t = (v, n) => String(v == null ? '' : v).slice(0, n), z = v => Math.max(.5, Math.min(2.5, +v || 1)), p = g.promo || {};
-  return { gen: { slug: t(g.slug, 120), name: t(g.name, 80), f: t(g.f, 40), texte: t(g.texte, 120), police: t(g.police, 20), coul: /^#[0-9a-f]{6}$/i.test(g.coul || '') ? g.coul : '', fort: !!g.fort, zt: z(g.zt), zs: z(g.zs),
-    promo: { on: !!p.on, t: t(p.t, 90), bord: /^[gdhb]$/.test(p.bord || '') ? p.bord : 'g', z: z(p.z) } } };
-}
+function tplListe_(album) { const c = CacheService.getScriptCache(), h = c.get('tp_' + album); if (h) return JSON.parse(h); const l = tplData_(album).items; try { c.put('tp_' + album, JSON.stringify(l), 300); } catch (e) {} return l; }
 /* 📺 diaporama en direct : tout ce qui arrive des invités (photos, vidéos, défis, missions, photobooth) */
 function gstList_(album) {
   const c = CacheService.getScriptCache(), hit = c.get('gl_' + album); if (hit) return JSON.parse(hit);
@@ -2507,56 +2571,57 @@ function defiRes_(album) {
 /* ---------- Jeux (binômes, 12 mois) : le client choisit dans l'espace, Alexis envoie les choix dans la copie du Sheet ---------- */
 const TRAMES = { bin: '1bSMczmy79GEPpVx0aj2MHZ5c63c0Iydq7vds9ea8LMI', m12: '1XDNUq-WFIcvWWHmywRxHmFAN5zduffTOZmp-SpxWlIM' };
 const DOSSIER_JEUX = '1yh-anDvw14JtlQ32AM9mqaa6QmpvHQLM';   // même dossier que les copies créées par le formulaire V2
-function sheetsGet_(id, ranges) {
-  const q = ranges.map(r => 'ranges=' + encodeURIComponent(r)).join('&');
-  const r = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values:batchGet?' + q, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-  if (r.getResponseCode() === 403) throw new Error("l'API Google Sheets n'est pas encore activée dans le script");
-  if (r.getResponseCode() !== 200) throw new Error('Sheets ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
-  return JSON.parse(r.getContentText()).valueRanges.map(v => v.values || []);
-}
-function sheetsPut_(id, data) {
-  const r = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + id + '/values:batchUpdate', { method: 'post', contentType: 'application/json',
-    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true, payload: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: data }) });
-  if (r.getResponseCode() !== 200) throw new Error('Sheets ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
-}
 function csv_(id, gid) {   // lecture d'un onglet par l'export CSV (aucune API à activer)
   const r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + id + '/export?format=csv&gid=' + gid, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) throw new Error('lecture ' + r.getResponseCode());
   return Utilities.parseCsv(r.getContentText('UTF-8'));
 }
 const yes_ = v => String(v).toUpperCase() === 'TRUE';
-function jeuCat_() {
-  const c = CacheService.getScriptCache(), k = 'jeucat2', hit = c.get(k); if (hit) { const o = JSON.parse(hit); o.defis = defisAll_(); return o; }
-  const b = csv_(TRAMES.bin, 0).slice(1), m = [2, 3, 4].map(g => csv_(TRAMES.m12, g).slice(1));
-  const out = { ok: true,
+/* 📚 Catalogue d'Alexis (binômes, objets, gages, cadeaux et musiques conseillées) : catalogue-jeux.json dans le dossier privé de l'espace.
+   Repris une seule fois des deux trames Google Sheets, qui ne sont ensuite plus jamais lues ni modifiées. */
+function catFile_() { const it = espFolder_().getFilesByName('catalogue-jeux.json'); return it.hasNext() ? it.next() : null; }
+function catLire_() { const f = catFile_(); if (f) { const o = JSON.parse(f.getBlob().getDataAsString()); ['bin', 'objets', 'gages', 'cadeaux'].forEach(k => { if (!Array.isArray(o[k])) throw new Error('catalogue illisible'); }); return o; }
+  const o = trames_(); if (!o.bin.length || !o.objets.length || !o.gages.length || !o.cadeaux.length) throw new Error('reprise du catalogue incomplète');
+  if (!catFile_()) espFolder_().createFile('catalogue-jeux.json', JSON.stringify(o), 'application/json');
+  return o; }
+function catSave_(o) { o.maj = stamp_(); catFile_().setContent(JSON.stringify(o)); CacheService.getScriptCache().removeAll(['jeucat3', 'pre_map2']); }
+function trames_() {
+  const b = csv_(TRAMES.bin, 0).slice(1), m = [2, 3, 4].map(g => csv_(TRAMES.m12, g).slice(1)), it = espFolder_().getFilesByName('musiques-12mois.json');
+  return {
     bin: b.filter(r => r[1] && r[5]).map(r => ({ id: String(r[5]), cat: r[0], nom: r[1], pub: r[3] || 'Tous', n: +r[4] || 0, def: yes_(r[2]), m: r.slice(6, 14).filter(String) })),
-    objets: m[0].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], dif: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]), u: String(r[7] || '').trim() ? yes_(r[7]) || /^oui$/i.test(String(r[7]).trim()) : null })),   // H « Unique » (facultative) : un seul exemplaire dans la salle
+    objets: m[0].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], dif: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]), u: String(r[7] || '').trim() ? yes_(r[7]) || /^oui$/i.test(String(r[7]).trim()) : null })),   // u « Unique » : un seul exemplaire dans la salle
     gages: m[1].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), type: r[2], cat: r[3], pub: r[5] || 'Tous', occ: r[6] || 'Toutes', def: yes_(r[0]) })),
-    cadeaux: m[2].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], bud: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]) })) };
+    cadeaux: m[2].filter(r => r[1]).map(r => ({ nom: String(r[1]).trim(), cat: r[2], bud: r[3], pub: r[4] || 'Tous', occ: r[5] || 'Toutes', def: yes_(r[0]) })),
+    map: it.hasNext() ? JSON.parse(it.next().getBlob().getDataAsString()).map || {} : {} };
+}
+function jeuCat_() {
+  const c = CacheService.getScriptCache(), k = 'jeucat3', hit = c.get(k); if (hit) { const o = JSON.parse(hit); o.defis = defisAll_(); return o; }
+  const o = catLire_(), out = { ok: true, bin: o.bin, objets: o.objets, gages: o.gages, cadeaux: o.cadeaux };
   try { c.put(k, JSON.stringify(out), 21600); } catch (e) {}
   out.defis = defisAll_();
   return out;
 }
-function trameEdit_(id, nom, cat, pub, membres) {
-  const m = (Array.isArray(membres) ? membres : []).map(x => String(x).trim().slice(0, 60)).filter(String).slice(0, 8);
-  if (!id || m.length < 2) return { ok: false, error: 'au moins 2 personnages' };
-  const rows = sheetsGet_(TRAMES.bin, ['Binômes!A2:N400'])[0], i = rows.findIndex(r => String(r[5] || '') === id); if (i < 0) return { ok: false, error: 'groupe introuvable dans la trame' };
-  const r = rows[i], pb = ['Enfant', 'Adulte', 'Tous'].indexOf(pub) >= 0 ? pub : 'Tous', mm = m.concat(new Array(8 - m.length).fill(''));
-  sheetsPut_(TRAMES.bin, [{ range: 'Binômes!A' + (i + 2) + ':N' + (i + 2), values: [[cat.slice(0, 40), (nom.trim() || m.join(' et ')).slice(0, 80), r[2] || 'FALSE', pb, m.length, id].concat(mm)] }]);
-  CacheService.getScriptCache().remove('jeucat2');
-  return { ok: true };
+/* ✎ une fiche du catalogue : { k: 'objets' | 'gages' | 'cadeaux' | 'bin', cle: ancien nom (ou id d'un groupe), vide pour ajouter, x: { … } ou null pour supprimer, mus: morceau, null = retirer, absent = inchangé } */
+function catEdit_(req) {
+  const o = catLire_(), k = String(req.k || ''), L = o[k], bin = k === 'bin'; if (['objets', 'gages', 'cadeaux', 'bin'].indexOf(k) < 0) return { ok: false, error: 'catalogue' };
+  const cle = String(req.cle || ''), i = cle ? L.findIndex(y => (bin ? y.id : y.nom) === cle) : -1, t = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n), un = (v, l) => l.indexOf(v) >= 0 ? v : l[0];
+  if (cle && i < 0) return { ok: false, error: 'introuvable, recharge la page' };
+  const M = o.map = o.map || {}, mm = k === 'objets' || k === 'gages' ? (M[k] = M[k] || {}) : null;
+  if (!req.x) { if (i < 0) return { ok: false, error: 'rien à supprimer' }; L.splice(i, 1); if (mm) delete mm[cle]; catSave_(o); return { ok: true }; }
+  const q = req.x, av = i >= 0 ? L[i] : {}, x = { nom: t(q.nom, bin ? 80 : 200), cat: t(q.cat, 40) || (bin ? 'Personnalisé' : 'Autres'), pub: bin ? un(q.pub, ['Tous', 'Enfant', 'Adulte']) : t(q.pub, 20) || 'Tous', def: !!q.def };
+  if (bin) { x.m = (Array.isArray(q.m) ? q.m : []).map(y => t(y, 60)).filter(String).slice(0, 8); if (x.m.length < 2) return { ok: false, error: 'au moins 2 personnages' }; x.n = x.m.length; x.nom = x.nom || x.m.join(' et ');
+    x.id = av.id || String(L.reduce((n, y) => Math.max(n, +y.id || 0), 0) + 1); }
+  else { x.occ = t(q.occ, 40) || 'Toutes'; if (k === 'objets') { x.dif = un(q.dif, ['Facile', 'Moyen', 'Difficile']); x.u = q.u == null ? null : !!q.u; } if (k === 'gages') x.type = un(q.type, ['Sur place', "Dans l'année"]); if (k === 'cadeaux') x.bud = t(q.bud, 30); }
+  if (!x.nom) return { ok: false, error: 'il manque le nom' };
+  const j = L.findIndex(y => y.nom.toLowerCase() === x.nom.toLowerCase()); if (j >= 0 && j !== i) return { ok: bin && !cle, deja: true, id: L[j].id, error: 'existe déjà' };
+  if (i >= 0) L[i] = x; else L.push(x);
+  if (mm) { if (cle && cle !== x.nom && mm[cle]) { mm[x.nom] = mm[cle]; delete mm[cle]; }
+    if (req.mus === null) delete mm[x.nom]; else if (req.mus) { const u = y => ({ p: String(y.p || '').slice(0, 400), titre: t(y.titre, 120), artiste: t(y.artiste, 120), d: Math.max(0, +y.d || 0) }), m = u(req.mus);
+      if (Array.isArray(req.mus.l)) { m.liste = req.mus.liste; m.l = req.mus.l.filter(y => y && y.p).slice(0, 200).map(u); } if (!m.p && !(m.l || []).length) return { ok: false, error: 'choisis un morceau de ta base' }; mm[x.nom] = m; } }
+  catSave_(o); return { ok: true, x: x, mus: mm ? mm[x.nom] || null : null };
 }
-function trameAdd_(cat, membres, pub, nomDonne) {
-  const m = (Array.isArray(membres) ? membres : []).map(x => String(x).trim().slice(0, 60)).filter(String).slice(0, 8);
-  if (m.length < 2) return { ok: false, error: 'au moins 2 personnages' };
-  const rows = sheetsGet_(TRAMES.bin, ['Binômes!A2:N400'])[0], nom = (String(nomDonne || '').trim().slice(0, 80) || m.join(' et '));   // ex. « Buffy contre les vampires - Duo »
-  if (rows.some(r => String(r[1] || '').toLowerCase() === nom.toLowerCase())) return { ok: true, deja: true };
-  let last = 1, maxId = 0; rows.forEach((r, i) => { if (r.some(String)) last = i + 2; maxId = Math.max(maxId, +r[5] || 0); });
-  const pb = ['Enfant', 'Adulte', 'Tous'].indexOf(pub) >= 0 ? pub : 'Tous';
-  sheetsPut_(TRAMES.bin, [{ range: 'Binômes!A' + (last + 1), values: [[cat.slice(0, 40), nom, 'FALSE', pb, m.length, maxId + 1].concat(m)] }]);
-  CacheService.getScriptCache().remove('jeucat2');
-  return { ok: true, id: String(maxId + 1), ligne: last + 1 };
-}
+function trameEdit_(id, nom, cat, pub, membres) { const a = catLire_().bin.find(y => y.id === id); return a ? catEdit_({ k: 'bin', cle: id, x: { nom: nom, cat: cat, pub: pub, m: membres, def: a.def } }) : { ok: false, error: 'groupe introuvable' }; }
+function trameAdd_(cat, membres, pub, nomDonne) { const r = catEdit_({ k: 'bin', x: { nom: nomDonne, cat: cat, pub: pub, m: membres } }); if (r.ok && r.x) r.id = r.x.id; return r; }
 function espJeu_(album, role, g, data, resume, who) {
   if (!TRAMES[g] && ['defis', 'inv', 'choix', 'musique', 'missions', 'portrait', 'cadenas', 'revel'].indexOf(g) < 0) return { ok: false, error: 'jeu' };
   if ((g === 'cadenas' || g === 'revel') && role !== 'admin') return { ok: false, error: 'admin' };   // 🔒 animations gardées secrètes pour les clients : Alexis seul
@@ -2570,6 +2635,7 @@ function espJeu_(album, role, g, data, resume, who) {
   if (role !== 'admin' && cad[g]) return { ok: false, error: 'jeu' };
   nv.sid = prev.sid || ''; nv.sync = prev.sync || ''; nv.maj = stamp_(); if (prev.pdfs) nv.pdfs = prev.pdfs;   // versions PDF : écrites par le serveur seulement
   if (g === 'm12' && !('secret' in nv) && prev.secret) nv.secret = true;
+  if (g === 'm12' && role !== 'admin') m12Pre_(prev, nv);
   if (g === 'missions' && role !== 'admin') { if (prev.debut) nv.debut = prev.debut; else delete nv.debut; }   // seul Alexis lance les missions le jour J   // seul Alexis lève le secret (secret: false)
   d.jeux[g] = nv;
   if (g === 'revel' && String(prev.heure || '') !== String(nv.heure || '')) { const e = rvEtat_(album); if (e.h || e.p || e.x) { delete e.h; delete e.p; delete e.x; rvSave_(album, e); } }   // ✨ nouvelle heure sur la fiche : elle remplace les décalages faits à la télécommande
@@ -2577,56 +2643,15 @@ function espJeu_(album, role, g, data, resume, who) {
   d.hist = d.hist.slice(-3000); espSave_(album, d); CacheService.getScriptCache().remove('rvc_' + album);
   return { ok: true };
 }
-function jeuSync_(album, role, g) {
-  if (role !== 'admin') return { ok: false, error: 'admin' };
-  if (!TRAMES[g]) return { ok: false, error: 'jeu' };
-  const d = espData_(album), J = d && d.jeux && d.jeux[g]; if (!J) return { ok: false, error: 'Aucun choix enregistré pour ce jeu' };
-  const f = d.fiche || {}, nomJeu = g === 'bin' ? 'Binômes' : '12 mois';
-  let file = null;
-  if (J.sid) { try { file = DriveApp.getFileById(J.sid); if (file.isTrashed()) file = null; } catch (e) { file = null; } }
-  if (!file && f.date) {   // une copie déjà créée par le formulaire V2 pour cette date ?
-    const it = DriveApp.searchFiles("title contains '" + f.date + "' and title contains '" + (g === 'bin' ? 'inôme' : '12 mois') + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
-    const toks = String(f.prenoms || f.titre || '').toLowerCase().split(/[^a-zà-öø-ÿ]+/).filter(t => t.length >= 3 && ['mariage', 'anniversaire', 'les', 'des'].indexOf(t) < 0);
-    while (it.hasNext()) { const x = it.next(), n = x.getName().toLowerCase();   // même date ET un prénom du client : jamais la copie d'un autre client du même jour
-      if (x.getId() !== TRAMES[g] && toks.length && toks.some(t => n.indexOf(t) >= 0)) { file = x; break; } }
-  }
-  if (!file) file = DriveApp.getFileById(TRAMES[g]).makeCopy((f.date || '') + ' ' + nomJeu + ' ' + (f.titre || f.prenoms || ''), DriveApp.getFolderById(DOSSIER_JEUX));
-  const id = file.getId(), data = [];
-  /* lignes « Personnalisé » : réécrites à chaque envoi (on garde les autres lignes et l'ordre de la trame) */
-  const perso = (rows, col0, list, mk, width, startRow, sheet) => {
-    const pr = []; let last = startRow - 1;
-    rows.forEach((r, i) => { if (r.some(String)) last = startRow + i; if (r[col0] === 'Personnalisé') pr.push(startRow + i); });
-    list.forEach((x, i) => { const row = pr.length ? pr.shift() : ++last; data.push({ range: sheet + '!A' + row, values: [mk(x, i)] }); });
-    pr.forEach(row => data.push({ range: sheet + '!A' + row, values: [new Array(width).fill('')] }));
-  };
-  if (g === 'bin') {
-    const rows = sheetsGet_(id, ['Binômes!A2:N400'])[0], on = (J.on || []).map(String);
-    rows.forEach((r, i) => { if (r[5] && r[0] !== 'Personnalisé') data.push({ range: 'Binômes!C' + (i + 2), values: [[on.indexOf(String(r[5])) >= 0 ? 'TRUE' : 'FALSE']] }); });
-    perso(rows, 0, (J.duos || []).map(x => String(x).split('/').map(s => s.trim()).filter(String)).filter(x => x.length > 1),
-      (m, i) => ['Personnalisé', m.join(' et '), 'TRUE', 'Tous', m.length, 900 + i].concat(m.slice(0, 8)).concat(new Array(8 - Math.min(8, m.length)).fill('')), 14, 2, 'Binômes');
-    if (J.titre) data.push({ range: 'Binômes!Q8', values: [[J.titre]] });
-    if (J.adultes !== undefined) data.push({ range: 'Binômes!Q4', values: [[J.adultes]] });
-    if (J.enfants !== undefined) data.push({ range: 'Binômes!Q3', values: [[J.enfants]] });
-  } else {
-    const R = J.reglages || {};
-    [['B3', 'titre'], ['B4', 'sous'], ['B5', 'perso'], ['B6', 'occasion'], ['B7', 'type'], ['B8', 'choix'], ['B14', 'contenu'], ['B16', 'cadeau'], ['B17', 'public']]
-      .forEach(([c, k]) => { if (R[k] != null && R[k] !== '') data.push({ range: 'Réglages!' + c, values: [[String(R[k])]] }); });
-    const [ob, ga, ca] = sheetsGet_(id, ['Objets!A2:F300', 'Gages!A2:G300', 'Cadeaux!A2:F200']);
-    /* le calendrier choisi par le client va dans l'onglet Attribution (choix définitifs), mois verrouillés pour que le tirage ne les change pas */
-    if (Array.isArray(J.cal) && J.cal.length === 12) J.cal.forEach((c, i) => { const g = (c.g || []).map(String), plein = !!(c.o || g[0]);
-      data.push({ range: 'Attribution!C' + (i + 2) + ':G' + (i + 2), values: [[i + 1, String(c.o || ''), g[0] || '', g[1] || '', plein ? 'TRUE' : 'FALSE']] }); });
-    const coche = (rows, sheet, list) => { const set = (list || []).map(s => String(s).trim());
-      rows.forEach((r, i) => { if (r[1] && r[2] !== 'Personnalisé' && r[3] !== 'Personnalisé') data.push({ range: sheet + '!A' + (i + 2), values: [[set.indexOf(String(r[1]).trim()) >= 0 ? 'TRUE' : 'FALSE']] }); }); };
-    coche(ob, 'Objets', J.objets); coche(ga, 'Gages', J.gages); coche(ca, 'Cadeaux', J.cadeaux);
-    const P = J.plus || {}, hors = (rows, list) => { const noms = rows.map(r => String(r[1] || '').trim()); return (list || []).filter(x => noms.indexOf(String(x).trim()) < 0); };
-    P.objets = (P.objets || []).concat(hors(ob, J.objets)); P.gages = (P.gages || []).concat(hors(ga, J.gages)); P.cadeaux = (P.cadeaux || []).concat(hors(ca, J.cadeaux));   // propositions « Spécial » générées dans l'espace
-    perso(ob, 2, P.objets || [], x => ['TRUE', x, 'Personnalisé', 'Moyen', 'Tous', 'Toutes'], 6, 2, 'Objets');
-    perso(ga, 3, P.gages || [], x => ['TRUE', x, R.type === "Dans l'année" ? "Dans l'année" : 'Sur place', 'Personnalisé', '', 'Tous', 'Toutes'], 7, 2, 'Gages');
-    perso(ca, 2, P.cadeaux || [], x => ['TRUE', x, 'Personnalisé', '', 'Tous', 'Toutes'], 6, 2, 'Cadeaux');
-  }
-  for (let i = 0; i < data.length; i += 400) sheetsPut_(id, data.slice(i, i + 400));
-  J.sid = id; J.sync = stamp_(); espSave_(album, d);
-  return { ok: true, sid: id, url: 'https://docs.google.com/spreadsheets/d/' + id + '/edit', sync: J.sync };
+function preMap_() { const c = CacheService.getScriptCache(), v = c.get('pre_map2'); if (v) return JSON.parse(v);
+  const m = catLire_().map || {}; try { c.put('pre_map2', JSON.stringify(m), 600); } catch (e) {} return m; }
+function preChemins_() { const M = preMap_(), L = []; [M.objets || {}, M.gages || {}, { f: M.finale }].forEach(o => Object.keys(o).forEach(k => { const m = o[k]; if (m) { if (m.p) L.push(m.p); (m.l || []).forEach(x => L.push(x.p)); } })); return L; }
+function m12Pre_(prev, nv) {   // un client change une musique : la préconisation d'Alexis reste dans pre, même si sa page est ancienne
+  const P = Object.assign({}, nv.pre || {}, prev.pre || {}), a = prev.mus || {}, b = nv.mus = nv.mus || {}, eg = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  if (a.course) b.course = a.course;   // musique de course : Alexis seul
+  Object.keys(a).forEach(k => { if (k === 'course' || !a[k]) return; if (!a[k].cl && !eg(a[k], b[k])) { if (b[k]) { P[k] = a[k]; b[k].cl = 1; } else b[k] = a[k]; } });
+  Object.keys(P).forEach(k => { if (!b[k]) b[k] = P[k]; if (eg(P[k], b[k])) delete P[k]; });
+  nv.pre = P;
 }
 /* Reprise des anciens formulaires : lecture des deux feuilles de réponses (export CSV via l'API Drive, sans nouvelle autorisation). */
 const ESP_FORMS = { v2: '130yGibTYkHQcB-mV3T3LA_FToIZgW_2iRB--S0eZPz4', old: '16vA16fhY4IREx-ebbFHQOonZYeI9MAr87OGw3hY0aes' };

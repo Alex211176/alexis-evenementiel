@@ -1,6 +1,6 @@
 /* 📅 Jeu des 12 mois sans Internet : garde la page et ses fichiers. Ne s'applique qu'à jeu12.html.
    Les musiques, les photos et la partie sont gardées à part par la page (IndexedDB). */
-const NOM = "jeu12-page-v4", F = ["jeu12.html", "jeu12-ecran.css?v=2", "jeu12.css?v=2", "jeu12-moteur.js?v=3", "jeu12-son.js?v=2", "jeu12-lien.js?v=3", "jeu12-pilote.js?v=3", "jeu12-qr.js?v=2", "jeu12.js?v=4"];
+const NOM = "jeu12-page-v5", F = ["jeu12.html", "jeu12-ecran.css?v=2", "jeu12.css?v=2", "jeu12-moteur.js?v=3", "jeu12-son.js?v=2", "jeu12-lien.js?v=4", "jeu12-invite.js?v=1", "jeu12-pilote.js?v=3", "jeu12-qr.js?v=2", "jeu12.js?v=5"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(NOM).then(c => c.addAll(F.map(u => new Request(u, { cache: "reload" }))))); });
 self.addEventListener("activate", e => e.waitUntil((async () => { for(const n of await caches.keys()) if(n.startsWith("jeu12-") && n !== NOM) await caches.delete(n); await self.clients.claim(); })()));
 /* Internet d'abord pour avoir la dernière version, la copie gardée si rien ne répond en 4 s */

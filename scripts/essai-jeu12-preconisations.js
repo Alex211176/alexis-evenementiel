@@ -13,6 +13,7 @@ const api = role => b => { switch(b.action){
   case "musiques": return { ok: true, dbx: true, base: JSON.stringify({ dirs: ["/Musique/Playlists 320 kbps"], tags: [], t: [[0, "x.mp3", "Morceau client", "X", 100, 5]], map: role === "admin" ? carte : {} }), course: { l: [] }, sons: {} };
   case "dbxlink": return { ok: true, link: "https://dl.faux/1" };
   case "espjeu": { const nv = b.data; if(role !== "admin") regle(m12, nv); m12 = nv; if(b.resume) resume.push(b.resume); return { ok: true }; }
+  case "j12lien": return { ok: true, t: "0123456789abcdef" };
   case "sonsdef": sons = b.sons; return { ok: true }; } return { ok: true, events: [], l: [], res: [] }; };
 let rate = 0; const ok = (c, t) => { console.log((c ? "✅ " : "❌ ") + t); if(!c) rate++; }, dort = ms => new Promise(r => setTimeout(r, ms)), K = "o|Un gant 0";
 (async () => { const n = await chromium.launch({ args: ["--no-sandbox"] }), er = [];
@@ -22,6 +23,7 @@ let rate = 0; const ok = (c, t) => { console.log((c ? "✅ " : "❌ ") + t); if(
   const txt = (p, k) => p.textContent(`[data-mp="${k}"]`), modif = async (p, k) => { await p.evaluate(k => document.querySelector(`[data-mu="${k}"]`).click(), k); await p.waitForSelector(".jx-pc #mud"); };
   let p = await ouvre("couple");
   ok(/Reco gant/.test(await txt(p, K)) && /Reco finale/.test(await txt(p, "finale")) && m12.mus[K] && !m12.mus[K].cl, "client : les préconisations sont proposées d'office");
+  ok(!await p.locator("#jxinv").count(), "client : pas de lien invité de la télécommande");
   await modif(p, K); ok(/Proposé par Alexis/.test(await p.textContent(".jx-pc")) && !await p.locator(".jx-pc [data-clear]").count(), "client : « Proposé par Alexis », pas de retrait possible");
   await p.evaluate(() => { DISCO.open = (E, o) => o.onPick({ p: "/Musique/Playlists 320 kbps/x.mp3", titre: "Morceau client", artiste: "X" }); }); await p.click(".jx-pc [data-disco]"); await dort(1400);
   ok(m12.mus[K].titre === "Morceau client" && m12.mus[K].cl && m12.pre[K].titre === "Reco gant", "client : son morceau remplace, la préconisation reste gardée"); ok(/musique « Un gant 0 » → Morceau client/.test(resume.join()), "changement noté dans l'historique");
@@ -29,4 +31,5 @@ let rate = 0; const ok = (c, t) => { console.log((c ? "✅ " : "❌ ") + t); if(
   await modif(p, K); await p.click(".jx-pc [data-disco]"); await p.evaluate(() => document.querySelector('[data-mu="finale"]').click()); await p.waitForSelector(".jx-pc #mud"); await p.click(".jx-pc [data-disco]"); await dort(1400);
   p = await ouvre("admin"); ok(/👤 Morceau client/.test(await txt(p, K)), "Alexis : le choix du client est signalé"); await p.click("#jxsons").catch(() => {}); await dort(500); ok(sons && sons.finale.titre === "Reco finale", "sons habituels : la préconisation, jamais le choix du client");
   await modif(p, K); ok(/Ta préconisation : Reco gant/.test(await p.textContent(".jx-pc")), "Alexis : sa préconisation est affichée"); await p.screenshot({ path: SORTIE + "/preco-alexis.png" }); await p.click("[data-prec]"); await dort(1400); ok(m12.mus[K].titre === "Reco gant" && m12.pre.finale, "Alexis : reprise en un geste, le reste ne bouge pas");
+  await p.evaluate(() => document.querySelector("#jxinv").click()); await p.waitForSelector(".j12i .q svg"); ok(/#t=0123456789abcdef$/.test(await p.textContent(".j12i .u")), "espace : lien invité de la télécommande"); await p.screenshot({ path: SORTIE + "/invite-espace.png" }); await p.click(".j12i .x");
   ok(!er.length, "aucune erreur " + er.join(" | ")); await n.close(); process.exit(rate ? 1 : 0); })().catch(e => { console.log("❌", e.message.slice(0, 500)); process.exit(1); });
