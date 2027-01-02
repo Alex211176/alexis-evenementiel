@@ -44,6 +44,8 @@ input{font:inherit;width:100%;background:#0d0c0b;color:var(--fg);border:1px soli
 #dmd{border:1px solid #34312b;border-radius:18px;background:#1a1916;color:inherit;padding:18px;width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 20px);overflow:auto;box-sizing:border-box}#dmd::backdrop{background:rgba(0,0,0,.65)}#dmd b{font-size:19px}#dmd small{display:block;color:var(--soft);font-size:14px;margin:12px 0 6px}#dmd .ds{font-size:15px;color:var(--soft);margin-top:4px}#dmd .ap{width:max-content;margin:12px auto 0;outline:1px solid #8886}#dmd .ap img{display:block;max-width:60vw;height:min(150px,26vh);object-fit:contain}
 #dmd .nb{display:flex;align-items:center;gap:14px}#dmd .nb button{width:56px;height:48px;font-size:22px;padding:0}#dmd output{font-size:24px;min-width:34px;text-align:center}#dmd .fin{display:flex;gap:8px;margin-top:16px}#dmd .fin button{flex:1;min-height:50px}#dmd .go{background:var(--acc);color:#1a1408;border-color:var(--acc)}@media (max-height:480px){#dmd{width:min(560px,calc(100vw - 24px));padding:12px 18px}#dmd .ap,#dmd .ds{display:none}#dmd small{margin:8px 0 4px}#dmd .fin{margin-top:12px}}
 a{color:var(--acc)}
+.ph.live{outline:3px solid #3a8f5a;outline-offset:-3px}.ph .lv{position:absolute;top:0;left:0;right:0;background:#3a8f5a;color:#fff;font-size:12px;text-align:center;padding:4px 2px}
+#livb{position:fixed;left:0;right:0;bottom:0;z-index:19;display:flex;align-items:center;gap:10px;background:#1e3a29;border-top:1px solid #3a8f5a;padding:8px 14px calc(8px + env(safe-area-inset-bottom))}#livb[hidden]{display:none}#livb img{width:46px;height:46px;object-fit:cover;border-radius:8px;flex:none}#livb span{flex:1;min-width:0;font-size:15px}#livb button{flex:none;min-height:46px;padding:8px 14px}body.livm #st{bottom:calc(80px + env(safe-area-inset-bottom))}body.livm #app{padding-bottom:70px}
 #rvEt{font:400 30px/1.15 Georgia,serif;text-align:center;font-variant-numeric:tabular-nums;margin:4px 0 12px}#rvEt small{display:block;font:14px -apple-system,system-ui,sans-serif;color:var(--soft);margin-top:4px}
 #rvBt{display:grid;grid-template-columns:1fr 1fr;gap:8px}#rvBt button{font-size:18px;padding:18px 8px}#rvBt .go{grid-column:1/-1;background:var(--acc);color:#1a1408;border-color:var(--acc);font-size:21px;padding:22px 8px}button:disabled{opacity:.4}
 #rvEc{font-size:14px;margin:12px 0}#rvcard small.x{display:block;color:var(--soft);font-size:12px;margin-top:8px}
@@ -73,11 +75,12 @@ a{color:var(--acc)}
   <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
   <div class="card"><b>🛡 MODÉRATION ET QR CODE</b><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
     <div class="sw"><div>▦ QR code à l'écran</div><button class="tg" data-t="qr"></button></div></div>
-  <div class="card"><b id="lt" data-tir="photos">PHOTOS</b><div class="chips" id="flt" style="margin-bottom:8px"></div><div class="grid" id="grid"></div>
-    <small style="display:block;color:var(--soft);font-size:12px;margin-top:8px">Touche une photo pour la montrer tout de suite · ✓ valider · 🙈 masquer de l'écran (elle reste dans l'album) · ☑︎ Sélectionner pour agir sur plusieurs à la fois.</small></div>
+  <div class="card"><b id="lt" data-tir="photos">PHOTOS</b><div style="font-size:15px;margin-bottom:10px">👆 Touche une photo : elle passe en grand sur l'écran.</div><div class="chips" id="flt" style="margin-bottom:8px"></div><div class="grid" id="grid"></div>
+    <small style="display:block;color:var(--soft);font-size:12px;margin-top:8px">Une photo reste 20 s, une vidéo jusqu'à sa fin, puis l'écran reprend · ✓ valider · 🙈 masquer de l'écran (elle reste dans l'album) · ☑︎ Sélectionner pour agir sur plusieurs à la fois.</small></div>
   <p style="text-align:center;margin-top:18px"><a id="ouvrir" target="_blank">Ouvrir l'écran sur cet appareil</a></p>
 </div>
 <div id="selb" role="toolbar" aria-label="Actions sur les photos sélectionnées" hidden></div>
+<div id="livb" role="status" hidden></div>
 <div id="st"></div>
 <script src="/tiroirs.js?v=2"></script>
 <script src="/espace/bord.js?v=2"></script>
@@ -121,7 +124,7 @@ a{color:var(--acc)}
   const THEMES = [["nuit", "🌙 Nuit"], ["or", "✨ Or"], ["blanc", "🤍 Blanc"], ["fete", "🎉 Fête"]];
   const set = async (b, msg) => { if(b.set && !b.set.src){ Object.assign(E, b.set); draw(); }   /* affichage immédiat, confirmé par le serveur */
     if(b.id){ E.ok = (E.ok || []).filter(x => x !== b.id); E.ko = (E.ko || []).filter(x => x !== b.id); if(b.v === "ok") E.ok.push(b.id); if(b.v === "ko") E.ko.push(b.id); const x = R.find(y => y.id === b.id); if(x) x.ko = b.v === "ko"; draw(); }
-    try{ const r = await call(Object.assign({ action: "ecrset", pw }, b)); if(!r.ok) throw new Error(r.error); E = r.ecr; draw(); if(msg) toast(msg); }catch(e){ toast("⚠️ " + e.message); } };
+    try{ const r = await call(Object.assign({ action: "ecrset", pw }, b)); if(!r.ok) throw new Error(r.error); E = r.ecr; draw(); if(msg) toast(msg); }catch(e){ if(b.cmd && b.cmd.a === "msg") livre(null); toast("⚠️ " + e.message); } };
   const SRC = [["photos", "📸 Photos des invités"], ["videos", "🎥 Vidéos"], ["defi", "📸 Défis"], ["mission", "🎯 Missions"], ["binome", "🎭 Binômes"], ["photobooth", "🎞 Photobooth"], ["alexis", "📷 Tes photos et montages"], ["lv_ecrit", "💌 Livre d'or écrit"], ["lv_audio", "🎙 Livre d'or vocal (texte)"], ["lv_video", "📹 Livre d'or vidéo"], ["eclair", "⚡ Messages éclairs"], ["portrait", "🎨 Portraits-robots"]];
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   function drawEcl(){ const ko = new Set(E.ko || []), okk = new Set(E.ok || []); $("eccard").hidden = !ECL.length;
@@ -150,10 +153,14 @@ a{color:var(--acc)}
     if(flt === "att" && !E.mod) flt = "tout";
     const L = flt === "att" ? att : flt === "alb" ? alb : flt === "inv" ? R.filter(x => x.k !== "alexis") : flt === "ko" ? R.filter(x => x.ko) : R;
     VUS = L.slice(0, 400); if(SELT){ const V = new Set(VUS.map(x => x.id)); SELT.forEach(id => V.has(id) || SELT.delete(id)); } selBarre();   /* on n'agit que sur ce qui est affiché */
-    $("grid").innerHTML = L.slice(0, 400).map(x => `<div class="ph${SELT && SELT.has(x.id) ? " pick" : ""}${x.ko ? " ko" : ""}${E.mod && !okk.has(x.id) && !x.ko && x.k !== "alexis" ? " att" : ""}" data-show="${esc(x.id)}">${x.txt ? `<div class="tx">${x.k === "audio" ? "🎙" : "💌"} ${esc(String(x.msg).slice(0, 80))}</div>` : `<img loading="lazy" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}
-      ${x.v ? '<span class="v">▶ vidéo</span>' : ""}${okk.has(x.id) ? '<span class="badge">✅</span>' : ""}<div class="bt">${!x.txt && !x.v ? `<button data-imp="${esc(x.id)}" title="Imprimer">🖨</button>` : ""}<button data-v="ok" data-id="${esc(x.id)}">✓</button><button data-v="${x.ko ? "" : "ko"}" data-id="${esc(x.id)}">${x.ko ? "↺" : "🙈"}</button></div></div>`).join("") || '<p style="color:var(--soft);font-size:13px;grid-column:1/-1">Rien pour l\'instant.</p>';
+    $("grid").innerHTML = L.slice(0, 400).map(x => `<div class="ph${LIV === x.id ? " live" : ""}${SELT && SELT.has(x.id) ? " pick" : ""}${x.ko ? " ko" : ""}${E.mod && !okk.has(x.id) && !x.ko && x.k !== "alexis" ? " att" : ""}" data-show="${esc(x.id)}">${x.txt ? `<div class="tx">${x.k === "audio" ? "🎙" : "💌"} ${esc(String(x.msg).slice(0, 80))}</div>` : `<img loading="lazy" src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}
+      ${LIV === x.id ? '<span class="lv">📺 À l\'écran</span>' : x.v ? '<span class="v">▶ vidéo</span>' : ""}${okk.has(x.id) ? '<span class="badge">✅</span>' : ""}<div class="bt">${!x.txt && !x.v ? `<button data-imp="${esc(x.id)}" title="Imprimer">🖨</button>` : ""}<button data-v="ok" data-id="${esc(x.id)}">✓</button><button data-v="${x.ko ? "" : "ko"}" data-id="${esc(x.id)}">${x.ko ? "↺" : "🙈"}</button></div></div>`).join("") || '<p style="color:var(--soft);font-size:13px;grid-column:1/-1">Rien pour l\'instant.</p>';
   }
   /* ☑︎ plusieurs photos à la fois : mêmes demandes que les boutons d'une photo, l'une après l'autre */
+  /* 📺 élément touché : repéré dans la grille et rappelé en bas, avec de quoi le retirer, le temps de son passage (20 s, plus le temps que l'écran lise la commande) */
+  let LIV = null, livT = 0;
+  function livre(x){ clearTimeout(livT); LIV = x ? x.id : null; if(x) livT = setTimeout(() => livre(null), x.v ? 48000 : 23000); livBarre(x); draw(); }
+  function livBarre(x){ const b = $("livb"); b.hidden = !x; document.body.classList.toggle("livm", !!x); b.innerHTML = x ? `${x.txt ? "" : `<img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w300" alt="">`}<span>📺 Envoyé${x.v || !x.txt ? "e" : ""} à l'écran</span><button data-c="off">✕ Retirer</button>` : ""; }
   function selBarre(){ const b = $("selb"), n = SELT ? SELT.size : 0; b.hidden = !SELT; document.body.classList.toggle("selm", !!SELT); if(!SELT) return;
     const X = VUS.filter(x => SELT.has(x.id)), dis = c => c ? "" : " disabled";
     b.innerHTML = `<div class="row"><span aria-live="polite">${n ? n + " sélectionnée" + (n > 1 ? "s" : "") : "Touche les photos"}</span><button data-sela="tout">${n < VUS.length ? "Tout (" + VUS.length + ")" : "Aucune"}</button><button data-sela="fin">✕ Annuler</button></div>
@@ -186,11 +193,12 @@ a{color:var(--acc)}
   let REV = null;
   function ptDraw(){ const H = window.PTH || []; $("ptbtn").innerHTML = H.map(h => REV === h.n ? `<button data-rev="${esc(h.n)}" style="background:#c0392b;color:#fff;border-color:#c0392b">🙈 Retirer ${esc(h.n)} de l'écran</button>` : `<button data-rev="${esc(h.n)}">🎨 Révéler ${esc(h.n)}</button>`).join(""); }
   document.body.addEventListener("click", e => { const b = e.target.closest("button,[data-show]"); if(!b) return; const d = b.dataset;
-    if(d.sel){ SELT = SELT ? null : new Set(); return draw(); }
+    if(d.sel){ livre(null); SELT = SELT ? null : new Set(); return draw(); }
     if(d.sela) return selFait(d.sela);
     if(SELT && d.show){ SELT.has(d.show) ? SELT.delete(d.show) : SELT.add(d.show); b.classList.toggle("pick", SELT.has(d.show)); return selBarre(); }
     if(d.rev){ const on = REV === d.rev; REV = on ? null : d.rev; ptDraw(); return on ? set({ cmd: { a: "off" } }, "🙈 Révélation retirée") : set({ cmd: { a: "rev", txt: d.rev } }, "🎨 Révélation : " + d.rev); }
     if(d.c && REV){ REV = null; ptDraw(); }
+    if(d.c && d.c !== "prev") livre(null);
     if(d.c) return set({ cmd: { a: d.c } }, { prev: "⏮", next: "⏭", cl: "🏆 Classement", pod: "🥇 Podium", off: "✕ Fermé" }[d.c]);
     if(b.id === "son") return set({ set: { son: !E.son } }, E.son ? "🔇 Son coupé" : "🔊 Son activé");
     if(b.id === "pp"){ pause = !pause; return set({ cmd: { a: pause ? "pause" : "play" } }, pause ? "⏸ Pause" : "▶ Reprise"); }
@@ -209,7 +217,7 @@ a{color:var(--acc)}
       return set({ set: { src: { audio_plein: bd } } }, bd ? "🎙 Vocaux en plein écran" : "🎙 Vocaux en bandeau sous les photos"); }
     if(d.flt){ flt = d.flt; return draw(); }
     if(d.v != null && d.id){ e.stopPropagation(); return set({ id: d.id, v: d.v }, d.v === "ok" ? "✓ Validée" : d.v === "ko" ? "🙈 Masquée" : "↺ Remise").then(lire); }
-    if(d.show){ const x = R.find(y => y.id === d.show); if(x && x.ko) return; return set({ cmd: { a: "msg", id: d.show } }, "📺 À l'écran"); } });
+    if(d.show){ const x = R.find(y => y.id === d.show); if(!x) return; if(x.ko) return toast("🙈 Masquée : touche ↺ pour la remettre d'abord"); livre(x); return set({ cmd: { a: "msg", id: d.show } }); } });
   /* 💬 modération du chat : supprimer un message, bloquer / débloquer un invité, ouvrir / fermer le chat, écrire en tant qu'Alexis */
   let CH = { l: [], bl: {}, off: false };
   const chDraw = () => { const h = iso => { try{ return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }catch(e){ return ""; } };
