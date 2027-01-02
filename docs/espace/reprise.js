@@ -21,9 +21,11 @@ window.REPRISE = (() => {
   let CATA = null;
   const catalogue = () => CATA || (CATA = fetch("/templates-photobooth.html").then(r => r.text()).then(h => [...h.matchAll(/\{"name": ("(?:[^"\\]|\\.)*"), "slug": "([^"]+)"/g)].map(m => ({ name: JSON.parse(m[1]), slug: m[2] }))).catch(() => { CATA = null; return []; }));
   function chercher(nom, L){ for(const t of L) for(const [f, F] of Object.entries(GENTPL.FORMATS)) if((t.name + " - " + F.l).slice(0, 60) === nom) return { slug: t.slug, name: t.name, f }; return null; }
+  /* cadre fait avec « 🎨 Créer un cadre à thème » (themes.js) ? Sans gen (script Google qui ne le garde pas), reconnu à son nom et à pp ; ses réglages sont dans le fichier, themes.js vérifie */
+  const theme = t => { if(t.gen) return t.gen.slug === "ae-theme" ? { slug: "ae-theme", name: t.gen.name, f: t.gen.f } : null; const f = t.pp && Object.keys(GENTPL.FORMATS).find(k => String(t.nom || "").endsWith(" - " + GENTPL.FORMATS[k].l)); return f ? { slug: "ae-theme", name: t.nom.split(" - ")[0], f } : null; };
   async function modeles(T, rep){
     const choix = (Array.isArray(rep.pb_tpls) ? rep.pb_tpls : []).map(x => { const [slug, name] = String(x).split("|"); return { slug, name: name || "" }; });
-    for(const t of T){ const g = t.gen; t.mod = g && g.slug && GENTPL.FORMATS[g.f] ? { slug: g.slug, name: g.name || t.nom.split(" - ")[0], f: g.f } : chercher(t.nom, choix) || chercher(t.nom, await catalogue()); }
+    for(const t of T){ const g = t.gen; t.mod = g && g.slug && GENTPL.FORMATS[g.f] ? { slug: g.slug, name: g.name || t.nom.split(" - ")[0], f: g.f } : chercher(t.nom, choix) || chercher(t.nom, await catalogue()) || theme(t); }
     return T; }
 
   /* copie d'un fond à l'identique (mêmes octets, mêmes cases photo) */
@@ -72,7 +74,7 @@ window.REPRISE = (() => {
 
     /* un par un dans « ✨ Générer » ; le texte et les réglages du premier servent aux suivants */
     const ecrire = (L, regl) => { let i = 0, n = 0; const suite = r => { if(r){ n++; regl = r; } if(!r || i >= L.length){ if(n) E.toast(`✓ ${n} template${s(n)} ajouté${s(n)}`); return; } ouvre(); };
-      const ouvre = () => { const t = L[i++], th = t.gen && t.gen.slug === "ae-theme"; if(th){ const o = R => ({ regl: { ...R, texte: regl ? regl.texte : "", ...(regl && regl.promo ? { promo: regl.promo } : {}) }, rang: L.length > 1 ? `${i} sur ${L.length}` : "", suite }); (window.THEMESPB ? Promise.resolve() : new Promise((ok, non) => { const x = document.createElement("script"); x.src = "/espace/themes.js?v=1"; x.onload = ok; x.onerror = non; document.head.appendChild(x); })).then(() => THEMESPB.reglages(E, t, t.src)).then(R => { if(!R) throw 0; return THEMESPB.ouvrir(E, j, fini, o(R)); }).catch(() => { E.toast("Écran des thèmes non chargé"); suite(null); }); return; }
+      const ouvre = () => { const t = L[i++], th = t.mod.slug === "ae-theme"; if(th){ const o = R => ({ regl: { ...R, texte: regl ? regl.texte : "", ...(regl && regl.promo ? { promo: regl.promo } : {}) }, rang: L.length > 1 ? `${i} sur ${L.length}` : "", suite }); (window.THEMESPB ? Promise.resolve() : new Promise((ok, non) => { const x = document.createElement("script"); x.src = "/espace/themes.js?v=3"; x.onload = ok; x.onerror = non; document.head.appendChild(x); })).then(() => THEMESPB.reglages(E, t, t.src)).then(R => { if(!R) throw 0; return THEMESPB.ouvrir(E, j, fini, o(R)); }).catch(() => { E.toast("Écran des thèmes non chargé"); suite(null); }); return; }
         GENTPL.ouvrir(E, j, t.mod, fini, { regl: regl || (t.gen ? Object.assign({}, t.gen, { texte: "" }) : null), rang: L.length > 1 ? `${i} sur ${L.length}` : "", suite }); }; ouvre(); };
 
     source ? prendre({ id: source, t: "" }) : choisir(); }
@@ -141,5 +143,5 @@ window.REPRISE = (() => {
 
   /* arrivée sur une copie faite « avec un nouveau texte » : l'événement d'origine, une seule fois */
   const enAttente = G => { try{ const v = localStorage.getItem("esp_repr_" + G) || ""; if(v) localStorage.removeItem("esp_repr_" + G); return v; }catch(e){ return ""; } };
-  return { fonds, dupliquer, enAttente, jeuxCopies, suitDate, chercher };
+  return { theme, fonds, dupliquer, enAttente, jeuxCopies, suitDate, chercher };
 })();

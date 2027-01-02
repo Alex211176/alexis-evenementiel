@@ -66,14 +66,36 @@ a{color:var(--acc)}
   <div class="card"><b>2 · AFFICHAGE DES PHOTOS</b><div class="chips" id="mode"></div><small style="display:block;color:var(--soft);font-size:13px;margin-top:8px" id="modeT" aria-live="polite"></small><div style="font-size:14px;color:var(--soft);margin:12px 0 6px">Couleurs</div><div class="chips" id="theme"></div></div>
   <div class="card" id="pcard" hidden><b>PARTIE DE LA FÊTE</b><div class="chips" id="partie"></div><small style="display:block;color:var(--soft);font-size:12px;margin-top:6px">Rangées d'après les heures du déroulé. Ex. : repasser le vin d'honneur pendant le repas.</small></div>
   <div class="card" id="eccard" hidden><b>⚡ MESSAGES ÉCLAIRS</b><div id="eclist"></div></div>
-  <div class="card"><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
+  <div class="card"><b>🛡 MODÉRATION ET QR CODE</b><div class="sw"><div>🛡 Modération<small>Seules les photos que tu valides passent à l'écran</small></div><button class="tg" data-t="mod"></button></div>
     <div class="sw"><div>▦ QR code à l'écran</div><button class="tg" data-t="qr"></button></div></div>
-  <div class="card"><b id="lt">PHOTOS</b><div class="chips" id="flt" style="margin-bottom:8px"></div><div class="grid" id="grid"></div>
+  <div class="card"><b id="lt" data-tir="photos">PHOTOS</b><div class="chips" id="flt" style="margin-bottom:8px"></div><div class="grid" id="grid"></div>
     <small style="display:block;color:var(--soft);font-size:12px;margin-top:8px">Touche une photo pour la montrer tout de suite · ✓ valider · 🙈 masquer de l'écran (elle reste dans l'album) · ☑︎ Sélectionner pour agir sur plusieurs à la fois.</small></div>
   <p style="text-align:center;margin-top:18px"><a id="ouvrir" target="_blank">Ouvrir l'écran sur cet appareil</a></p>
 </div>
 <div id="selb" role="toolbar" aria-label="Actions sur les photos sélectionnées" hidden></div>
 <div id="st"></div>
+<script src="/tiroirs.js?v=2"></script>
+<script>
+/* 🗂 chaque bloc se replie ; fermé, sa ligne donne l'état en quelques mots, lu dans ce que le bloc affiche */
+{ const g = id => document.getElementById(id), net = t => t.replace(/^(✓|🚫) /, "").replace(/ · \d+$/, ""), sans = t => net(t).replace(/^[^\p{L}]+/u, ""), on = id => { const b = g(id).querySelector(".on"); return b ? b.textContent.trim() : ""; }, nb = TIROIRS.nb;
+  const oui = k => document.querySelector(`[data-t=${k}]`).classList.contains("on") ? "oui" : "non", compte = q => { const b = g("flt").querySelector(`[data-flt=${q}]`); return b ? +(b.textContent.match(/\((\d+)\)/) || [0, 0])[1] : 0; };
+  const ETATS = {
+    rvcard: () => (g("rvEt").firstChild || { textContent: "" }).textContent.trim(),
+    cacard: () => { const T = [...g("caL").querySelectorAll(".tg")], n = T.filter(x => x.classList.contains("on")).length; return !T.length ? "" : !n ? "🚫 aucun appareil" : n === T.length ? "✓ tous les appareils" : n + " appareil" + (n > 1 ? "s" : "") + " sur " + T.length; },
+    imcard: () => { const m = on("imMode"), q = (g("imQ").textContent.match(/En attente : (\d+)/) || [])[1]; return [/❌|⚠️/.test(g("imMac").textContent) ? "⚠️" : "", /^🚫/.test(m) && g("imNb").querySelector(".tg.on[data-img]") ? "🖼 Galerie seulement" : m, q ? "⏳ " + q : ""].filter(Boolean).join(" "); },
+    ann: () => g("ann").dataset.vu || "rien à l'écran",
+    chcard: () => { const b = g("chOn").querySelector("[data-ch]"), n = g("chL").querySelectorAll(":scope > .sw").length; return !b ? "" : (b.classList.contains("on") ? "✓ ouvert" : "🚫 fermé") + (n ? " · " + (n > 79 ? "80 messages ou plus" : nb(n, "message")) : ""); },
+    ptcard: () => { const b = [...g("ptbtn").children].find(x => /Retirer/.test(x.textContent)); return b ? "📺 " + b.dataset.rev : "rien à l'écran"; },
+    bncard: () => g("bnPc").hidden ? ((g("bnEt").querySelector("b") || g("bnEt").firstChild || { textContent: "" }).textContent.trim().replace(/\.$/, "")) : g("bnPc").querySelector("b").textContent + " réunis",
+    src: () => { const T = [...g("src").querySelectorAll("[data-src],[data-cub]")], N = T.filter(x => !x.classList.contains("on")); return !N.length ? "✓ tout" : N.length === T.length ? "🚫 rien" : N.length < 3 ? "tout sauf " + N.map(x => sans(x.textContent)).join(", ") : T.length - N.length + " sur " + T.length; },
+    mode: () => [on("mode"), on("theme")].filter(Boolean).join(" · "),
+    pcard: () => on("partie"),
+    eclist: () => String(g("eclist").children.length),
+    mod: () => "🛡 " + oui("mod") + " · QR " + oui("qr"),
+    grid: () => { const a = compte("att"), k = compte("ko"); return [nb(compte("tout") - k, "photo") || "aucune photo", a ? "⏳ " + a + " à valider" : "", k ? "🙈 " + k : ""].filter(Boolean).join(" · "); } };
+  const cle = b => ETATS[b.id] ? b.id : ["ann", "src", "mode", "eclist", "grid"].find(x => b.contains(g(x))) || "mod";
+  TIROIRS.suit(g("app"), { cle: "tel", bloc: "#app > .card", titre: "b", tout: 1, resume: b => g("mode").firstChild ? ETATS[cle(b)]() : "" }); }   // rien tant que l'état n'est pas arrivé
+</script>
 <script>
 /* 📺 Télécommande de l'écran en direct (diaporama.html), pour Alexis : réservée à l'administrateur (mot de passe enregistré dans l'espace). */
 (() => {
@@ -98,7 +120,9 @@ a{color:var(--acc)}
   const cat = x => x.k === "message" ? (x.v ? "lv_video" : "lv_ecrit") : x.k === "audio" ? "lv_audio" : x.k ? x.k : x.v ? "videos" : "photos";
   function drawEcl(){ const ko = new Set(E.ko || []), okk = new Set(E.ok || []); $("eccard").hidden = !ECL.length;
     $("eclist").innerHTML = ECL.slice(0, 30).map(x => `<div class="sw"><div style="min-width:0"><b style="font-weight:600">${esc(x.n)}</b> <span style="color:var(--soft)">${esc(x.t)}</span>${E.mod && !okk.has(x.id) ? ' <small style="color:#e0a030">⏳ à valider</small>' : ""}</div><div style="display:flex;gap:4px;flex:none">${E.mod ? `<button data-v="ok" data-id="${esc(x.id)}" style="padding:6px 10px">✓</button>` : ""}<button data-v="${ko.has(x.id) ? "" : "ko"}" data-id="${esc(x.id)}" style="padding:6px 10px">🙈</button></div></div>`).join(""); }
-  function draw(){
+  /* 📣 dernière annonce encore à l'écran (20 s) : dite dans la ligne du tiroir fermé, même si elle part d'un autre appareil */
+  let annN = null, annH = 0; const annVu = () => { if(!E.cmd) return; const c = E.cmd, n = c.n || 0; if(annN !== null && n > annN){ clearTimeout(annH); if(c.a === "ann"){ $("ann").dataset.vu = "📺 « " + c.txt + " »"; annH = setTimeout(() => { delete $("ann").dataset.vu; draw(); }, 22000); } else if(c.a === "off") delete $("ann").dataset.vu; else if($("ann").dataset.vu) annH = setTimeout(() => { delete $("ann").dataset.vu; draw(); }, 22000); } annN = n; };
+  function draw(){ annVu();
     const nb = {}; R.forEach(x => { if(!x.ko){ const c = cat(x); nb[c] = (nb[c] || 0) + 1; } }); nb.eclair = ECL.length;
     $("src").innerHTML = SRC.filter(([k]) => nb[k] || (E.src || {})[k] === false || k === "photos" || k === "eclair").map(([k, l]) => { const on = (E.src || {})[k] !== false;
       return `<button data-src="${k}" class="${on ? "on" : ""}">${on ? "✓ " : "🚫 "}${l}${nb[k] ? " · " + nb[k] : on ? " · 0" : ""}</button>`; }).join("")
