@@ -64,7 +64,7 @@ window.REPRISE = (() => {
       c.onchange = e => { const x = e.target; if(occupe) return; if(x.name === "rpm") mode = x.value; else if(x.type === "checkbox"){ x.checked ? pris.add(x.value) : pris.delete(x.value); } dess(); };
       c.onclick = async e => { if(occupe) return; if(e.target.closest("[data-ret]")){ c.onchange = null; return choisir(); } if(!e.target.closest("[data-go]")) return;
         const L = actifs(); if(!L.length) return;
-        if(mode === "neuf"){ fermer(); return ecrire(L); }
+        if(mode === "neuf"){ fermer(); L.forEach(t => { t.src = ev.id; }); return ecrire(L); }
         occupe = true; c.querySelectorAll("button, input").forEach(b => b.disabled = true); const st = c.querySelector("[data-st]"); let fait = 0;
         try{ for(const t of L){ st.textContent = `⏳ Copie ${fait + 1} sur ${L.length}…`; const F = await copier(E, ev.id, k, t, E.G); fait++; pris.delete(t.id); fini(F); }
           E.toast(`✓ ${fait} template${s(fait)} repris`); fermer(); }
@@ -72,7 +72,8 @@ window.REPRISE = (() => {
 
     /* un par un dans « ✨ Générer » ; le texte et les réglages du premier servent aux suivants */
     const ecrire = (L, regl) => { let i = 0, n = 0; const suite = r => { if(r){ n++; regl = r; } if(!r || i >= L.length){ if(n) E.toast(`✓ ${n} template${s(n)} ajouté${s(n)}`); return; } ouvre(); };
-      const ouvre = () => { const t = L[i++]; GENTPL.ouvrir(E, j, t.mod, fini, { regl: regl || (t.gen ? Object.assign({}, t.gen, { texte: "" }) : null), rang: L.length > 1 ? `${i} sur ${L.length}` : "", suite }); }; ouvre(); };
+      const ouvre = () => { const t = L[i++], th = t.gen && t.gen.slug === "ae-theme"; if(th){ const o = R => ({ regl: { ...R, texte: regl ? regl.texte : "", ...(regl && regl.promo ? { promo: regl.promo } : {}) }, rang: L.length > 1 ? `${i} sur ${L.length}` : "", suite }); (window.THEMESPB ? Promise.resolve() : new Promise((ok, non) => { const x = document.createElement("script"); x.src = "/espace/themes.js?v=1"; x.onload = ok; x.onerror = non; document.head.appendChild(x); })).then(() => THEMESPB.reglages(E, t, t.src)).then(R => { if(!R) throw 0; return THEMESPB.ouvrir(E, j, fini, o(R)); }).catch(() => { E.toast("Écran des thèmes non chargé"); suite(null); }); return; }
+        GENTPL.ouvrir(E, j, t.mod, fini, { regl: regl || (t.gen ? Object.assign({}, t.gen, { texte: "" }) : null), rang: L.length > 1 ? `${i} sur ${L.length}` : "", suite }); }; ouvre(); };
 
     source ? prendre({ id: source, t: "" }) : choisir(); }
 
