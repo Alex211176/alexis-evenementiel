@@ -129,7 +129,7 @@ window.REPRISE = (() => {
       if(avecJ) Object.entries(jeuxCopies(j, date)).forEach(([g, data]) => P.push(["Animations", () => E2({ action: "espjeu", g, data, resume: src, who: "Alexis" })]));
       const laCle = async () => k || (k = await cle(E, E.G));
       if(avecE){ P.push(["Écran", async () => { const x = ok(await E.call({ action: "ecrget", album: E.G, k: await laCle() })).ecr || {}; await E2({ action: "ecrset", set: { mod: x.mod, mode: x.mode, theme: x.theme, son: x.son, qr: x.qr, src: x.src || {} } }); }]);
-        P.push(["Impression", async () => { const x = ok(await E.call({ action: "impget", album: E.G, pw: E.pw })).conf; await E2({ action: "impset", set: { mode: x.mode, nb: x.nb, libre: x.libre, max: x.max, galerie: x.galerie, lim: x.lim || 0 } }); }]); }
+        P.push(["Impression", async () => { const x = ok(await E.call({ action: "impget", album: E.G, pw: E.pw })).conf; await E2({ action: "impset", set: { mode: x.mode, nb: x.nb, libre: x.libre, max: x.max, galerie: x.galerie, lim: x.lim || 0, bord: x.bord || 0 } }); }]); }
       if(avecT && !neuf){ if(!T) P.push(["Templates", async () => { T = ok(await E.call({ action: "tpllist", album: E.G, pw: E.pw })).tpl || []; for(const t of T) if(!t.fait){ await copier(E, E.G, await laCle(), t, neufId); t.fait = 1; } }]);
         else T.forEach((t, i) => P.push([`Template ${i + 1} sur ${T.length}`, async () => copier(E, E.G, await laCle(), t, neufId)])); }
       const ouvrir = () => { try{ localStorage.setItem("esp_new_" + neufId, "1"); if(neuf) localStorage.setItem("esp_repr_" + neufId, E.G); }catch(x){} location.href = "?g=" + encodeURIComponent(neufId); };

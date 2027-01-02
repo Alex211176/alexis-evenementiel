@@ -38,6 +38,8 @@ input{font:inherit;width:100%;background:#0d0c0b;color:var(--fg);border:1px soli
 #selb .row{align-items:center;flex-wrap:nowrap}#selb .row button{font-size:14px;padding:8px 4px;min-height:48px}#selb span{font-size:15px;padding-left:4px}.selm{padding-bottom:calc(170px + env(safe-area-inset-bottom))}.selm #st{bottom:calc(150px + env(safe-area-inset-bottom));z-index:6}
 #st{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#333;padding:8px 14px;border-radius:99px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
 #st.on{opacity:1}
+#dmd{border:1px solid #34312b;border-radius:18px;background:#1a1916;color:inherit;padding:18px;width:min(400px,calc(100vw - 24px));max-height:calc(100dvh - 20px);overflow:auto;box-sizing:border-box}#dmd::backdrop{background:rgba(0,0,0,.65)}#dmd b{font-size:19px}#dmd small{display:block;color:var(--soft);font-size:14px;margin:12px 0 6px}#dmd .ds{font-size:15px;color:var(--soft);margin-top:4px}#dmd .ap{width:max-content;margin:12px auto 0;outline:1px solid #8886}#dmd .ap img{display:block;max-width:60vw;height:min(150px,26vh);object-fit:contain}
+#dmd .nb{display:flex;align-items:center;gap:14px}#dmd .nb button{width:56px;height:48px;font-size:22px;padding:0}#dmd output{font-size:24px;min-width:34px;text-align:center}#dmd .fin{display:flex;gap:8px;margin-top:16px}#dmd .fin button{flex:1;min-height:50px}#dmd .go{background:var(--acc);color:#1a1408;border-color:var(--acc)}@media (max-height:480px){#dmd{width:min(560px,calc(100vw - 24px));padding:12px 18px}#dmd .ap,#dmd .ds{display:none}#dmd small{margin:8px 0 4px}#dmd .fin{margin-top:12px}}
 a{color:var(--acc)}
 #rvEt{font:400 30px/1.15 Georgia,serif;text-align:center;font-variant-numeric:tabular-nums;margin:4px 0 12px}#rvEt small{display:block;font:14px -apple-system,system-ui,sans-serif;color:var(--soft);margin-top:4px}
 #rvBt{display:grid;grid-template-columns:1fr 1fr;gap:8px}#rvBt button{font-size:18px;padding:18px 8px}#rvBt .go{grid-column:1/-1;background:var(--acc);color:#1a1408;border-color:var(--acc);font-size:21px;padding:22px 8px}button:disabled{opacity:.4}
@@ -82,7 +84,7 @@ a{color:var(--acc)}
   const ETATS = {
     rvcard: () => (g("rvEt").firstChild || { textContent: "" }).textContent.trim(),
     cacard: () => { const T = [...g("caL").querySelectorAll(".tg")], n = T.filter(x => x.classList.contains("on")).length; return !T.length ? "" : !n ? "🚫 aucun appareil" : n === T.length ? "✓ tous les appareils" : n + " appareil" + (n > 1 ? "s" : "") + " sur " + T.length; },
-    imcard: () => { const m = on("imMode"), q = (g("imQ").textContent.match(/En attente : (\d+)/) || [])[1]; return [/❌|⚠️/.test(g("imMac").textContent) ? "⚠️" : "", /^🚫/.test(m) && g("imNb").querySelector(".tg.on[data-img]") ? "🖼 Galerie seulement" : m, q ? "⏳ " + q : ""].filter(Boolean).join(" "); },
+    imcard: () => { const m = on("imMode"), q = (g("imQ").textContent.match(/En attente : (\d+)/) || [])[1]; return [/❌|⚠️/.test(g("imMac").textContent) ? "⚠️" : "", /^🚫/.test(m) && g("imNb").querySelector(".tg.on[data-img]") ? "🖼 Galerie seulement" : m, (g("imNb").querySelector("[data-imb].on") || { dataset: {} }).dataset.r || "", q ? "⏳ " + q : ""].filter(Boolean).join(" "); },
     ann: () => g("ann").dataset.vu || "rien à l'écran",
     chcard: () => { const b = g("chOn").querySelector("[data-ch]"), n = g("chL").querySelectorAll(":scope > .sw").length; return !b ? "" : (b.classList.contains("on") ? "✓ ouvert" : "🚫 fermé") + (n ? " · " + (n > 79 ? "80 messages ou plus" : nb(n, "message")) : ""); },
     ptcard: () => { const b = [...g("ptbtn").children].find(x => /Retirer/.test(x.textContent)); return b ? "📺 " + b.dataset.rev : "rien à l'écran"; },
@@ -156,13 +158,13 @@ a{color:var(--acc)}
   async function selFait(a){
     if(a === "fin"){ SELT = null; return draw(); }
     if(a === "tout"){ SELT = new Set(SELT.size < VUS.length ? VUS.map(x => x.id) : []); return draw(); }
-    const X = VUS.filter(x => SELT.has(x.id) && (a === "re" ? x.ko : a === "imp" ? selImp(x) : !x.ko)); if(!X.length) return; let n = 1, rate = 0, err = "";
-    if(a === "imp"){ n = Math.min(10, Math.floor(+prompt("Combien de tirages de chaque photo ? (" + X.length + " photo" + (X.length > 1 ? "s" : "") + ")", "1"))); if(!(n >= 1)) return; }
+    const X = VUS.filter(x => SELT.has(x.id) && (a === "re" ? x.ko : a === "imp" ? selImp(x) : !x.ko)); if(!X.length) return; let T = null, rate = 0, err = "";
+    if(a === "imp"){ T = await demande(X.length + " photo" + (X.length > 1 ? "s, chacune en autant d'exemplaires" : ""), 10); if(!T || !SELT) return; }
     const ids = X.map(x => x.id), S = new Set(ids); SELT = null;
     if(a !== "imp"){ E.ok = (E.ok || []).filter(i => !S.has(i)); E.ko = (E.ko || []).filter(i => !S.has(i)); if(a !== "re") E[a] = E[a].concat(ids); X.forEach(x => x.ko = a === "ko"); }
     draw(); LOT++;
     for(let i = 0; i < ids.length; i++){ toast((a === "imp" ? "🖨 Envoi " : "Enregistrement ") + (i + 1) + "/" + ids.length + "…");
-      try{ const r = await call(a === "imp" ? { action: "impadd", pw, id: ids[i], n } : { action: "ecrset", pw, id: ids[i], v: a === "re" ? "" : a }); if(!r.ok) throw new Error(r.error); }catch(e){ rate++; err = e.message; if(err === "file pleine"){ rate = ids.length - i; break; } } }
+      try{ const r = await call(a === "imp" ? Object.assign({ action: "impadd", pw, id: ids[i] }, T) : { action: "ecrset", pw, id: ids[i], v: a === "re" ? "" : a }); if(!r.ok) throw new Error(r.error); }catch(e){ rate++; err = e.message; if(err === "file pleine"){ rate = ids.length - i; break; } } }
     LOT--; const ok = ids.length - rate;
     if(rate) alert(rate + " photo" + (rate > 1 ? "s" : "") + " sur " + ids.length + " : pas enregistré (" + err + "). Réessaie pour celles-là.");
     else toast({ ko: "🙈 Masquées : ", ok: "✓ Validées : ", re: "↺ Remises : ", imp: "🖨 À l'imprimante : " }[a] + ok);
@@ -254,7 +256,14 @@ a{color:var(--acc)}
     if(ok && d.bi === "alexis") biCarte(); }, true);
   $("ann").addEventListener("keydown", e => { if(e.key === "Enter") $("annok").click(); });
   /* 🖨 impression : automatique (chaque photo photobooth) ou à la demande de l'invité ; nombre fixe ou au choix de l'invité */
-  let IM = null;
+  let IM = null; const BORDS = ["Sans bord", "Blanc", "Noir"];
+  /* 🖨 tirage demandé par Alexis : nombre et bord (celui de l'événement au départ) ; rend { n, cadre } ou null */
+  const demande = (sous, max, img) => new Promise(ok => { const d = document.createElement("dialog"), b = IM && "bord" in IM.conf; let c = b ? IM.conf.bord : 0, n = 1, r = null;
+    d.id = "dmd"; d.setAttribute("aria-label", "Imprimer"); d.innerHTML = `<b>🖨 Imprimer</b><div class="ds">${sous}</div>${img ? `<div class="ap"><img alt="" src="${esc(img)}"></div>` : ""}${b ? `<small>Bord de ce tirage</small><div class="chips">${BORDS.map((t, i) => `<button type="button" data-c="${i}">${t}</button>`).join("")}</div>` : ""}
+      <small>Nombre de tirages</small><div class="nb"><button type="button" data-p="-1" aria-label="Moins">−</button><output aria-live="polite"></output><button type="button" data-p="1" aria-label="Plus">＋</button></div><div class="fin"><button type="button" data-x>Annuler</button><button type="button" class="go" data-go>🖨 Imprimer</button></div>`;
+    const maj = () => { d.querySelector("output").textContent = n; d.querySelectorAll("[data-c]").forEach(x => { const on = +x.dataset.c === c; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); }); const a = d.querySelector(".ap"); if(a){ a.style.padding = c ? "6px" : 0; a.style.background = c === 2 ? "#000" : "#fff"; } };
+    d.addEventListener("click", e => { e.stopPropagation(); if(e.target === d) return d.close(); const x = e.target.closest("button"); if(!x) return; if(x.dataset.c) c = +x.dataset.c; else if(x.dataset.p) n = Math.max(1, Math.min(max, n + +x.dataset.p)); else { if("go" in x.dataset) r = Object.assign({ n }, b ? { cadre: c } : {}); return d.close(); } maj(); });
+    d.addEventListener("close", () => { d.remove(); ok(r); }); document.body.appendChild(d); maj(); d.showModal(); });
   const imDraw = () => { if(!IM) return; const c = IM.conf, m = IM.mac, hm = s => (s || "").replace(/^\d{4}-\d\d-\d\d /, "").replace(/m\d+s$/, "");
     $("imMac").innerHTML = !m ? "⚠️ Le Mac n'a encore jamais répondu : lance « Impression photobooth » sur le Mac."
       : m.s < 30 ? `✅ Mac connecté${m.imp ? " · " + esc(m.imp) : ""}${m.etat ? `<small style="display:block;color:var(--soft);font-size:12px">${esc(m.etat)}</small>` : ""}`
@@ -262,6 +271,7 @@ a{color:var(--acc)}
     $("imMode").innerHTML = [["off", "🚫 Pas d'impression"], ["auto", "⚡ Automatique"], ["demande", "🙋 À la demande"]].map(([v, l]) => `<button data-imm="${v}" class="${c.mode === v ? "on" : ""}">${l}</button>`).join("");
     $("imNb").innerHTML = `<div class="sw" style="border:0;padding-top:0"><div>🖼 Depuis la galerie<small>Bouton 🖨 sur chaque photo de l'album, pour tout le monde</small></div><button class="tg${c.galerie ? " on" : ""}" data-img="1"></button></div>` + imCren() + (c.mode === "off" && !c.galerie ? "" : `<div class="chips"><button data-iml="0" class="${c.libre ? "" : "on"}">Nombre fixe</button><button data-iml="1" class="${c.libre ? "on" : ""}">Au choix de l'invité</button></div>
       <div class="sw" style="border:0"><div>${c.libre ? "Maximum par photo" + (c.mode === "auto" ? `<small>Sans choix de l'invité : ${c.nb}</small>` : "") : "Tirages par photo"}</div><div class="chips">${[1, 2, 3, 4, 5].map(n => `<button data-imn="${n}" class="${(c.libre ? c.max : c.nb) === n ? "on" : ""}">${n}</button>`).join("")}</div></div>`);
+    if("bord" in c) $("imNb").insertAdjacentHTML("beforeend", `<div class="sw" style="border:0;display:block"><div>🖼 Bord des tirages<small>Sur tous les tirages de l'événement, photobooth compris (sauf bandes 2x6). Quand tu imprimes toi-même, tu peux l'enlever.</small></div><div class="chips" style="margin-top:6px">${BORDS.map((t, i) => `<button data-imb="${i}" data-r="${i ? "· bord " + t.toLowerCase() : ""}" class="${c.bord === i ? "on" : ""}">${t}</button>`).join("")}</div></div>`);
     if(IM.apps && (c.mode !== "off" || c.galerie)) $("imNb").insertAdjacentHTML("beforeend", imLim());
     const q = IM.q || [], h = (IM.hist || []).slice(0, 8);
     $("imQ").innerHTML = (q.length ? `<div class="sw" style="border:0"><div>⏳ En attente : ${q.length} photo${q.length > 1 ? "s" : ""}</div><button data-imx="tout" style="flex:none;padding:6px 12px;font-size:13px">✕ Tout annuler</button></div>` + q.slice(0, 6).map(x => `<div class="sw"><div style="display:flex;gap:8px;align-items:center"><img src="https://lh3.googleusercontent.com/d/${encodeURIComponent(x.id)}=w120" style="width:40px;height:40px;object-fit:cover;border-radius:6px" alt=""><div>${esc(x.who)} · ×${x.n}<small>${hm(x.le)}</small></div></div><button data-imx="${esc(x.j)}" style="flex:none;padding:6px 10px">✕</button></div>`).join("") : "")
@@ -304,8 +314,9 @@ a{color:var(--acc)}
     try{ const c = document.createElement("canvas"); c.width = c.height = 32; const r = await call({ action: "putfiles", pw, folderName: caM.DOS, items: [{ name: `cube-a-${Date.now()}-${id}-${on ? 1 : 0}.jpg`, data: c.toDataURL("image/jpeg").split(",")[1] }] }); if(!r.ok) throw new Error(r.error); caLire.t = Date.now(); toast(on ? "📦 Cube proposé" : "🚫 Cube masqué"); }
     catch(err){ CA.a.set(id, !on); toast("⚠️ Non enregistré (" + err.message + ")"); } caN.delete(id); caDraw(); };
   const imLire = async () => { try{ const r = await call({ action: "impget", pw }); if(imReg.att) return; if(r.ok){ IM = r; imDraw(); caDraw(); $("imcard").hidden = false; } else $("imcard").hidden = true; }catch(e){} };
-  document.body.addEventListener("click", e => { const b = e.target.closest("[data-lim],[data-lraz],[data-aq],[data-anom],[data-aoub],[data-imt],[data-imm],[data-img],[data-iml],[data-imn],[data-imx],[data-imp],[data-rl],[data-rc],[data-re],[data-rm]"); if(!b) return; e.stopPropagation(); const d = b.dataset;
+  document.body.addEventListener("click", e => { const b = e.target.closest("[data-lim],[data-lraz],[data-aq],[data-anom],[data-aoub],[data-imt],[data-imm],[data-imb],[data-img],[data-iml],[data-imn],[data-imx],[data-imp],[data-rl],[data-rc],[data-re],[data-rm]"); if(!b) return; e.stopPropagation(); const d = b.dataset;
     if(d.imm) return imCall({ action: "impset", set: { mode: d.imm } }, { off: "🚫 Impression coupée", auto: "⚡ Impression automatique", demande: "🙋 Impression à la demande" }[d.imm]);
+    if(d.imb) return imCall({ action: "impset", set: { bord: +d.imb } }, "🖼 " + ["Tirages sans bord", "Bord blanc sur les tirages", "Bord noir sur les tirages"][+d.imb]);
     if(d.imt && IM && IM.evt){ const f = Date.parse(IM.evt.from), t = d.imt === "fin" ? Math.max(Date.now(), f + 60e3) : Math.max(Date.parse(IM.evt.to), Date.now()) + 3600e3;
       if(d.imt === "fin" && !confirm("Terminer le créneau maintenant ? La DNP ne sera plus proposée aux invités (le code de l'événement et le QR du t-shirt s'arrêtent aussi).")) return;
       return (async () => { try{ const r = await call({ action: "evtset", pw, from: new Date(f).toISOString(), to: new Date(t).toISOString() }); if(!r.ok) throw new Error(r.error); toast(d.imt === "fin" ? "⏱ Créneau terminé" : "⏱ +1 h"); imLire(); }catch(err){ toast("⚠️ " + err.message); } })(); }
@@ -325,7 +336,7 @@ a{color:var(--acc)}
     if(d.aoub){ const a = IM.apps.find(x => x.id === d.aoub); if(!confirm("Oublier « " + a.nom + " » ? Il reviendra s'il rouvre ton lien photobooth.")) return; return imCall({ action: "impapp", id: a.id, oubli: 1 }, "📱 Appareil oublié"); }
     if(d.imn) return imCall({ action: "impset", set: IM && IM.conf.libre ? { max: +d.imn } : { nb: +d.imn } }, "🖨 " + d.imn);
     if(d.imx){ if(d.imx === "tout" && !confirm("Annuler tous les tirages en attente ?")) return; return imCall({ action: "impannule", j: d.imx, tout: d.imx === "tout" }, "✕ Annulé"); }
-    if(d.imp){ const n = +prompt("Combien de tirages ?", "1"); if(!(n >= 1)) return; return imCall({ action: "impadd", id: d.imp, n: Math.min(10, Math.floor(n)) }, "🖨 Envoyé à l'imprimante"); } }, true);
+    if(d.imp) return demande("Cette photo part sur la DNP.", 10, "https://lh3.googleusercontent.com/d/" + encodeURIComponent(d.imp) + "=w400").then(x => x && imCall(Object.assign({ action: "impadd", id: d.imp }, x), "🖨 Envoyé à l'imprimante")); }, true);
   /* ✨ révélation photos : commandes en direct (Alexis seul) ; les photos secrètes ne sont lisibles qu'avec le mot de passe */
   let RV = null, rvO = 0, rvL = [], rvEc = null, rvDecl = "deux", rvBusy = false, rvTout = false; const RVI = new Map();
   const rvH = t => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }), rvD = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), p = n => String(n).padStart(2, "0"); return (h ? h + " h " + p(Math.floor(s % 3600 / 60)) + " min " : Math.floor(s / 60) + " min ") + p(s % 60) + " s"; };

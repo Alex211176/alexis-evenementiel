@@ -1139,16 +1139,17 @@ async function openLb(i, list){
         /* toujours là sur les photos : la DNP d'Alexis pendant l'événement (ou pour Alexis), sinon l'imprimante de l'appareil du visiteur */
         const ok = f => { const p = f && PH.get(f); return !!(p && !isRawName(p.name) && /^image\/(jpeg|png)$/i.test(p.mimeType || "")); };
         const dnp = () => (IMPG.on || BO.role === "admin") && !apresEvt();   // après la fête : la DNP n'est plus là, 🖨 = imprimante de l'appareil
-        /* 🖼 cadre de 5 mm, pour Alexis : 0 = sans, 1 = blanc, 2 = noir ; le dernier choix reste jusqu'à la fermeture de la photo */
-        let cadre = 0;
+        /* 🖼 cadre de 5 mm, pour Alexis : 0 = sans, 1 = blanc, 2 = noir ; celui de l'événement au départ ; le dernier choix reste jusqu'à la fermeture de la photo */
+        let cadre = null;   // null = pas encore choisi : le bord de l'événement (fiche, télécommande)
+        const leCadre = () => cadre == null ? +IMPG.bord || 0 : cadre;
         const cadres = reste => `<div style="display:flex;flex-direction:${innerHeight < 480 ? "row" : "column"};align-items:center;justify-content:center;gap:14px 28px;text-align:center;padding:12px"><div data-ap style="flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.55)"><img alt="" style="display:block"></div>
           <div><div role="group" aria-label="Cadre" style="display:flex;gap:8px;justify-content:center;margin:0 0 18px">${["Sans cadre", "Blanc", "Noir"].map((t, i) => `<button type="button" data-c="${i}" style="${B};font-size:16px;padding:10px 14px;white-space:nowrap">${t}</button>`).join("")}</div>${reste}</div></div>`;
         /* aperçu de la feuille 10x15, avec les mêmes règles que planche() dans impression.py */
         const poseCadres = (d, r) => { const ap = ov.querySelector("[data-ap]"); if(!ap) return; const im = ap.firstChild, maj = () => {
-            const G = Math.min(210, innerHeight * (innerHeight < 480 ? .5 : .3)), W = r > 1 ? G : G / 1.5, H = r > 1 ? G / 1.5 : G, m = cadre ? G * 5 / 152 : 0, w = W - 2 * m, h = H - 2 * m, e = Math.max(r / (w / h), (w / h) / r);
-            ap.style.width = W + "px"; ap.style.height = H + "px"; ap.style.background = cadre === 2 ? "#000" : "#fff";
-            im.style.cssText = `display:block;width:${w}px;height:${h}px;object-fit:${cadre ? (e < 1.06 ? "cover" : "contain") : r > .95 && r < 1.05 ? "contain" : "cover"}`;
-            ov.querySelectorAll("[data-c]").forEach(b => { const on = +b.dataset.c === cadre; b.setAttribute("aria-pressed", on); b.style.background = on ? "#f1efea" : "rgba(255,255,255,.12)"; b.style.color = on ? "#1b1d1c" : "#f1efea"; }); };
+            const G = Math.min(210, innerHeight * (innerHeight < 480 ? .5 : .3)), W = r > 1 ? G : G / 1.5, H = r > 1 ? G / 1.5 : G, c = leCadre(), m = c ? G * 5 / 152 : 0, w = W - 2 * m, h = H - 2 * m, e = Math.max(r / (w / h), (w / h) / r);
+            ap.style.width = W + "px"; ap.style.height = H + "px"; ap.style.background = c === 2 ? "#000" : "#fff";
+            im.style.cssText = `display:block;width:${w}px;height:${h}px;object-fit:${c ? (e < 1.06 ? "cover" : "contain") : r > .95 && r < 1.05 ? "contain" : "cover"}`;
+            ov.querySelectorAll("[data-c]").forEach(b => { const on = +b.dataset.c === c; b.setAttribute("aria-pressed", on); b.style.background = on ? "#f1efea" : "rgba(255,255,255,.12)"; b.style.color = on ? "#1b1d1c" : "#f1efea"; }); };
           im.src = thumb(d.fid, 800); ov.querySelectorAll("[data-c]").forEach(b => b.onclick = ev => { ev.stopPropagation(); cadre = +b.dataset.c; maj(); }); maj(); };
         const chezSoi = c => { const d = ps.currSlide && ps.currSlide.data; if(!d) return;
           const w = window.open("", "_blank"); if(!w){ bulle("Autorisez les fenêtres pour imprimer", 3000); return; }
@@ -1156,7 +1157,7 @@ async function openLb(i, list){
           w.document.close(); };
         const upd = () => { ferme(); el.style.display = ok(cur()) ? "" : "none"; };
         const envoi = async (f, n, c) => { bulle("⏳ Envoi à l'imprimante…");
-          try{ const j = await boCall(Object.assign({ action: "impdemg", ip: { s: chSec() }, id: f, n, name: LK.name || "" }, BO.role === "admin" ? { pw: BO.pw, cadre: c || 0 } : {}));
+          try{ const j = await boCall(Object.assign({ action: "impdemg", ip: { s: chSec() }, id: f, n, name: LK.name || "" }, BO.role === "admin" ? Object.assign({ pw: BO.pw }, c == null ? {} : { cadre: c }) : {}));
             if("rest" in j) IMPG.rest = j.rest; bulle(j.ok && j.maj ? "⚠️ Mets à jour le programme du Mac : le tirage l'attend" : j.ok ? `🖨 C'est parti ! ${j.n > 1 ? j.n + " tirages arrivent" : "Votre tirage arrive"}`
               : j.error === "limite" ? "🖨 Vous avez utilisé tous vos tirages" : j.error === "déjà en cours" ? "🖨 Cette photo est déjà en cours d'impression" : j.error === "impression fermée" ? "L'impression n'est plus ouverte" : "Impression impossible pour l'instant", 3000);
           }catch(e){ bulle("Pas de connexion : réessayez dans un instant", 3000); } };
@@ -1165,7 +1166,7 @@ async function openLb(i, list){
           if(!dnp() && BO.role === "admin" && !bande){
             ov.style.display = "flex"; ov.style.background = "rgba(0,0,0,.8)"; ov.style.pointerEvents = "";
             ov.innerHTML = cadres(`<div style="display:flex;gap:10px;justify-content:center"><button type="button" data-x style="${B};background:none">Annuler</button><button type="button" data-go style="${B}">🖨 Imprimer</button></div>`);
-            poseCadres(d, r); ov.querySelector("[data-go]").onclick = ev => { ev.stopPropagation(); ferme(); chezSoi(cadre); };
+            poseCadres(d, r); ov.querySelector("[data-go]").onclick = ev => { ev.stopPropagation(); ferme(); chezSoi(leCadre()); };
             ov.querySelector("[data-x]").onclick = ev => { ev.stopPropagation(); ferme(); }; return; }
           if(!dnp()) return chezSoi();   // hors événement : l'imprimante du visiteur (fenêtre d'impression de son appareil)
           if(BO.role !== "admin" && !LK.name){ LK.name = await askName(); if(!LK.name) return; }
@@ -1176,7 +1177,7 @@ async function openLb(i, list){
           ov.style.display = "flex"; ov.style.background = cx ? "rgba(0,0,0,.8)" : "rgba(0,0,0,.55)"; ov.style.pointerEvents = "";
           const nb = `<p style="margin:0 0 14px;font-size:20px">🖨 Combien de tirages ?</p><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">${Array.from({ length: max }, (_, i) => `<button type="button" data-n="${i + 1}" style="${B}">🖨 ${i + 1}</button>`).join("")}</div><button type="button" data-x style="${B};margin-top:14px;background:none">Annuler</button>`;
           ov.innerHTML = cx ? cadres(nb) : `<div style="text-align:center;padding:20px">${nb}</div>`;
-          ov.querySelectorAll("[data-n]").forEach(b => b.onclick = ev => { ev.stopPropagation(); envoi(f, +b.dataset.n, cx ? cadre : 0); }); if(cx) poseCadres(d, r);
+          ov.querySelectorAll("[data-n]").forEach(b => b.onclick = ev => { ev.stopPropagation(); envoi(f, +b.dataset.n, cx ? leCadre() : undefined); }); if(cx) poseCadres(d, r);
           ov.querySelector("[data-x]").onclick = ev => { ev.stopPropagation(); ferme(); }; });
         ["click", "pointerdown", "pointerup", "touchstart", "mousedown"].forEach(t => ov.addEventListener(t, e => e.stopPropagation()));   // la visionneuse ne réagit pas sous la fenêtre
         ps.on("change", upd); IMPG.upd = upd; upd(); impgLoad();
