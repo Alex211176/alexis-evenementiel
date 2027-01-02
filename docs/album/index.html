@@ -676,7 +676,7 @@ function hautOnglet(){ const n = $("tabsF").offsetHeight || $("photos").offsetHe
   let att = 0; new MutationObserver(() => { if(!att) att = requestAnimationFrame(() => { att = 0; copie(); }); }).observe(T, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-selected", "class"] });
   new IntersectionObserver(([e]) => { F.classList.toggle("on", !e.isIntersecting); centre(); }, { rootMargin: "0px 0px 100000px 0px" }).observe(T);   /* marge du bas : des onglets encore plus bas que l'écran ne comptent pas comme « sortis » */ }
 /* 📦 onglet dont le dossier Drive contient aussi des photos du cube : on télécharge les photos montrées, pas le dossier */
-const zipIci = s => !!(s.cube || (s.sansCube && BO.role !== "admin"));
+const zipIci = s => !!(s.cube || s.mont || s.sansMont || (s.sansCube && BO.role !== "admin"));
 function dessine(){
   /* Best of : toujours en premier, et invisible tant qu'il est vide */
   const emptyBest = x => x.best && !x.photos.length && !(x.audioFavs && x.audioFavs.length);
@@ -802,7 +802,7 @@ function dessine(){
     const cell = document.createElement("div"); cell.className = "cell"; cell.appendChild(b); cell.__p = p;
     if(SEL) selPeint(cell);
     if(BO.role) cell.appendChild(heartBtn(p.id));
-    if(BO.role === "admin" && (s.guest || s.ecran || s.cube) && s.ecr !== false && !apresEvt()) cell.appendChild(ecrBtn(CUBJ.get(p.id) || p.id, s.defis));
+    if(BO.role === "admin" && (CUBM.has(p.id) ? pbEcr : (s.guest || s.ecran || s.cube) && s.ecr) !== false && (CUBM.has(p.id) || s.guest || s.ecran || s.cube) && !apresEvt()) cell.appendChild(ecrBtn(CUBJ.get(p.id) || p.id, s.defis));
     if(!s.raw) cell.appendChild(likeBtn(p.id));
     if(window.TIR && !SEL){ const t = TIR.bouton(p, s.best && BO.bw.has(p.id) && !CP.has(p.id)); if(t) cell.appendChild(t); }
     if(s.gedit){ const d = gedInfo(p), o = d.copieDe && PH.get(d.copieDe); b.style.position = "relative";
@@ -1317,9 +1317,18 @@ const PBO_RX = /^photobooth\s*\(originaux\)$/i, PBI_RX = /^photobooth\s+ia$/i;  
    Sans copie reconnue (ancienne prise, cadre remis, copie supprimée) : nom « cube-booth-… », ou numéro noté dans le dossier caché « _cubes » (CUBN) par l'écran « Cubes photos ».
    CUBX : prises notées « pas un cube » (cube-n-…) : elles restent dans « Photobooth (originaux) », et leur version avec cadre dans « Photobooth ».
    CUBJ : prise d'origine montrée → sa copie (celle de l'écran en direct). */
+/* 📦 montages de cubes faits au photobooth, sur un téléphone ou sur la télécommande (orig « cm-… » : ils connaissent leurs prises) : montrés dans « Cubes photos », pour tout le monde, et plus dans « Photobooth ».
+   Là aussi les fichiers ne bougent pas : l'écran en direct, l'impression et « Mes cubes » les retrouvent. CUBM : montage → son vrai dossier ; PBVIDE : « Photobooth » quand il ne lui reste rien (ses options restent réglables). */
+const CUBM = new Map(), estMont = p => { try{ const d = JSON.parse(p.description || "{}") || {}; return /^cm-[0-9a-z]/.test(d.orig || "") || / cm-[0-9a-z]/.test(d.ops || ""); }catch(e){ return false; } }; let PBVIDE = null, pbEcr = true;
+function montRange(){
+  const pb = sets.find(x => !x.mont && /^photobooth$/i.test(x.dir || "")); if(!pb) return; const L = pb.photos.filter(estMont); if(!L.length) return; pbEcr = pb.ecr;
+  L.forEach(p => CUBM.set(p.id, pb.id)); pb.photos = pb.photos.filter(p => !CUBM.has(p.id)); pb.sansMont = true;
+  let c = sets.find(x => x.mont || /^cubes photos$/i.test(x.dir || "")); if(!c){ c = { id: pb.id, name: "Cubes photos", dir: pb.dir, desc: pb.desc, photos: [], vis: pb.vis, ecr: pb.ecr }; sets.push(c); } c.mont = true; c.photos = c.photos.concat(L.filter(p => !c.photos.includes(p)));
+  if(!pb.photos.length){ PBVIDE = pb; sets = sets.filter(x => x !== pb); }
+}
 const CUBJ = new Map(), CUBO = new Set(), CUBN = new Set(), CUBX = new Set(), cubNon = id => BO.role !== "admin" && CUBO.has(id);
 function cubRange(){
-  const pb = sets.find(x => /^photobooth$/i.test(x.dir || "")), po = sets.find(x => x.pbo);
+  montRange(); const pb = sets.find(x => !x.mont && /^photobooth$/i.test(x.dir || "")), po = sets.find(x => x.pbo);
   const h = (p, rx) => { const m = rx.exec(p.name || ""); return m ? +m[1] : 0; }, t = p => { const m = p.imageMediaMetadata || {}; return [m.width || 0, m.height || 0]; };
   const brut = new Map(po ? po.photos.map(p => [h(p, /(?:^|[^o])booth-(\d{10,})\.jpe?g$/i), p]) : []); brut.delete(0);
   const L = [], pris = new Set();
@@ -1708,7 +1717,7 @@ window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, 
   /* 🎨 éditeur : photos de l'album qui peuvent servir de référence de style (images seulement), onglet affiché */
   styleSets: () => sets.filter(x => !x.video && !x.raw && !x.audio && !x.chat).map(x => ({ name: x.name, photos: x.photos.filter(p => p && /^image\//.test(p.mimeType || "") && !isRawName(p.name)) })).filter(x => x.photos.length),
   /* 🛒 panier.js : N&B fabriquée au moment d'imprimer, dossier d'une photo, Best of affiché, notifications d'Alexis */
-  toBW: buf => toBW(buf), dossier: id => { const s = sets.concat(HIDDEN_SETS).find(x => !x.best && !x.chat && (x.photos || []).some(p => p.id === id)); return s ? s.id : ""; },
+  toBW: buf => toBW(buf), dossier: id => { if(CUBM.has(id)) return CUBM.get(id); const s = sets.concat(HIDDEN_SETS).find(x => !x.best && !x.chat && (x.photos || []).some(p => p.id === id)); return s ? s.id : ""; },
   bestSet: () => sets.find(x => x.best), voirDansGrille: () => rerenderKeep(), escD: t => escD(t), osTir: async k => { const O = await osCharger();
     if(!O.Notifications.isPushSupported()) throw new Error("ce navigateur ne gère pas les notifications"); await O.Notifications.requestPermission(); if(!O.Notifications.permission) throw new Error("notifications refusées dans les réglages du téléphone");
     await O.User.PushSubscription.optIn(); await O.User.addTags({ tir: k }); },
@@ -2057,6 +2066,7 @@ function showOn(id, url, w, h){
     if(k >= 0){ Object.assign(ds[k], { src: url, msrc: url }, w && h ? (() => { const sc = Math.min(1, 2560 / Math.max(w, h)); return { width: Math.round(w*sc), height: Math.round(h*sc) }; })() : {}); try{ LBX.refreshSlideContent(k); }catch(e){} } }
 }
 function renameId(from, to, name){
+  if(CUBM.has(from)) CUBM.set(to, CUBM.get(from));
   sets.forEach(x => x.photos.forEach(p => { if(p.id === from){ p.id = to; if(name) p.name = name; } }));
   document.querySelectorAll('img[data-pid="' + from + '"]').forEach(im => im.dataset.pid = to);
   if(OVR.has(from)){ OVR.set(to, OVR.get(from)); OVR.delete(from); } if(OVRB.has(from)){ OVRB.set(to, OVRB.get(from)); OVRB.delete(from); }
@@ -2415,7 +2425,7 @@ async function dejaFait(p, orig, mode, depuis, par, ops){
       const f = (await list(g.id)).find(f => { const d = gedInfo(f); return d.copieDe === src && d.par === par && String(d.ops || "") === String(ops || "").slice(0, 500) && !vues.has(f.id) && Date.parse(f.createdTime || 0) > (depuis || Date.now()) - 12e4; }), d = f && gedInfo(f);
       return f ? { ok: true, files: [{ from: id, id: f.id, name: f.name, folder: g.id, folderName: GED_NAME, copieDe: d.copieDe, nom: d.nom, le: d.le }] } : null; }catch(e){ return null; } }
   if(mode !== "replace" && mode !== "copy") return null; const s = setOfPhoto(orig); if(!s) return null;
-  try{ const id = rid(orig), f = (await list(s.id)).find(f => { const d = gedInfo(f); return mode === "replace" ? d.precedent === id : d.copieDe === id && !PH.has(f.id) && Date.parse(f.createdTime || 0) > (depuis || Date.now()) - 12e4; });
+  try{ const id = rid(orig), f = (await list(CUBM.get(id) || s.id)).find(f => { const d = gedInfo(f); return mode === "replace" ? d.precedent === id : d.copieDe === id && !PH.has(f.id) && Date.parse(f.createdTime || 0) > (depuis || Date.now()) - 12e4; });
     return f ? { ok: true, files: [{ from: id, id: f.id, name: f.name }] } : null; }catch(e){ return null; }
 }
 /* gros lots : l'aperçu local n'est gardé que pour les 60 dernières photos (mémoire du téléphone) ; les autres sont relues en ligne */
@@ -2697,14 +2707,14 @@ function boInit(){
   $("boVisB").addEventListener("click", () => visPanel());
   /* 🗂 Onglets : options écran / visages de chaque onglet, et rangement des anciennes prises brutes du photobooth */
   const ongShow = () => { const L = $("boOngL"), vu = new Set(), st = t => $("boOngSt").textContent = t; L.innerHTML = "";
-    sets.filter(x => x.dir && !x.best && !x.audio && !x.chat && !x.mine && !x.moi).forEach(x => { if(vu.has(x.id)) return; vu.add(x.id);
+    (PBVIDE ? [PBVIDE, ...sets] : sets).filter(x => x.dir && !x.best && !x.audio && !x.chat && !x.mine && !x.moi).forEach(x => { if(vu.has(x.id)) return; vu.add(x.id);
       const r = document.createElement("div"); r.style.cssText = "display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line,#ddd);font-size:14px";
-      const nom = document.createElement("span"); nom.style.flex = "1 1 160px"; nom.textContent = x.name + " (" + sets.filter(q => q.id === x.id).reduce((n, q) => n + q.photos.length, 0) + ")"; r.appendChild(nom);
+      const nom = document.createElement("span"); nom.style.flex = "1 1 160px"; nom.textContent = (x === PBVIDE ? "Photobooth, montages de cube compris" : x.name) + " (" + (x === PBVIDE ? CUBM.size : sets.filter(q => q.id === x.id).reduce((n, q) => n + q.photos.length, 0)) + ")"; r.appendChild(nom);
       [["ecr", "ecran", "📺 Écran"], ["vis", "visages", "🙂 Visages"]].forEach(([k, a, t]) => { const l = document.createElement("label"); l.style.cssText = "display:flex;gap:6px;align-items:center";
         const c = document.createElement("input"); c.type = "checkbox"; c.checked = x[k] !== false; l.append(c, t); r.appendChild(l);
         c.onchange = async () => { const v = c.checked; c.disabled = true; st("Enregistrement…");
           try{ const j = await boCall({ action: "tabopt", pw: BO.pw, folderId: x.id, [a]: v }); if(!j.ok) throw new Error(j.error);
-            sets.filter(q => q.id === x.id).forEach(q => { q.vis = j.visages; q.ecr = j.ecran; });
+            sets.concat(PBVIDE || []).filter(q => q.id === x.id).forEach(q => { q.vis = j.visages; q.ecr = j.ecran; }); if([...CUBM.values()].includes(x.id)) pbEcr = j.ecran;
             if(a === "visages" && !v){ const ids = sets.filter(q => q.id === x.id).flatMap(q => q.photos.map(p => p.id)).filter(id => !String(id).startsWith("tmp"));   // empreintes retirées : plus proposées aux invités
               for(let i = 0; i < ids.length; i += 400) await boCall({ action: "faceput", pw: BO.pw, items: {}, drop: ids.slice(i, i + 400) }); }
             st(v ? "Enregistré ✓" + (a === "visages" ? " Les photos seront analysées à la prochaine ouverture de l'album sur l'ordinateur (ou « Analyser les photos »)." : "") : "Enregistré ✓"); render(); }
