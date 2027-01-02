@@ -125,7 +125,7 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <script src="musique.js?v=48"></script>
 <script src="disco.js?v=10"></script>
 <script src="generer.js?v=9"></script>
-<script src="reprise.js?v=7"></script>
+<script src="reprise.js?v=8"></script>
 <script src="/album/nuit-noel.js?v=2"></script>
 <script src="cube-motifs.js?v=3"></script>
 <script src="cube.js?v=13"></script>
@@ -134,7 +134,8 @@ input.dtg{width:auto;min-width:190px;padding:4px 8px;font-size:14px;display:inli
 <script src="/ia/vignettes.js?v=2"></script><script src="ia-moteur.js?v=1"></script>
 <script src="ia.js?v=3"></script>
 <script src="pb-plus.js?v=3"></script>
-<script src="options.js?v=29"></script>
+<script src="/tiroirs.js?v=1"></script>
+<script src="options.js?v=30"></script>
 <script src="urgences.js?v=29"></script>
 <script>
 {
@@ -276,7 +277,10 @@ async function espace(){
   if(!j) return loginForm("Votre espace", "Entrez le code reçu d'Alexis.", async p => { const r = await open(p); if(!r) return false; store.set(r.role === "admin" ? "bo_admin" : key, p); if(r.role === "admin") ADMIN = p; showEspace(r, p); return true; }, "client");
   showEspace(j, pw);
 }
+/* 🗂 les blocs à titre se replient, pour Alexis seulement ; l'espace du client reste tel quel */
+let TIR = null;
 function showEspace(j, pw){
+  const deb = !TIR; TIR = j; if(deb) TIROIRS.suit(app, { cle: "espace", bloc: ".card", titre: "h2", tout: 1, actif: () => TIR.role === "admin" && !TIR._vueClient });
   const admin = j.role === "admin", f = j.fiche || {}; let statut = j.statut || "";
   (j.hist || []).forEach(h => { if(h.par === "Photographe") h.par = "Alexis"; });   // anciennes entrées
   const TK = QTYPE(f.type), qtot = secsVue(j, TK).reduce((t, sc) => { const p = prog(sc, j.rep || {}, TK); return [t[0] + p[0], t[1] + p[1]]; }, [0, 0]);

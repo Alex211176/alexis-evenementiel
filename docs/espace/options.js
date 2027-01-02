@@ -18,7 +18,7 @@ window.OPTIONS = (() => {
       const ici = v([...document.scripts].map(x => x.src).filter(x => /generer\.js/.test(x)).pop() || ""); if(!neuf || neuf === ici) return;
       await new Promise(ok => { const x = document.createElement("script"); x.src = "/espace/generer.js?v=" + neuf; x.onload = x.onerror = ok; document.head.appendChild(x); setTimeout(ok, 4000); }); }catch(e){} }
   /* 🎨 nos propres thèmes de cadres, réglables : chargés seulement quand Alexis ouvre l'écran */
-  let THM = null; const themes = () => THM || (THM = new Promise((ok, non) => { const x = document.createElement("script"); x.src = "/espace/themes.js?v=2"; x.onload = ok; x.onerror = () => { THM = null; x.remove(); non(new Error("pas de réseau")); }; document.head.appendChild(x); }));
+  let THM = null; const themes = () => THM || (THM = new Promise((ok, non) => { const x = document.createElement("script"); x.src = "/espace/themes.js?v=3"; x.onload = ok; x.onerror = () => { THM = null; x.remove(); non(new Error("pas de réseau")); }; document.head.appendChild(x); }));
   const IMPR = ["Illimitée", "Sans impression (galerie en ligne)", "À définir"];
 
   /* Onglets de l'espace : ceux des prestations cochées au premier contact (fiche). Fiche sans prestations (anciens
