@@ -6,7 +6,7 @@ const QR = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js";
 const PAGE = "diapo-page-v2", IMG = "diapo-img-v1", MAX_IMG = 2000;   // ~2000 photos gardées, les plus anciennes sont oubliées
 
 self.addEventListener("install", e => { self.skipWaiting();
-  e.waitUntil(caches.open(PAGE).then(c => Promise.all(["./diaporama.html", "/court.js?v=1", "/album/carte-qr.js?v=2", "/album/cubes-ecran.js?v=37", "/album/cubes-devant.js?v=1", "/album/cubes-moteur.js?v=17", "/album/cubes-equerres.js?v=6", "/album/cubes-reglage.js?v=10", "/album/mes-fonds.js?v=1", "/album/cube-menu.js?v=18", "/album/cube-virtuel.js?v=9", "/espace/generer.js?v=8", "/album/nuit-noel.js?v=2", "/album/fond.js?v=7", "/espace/cube-motifs.js?v=3", "/espace/cube.js?v=13", "/album/polices/carte-titre.woff2", "/album/polices/carte-texte.woff2", QR].map(u => c.add(u).catch(() => {}))))); });
+  e.waitUntil(caches.open(PAGE).then(c => Promise.all(["./diaporama.html", "/court.js?v=1", "/album/carte-qr.js?v=2", "/album/cubes-ecran.js?v=38", "/album/cubes-devant.js?v=2", "/album/cubes-moteur.js?v=18", "/album/cubes-equerres.js?v=6", "/album/cubes-reglage.js?v=10", "/album/mes-fonds.js?v=1", "/album/cube-menu.js?v=19", "/album/cube-virtuel.js?v=9", "/espace/generer.js?v=8", "/album/nuit-noel.js?v=2", "/album/fond.js?v=7", "/espace/cube-motifs.js?v=3", "/espace/cube.js?v=14", "/album/polices/carte-titre.woff2", "/album/polices/carte-texte.woff2", QR].map(u => c.add(u).catch(() => {}))))); });
 self.addEventListener("activate", e => e.waitUntil((async () => {
   const garder = [PAGE, IMG]; for(const n of await caches.keys()) if(n.startsWith("diapo-") && !garder.includes(n)) await caches.delete(n);
   await self.clients.claim(); })()));

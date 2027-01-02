@@ -1658,7 +1658,7 @@ async function boLogin(pw, quiet){
   store.set(boKey(), pw); if(j.role === "admin") store.set("bo_admin", pw);
   privApply(); rebuildBest(); boLabel(); vueBar(); render();
   if(j.role === "admin" && BO.fcAuto) BO.fcAuto();
-  if(j.role === "admin" && !BO.cubS){ BO.cubS = true; import("/album/cubes-seuls.js?v=12").then(m => m.lance({ album: rootId, pw, appel: boCall, attente: 15000, pause: 1500, relit: 300000 })).catch(e => console.warn("cubes seuls", e)); }   /* 📦 une image par cube, en arrière-plan */
+  if(j.role === "admin" && !BO.cubS){ BO.cubS = true; import("/album/cubes-seuls.js?v=13").then(m => m.lance({ album: rootId, pw, appel: boCall, attente: 15000, pause: 1500, relit: 300000 })).catch(e => console.warn("cubes seuls", e)); }   /* 📦 une image par cube, en arrière-plan */
   /* code événement + lien invités créés tout seuls (créneau par défaut : jour J 12 h → lendemain 8 h) pour un album pas encore passé */
   if(j.role === "admin" && window.__iso && Date.parse(window.__iso) > Date.now() - 864e5) boCall({ action: "evtget", pw: BO.pw }).then(r => {
     if(r.ok && !r.evt){ const t = new Date(window.__iso + "T08:00"); t.setDate(t.getDate() + 1);
@@ -1705,7 +1705,7 @@ function boOpen(){
   $("bom").hidden = false; if(!logged) setTimeout(() => $("boPw").focus(), 50);
 }
 /* ---- Retouches : passerelle vers editeur.js ---- */
-const EDV = "58";
+const EDV = "60";
 /* invités : retouche ouverte (sauf si Alexis la ferme), toujours enregistrée en copie dans « Retouches des invités » ; ni négatifs ni vidéos */
 const canEdit = p => BO.role === "admin" || (BO.role === "couple" && BO.coupleEdit) || (!BO.role && !!BO.ged && !!p && !isRawName(p.name) && /^image\/(jpeg|png|webp|heic|heif)/.test(p.mimeType || "") && !isPriv(p));
 window.ALB = { askDelete: id => askDelete(id), setPriv: (id, on) => setPriv(id, on), isPriv: p => isPriv(p), media, thumb, PH, CP, KIND, BO, OVRB, rid, boSend, boCall: b => boCall(b), boErr, oriTo1,
@@ -2299,7 +2299,7 @@ function lotBar(s){
     act("🖨", "Imprimer", X => lotImprime(X, s)); act("⤓", "Télécharger", X => lotZip(X)); }
   if(BO.role && !s.raw){ const pub = n && L.every(isPriv); act(pub ? "🔓" : "🔒", pub ? "Rendre public" : "Masquer au public", X => lotPriv(X, !pub)); }
   if(adm && (s.mont ? pbEcr !== false && VUL.some(p => CUBM.has(p.id)) && L.every(p => CUBM.has(p.id)) : (s.guest || s.ecran || s.cube) && s.ecr !== false) && !apresEvt()){ const rem = n && ECRKO && L.every(p => ECRKO.has(lotEcr(p))); act(rem ? "📺" : "🙈", rem ? "Remettre à l'écran" : "Masquer de l'écran", X => lotEcran(X, !rem)); }
-  if(adm && !s.video && !s.raw && VUL.some(lotCube)) act("🏞", "Fond du cube", async X => { const C = X.filter(lotCube); if(!C.length) return alert("Choisissez des photos prises dans le cube, ou des montages du photobooth."); selFerme(); try{ await (await import("./cubes-fond.js?v=13")).ouvrir(C); }catch(e){ console.error(e); alert("L'écran n'a pas pu s'ouvrir. Vérifiez la connexion, puis réessayez."); } });
+  if(adm && !s.video && !s.raw && VUL.some(lotCube)) act("🏞", "Fond du cube", async X => { const C = X.filter(lotCube); if(!C.length) return alert("Choisissez des photos prises dans le cube, ou des montages du photobooth."); selFerme(); try{ await (await import("./cubes-fond.js?v=14")).ouvrir(C); }catch(e){ console.error(e); alert("L'écran n'a pas pu s'ouvrir. Vérifiez la connexion, puis réessayez."); } });
   if(adm && s.defis && !s.video) act("↩︎", "Retirer du défi", X => lotHorsDefi(X, s));
   if(clipGet() && pasteSet(s)) act("📋", "Coller réglages", async X => { const P = X.filter(pastable); if(!P.length) return alert("Ces photos ne peuvent pas être retouchées."); selFerme();
     try{ const m = await import("./editeur.js?v=" + EDV); await m.pasteDialog(P); }catch(e){ console.error(e); alert("Le collage des réglages n'a pas pu démarrer."); } clipBar(); });
@@ -2743,7 +2743,7 @@ function boInit(){
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
     catch(e){ i.checked = !v; BO.settings[k] = !v; $("boCfgSt").textContent = "Enregistrement impossible (" + boErr(e) + ")."; } }));
   $("boCou").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./courrier.js?v=1"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Le courrier n'a pas pu s'ouvrir."); } });
-  $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=38"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
+  $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=39"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
     if(np.length < 4){ $("boE").textContent = "4 caractères minimum."; return; }
     try{ const j = await boCall({ action: "setpw", pw: BO.pw, newPw: np }); if(!j.ok) throw new Error(j.error); BO.hasCouplePw = true; $("boSt").textContent = "Mot de passe client enregistré : " + np; $("boNew").value = ""; }

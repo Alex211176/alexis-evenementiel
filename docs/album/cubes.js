@@ -1,9 +1,9 @@
 /* 📦 Cubes photos (Alexis seul) : retrouve dans l'album les photos prises dans le cube, les découpe et compose le mur.
    Chargé à la demande depuis « Gérer l'album » ; parle à la galerie par window.ALB. Tout se calcule sur l'appareil ; rien n'est ajouté à l'album sans le bouton. */
-import * as M from "./cubes-moteur.js?v=17";
+import * as M from "./cubes-moteur.js?v=18";
 import { efface } from "./cubes-equerres.js?v=6";
 import * as P0 from "./cubes-reglage.js?v=10";
-import * as CM from "./cube-menu.js?v=18";
+import * as CM from "./cube-menu.js?v=19";
 const A = window.ALB, esc = A.escD, s_ = n => n > 1 ? "s" : "", DOSSIER = "Cubes photos", SEULS = "Cubes individuels" /* rempli tout seul par cubes-seuls.js */, APERCU = 240, MAXPX = 16e6;   // 16 millions de pixels : la limite d'une image sur iPhone
 const pause = () => new Promise(r => setTimeout(r));
 async function lit(id, w){   // pixels d'une photo de l'album, à la largeur demandée

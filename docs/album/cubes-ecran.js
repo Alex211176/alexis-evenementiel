@@ -5,10 +5,10 @@
    🎨 Thème unique du mur, choisi dans la fiche : chaque personne est détourée et installée dans la même boîte dessinée, quel que soit l'habillage du montage de son groupe.
    Les prises faites sur une planche, sans vrai cube (« planche-booth »), entrent alors aussi. Sans thème : le vrai cube, comme avant.
    Exception : une prise rangée dans « Cube originaux » dont le montage a été supprimé reste sur le mur, sauf si elle est masquée (📺). */
-import * as M from "./cubes-moteur.js?v=17";
+import * as M from "./cubes-moteur.js?v=18";
 import { efface } from "./cubes-equerres.js?v=6";
 import * as P0 from "./cubes-reglage.js?v=10";
-import * as CM from "./cube-menu.js?v=18";
+import * as CM from "./cube-menu.js?v=19";
 const S = 420, SV = 480;
 /* 📐 colonnes, rangées et titre pour n photos dans un espace W × H (q : une case pour le QR) : les cubes les plus grands possibles, un mur qui remplit l'espace,
    un titre au milieu et lisible. Jamais plus haut que la moitié de l'écran (la découpe serait floue), jamais plus petit qu'un neuvième (au-delà : les photos les plus récentes). */
@@ -24,7 +24,7 @@ export function creer(box, o){   // o : { album, cle, liste(), qr(), titre(), vi
   const retient = (id, v) => { memo[id] = v; const k = Object.keys(memo); if(k.length > 1500) k.slice(0, 500).forEach(x => delete memo[x]); try{ localStorage.setItem(LS + cle, JSON.stringify(memo)); }catch(e){} };
   const st = document.createElement("style"); st.textContent = `#cub{position:fixed;inset:2.5vh 2.5vw;z-index:1}#cub[hidden]{display:none}body.bandeau #cub{bottom:7vh}#cub>div{position:absolute;transition:left 1.3s cubic-bezier(.3,.8,.3,1),top 1.3s cubic-bezier(.3,.8,.3,1),width 1.3s cubic-bezier(.3,.8,.3,1),height 1.3s cubic-bezier(.3,.8,.3,1);overflow:hidden}#cub canvas{width:100%;height:100%;display:block}#cub>div[data-dv]{overflow:visible}#cub canvas.dv{position:absolute;z-index:3;pointer-events:none}
     #cub .neuf{z-index:4;box-shadow:0 0 0 .5vh #f2dfc0,0 2vh 9vh #000;animation:cubin .7s ease}@keyframes cubin{from{transform:scale(.3);opacity:0}}#cub .brut{background:#0a0908;border:solid #b98452;border-width:min(1.6vw,2.4vh);box-sizing:border-box;box-shadow:inset 0 0 3vh #000}
-    #cub .txt{position:absolute;inset:14%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f2dfc0;font:600 1em/1.08 "Carte titre",Georgia,serif}#cub .txt small{font:400 .42em/1.25 "Carte texte",system-ui,sans-serif;margin-top:.6em;opacity:.85}#cub .q{background:#fff;border-radius:1vh;display:flex;align-items:center;justify-content:center;container-type:size}#cub .q>.cqr{width:min(100cqw,85cqh)}`;
+    #cub .txt{position:absolute;inset:14%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#f2dfc0;font:600 1em/1.08 "Carte titre",Georgia,serif;text-shadow:0 0 .12em #000b,0 0 .4em #000a}#cub .txt small{font:400 .42em/1.25 "Carte texte",system-ui,sans-serif;margin-top:.6em;opacity:.95}#cub .q{background:#fff;border-radius:1vh;display:flex;align-items:center;justify-content:center;container-type:size}#cub .q>.cqr{width:min(100cqw,85cqh)}`;
   document.head.appendChild(st);
   async function lit(id){ const r = await fetch(o.vignette(id, 1600)); if(!r.ok) throw new Error("photo"); const bm = await createImageBitmap(await r.blob()), px = w => { const z = Math.min(1, w / Math.max(bm.width, bm.height)), c = document.createElement("canvas"); c.width = Math.round(bm.width * z); c.height = Math.round(bm.height * z); const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(bm, 0, 0, c.width, c.height); px.c = c; return g.getImageData(0, 0, c.width, c.height); }; return px; }
   const PL = M.places(o.album), FAITS = new Set();
