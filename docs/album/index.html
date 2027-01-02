@@ -305,6 +305,7 @@ footer{text-align:center;color:var(--soft);font-size:13px;padding:30px 16px 46px
       <p style="font-size:13px;margin:0 0 8px;opacity:.8">Clé API REST OneSignal (valable pour tous les albums). Collée ici une seule fois : elle est gardée par le script, jamais réaffichée.</p>
       <div class="row" style="justify-content:stretch"><input id="boOsK" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Coller la clé" style="flex:1" aria-label="Clé API REST OneSignal"><button type="button" class="btn" id="boOsB">Enregistrer</button></div>
       <p id="boOsSt" style="font-size:12px;margin:6px 0 0;opacity:.75"></p></div></details>
+    <details class="sec" id="boRei"><summary>🔄 Réinitialiser l'événement <small style="opacity:.6">🔒 visible par toi seul</small></summary></details>
     <div id="boProp" hidden style="margin:12px 0 0"><button type="button" class="btn" id="boPropB">★ Ajouter la proposition au Best of</button><p id="boPropSt" role="status" style="font-size:13px;margin:6px 0 0"></p></div>
     <p id="boNbSt" style="font-size:13px;margin:6px 0 0"></p>
   </div>
@@ -2742,6 +2743,7 @@ function boInit(){
   $("boCfg").querySelectorAll("[data-set]").forEach(i => i.addEventListener("change", async () => { const k = i.dataset.set, v = i.checked; BO.settings = Object.assign({ autoOpen: true }, BO.settings, { [k]: v });
     try{ const j = await boCall({ action: "settings", pw: BO.pw, settings: { [k]: v } }); if(!j.ok) throw new Error(j.error); BO.settings = Object.assign({ autoOpen: true }, j.settings); $("boCfgSt").textContent = "Enregistré ✓"; }
     catch(e){ i.checked = !v; BO.settings[k] = !v; $("boCfgSt").textContent = "Enregistrement impossible (" + boErr(e) + ")."; } }));
+  $("boRei").firstChild.addEventListener("click", e => { e.preventDefault(); location.href = "/espace/?g=" + encodeURIComponent(rootId) + "#reinitialiser"; });   /* le compte et la confirmation sont dans l'espace */
   $("boCou").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./courrier.js?v=1"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Le courrier n'a pas pu s'ouvrir."); } });
   $("boCub").firstChild.addEventListener("click", async e => { e.preventDefault(); try{ const m = await import("./cubes.js?v=38"); $("bom").hidden = true; m.ouvrir(); }catch(err){ console.error(err); alert("Les cubes photos n'ont pas pu s'ouvrir."); } });
   $("boSet").addEventListener("click", async () => { const np = $("boNew").value.trim(); $("boE").textContent = "";
