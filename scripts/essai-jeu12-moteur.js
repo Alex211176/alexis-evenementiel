@@ -28,4 +28,6 @@ A(J.jeuDepuis({ jeux: {} }, null).bloque.length === 1);
 { const E = new J.Partie(jeu), OE = new J.Orchestre(jeu); E.suivant(0); E.suivant(0); E.suivant(0); A.strictEqual(E.phase, "COURSE"); const av = OE.tirer(OE.contexte(E), 0), obj = E.m.objet; A(E.modifier(0, "o", "Un clou", "", 50)); A.strictEqual(E.temps(53), 3); A.strictEqual(E.m.objet, "Un clou"); A.notStrictEqual(OE.contexte(E).k, "0:course");
   E.retour(60); A.strictEqual(E.m.objet, obj); A.strictEqual(OE.contexte(E).k, "0:course"); A.strictEqual(OE.tirer(OE.contexte(E), 0).p, av.p); A(E.modifier(5, "g2", "Danser", "", 60)); A.strictEqual(E.manches[5].g[1], "Danser"); A.strictEqual(OE.ctxGage(E, 2, 5).k, "5:g2:danser"); A(!E.modifier(5, "g2", "Danser", "", 60)); A(!E.modifier(5, "o", " ", "", 60));
   E.manches[0].jouee = true; A(!E.modifier(0, "o", "Autre", "", 60)); }
+{ const Q = new J.Partie(P.jeu); Q.attente = false; let t = 0; while(Q.phase !== "GAGE") Q.suivant(++t); while(Q.phase !== "COURSE") Q.suivant(++t); const v = Q.ver;   // photo de janvier arrivée pendant la course de février
+  A.ok(Q.photoDe("tard", 0, t)); A.strictEqual(Q.manches[0].photo, "tard"); A.strictEqual(Q.manches[1].photo, ""); A.strictEqual(Q.phase, "COURSE"); A.strictEqual(Q.ver, v); Q.retour(t); Q.retour(t); A.strictEqual(Q.manches[0].photo, "tard"); }
 console.log("✅ Déroulé du jeu : tout est bon");

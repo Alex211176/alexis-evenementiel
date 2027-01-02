@@ -12,7 +12,7 @@ function eveil(){ let v = null; const f = async () => { if(v || !navigator.wakeL
 
 class Pilote {
   /* envoyer(c, a) -> promesse de réponse ; envoyerPhoto(blob, but) ; miniature(id) -> adresse ou "" */
-  constructor(zone, o){ this.o = o; this.V = null; this.el = zone; this.glisse = 0;
+  constructor(zone, o){ this.o = o; this.V = null; this.el = zone; this.glisse = 0; this.route = new Map();
     zone.innerHTML = `<div class="pilote">
       <button class="bandeau" data-c="couper" data-a="0" hidden>🔇 Son coupé : toucher pour le remettre</button>
       <button class="bandeau or" data-c="projeter" data-a="" hidden>📺 Photo à l'écran : toucher pour la retirer</button>
@@ -21,7 +21,7 @@ class Pilote {
       <button class="p-suiv"><span></span><small></small></button>
       <div class="p-gs" hidden></div>
       <div class="p-r r-rep" hidden><button class="ok" data-c="rep" data-a="1">✅ Bonne</button><button class="ko" data-c="rep" data-a="">❌ Mauvaise</button></div>
-      <div class="p-r r-nom" hidden><button data-f="nom"></button></div>
+      <div class="p-r r-nom" hidden><button data-f="phot"></button><button data-f="nom"></button></div>
       <div class="p-r"><button data-c="retour">↩︎ Retour</button><button data-c="pause"></button><button data-c="plus">+30 s</button><button data-f="photo">📷 Photo</button></div>
       <div class="p-r"><button data-c="parole">🎤 Parole</button><button data-c="couper" data-a="1">🔇 Couper</button><button data-c="rejouer">🔁 Annonce</button><button data-c="diapo" title="Diaporama de l'événement à l'écran">🖼 Diapo</button></div>
       <label class="p-vol"><span aria-hidden="true">🔊</span><input type="range" min="0" max="100" class="v-gen" aria-label="Volume général"><span class="n-gen"></span></label>
@@ -31,13 +31,20 @@ class Pilote {
     const vol = (s, c) => { const i = this.q(s); let t = 0; i.oninput = () => { this.glisse = Date.now(); i.closest("label").lastElementChild.textContent = i.value; clearTimeout(t); t = setTimeout(() => this.env(c, +i.value), 60); }; }; vol(".v-gen", "volume"); vol(".v-pis", "volpiste");
     this.q(".f-ph").onchange = e => this.photos(e, this.but); this.q(".f-lib").onchange = e => this.photos(e, "souvenir"); setInterval(() => this.chrono(), 200); }
   async env(c, a){ try{ return await this.o.envoyer(c, a); }catch(e){ toast(e.message || "Non reçu"); return null; } }
-  async photos(e, but){ const F = [...e.target.files]; e.target.value = ""; for(const f of F) try{ toast("Photo en cours…"); await this.o.envoyerPhoto(await reduire(f), but); toast(but === "souvenir" ? "📺 Photo à l'écran" : "Photo ajoutée"); }catch(err){ toast("Photo non envoyée (" + err.message + ")"); } }
+  /* qui photographier : le perdant du mois en cours ; pendant l'annonce et la course du mois suivant, celui d'avant s'il manque encore */
+  sujet(){ const V = this.V; if(V.attente || V.phase === "ACCUEIL") return null; if(V.phase === "FINALE") return { k: "g", nom: "du gagnant", ph: V.photoG, neuf: true };
+    const neuf = ["ELIMINATION", "GAGE", "TRANSITION"].includes(V.phase), k = neuf ? V.i : V.i - 1, m = V.toutes[k]; if(!m || (!neuf && m.photo)) return null; return { k, nom: neuf ? "du perdant" : "du perdant de " + m.mois.toLowerCase(), ph: m.photo, neuf }; }
+  viser(){ const s = this.sujet(); if(!s) return; this.but = { b: "perdant", k: s.k, part: this.V.part }; this.q(".f-ph").click(); }
+  /* réduite puis envoyée en tâche de fond : rien n'attend la photo */
+  async photoDe(f, but){ const R = this.route, n = d => { R.set(but.k, (R.get(but.k) || 0) + d); this.maj(this.V); }; n(1); try{ await this.o.envoyerPhoto(await reduire(f), but); }catch(err){ toast("Photo non envoyée (" + err.message + ")"); } n(-1); }
+  async photos(e, but){ if(but && but.b){ const f = e.target.files[0]; e.target.value = ""; if(f) this.photoDe(f, but); return; }
+    const F = [...e.target.files]; e.target.value = ""; for(const f of F) try{ toast("Photo en cours…"); await this.o.envoyerPhoto(await reduire(f), but); toast(but === "souvenir" ? "📺 Photo à l'écran" : "Photo ajoutée"); }catch(err){ toast("Photo non envoyée (" + err.message + ")"); } }
   async suivant(){ const b = this.q(".p-suiv"); if(!this.V || b.disabled || Date.now() - (this.dernier || 0) < 350) return; this.dernier = Date.now();   // double appui : un seul pas
     try{ await this.o.envoyer("suivant", this.V.ver); }catch(e){ b.classList.add("non"); b.lastElementChild.textContent = "Non reçu : touchez encore"; setTimeout(() => { b.classList.remove("non"); this.maj(this.V); }, 1800); } }
   clic(e){ const b = e.target.closest("button"); if(!b) return; if(b.classList.contains("p-suiv")) return this.suivant();
     const gm = e.target.closest("[data-gm]"); if(gm) return this.musiques(+gm.dataset.gm);
     if(b.dataset.g) return this.env("gage", +b.dataset.g); if(b.dataset.c) return this.env(b.dataset.c, b.dataset.a);
-    const f = b.dataset.f; if(f === "mus") this.musiques(0); if(f === "nom") this.nom(); if(f === "photo") this.souvenirs(); if(f === "gages") this.gages(); if(f === "cal") this.calendrier(); }
+    const f = b.dataset.f; if(f === "mus") this.musiques(0); if(f === "nom") this.nom(); if(f === "phot") this.viser(); if(f === "photo") this.souvenirs(); if(f === "gages") this.gages(); if(f === "cal") this.calendrier(); }
   chrono(){ const V = this.V; if(!V) return; const c = V.chrono, t = c.t + (c.marche ? (performance.now() - this.recu) / 1000 : 0), e = this.q(".chr"); e.textContent = V.phase !== "COURSE" ? "" : c.minuteur ? duree(Math.ceil(Math.max(0, c.duree - t))) : duree(t); }
   maj(V){ this.V = V; this.recu = performance.now(); const q = this.q, S = V.son || {}, set = (s, t) => { const x = q(s); if(x.textContent !== t) x.textContent = t; }, vis = (s, v) => q(s).hidden = !v, manche = !["ACCUEIL", "FINALE"].includes(V.phase);
     q(".p-haut").style.setProperty("--mois", manche ? V.m.coul : "#d9b45a"); set(".man", V.attente || !manche ? V.titre : V.m.emoji + " " + V.m.mois + " · " + (V.i + 1) + " / " + V.n);
@@ -45,14 +52,14 @@ class Pilote {
     set(".p-mus span", (S.err ? "⚠️ " + S.err : S.titre ? "🎵 " + S.titre : "🎵 Pas de musique")); vis(".p-mus", !V.attente); vis("[data-c=couper][data-a='0']", S.coupe); vis("[data-c=projeter]", !!V.splash);
     const sv = q(".p-suiv"); if(!sv.classList.contains("non")){ sv.disabled = V.termine; sv.firstElementChild.textContent = V.attente ? "▶ Démarrer" : V.termine ? "🏆 Terminé" : "Suivant ▶"; sv.lastElementChild.textContent = V.attente ? "la musique d'accueil part" : V.prochain; }
     const G = q(".p-gs"), gage = V.phase === "GAGE"; G.hidden = !gage; if(gage){ const T = [V.m.g[0], V.m.g[1], V.m.has], h = T.map((t, i) => t ? `<button class="p-g${V.retenu && V.m.choix === i + 1 ? " on" : ""}${i === 2 || !V.m.g[1] && !i ? " trois" : ""}" data-g="${i + 1}"><span class="t"><b>${i === 2 ? "🎲" : i + 1}</b> ${esc(t)}</span><small data-gm="${i + 1}">🎵 ${esc((S.gages || [])[i] || "aucune")} ▾</small></button>` : "").join("") + `<button data-c="hasard">🎲 Autre gage</button><button data-f="gages">▾ Choisir</button>`; if(G.dataset.h !== h){ G.dataset.h = h; G.innerHTML = h; } }
-    vis(".r-rep", gage); const nom = ["ELIMINATION", "GAGE", "TRANSITION", "FINALE"].includes(V.phase) && !V.attente, N = V.phase === "FINALE" ? V.gagnant : V.m.perdant, ph = V.phase === "FINALE" ? V.photoG : V.m.photo; vis(".r-nom", nom);
-    set(".r-nom button", (N ? "✏️ " + N : V.phase === "FINALE" ? "✏️ Prénom et photo du gagnant" : "✏️ Prénom et photo du perdant") + (ph ? " · 📷 ✓" : ""));
+    vis(".r-rep", gage); const nom = ["ELIMINATION", "GAGE", "TRANSITION", "FINALE"].includes(V.phase) && !V.attente, N = V.phase === "FINALE" ? V.gagnant : V.m.perdant, sj = this.sujet(), env = sj && this.route.get(sj.k) > 0; vis(".r-nom", nom || sj); vis("[data-f=nom]", nom);
+    set("[data-f=nom]", "✏️ " + (N || "Prénom")); if(sj) set("[data-f=phot]", env ? "⏳ Photo en route" : sj.ph ? "📷 ✓ Photo " + sj.nom : "📷 Photo " + sj.nom); q("[data-f=phot]").classList.toggle("on2", !!sj && !sj.ph && !env);
     set("[data-c=pause]", V.pause ? "▶ Reprendre" : "⏸ Pause"); q("[data-c=retour]").disabled = !V.retour; vis("[data-c=plus]", V.chrono.minuteur); q("[data-c=plus]").disabled = V.phase !== "COURSE"; q("[data-c=rejouer]").disabled = !["COURSE", "ELIMINATION"].includes(V.phase);
     q("[data-c=parole]").classList.toggle("on2", !!S.parole); q("[data-c=couper][data-a='1']").classList.toggle("coupe", !!S.coupe); q("[data-c=diapo]").classList.toggle("on2", !!V.diapo); vis("[data-c=diapo]", V.diapoOk);
     if(Date.now() - this.glisse > 800){ [[".v-gen", ".n-gen", S.volume], [".v-pis", ".n-pis", S.vol]].forEach(([a, b, v]) => { if(v != null){ q(a).value = v; q(b).textContent = v; } }); } vis(".l-pis", !!S.titre); set(".msg", V.msg || ""); vis(".msg", !!V.msg); this.chrono(); }
   nom(){ const V = this.V, fin = V.phase === "FINALE", v = fenetre(fin ? "Le gagnant" : "Le perdant de " + V.m.mois.toLowerCase(), `<form><input type="text" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Prénom" placeholder="Prénom" value="${esc(fin ? V.gagnant : V.m.perdant)}"></form><button data-p>📷 ${(fin ? V.photoG : V.m.photo) ? "Reprendre la photo" : "Prendre la photo"}</button><small>Facultatif. Prénom et photo donnés : le gage s'affiche tout seul.</small><button class="pri" data-ok>OK</button>`);
     const i = v.querySelector("input"), ok = () => { this.env("prenom", i.value); v.ferme(); }; i.focus(); v.querySelector("form").onsubmit = e => { e.preventDefault(); ok(); }; v.querySelector("[data-ok]").onclick = ok;
-    v.querySelector("[data-p]").onclick = () => { if(i.value.trim()) this.env("prenom", i.value); this.but = fin ? "gagnant" : "perdant"; v.ferme(); this.q(".f-ph").click(); }; }
+    v.querySelector("[data-p]").onclick = () => { if(i.value.trim()) this.env("prenom", i.value); v.ferme(); this.viser(); }; }
   /* ✎ tous les mois pas encore joués : objet, gages et leur musique, pour cette partie seulement */
   calendrier(i){ const V = this.V, T = V.toutes, libre = T.map((m, k) => !m.jouee && k >= V.i), v = fenetre("Modifier un mois", `<div class="p-mo">${T.map((m, k) => `<button data-m="${k}"${libre[k] ? "" : " disabled"} aria-label="${esc(m.mois)}">${m.emoji}<small>${["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"][k]}</small></button>`).join("")}</div><div class="liste"></div><small>Pour cette partie seulement : l'espace ne change pas. « Retour » annule un objet ou un gage changé.</small>`), L = v.querySelector(".liste");
     let n = i != null && libre[i] ? i : libre.indexOf(true); if(n < 0){ L.innerHTML = "<small>Tous les mois sont joués.</small>"; return; }

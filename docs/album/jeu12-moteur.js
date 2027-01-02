@@ -84,8 +84,11 @@ class Partie {
   plus(s, now){ if(this.phase !== "COURSE" || !this.jeu.minuteur) return false; this.geste(now); const reste = this.duree - this.temps(now); this.duree += s + (reste < 0 ? -reste : 0); return this.change(); }
   rejouer(now){ if(!["COURSE", "ELIMINATION"].includes(this.phase)) return false; this.geste(now); this.annonce(this.i); return this.change(); }
   prenom(t, now){ t = propre(t).slice(0, 40); if(this.phase === "FINALE") this.gagnant = t; else if(["ELIMINATION", "GAGE", "TRANSITION"].includes(this.phase)) this.m.perdant = t; else return false; this.complet(now); return this.change(); }
+  /* photo prise pour un mois précis (k = 0 à 11, ou "g" : le gagnant). Elle peut arriver en retard, le jeu a déjà avancé : elle rejoint son mois,
+     ne fait pas perdre un « Suivant » touché au même moment (ver inchangé), et un Retour ne l'efface pas */
+  photoDe(id, k, now){ const g = k === "g"; if(!g && !this.manches[k]) return false; [this, ...this.hist].forEach(x => { if(g) x.photoG = id; else x.manches[k].photo = id; }); if(!g && k === this.i) this.complet(now) && this.change(); return true; }
   photo(id, now){ if(this.phase === "FINALE") this.photoG = id; else if(["ELIMINATION", "GAGE", "TRANSITION"].includes(this.phase)) this.m.photo = id; else return false; this.complet(now); return this.change(); }
-  complet(now){ if(this.phase === "ELIMINATION" && this.m.perdant && this.m.photo){ this.geste(now); this.avance(now); } }   // prénom et photo saisis : on passe au gage tout seul
+  complet(now){ if(this.phase === "ELIMINATION" && this.m.perdant && this.m.photo){ this.geste(now); this.avance(now); return true; } return false; }   // prénom et photo saisis : on passe au gage tout seul
   libelle(){ const m = this.m; return { ACCUEIL: "Accueil et règle du jeu", ANNONCE: "Annonce : " + m.mois, COURSE: "Course : " + m.objet, ELIMINATION: "Qui est le dernier ?",
     GAGE: this.retenu ? "Gage " + (m.choix === 3 ? "🎲" : m.choix) + " en cours" : this.dernierGage ? "Dernier gage : le gagnant choisit" : "Le gage : à choisir", TRANSITION: "Récapitulatif", FINALE: this.termine ? "Fin du jeu" : "Le gagnant, avant le dernier gage" }[this.phase]; }
   prochain(now){ if(this.attente) return "Accueil et règle du jeu"; if(this.termine) return ""; const q = new Partie(this.jeu, Object.assign(this.cliche(), { hist: [] })); q.avance(now); return q.libelle(); }

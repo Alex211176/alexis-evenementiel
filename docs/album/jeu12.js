@@ -63,7 +63,13 @@ function ecran(){
 /* ==================== 📱 la télécommande ==================== */
 function telephone(){ if(!pw) return demanderCode(telephone); document.body.className = "jeu"; document.title = "📱 Jeu des 12 mois";
   app.innerHTML = '<div class="plein"><div class="tabs"><button data-o="d">📺 Diaporama</button><button data-o="j" class="on">📅 12 mois</button></div><div class="entree" id="att"><h1>📱 Télécommande</h1><p id="etat" role="status">Recherche de l\'ordinateur du jeu…</p><p class="sub">Sur l\'ordinateur, la page du jeu doit être ouverte. Il faut Internet sur les deux le temps de se trouver, ensuite la liaison est directe.</p><button id="local">Jouer directement depuis cet appareil</button></div><div id="pil" hidden></div></div>';
-  const $ = s => app.querySelector(s), attente = new Map(); let n = 0, vu = false, ong = "j";
+  const $ = s => app.querySelector(s), attente = new Map(), dort = ms => new Promise(f => setTimeout(f, ms));
+  /* photos à envoyer : une par une, en tâche de fond ; liaison coupée ou page rechargée, elles repartent toutes seules. L'ordinateur confirme chacune */
+  const file = []; let vide = false; const garderFile = () => Reserve.ecrire("jeu", "file:" + album, file.map(({ b, but, n, le }) => ({ b, but, n, le }))).catch(() => {});
+  async function vider(){ if(vide) return; vide = true; while(file.length){ const x = file[0]; if(!tel.ouvert){ await dort(600); continue; } let err = null;
+      try{ await tel.c.photo(x.b, { t: "photo", but: x.but, n: x.n, tard: Date.now() - x.le > 20000 }); const r = await new Promise(f => { attente.set(x.n, f); setTimeout(() => f(null), 20000); }); attente.delete(x.n); if(r) err = r.err ? new Error(r.err) : null; else if(!tel.ouvert || ++x.essais < 4) continue; else err = new Error("pas reçue par l'ordinateur"); }catch(e){ await dort(600); continue; }
+      file.shift(); garderFile(); if(x.fin) x.fin(err); else if(!err) toast("Photo arrivée"); } vide = false; }
+  let n = 0, vu = false, ong = "j";
   /* une seule télécommande, deux onglets : celle du diaporama s'ouvre à côté, la liaison avec l'ordinateur du jeu reste ouverte */
   const place = () => { const f = $("iframe"), j = ong === "j"; if(f) f.hidden = j; $("#att").hidden = !j || vu; $("#pil").hidden = !j || !vu; app.querySelectorAll("[data-o]").forEach(b => b.classList.toggle("on", b.dataset.o === ong)); };
   $(".tabs").onclick = e => { const o = e.target.dataset.o; if(!o) return; ong = o; if(o === "d" && !$("iframe")){ const f = document.createElement("iframe"); f.title = "Télécommande du diaporama"; f.src = "telecommande.html?g=" + encodeURIComponent(album) + "&integre=1"; $(".plein").append(f); } place(); };
@@ -71,7 +77,8 @@ function telephone(){ if(!pw) return demanderCode(telephone); document.body.clas
   const tel = new Tel(appel, x => { if(x.t === "etat"){ if(!vu){ vu = true; place(); } pil.maj(x.v); } if(x.t === "r"){ const f = attente.get(x.n); if(f){ attente.delete(x.n); f(x); } } },
     (e, err) => { if(e === "ok") return; if(vu && e === "perdu") toast("Liaison perdue, reconnexion…"); $("#etat").textContent = err === "reseau" ? "L'ordinateur a répondu, mais ce réseau empêche la liaison directe. Mets les deux appareils sur le même Wi-Fi, ou l'ordinateur sur le partage de connexion de ce téléphone." : err === "ordinateur" ? "L'ordinateur ne répond pas : ouvre la page du jeu dessus." : err ? "Pas encore relié (" + (/inconnue|action/i.test(err) ? "la mise à jour du script de la galerie manque" : /fetch|load/i.test(err) ? "pas d'Internet" : err) + "). Nouvel essai…" : "Recherche de l'ordinateur du jeu…"; });
   const pil = new Pilote($("#pil"), { envoyer: (c, a) => new Promise((ok, ko) => { const k = ++n; if(!tel.c || !tel.c.dire({ t: "q", n: k, c, a })) return ko(new Error("Liaison perdue, reconnexion…")); const t = setTimeout(() => { attente.delete(k); ko(new Error("Non reçu par l'ordinateur")); }, c === "chercher" || c === "liste" ? 8000 : 2500); attente.set(k, x => { clearTimeout(t); x.err ? ko(new Error(x.err)) : ok(x.r); }); }),
-    envoyerPhoto: (b, but) => { if(!tel.ouvert) return Promise.reject(new Error("liaison perdue")); return tel.c.photo(b, { t: "photo", but }); } });
+    envoyerPhoto: (b, but) => new Promise((ok, ko) => { file.push({ b, but, n: "p" + Math.random().toString(36).slice(2), le: Date.now(), essais: 0, fin: e => e ? ko(e) : ok() }); garderFile(); vider(); }) });
+  Reserve.lire("jeu", "file:" + album).then(L => { const T = (L || []).filter(x => Date.now() - x.le < 216e5); if(T.length){ file.unshift(...T.map(x => Object.assign({ essais: 0 }, x))); vider(); } }).catch(() => {});
   eveil(); tel.relier(); }
 
 /* ==================== 💻 l'ordinateur du jeu ==================== */
@@ -90,7 +97,7 @@ async function ordinateur(){
   let rep = lireLS("j12rep:" + album) === "1", S = null; const lirePartie = r => { try{ return JSON.parse(lireLS(cles(r)) || "null"); }catch(e){ return null; } };
   const M = new Morceaux(appel); await M.charger(); const dispo = p => M.la.has(p) || navigator.onLine;
   let msgSon = "", P, O; const vols = JSON.parse(lireLS("j12vol") || "{}"), R = JSON.parse(lireLS("j12son") || '{"volume":80}'), son = new Son(M, t => { msgSon = t; diffuser(); }); son.volume = R.volume;
-  const nouvelle = () => { P = new Partie(jeu); O = new Orchestre(jeu, null, dispo); S = { souvenirs: [], diapo: true, splash: "", envoye: {} }; };
+  const nouvelle = () => { P = new Partie(jeu); O = new Orchestre(jeu, null, dispo); S = { part: Math.random().toString(36).slice(2, 8), souvenirs: [], diapo: true, splash: "", envoye: {} }; };
   const reprendre = () => { const s = lirePartie(rep); if(s && s.p && s.p.manches){ if(s.p.attente) { nouvelle(); S = Object.assign(S, s.s); (S.edits || []).forEach(x => P.modifier(x.i, x.q, x.t, x.o, 0)); P.hist = []; Object.assign(O.choix, S.choisis); }   // changements faits avant de démarrer
        else { P = new Partie(jeu, s.p); O = new Orchestre(jeu, s.o, dispo); S = s.s; } } else nouvelle(); jeu.mus = Object.assign({}, S.mus, jeu.mus); };
   const edits = () => { const L = []; P.manches.forEach((m, i) => { const x = jeu.manches[i]; if(!x) return; if(m.oo !== x.oo) L.push({ i, q: "o", t: m.objet, o: m.oo }); m.go.forEach((g, n) => { if(g !== x.go[n]) L.push({ i, q: "g" + (n + 1), t: m.g[n], o: g }); }); }); return L; };
@@ -98,7 +105,7 @@ async function ordinateur(){
   const fil = new BroadcastChannel(FIL); let nbEcrans = false, base = null;
 
   const nomDe = x => x ? (x.artiste ? x.artiste + " · " : "") + x.titre : "", diapoVoulu = () => !!(S.diapo && D.k && (P.attente || P.termine));
-  function vue(){ const v = P.vue(maintenant()); return Object.assign(v, { rep, splash: S.splash, souvenirs: S.souvenirs, diapoOk: !!D.k && (P.attente || P.termine), diapo: diapoVoulu() ? location.origin + "/album/diaporama.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(D.k) : "",
+  function vue(){ const v = P.vue(maintenant()); return Object.assign(v, { rep, part: S.part, splash: S.splash, souvenirs: S.souvenirs, diapoOk: !!D.k && (P.attente || P.termine), diapo: diapoVoulu() ? location.origin + "/album/diaporama.html?g=" + encodeURIComponent(album) + "&k=" + encodeURIComponent(D.k) : "",
       msg: son.ctx && !son.pret && !P.attente ? "🔈 Touchez l'écran de l'ordinateur pour activer le son" : "", son: { titre: nomDe(son.piste), vol: son.piste ? son.piste.vol : null, err: msgSon, volume: son.volume, parole: son.parole, coupe: son.coupe, gages: P.phase === "GAGE" ? [1, 2, 3].map(n => P.texteGage(n) ? nomDe(O.tirer(O.ctxGage(P, n), P.i)) : "") : [] } }); }
   function diffuser(){ const v = vue(); fil.postMessage({ t: "etat", v }); hote.dire({ t: "etat", v }); pil.maj(v); etatPrep(); }
   /* musique de l'étape ; elle ne change que si l'étape musicale change */
@@ -129,8 +136,9 @@ async function ordinateur(){
       case "chercher": return chercher(String(a || ""));
       case "musique": { const x = ctxDe(a.g); if(!x || !a.x || !a.x.p) return false; O.choix[x.k] = { p: a.x.p, titre: a.x.titre, artiste: a.x.artiste, d: +a.x.d || 0 }; if(P.attente) S.choisis = Object.assign({}, S.choisis, { [x.k]: O.choix[x.k] }); if(x.k === ctxK) musique(true); else M.garder(a.x.p).catch(() => {}); garder(); break; }
       default: return false; } diffuser(); return true; }
-  async function photo(blob, but){ const id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), h = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); await Reserve.ecrire("photo", id, { blob, album, le: Date.now() });
-    if(but === "souvenir"){ S.souvenirs.push({ id, h }); S.splash = id; } else if(!P.photo(id, maintenant())){ S.souvenirs.push({ id, h }); } if(but === "souvenir"){ garder(); diffuser(); } else fait(true); }
+  async function photo(blob, but, tard){ const de = but && but.b ? but : null; if(de && de.part !== S.part) return;   // photo d'une partie effacée depuis
+    const id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), h = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); await Reserve.ecrire("photo", id, { blob, album, le: Date.now() });
+    if(but === "souvenir"){ S.souvenirs.push({ id, h }); if(!tard) S.splash = id; } else if(!(de ? P.photoDe(id, de.k, maintenant()) : P.photo(id, maintenant()))){ S.souvenirs.push({ id, h }); } if(but === "souvenir"){ garder(); diffuser(); } else fait(true); }
   const U = new Map(), miniature = async id => { if(!U.has(id)){ const b = await Reserve.lire("photo", id); U.set(id, b ? URL.createObjectURL(b.blob) : ""); } return U.get(id); };
 
   /* ---------- la page ---------- */
@@ -144,7 +152,8 @@ async function ordinateur(){
       <div class="carte" id="c-gal"></div></div>
     <div class="cote" id="pil"></div><div class="onglets"><button data-v="prep" class="on">⚙️ Préparer</button><button data-v="jeu">🎮 Jouer</button></div></div>`;
   const $ = s => app.querySelector(s);
-  const hote = new Hote(appel, async (x, k) => { if(x.t === "photo") return photo(x.blob, x.but).catch(() => toast("Photo du téléphone non gardée")); if(x.t === "q"){ let r, err; try{ r = await faire(x.c, x.a); }catch(e){ err = e.message; } k.dire({ t: "r", n: x.n, r, err }); } }, k => { if(k) k.dire({ t: "etat", v: vue() }); etatPrep(); });
+  const recues = new Set();
+  const hote = new Hote(appel, async (x, k) => { if(x.t === "photo"){ let err; if(!x.n || !recues.has(x.n)){ recues.add(x.n); try{ await photo(x.blob, x.but, x.tard); }catch(e){ recues.delete(x.n); err = "l'ordinateur n'a pas pu la garder"; toast("Photo du téléphone non gardée"); } } if(x.n) k.dire({ t: "r", n: x.n, err }); return; } if(x.t === "q"){ let r, err; try{ r = await faire(x.c, x.a); }catch(e){ err = e.message; } k.dire({ t: "r", n: x.n, r, err }); } }, k => { if(k) k.dire({ t: "etat", v: vue() }); etatPrep(); });
   const pil = new Pilote($("#pil"), { envoyer: faire, envoyerPhoto: photo, miniature });
   app.addEventListener("pointerdown", () => { const d = son.pret; Promise.resolve(son.reveiller()).then(() => { if(!d && son.pret){ if(!P.attente) musique(true); diffuser(); } }); });
   app.querySelector(".onglets").onclick = e => { const v = e.target.dataset.v; if(!v) return; $(".regie").className = "regie v-" + v; app.querySelectorAll(".onglets button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); scrollTo(0, 0); };

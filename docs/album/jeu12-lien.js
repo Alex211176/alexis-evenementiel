@@ -14,7 +14,7 @@ class Canal {
   get ouvert(){ return this.dc.readyState === "open"; }
   dire(x){ if(!this.ouvert) return false; try{ this.dc.send(JSON.stringify(x)); return true; }catch(e){ return false; } }
   async photo(blob, avec){ const u = new Uint8Array(await blob.arrayBuffer()); let s = ""; for(let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); const b = btoa(s), n = Math.ceil(b.length / BLOC), id = Math.random().toString(36).slice(2);
-    for(let i = 0; i < n; i++){ while(this.ouvert && this.dc.bufferedAmount > 5e5) await dormir(20); if(!this.dire({ bloc: id, i, n, d: b.slice(i * BLOC, (i + 1) * BLOC), avec: i ? undefined : avec })) throw new Error("liaison coupée"); } }
+    for(let i = 0; i < n; i++){ while(this.ouvert && this.dc.bufferedAmount > 6e4) await dormir(20); if(!this.dire({ bloc: id, i, n, d: b.slice(i * BLOC, (i + 1) * BLOC), avec: i ? undefined : avec })) throw new Error("liaison coupée"); } }
 }
 /* ordinateur : guette les téléphones (toutes les 3 s tant qu'aucun n'est relié, puis plus rarement) */
 class Hote {
