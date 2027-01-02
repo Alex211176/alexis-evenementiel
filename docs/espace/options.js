@@ -104,6 +104,7 @@ window.OPTIONS = (() => {
             : (FONDS && FONDS.length ? `<div class="card"><h2>✓ Votre cadre est prêt</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Préparé par Alexis : les photos de vos invités y seront mises en page.</small>${fondsHtml()}</div>` : "")}
           ${admin ? `<div class="card priv"><h2>🔒 Lien photobooth verrouillé</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Pour l'iPad laissé aux convives : ouvre directement le photobooth, sans bouton Quitter.</small><button class="btn" id="opver">Afficher le lien et le QR code</button></div>
           <div class="card priv"><h2>✨ Photobooth IA</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Tes invités transforment leur photo avec les thèmes que tu as choisis.</small><div id="opia0"></div></div>
+          <div class="card priv"><h2>🏞 Fond imposé</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Posé tout seul derrière les personnes, sur chaque photo du photobooth de cet événement. L'original est toujours gardé. Chaque appareil télécharge 16 Mo la première fois. Le cube a son propre décor.</small><div id="opfdi"></div></div>
           <div class="card priv"><h2>🎉 Animations du photobooth</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">À activer pour cet événement. Tes clients peuvent aussi régler les filtres et les fonds, pas le reste.</small><div id="opplus"></div></div>` : `<div class="card"><h2>Filtres et fonds</h2><small style="display:block;color:var(--soft);margin:-4px 0 10px">Ce que vos invités peuvent faire après la photo. À vous de les ouvrir ou non.</small><div id="opplus"></div></div>`}
           <div class="card"><h2>Le texte sur les photos</h2><small style="display:block;color:var(--soft);margin:-4px 0 8px">Ex. : « Les 40 ans de Julie · 19.12.2026 ». Laissez vide si vous préférez sans texte.</small>
             <input id="optx" value="${E.esc(R.pb_texte || "")}" placeholder="Vos prénoms, l'occasion, la date…" maxlength="120"${dis}></div>
@@ -113,6 +114,7 @@ window.OPTIONS = (() => {
         const g = document.getElementById("opgal"); g && (g.onclick = galerie);
         const fi = document.getElementById("opfonds"); fi && (fi.onchange = () => { const F = [...fi.files]; fi.value = ""; importer(F); });
         const oi = document.getElementById("opia0"); oi && PBIAREG.carte(E, j, oi);
+        const fd = document.getElementById("opfdi"); fd && import("/album/fond-impose.js?v=1").then(M => M.carte(E, fd)).catch(e => { console.warn("fond imposé", e); fd.textContent = "Réglage indisponible pour l'instant."; });
         const op = document.getElementById("opplus"); op && window.PBPLUSREG && PBPLUSREG.carte(E, j, op);
         const ve = document.getElementById("opver"); ve && (ve.onclick = () => PBVERROU.ouvrir(E, j));
         const cu = document.getElementById("opcube"); cu && (cu.onclick = () => CUBEVIRT.ouvrir(E, j, T => { FONDS = T; if(document.getElementById("opcube")) draw(); }));
