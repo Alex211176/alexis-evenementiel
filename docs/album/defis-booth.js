@@ -63,7 +63,9 @@ window.PBDEFI = (() => {
   /* le modèle reste visible dans un coin jusqu'à la photo */
   function modele(S, d, retire){ const a = S.querySelector(".dfm"); if(a) a.remove(); if(!d) return; css(); const m = document.createElement("div"); m.className = "dfm"; m.innerHTML = `<img src="${img(d.id, 1000)}" alt="Le modèle à reproduire"><button type="button" aria-label="Abandonner le défi">✕</button>`; m.querySelector("button").onclick = () => { m.remove(); retire(); }; S.appendChild(m); }
   /* après une photo : « Vous étiez 4 : essayez… », 12 secondes, seulement s'il existe un défi à ce nombre exact */
-  function suggere(S, n, esc, ouvre){ if(!n || S.querySelector(".dfs")) return; const d = tirer(n, true); if(!d) return; css(); const b = document.createElement("button"); b.type = "button"; b.className = "dfs";
+  function suggere(S, n, esc, ouvre){ if(!n || S.querySelector(".dfs")) return; const d = tirer(n, true); if(!d) return; css(); const b = document.createElement("button"); b.type = "button"; b.className = "dfs"; b.dataset.i = d.id; b.dataset.t = d.t;
     b.innerHTML = `<img src="${img(d.id, 200)}" alt=""><span>${n > 1 ? "Vous êtes " + n + " ?" : "Un défi pour vous :"} Tentez<br><b>🎯 ${esc(d.t)}</b></span>`; b.onclick = () => { b.remove(); ouvre(n, d); }; S.appendChild(b); setTimeout(() => b.remove(), 12000); }
-  return { style: css, liste, possible, prepare, compter, limite, ouvrir, oublie, modele, suggere };
+  /* 📱 le panneau ouvert (défi ou idée de pose), tel que le téléphone qui déclenche le montre en grand : image, textes et boutons à toucher */
+  const petit = id => img(id, 600), dit = p => { const x = s => { const e = p.querySelector(s); return e && !e.hidden && !e.closest("[hidden]") ? e.textContent.trim() : ""; }, im = p.querySelector(".dfi:not([hidden]) img"); return { t: x("h2"), d: [...p.querySelectorAll(".dft>p")].map(e => e.textContent.trim()).join(" "), ...(x("#dfN") ? { n: x("#dfN") } : {}), ...(p.dataset.i ? { i: JSON.parse(p.dataset.i) } : im ? { c: petit(im.dataset.id) } : {}), b: [...p.querySelectorAll(".dfb [data-a]")].filter(e => !e.hidden).map(e => [e.dataset.a, e.textContent]) }; };
+  return { petit, dit, style: css, liste, possible, prepare, compter, limite, ouvrir, oublie, modele, suggere };
 })();
