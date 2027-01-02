@@ -9,9 +9,11 @@
      cube-h-<heure>-<partie><nombre de parties>-<texte>.jpg   h : habillage virtuel préparé par Alexis (motif, couleurs, textes ; base64) ; le plus récent est proposé d'office ; « nature » : le vrai cube
      cube-t-<heure>-…                         t : thème unique du mur de cubes, même écriture que h ; copie du choix fait dans la fiche, pour un écran sans le mot de passe d'Alexis
      cube-g-<heure>-…                         g : décor de départ des montages des groupes, copie du choix fait dans la fiche (« mur » : le même que le mur, « nature », ou un habillage)
-     cube-s-<heure>-<1 ou 0>.jpg              s : les appareils d'Alexis voient les prises du cube les uns des autres pendant l'événement (éteint au départ) */
+     cube-s-<heure>-<1 ou 0>.jpg              s : les appareils d'Alexis voient les prises du cube les uns des autres pendant l'événement (éteint au départ)
+     cube-f-…, cube-y-…                       f, y : fonds importés par Alexis (mes-fonds.js) */
 const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""), de64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
 export const nomsH = (txt, t = Date.now(), k = "h") => { const P = b64(txt).match(/.{1,80}/g); if(P.length > 9) throw new Error("textes trop longs"); return P.map((x, i) => `cube-${k}-${t}-${i + 1}${P.length}-${x}.jpg`); };
+import { noter } from "./mes-fonds.js?v=1";
 /* du plus récent au plus ancien, sans double ; un habillage incomplet (envoi coupé) est ignoré */
 export function habits(noms, k = "h"){ const G = new Map(), R = new RegExp(`^cube-${k}-(\\d+)-(\\d)(\\d)-([\\w-]{1,80})\\.jpg$`); noms.forEach(n => { const m = R.exec(n); if(!m) return; const g = G.get(m[1]) || { t: +m[1], n: +m[3], p: [] }; g.p[m[2] - 1] = m[4]; G.set(m[1], g); });
   const L = []; [...G.values()].sort((a, b) => b.t - a.t).forEach(g => { if(g.p.filter(Boolean).length !== g.n) return; try{ const x = de64(g.p.join("")); if(!L.includes(x)) L.push(x); }catch(e){} }); return L; }
@@ -27,8 +29,8 @@ export function decode(noms){ const L = noms.map(n => /^cube-([mp])-(\d+)-([\w-]
 const DOSS = new Map();
 export async function lire(album, cle = CLE){
   const api = async (q, f) => { const out = []; let pt = ""; do{ const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: `nextPageToken,files(${f})`, pageSize: "1000", key: cle, supportsAllDrives: "true", includeItemsFromAllDrives: "true", ...(pt ? { pageToken: pt } : {}) })); if(!r.ok) throw new Error("réglages"); const j = await r.json(); out.push(...(j.files || [])); pt = j.nextPageToken; }while(pt); return out; };
-  if(!DOSS.has(album)){ const d = (await api(`'${album}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, "id,name")).find(x => x.name === DOS); if(!d) return decode([]); DOSS.set(album, d.id); }
-  return decode((await api(`'${DOSS.get(album)}' in parents and trashed=false`, "name")).map(x => x.name));
+  if(!DOSS.has(album)){ const d = (await api(`'${album}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, "id,name")).find(x => x.name === DOS); if(!d){ noter(album, []); return decode([]); } DOSS.set(album, d.id); }
+  const F = await api(`'${DOSS.get(album)}' in parents and trashed=false`, "id,name"); noter(album, F); return decode(F.map(x => x.name));
 }
 
 /* la fiche (jeux.choix : cubes, cubes_mur, cubes_grp) fait foi ; sa copie ici est lue par le photobooth et l'écran, qui n'ont pas de mot de passe.
