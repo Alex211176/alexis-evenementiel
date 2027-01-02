@@ -125,7 +125,7 @@ body.ecran{background:#111312;color:#ecebe8;height:100svh;overflow:hidden}
 <script src="cube-poses.js?v=1"></script>
 <script src="photobooth-plus.js?v=4"></script>
 <script src="qr-perso.js?v=2"></script>
-<script src="pb-oeil.js?v=1"></script>
+<script src="pb-oeil.js?v=2"></script>
 <script>
 {
 const CONFIG = {
@@ -1393,7 +1393,7 @@ async function pbPrise(t){
     let x = (A - w) / 2, y = (B - h) / 2, P; vue = cle() + "/" + ph();
     if(haut >= 64){ P = place(A * .36, haut); y = P[1] + 8 + (B - h - bas - P[1] - 8) / 2; P = [(A - P[0]) / 2, (y - P[1]) / 2, ...P]; }
     else if(cote >= 64){ P = place(cote, B * .7); x = P[0] + 10 + (A - w - P[0] - 10) / 2; P = [(x - P[0]) / 2, 4, ...P]; }
-    else { const m = Math.max(84, Math.min(150, Math.min(A, B) * .22)); P = place(m, m * 1.25); P = [x + 8, y + h - P[1] - 8, ...P]; }   // en bas : les visages sont plutôt en haut
+    else { const m = Math.max(84, Math.min(150, Math.min(A, B) * .22)); P = place(m, m * 1.25); P = [x + w - P[0] - 8, y + h - P[1] - 8, ...P]; }   // en bas : les visages sont plutôt en haut ; à droite : 📱 est à gauche
     met(c, x, y, w, h); $("pbD").style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;right:auto;bottom:auto`; PBOEIL.cale($("pbD").style.cssText);   // décompte au milieu de l'image
     mini.hidden = !cam; if(cam){ met(mini, ...P); montage(mini.getContext("2d"), mini.width, mini.height, r); } };
   const ro = new ResizeObserver(() => { if(c.isConnected) tail(); }); tail(); ro.observe($("pbS"));
