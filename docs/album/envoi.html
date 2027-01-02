@@ -1183,7 +1183,7 @@ function pbMode(id){
     @media (orientation:landscape) and (max-height:430px){
       #pbm .bar{display:grid;grid-template-columns:1fr 1fr;gap:clamp(4px,1.8vh,8px);width:158px;align-content:center;align-content:safe center;justify-items:center}
       #pbm .bar .b,#pbm .bar .en{width:100%;min-height:0;height:clamp(43px,16.4vh,68px);padding:0 2px;border-radius:16px;font-size:clamp(14px,4vh,16px);line-height:1.2}
-      #pbm .bar :is(#pbBk,#pbTp,#pbMt,#pbCb,#pbAj,#pbSw,#pbRec,#pbRf,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbNv,#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
+      #pbm .bar :is(#pbBk,#pbTp,#pbMt,#pbCb,#pbAj,#pbSw,#pbRec,#pbRf,#pbDf,#pbRe,#pbSv,#pbBa,#pbVe,#pbVd,#pbHi,#pbHp,#pbMo,[data-q]){word-spacing:100vw}   /* le mot passe sous l'icône */ #pbm .bar :is(#pbNv,#pbCd,#pbIA,#pbHs,#pbIm){grid-column:1/-1}
       #pbm .bar:has(#pbNv){grid-auto-flow:dense} #pbm .bar:has(#pbNv) #pbCt{display:none} #pbm .bar:has(#pbNv) #pbIA{grid-column:auto}   /* écran du résultat : tout tient sur 5 rangées */
       #pbm .bar .go{grid-column:1/-1;order:0;width:clamp(60px,22vh,90px);height:clamp(60px,22vh,90px);font-size:clamp(26px,9vh,36px);margin:clamp(2px,1vh,4px) 0}
       #pbm .bar #pbBk{order:-4} #pbm .bar #pbTp{order:-1} #pbm .bar #pbSw{order:-3} #pbm .bar :is(#pbRec,#pbRf){order:-2} #pbm .bar #pbDf{order:-1}
@@ -1478,22 +1478,22 @@ async function pbFin(t, fond, ia, fi, fo){
   if(PB.attente !== moi || !$("pbB")) return; PB.attente = null; pbFin0(t, fond, ia, fi, fo);
 }
 function pbFin0(t, fond, ia, fi, fo){
-  pbStop();
+  pbStop(); const M = PB.modif && PB.modif.S === PB.shots ? PB.modif : null, neuf = !M || !!(fi || fo || ia && ia.imgs.some((x, i) => x !== PB.shots[i]));   // ✏️ photo déjà envoyée, reprise après coup : rien ne part tant que rien n'a changé
   const vraies = ia ? ia.imgs : PB.shots, nues = fo ? fo.imgs : vraies, c = TPL.composer(t, fond, PBPLUS.applique(nues, fi)), avecIA = !PB.bin && window.PBIAI && PBIAI.possible(), u = c.toDataURL("image/jpeg", .9);
   if(Date.now() - NET.le > 8000) netSonde();
-  PB.attente = { c, shots: PB.shots.slice(), le: Date.now(), bin: PB.bin, ias: ia ? ia.etat.V.filter(v => v.ia) : [], defi: PB.defi }; PB.der = { c, le: PB.attente.le };   // le : heure de la photo, reprise dans tous les noms de fichier
+  PB.attente = neuf ? { c, shots: M ? [] : PB.shots.slice(), le: Date.now(), bin: PB.bin, ias: ia ? ia.etat.V.filter(v => v.ia) : [], defi: M ? null : PB.defi, t, src: M && M.h.src } : null; PB.der = neuf ? { c, le: PB.attente.le } : null;   // le : heure de la photo, reprise dans tous les noms de fichier
   $("pbB").innerHTML = `<div class="vue"><div class="st"><img class="res" src="${u}" alt="Votre photo"></div>
-    ${pbBar(`<button type="button" class="b" id="pbNv">📸 Nouvelle photo</button><button type="button" class="b" id="pbRe">↺ Refaire</button>${avecIA ? `<button type="button" class="b" id="pbIA">${!ia ? "✨ Avec l'IA" : t.slots.length > 1 ? "✨ Modifier" : "✨ Autre version"}</button>` : ""}<button type="button" class="b" id="pbSv"${PBQR.utile(pbPart(PB.bin)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM"></p>`;
+    ${pbBar(`<button type="button" class="b" id="pbNv"${neuf ? "" : " hidden"}>${M ? "✓ Garder" : "📸 Nouvelle photo"}</button><button type="button" class="b" id="pbRe">${!M ? "↺ Refaire" : neuf ? "✕ Annuler" : "‹ Retour"}</button>${avecIA ? `<button type="button" class="b" id="pbIA">${!ia ? "✨ Avec l'IA" : t.slots.length > 1 ? "✨ Modifier" : "✨ Autre version"}</button>` : ""}<button type="button" class="b" id="pbSv"${neuf && PBQR.utile(pbPart(PB.bin)) ? "" : " hidden"}>📤 Partager</button>`)}</div><p class="msg" id="pbM">${!M ? "" : neuf ? "« Garder » ajoute cette version à l'album. L'ancienne y reste." : "Photo d'origine. Choisissez ce que vous voulez changer."}</p>`;
   $("pbCt").onclick = pbCote;
   /* 🎯 combien sont-ils sur la photo ? compté pendant qu'ils la regardent, pour leur proposer un défi au retour en direct (pas juste après un défi) */
-  PB.vus = !PB.bin && !PB.defi && PBDEFI.possible() ? PBDEFI.limite(PBDEFI.compter(PB.shots[0], t.slots[0], fond.naturalWidth || fond.width, fond.naturalHeight || fond.height), 15000) : null;
-  const d0 = pbDelai(), delai = d0 + (avecIA && d0 < 20 ? 4 : 0);   // ✨ le temps de voir le bouton de l'IA, ou l'image transformée
+  PB.vus = !M && !PB.bin && !PB.defi && PBDEFI.possible() ? PBDEFI.limite(PBDEFI.compter(PB.shots[0], t.slots[0], fond.naturalWidth || fond.width, fond.naturalHeight || fond.height), 15000) : null;
+  const d0 = M ? 60 : pbDelai(), delai = d0 + (avecIA && d0 < 20 ? 4 : 0);   // ✨ le temps de voir le bouton de l'IA, ou l'image transformée
   PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, delai * 1000);   // 🖨 le temps de choisir d'imprimer, ou de refaire avant l'impression auto
-  $("pbRe").onclick = () => { PB.attente = null; PB.vus = null; pbPrise(t); }; $("pbNv").onclick = () => pbNouv(t);
+  $("pbRe").onclick = () => { PB.attente = null; PB.vus = null; M ? pbHist(t, Math.max(0, PB.hist.indexOf(M.h))) : pbPrise(t); }; $("pbNv").onclick = () => M ? pbHist(t) : pbNouv(t);   // pbHist envoie la nouvelle version et l'affiche
   if(avecIA) $("pbIA").onclick = () => { clearTimeout(PB.idle);   // PB.attente reste la photo affichée : si l'invité part ou abandonne, c'est elle qui est envoyée
-    PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, etat: ia && ia.etat, call, esc, montage: L => TPL.composer(t, fond, L), maj: (x, V) => { if(PB.attente){ PB.attente.c = x; PB.attente.ias = V; } if(PB.der) PB.der.c = x; }, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
-      fini: (imgs, etat) => { PB.attente = null; pbFin(t, fond, { imgs, etat }, fi); }, normal: () => { if(PB.attente) pbFin(t, fond, ia, fi, fo); else pbSuite(t); } }); };
-  pbImp(t, delai);
+    PBIAI.ouvrir({ boite: $("pbB"), slots: t.slots, shots: PB.shots, fond, etat: ia && ia.etat, call, esc, montage: L => TPL.composer(t, fond, L), maj: (x, V) => { if(M && !PB.attente && V.length){ PB.attente = { c: x, shots: [], le: Date.now(), bin: false, ias: V, defi: null, t, src: M.h.src }; PB.der = { c: x, le: PB.attente.le }; } if(PB.attente){ PB.attente.c = x; PB.attente.ias = V; } if(PB.der) PB.der.c = x; }, veille: (s, fn) => { clearTimeout(PB.idle); if(s) PB.idle = setTimeout(fn, s * 1000); },
+      fini: (imgs, etat) => { PB.attente = null; pbFin(t, fond, { imgs, etat }, fi); }, normal: () => { if(PB.attente || M) pbFin(t, fond, ia, fi, fo); else pbSuite(t); } }); };
+  if(neuf) pbImp(t, delai);
   if(!PB.bin && t.cub){ const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbCb"; b.textContent = "📦 Cube"; $("pbRe").after(b); b.onclick = () => { PB.attente = null; PB.serie = []; PB.shots = PB.shots.slice(0, 1); pbCube(PBCUBE.T, null, "virtuel"); }; }
   if(!PB.bin) PBPLUS.bouton({ boite: $("pbB").parentNode, imgs: nues, id: fi, compose: L => TPL.composer(t, fond, L), pause: () => clearTimeout(PB.idle), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, x, fo); } });
   if(!PB.bin && window.PBFOND && !nues.some(x => x._cv)){ PBPLUS.css(); const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbFo"; b.textContent = "🏞 Fond"; $("pbRe").after(b);
@@ -1605,7 +1605,8 @@ function pbHist(t, i0){
   }
   function vue(i){ veille(); const h = PB.hist[i]; if(!h) return; if(h.vid) return vueVid(i, h);
     $("pbB").innerHTML = `<div class="vue"><div class="st" id="pbHv"><img class="res" draggable="false" style="-webkit-user-drag:none;user-select:none;-webkit-user-select:none" src="${h.c.toDataURL("image/jpeg", .85)}" alt=""></div>
-      ${pbBar(`<button type="button" class="b" id="pbBa">📸 Retour</button>${window.IMP ? `<button type="button" class="b" id="pbHi">🖨 Imprimer</button>` : ""}${PBQR.utile(pbPart(h.bin)) ? `<button type="button" class="b" id="pbHp">📤 Partager</button>` : ""}`)}</div><p class="msg" id="pbM"></p>`;
+      ${pbBar(`<button type="button" class="b" id="pbBa">📸 Retour</button>${window.IMP ? `<button type="button" class="b" id="pbHi">🖨 Imprimer</button>` : ""}${PBQR.utile(pbPart(h.bin)) ? `<button type="button" class="b" id="pbHp">📤 Partager</button>` : ""}${window.PBFOND && h.src ? `<button type="button" class="b" id="pbMo">✏️ Modifier</button>` : ""}`)}</div><p class="msg" id="pbM"></p>`;
+    if($("pbMo")) $("pbMo").onclick = async () => { $("pbMo").disabled = true; if(await pbModif(h)) return; if($("pbMo")) $("pbMo").disabled = false; if($("pbM")) $("pbM").textContent = "Cette photo ne peut pas être reprise pour l'instant."; veille(); };
     $("pbCt").onclick = pbCote; $("pbBa").onclick = retour; $("pbHv").onclick = veille;
     if($("pbHp")) $("pbHp").onclick = () => { clearTimeout(PB.idle); PBQR.ouvrir(h, pbPart(h.bin, () => { if($("pbHv")) veille(); })); };
     glisse($("pbHv"), i);   // 👆 glisser à gauche / à droite : suivante / précédente
@@ -1675,11 +1676,20 @@ function pbFonds(T){ const sig = L => JSON.stringify((L || []).map(t => [t.id, t
   if(!PB.t || !PB.t.cub && !T.some(t => t.id === PB.t.id && JSON.stringify(t.slots) === JSON.stringify(PB.t.slots))){ PB.t = null; pbChoix(); } else if(document.querySelector("#pbB .ch")) pbChoix(); }
 setInterval(() => { if($("pbm") && !document.hidden && !PB.bin) PBCUBE.pret(); }, 61000);   // 📦 vignette « cube » coupée ou remise pour cet appareil
 setInterval(() => { if($("pbm") && !document.hidden && key) call({ action: "guestcheck" }).then(f => { if(f && f.ok){ window.IMP = f.imp || null; window.IA = f.ia || null; window.PBFOND = !!f.fond; PBDEFI.liste(f.defisPb || f.defis); PBPLUS.regle(f.plus); if($("pbm")) pbFonds(f.tpl); } }).catch(() => {}); }, 60000);
+/* ✏️ « Modifier » une photo déjà envoyée (fond, filtre, IA), depuis sa miniature : seulement sur les appareils choisis par Alexis (les mêmes que pour « 🏞 Fond »).
+   Les prises d'origine des 12 dernières photos sont gardées en JPEG, bien plus légères que des images ouvertes, jusqu'à la fermeture de la page.
+   La nouvelle version s'ajoute à l'album ; l'ancienne et les prises d'origine ne sont ni remplacées ni renvoyées. */
+function pbSrcs(a){ if(!window.PBFOND || a.bin || a.cube || !a.t || a.t.cub || CUBEV.detoure(a.t) || !a.shots.length) return null;
+  const p = Promise.all(a.shots.map(s => new Promise((ok, ko) => { let c = s; if(!c.toBlob){ c = document.createElement("canvas"); c.width = s.naturalWidth || s.width; c.height = s.naturalHeight || s.height; c.getContext("2d").drawImage(s, 0, 0); } c.toBlob(b => b ? ok(b) : ko(new Error("prise")), "image/jpeg", .95); }))); p.catch(() => {}); return p; }
+async function pbModif(h){
+  pbStop(); const tour = PB.tour, m = $("pbM"); if(m) m.textContent = "Un instant…";
+  try{ const [fond, S] = await Promise.all([tplImage(h.t), h.src.then(L => Promise.all(L.map(imgDe)))]); if(PB.tour !== tour || !$("pbB")) return true;
+    PB.shots = S; PB.modif = { h, S }; pbFin0(h.t, fond); return true; }catch(e){ console.warn("modifier", e); return PB.tour !== tour; } }
 /* la photo acceptée rejoint la file d'envoi (invisible pour l'invité) */
 function pbValide(){ const a = PB.attente || (PB.ajout ? null : PB.sus); PB.attente = null; if(!PB.ajout) PB.sus = null; if(!a) return; if(a.cube) a.shots.forEach((s, i) => { s._le = a.le - a.shots.length + i; PBCM.garde(s); }); PB.conv++; PB.defi = null;
   const tk = "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   try{ const k = 260 / Math.max(a.c.width, a.c.height), m = document.createElement("canvas"); m.width = Math.round(a.c.width * k); m.height = Math.round(a.c.height * k); m.getContext("2d").drawImage(a.c, 0, 0, m.width, m.height);
-    PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: a.le, bin: a.bin }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
+    PB.hist.unshift({ tk, c: a.c, u: m.toDataURL("image/jpeg", .8), imp: a.imp || 0, le: a.le, bin: a.bin, t: a.t, src: a.src || pbSrcs(a) }); PB.hist.length = Math.min(PB.hist.length, 12); pbDern(); }catch(e){}
   (async () => { const b64 = async cv => toB64(await (await new Promise(ok => cv.toBlob(ok, "image/jpeg", .92))).arrayBuffer());
     const who = a.bin ? binWho() : pbWho();   // 🖨 le montage part tout de suite (écran + impression) ; les prises brutes suivent, dans un 2e envoi
     try{ await outAdd({ pb: { who, shots: [], c: await b64(a.c), imp: a.imp || 0, tk, le: a.le, bin: a.bin ? 1 : 0, binN: a.bin ? BN.nom : "", orig: a.orig || (a.cube ? "cube" : "") } });   // 📦 « cube » : la galerie range la photo dans « Cube originaux » (Alexis seul)
