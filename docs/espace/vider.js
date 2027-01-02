@@ -6,7 +6,7 @@ window.VIDER = (() => {
   const nb = (n, un, des) => n ? `${n} ${n > 1 ? des : un}` : "";
   const pause = ms => new Promise(ok => setTimeout(ok, ms));
   /* 📦 réglages du cube. REG : lettres des noms « cube-x-… » qui sont des réglages (cubes-reglage.js) ; les autres sont des notes sur des photos, qui partent avec elles */
-  const REG = /^cube-([cahtgsfyi])-(\d+)-?(.*)\.jpg$/, CACHE = "reinit-cube", cle = a => "/reinit-cube/" + a, b64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = () => ko(new Error("image")); r.readAsDataURL(b); });
+  const REG = /^cube-([cahtgsfyiv])-(\d+)-?(.*)\.jpg$/, CACHE = "reinit-cube", cle = a => "/reinit-cube/" + a, b64 = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = () => ko(new Error("image")); r.readAsDataURL(b); });
   const mod = () => import("/album/cubes-reglage.js?v=10");
   async function cubes(a){ const M = await mod(), api = async q => { const L = []; let pt = ""; do{ const r = await fetch("https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q: q + " and trashed=false", fields: "nextPageToken,files(id,name)", pageSize: "1000", key: M.CLE, supportsAllDrives: "true", includeItemsFromAllDrives: "true", ...(pt ? { pageToken: pt } : {}) })); if(!r.ok) throw new Error("réglages du cube illisibles"); const x = await r.json(); L.push(...(x.files || [])); pt = x.nextPageToken; }while(pt); return L; };
     const L = []; for(const d of (await api(`'${a}' in parents and mimeType='application/vnd.google-apps.folder'`)).filter(x => x.name === M.DOS)) L.push(...await api(`'${d.id}' in parents`));
