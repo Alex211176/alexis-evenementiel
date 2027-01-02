@@ -404,7 +404,7 @@ function handle_(req) {
         if (req.action === 'iabib') return iaBibPut_(req.prompts);
         if (req.action === 'iaessai') return iaEssai_(album, req);
         if (req.action === 'iaetat') return iaEtat_(album);
-        if (req.action === 'iaon') return iaActive_(album, req.on === true);
+        if (req.action === 'iaon') return iaActive_(album, req.on === true, req.cube === true);
         return { ok: true, cle: !!props_().getProperty('GEMINI_KEY'), bib: iaBib_(), conf: iaConf_(album) };
       case 'tplput':  // 🖼 template photobooth (fond LumaBooth) : image + zones photo détectées sur la page
         if (role !== 'admin') return { ok: false, error: 'admin' };
@@ -3744,29 +3744,31 @@ function pbpTirage_(album, id) {
     const lot = L[Math.floor(Math.random() * L.length)]; G.push({ c: code, l: lot, id: id, le: stamp_() }); props_().setProperty('pbg_' + album, JSON.stringify(G)); return { ok: true, gagne: true, lot: lot, code: code };
   } finally { lk.releaseLock(); }
 }
-/* interrupteur par événement : propriété ia_on_<album>. Ce que les invités reçoivent (iaPub_) est gardé 2 min en mémoire, oublié à chaque changement */
+/* interrupteurs par événement : propriété ia_on_<album> (photobooth) et ia_cube_<album> (mode cube, à part : plusieurs images payées par montage). Mêmes thèmes, même maximum. Ce que les invités reçoivent (iaPub_) est gardé 2 min en mémoire, oublié à chaque changement */
 function iaOn_(album) { return props_().getProperty('ia_on_' + album) === '1'; }
+function iaCubOn_(album) { return props_().getProperty('ia_cube_' + album) === '1'; }
 function iaOubli_(album) { CacheService.getScriptCache().remove('iap_' + album); }
-function iaEtat_(album) { const c = iaConf_(album); return { ok: true, on: iaOn_(album), n: c.n, max: c.max, themes: c.themes.length, cle: !!props_().getProperty('GEMINI_KEY'), pb: pbOn_(album) }; }
-function iaActive_(album, on) {
+function iaEtat_(album) { const c = iaConf_(album); return { ok: true, on: iaOn_(album), cube: iaCubOn_(album), n: c.n, max: c.max, themes: c.themes.length, cle: !!props_().getProperty('GEMINI_KEY'), pb: pbOn_(album) }; }
+function iaActive_(album, on, cube) {
+  const k = (cube ? 'ia_cube_' : 'ia_on_') + album;
   if (on) { const e = iaEtat_(album); if (!e.cle) return { ok: false, error: 'la clé IA manque' }; if (!e.themes) return { ok: false, error: 'coche au moins un thème' }; if (!e.pb) return { ok: false, error: "le photobooth n'est pas prévu sur cet événement" };
-    props_().setProperty('ia_on_' + album, '1'); }
-  else props_().deleteProperty('ia_on_' + album);
+    props_().setProperty(k, '1'); }
+  else props_().deleteProperty(k);
   iaOubli_(album); return iaEtat_(album);
 }
 /* pour la page des invités : null si l'IA est désactivée, incomplète ou épuisée ; jamais les textes envoyés à l'IA */
 function iaPub_(album) {
-  if (!iaOn_(album)) return null;
+  if (!iaOn_(album) && !iaCubOn_(album)) return null;
   try { const k = CacheService.getScriptCache(), m = k.get('iap_' + album); if (m) return JSON.parse(m);
     let o = null; const c = iaConf_(album);
     if (props_().getProperty('GEMINI_KEY') && pbOn_(album) && c.n < c.max) { const B = iaBib_(), T = PBIA.themes(B).filter(t => c.themes.indexOf(t.id) >= 0), L = PBIA.options(B), opts = {};
       c.ouv.forEach(x => { if (L[x]) opts[x] = { nom: PBIA.CLES[x], l: L[x].map(p => ({ id: p.id, name: p.name, emoji: p.emoji })) }; });
-      if (T.length) o = { themes: T.map(t => ({ id: t.id, name: t.name })), opts: opts }; }
+      if (T.length) o = { themes: T.map(t => ({ id: t.id, name: t.name })), opts: opts, pb: iaOn_(album), cube: iaCubOn_(album) }; }
     k.put('iap_' + album, JSON.stringify(o), 120); return o; } catch (e) { console.warn('ia', e); return null; }
 }
 /* photo d'un invité : seulement un thème coché et les options ouvertes par Alexis ; ses textes à lui, jamais ceux du téléphone */
 function iaInvite_(album, req) {
-  if (!iaOn_(album) || !pbOn_(album)) return { ok: false, genre: 'off', error: 'IA désactivée' };
+  if (!(req.cube === 1 ? iaCubOn_(album) : iaOn_(album)) || !pbOn_(album)) return { ok: false, genre: 'off', error: 'IA désactivée' };
   const c = iaConf_(album); if (c.themes.indexOf(String(req.theme || '')) < 0) return { ok: false, genre: 'off', error: 'thème' };
   const x = iaEssai_(album, Object.assign({}, req, { champs: c.champs }), c.ouv);
   if (x.ok) return { ok: true, data: x.data, mime: x.mime };

@@ -1,5 +1,5 @@
 /* ✨ Photobooth IA (Alexis seul) : réglages d'un événement et essai sur une photo. PBIAREG.ouvrir(E, j, fin).
-   PBIAREG.carte(E, j, el) : l'interrupteur de l'événement (désactivé par défaut) et le bouton des réglages, dans la page Photobooth. */
+   PBIAREG.carte(E, j, el) : les deux interrupteurs de l'événement, photobooth et cube (désactivés par défaut) et le bouton des réglages, dans la page Photobooth. */
 window.PBIAREG = (() => {
   const VIG = window.PBIAVIG || {};
   const CLES = ["FOND", "EXPRESSIONS", "AGE", "RENDU", "CADRAGE"], RATIOS = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9"], PRIX = .034;
@@ -9,18 +9,20 @@ window.PBIAREG = (() => {
     c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); const r = c.width / c.height, v = x => { const [a, b] = x.split(":"); return a / b; };
     return { url: c.toDataURL("image/jpeg", .9), ratio: RATIOS.reduce((a, b) => Math.abs(Math.log(v(b) / r)) < Math.abs(Math.log(v(a) / r)) ? b : a) }; }
 
+  /* deux interrupteurs séparés (demande d'Alexis, 02/01/2027) : le photobooth, une image payée par photo ; le cube, une par photo du montage. Éteints d'office tous les deux */
   function carte(E, j, el){
-    const A = b => E.call(Object.assign({ album: E.G, pw: E.pw }, b)).then(r => { if(!r.ok) throw new Error(r.error); return r; }); let e = null, err = "", occ = false;
-    el.innerHTML = `<style>.iaSw{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.iaSw:disabled{cursor:default;opacity:.6}.iaSw i{flex:none;width:58px;height:34px;border-radius:99px;background:var(--line);position:relative;transition:background .2s}.iaSw i::after{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}.iaSw[aria-checked=true] i{background:#2f9e5b}.iaSw[aria-checked=true] i::after{transform:translateX(24px)}.iaSw b{font-weight:500;display:block}.iaSw small{color:var(--soft);display:block}</style>
-      <button type="button" class="iaSw" id="iaOn" role="switch" aria-checked="false" disabled><i aria-hidden="true"></i><span><b></b><small></small></span></button><p id="iaEr" role="alert" style="margin:0 0 10px;color:var(--warn);font-size:14px" hidden></p><button class="btn" id="opia">Régler et essayer</button>`;
-    const q = s => el.querySelector(s), b = q("#iaOn"), draw = () => { const manque = !e ? "" : !e.cle ? "La clé IA manque (Jeux › Invités › 🔑 Clé IA)." : !e.themes ? "Coche d'abord au moins un thème dans les réglages." : !e.pb ? "Le photobooth n'est pas prévu sur cet événement." : "";
-      b.setAttribute("aria-checked", !!(e && e.on)); b.disabled = occ || !e || (!e.on && !!manque);
-      b.querySelector("b").textContent = !e ? (err ? "État indisponible" : "Chargement…") : e.on ? "Activé" : "Désactivé";
-      b.querySelector("small").textContent = !e ? "" : manque || (e.on ? (e.n >= e.max ? "Maximum atteint : les invités ne le voient plus. Augmente-le dans les réglages." : `Les invités voient « ✨ Avec l'IA » après chaque photo · ${e.n} image${e.n > 1 ? "s" : ""} sur ${e.max}`) : "Les invités ne voient rien. À réserver aux soirées d'adultes (règle de Google : 18 ans et plus).");
+    const A = b => E.call(Object.assign({ album: E.G, pw: E.pw }, b)).then(r => { if(!r.ok) throw new Error(r.error); return r; }); let e = null, err = "", occ = false; const SW = [["iaOn", "on", "📸 IA photobooth"], ["iaCu", "cube", "📦 IA cube"]];
+    el.innerHTML = `<style>.iaSw{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:8px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.iaSw+.iaSw{border-top:1px solid var(--line)}.iaSw:disabled{cursor:default;opacity:.6}.iaSw i{flex:none;width:58px;height:34px;border-radius:99px;background:var(--line);position:relative;transition:background .2s}.iaSw i::after{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}.iaSw[aria-checked=true] i{background:#2f9e5b}.iaSw[aria-checked=true] i::after{transform:translateX(24px)}.iaSw b{font-weight:500;display:block}.iaSw small{color:var(--soft);display:block}</style>
+      ${SW.map(x => `<button type="button" class="iaSw" id="${x[0]}" role="switch" aria-checked="false" disabled><i aria-hidden="true"></i><span><b></b><small></small></span></button>`).join("")}<p id="iaNb" style="margin:6px 0 10px;color:var(--soft);font-size:14px"></p><p id="iaEr" role="alert" style="margin:0 0 10px;color:var(--warn);font-size:14px" hidden></p><button class="btn" id="opia">Régler et essayer</button>`;
+    const q = s => el.querySelector(s), draw = () => { const manque = !e ? "" : !e.cle ? "La clé IA manque (Jeux › Invités › 🔑 Clé IA)." : !e.themes ? "Coche d'abord au moins un thème dans les réglages." : !e.pb ? "Le photobooth n'est pas prévu sur cet événement." : "";
+      SW.forEach(([id, k, nom]) => { const b = q("#" + id), on = !!(e && e[k]), vieux = k === "cube" && e && !("cube" in e); b.setAttribute("aria-checked", on); b.disabled = occ || !e || vieux || (!on && !!manque);
+        b.querySelector("b").textContent = nom + " : " + (!e ? (err ? "état indisponible" : "chargement…") : on ? "activée" : "désactivée");
+        b.querySelector("small").textContent = !e ? "" : manque || (vieux ? "Pas encore disponible." : k === "cube" ? `Une image payée par photo transformée : environ ${euro(1)} pour 1 photo, ${euro(4)} pour un montage de 4, ${euro(9)} pour 9.${on ? " Les invités choisissent les photos une par une et confirment qu'il n'y a que des adultes dessus." : ""}` : `Environ ${euro(1)} par photo.${on ? " Les invités voient « ✨ Avec l'IA » après chaque photo." : ""}`); });
+      q("#iaNb").textContent = !e ? "" : (e.n >= e.max ? `Maximum atteint (${e.max} images) : les invités ne voient plus l'IA. Augmente-le dans les réglages.` : `${e.n} image${e.n > 1 ? "s" : ""} sur ${e.max}, photobooth et cube ensemble (${euro(e.max)} au plus). Règle de Google : 18 ans et plus.`);
       q("#iaEr").hidden = !err; q("#iaEr").textContent = err; };
     const lire = () => A({ action: "iaetat" }).then(r => { e = r; err = ""; }, x => { err = "L'état de l'IA n'a pas pu être lu (" + x.message + ")."; }).then(draw);
-    b.onclick = async () => { const on = !e.on; occ = true; err = ""; e = Object.assign({}, e, { on }); draw();
-      try{ e = await A({ action: "iaon", on }); E.toast(e.on ? "✨ IA activée pour cet événement" : "IA désactivée"); }catch(x){ e.on = !on; err = (on ? "Pas activé (" : "Pas désactivé (") + x.message + ")."; } occ = false; draw(); };
+    SW.forEach(([id, k, nom]) => { q("#" + id).onclick = async () => { const on = !e[k]; occ = true; err = ""; e = Object.assign({}, e, { [k]: on }); draw();
+      try{ e = await A({ action: "iaon", on, ...(k === "cube" ? { cube: true } : {}) }); E.toast(nom + (e[k] ? " activée" : " désactivée")); }catch(x){ e[k] = !on; err = (on ? "Pas activée (" : "Pas désactivée (") + x.message + ")."; } occ = false; draw(); }; });
     q("#opia").onclick = () => ouvrir(E, j, lire); draw(); lire();
   }
 

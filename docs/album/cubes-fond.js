@@ -4,7 +4,7 @@
 import * as M from "./cubes-moteur.js?v=17";
 import { efface } from "./cubes-equerres.js?v=6";
 import * as P0 from "./cubes-reglage.js?v=9";
-import * as CM from "./cube-menu.js?v=14";
+import * as CM from "./cube-menu.js?v=16";
 const A = window.ALB, DOSSIER = "Cubes photos", s_ = n => n > 1 ? "s" : "", pause = () => new Promise(r => setTimeout(r, 20));
 const PRISE = /(?:cube|planche)-booth-(\d{10,})\.jpe?g$/i, MONT = /photobooth-(\d{10,})\.jpe?g$/i, cnv = (w, h) => Object.assign(document.createElement("canvas"), { width: Math.round(w), height: Math.round(h) });
 const source = p => { const d = A.gedInfo(p), m = /cm-[0-9a-z]+(?:-[0-9a-z]+)*/.exec(String(d.orig || "") + " " + String(d.ops || "")); return m ? CM.relire(m[0]) : null; };

@@ -12,6 +12,7 @@ window.PBIAI = (() => {
     #pbm .iag img{display:block;width:100%;aspect-ratio:8/5;object-fit:cover} #pbm .iag span{display:block;padding:9px 8px}
     #pbm .iao{display:flex;flex-wrap:wrap;gap:8px;justify-content:center} #pbm .iao label{font-size:14px;color:#bdb9b0;display:flex;flex-direction:column;gap:3px}
     #pbm .iao select{font:inherit;font-size:16px;min-height:44px;color:#f1efea;background:#262827;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:6px 10px;max-width:44vw}
+    #pbm .iap.cu{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;flex:none;padding:2px} #pbm .iap.cu button{flex:none} #pbm .iap.cu button:first-of-type{margin-left:auto} #pbm .iap.cu button:last-of-type{margin-right:auto} #pbm .ia .iaa{display:flex;flex:none;width:fit-content;max-width:100%;box-sizing:border-box;color:#f1efea;border:0;align-items:center;justify-content:center;gap:10px;font-size:16px;line-height:1.25;min-height:44px;margin:0 auto;padding:6px 16px;border-radius:14px;background:rgba(232,196,106,.18);cursor:pointer} #pbm .iaa input{width:24px;height:24px;margin:0;flex:none;accent-color:#e8c46a} #pbm .iag button:disabled{opacity:.4;cursor:default}
     #pbm .iab{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
     #pbm .iaw{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center} #pbm .iaw p{margin:0;font-size:20px;flex:none}
     #pbm .iap{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap} #pbm .iap>span{font-size:15px;color:#bdb9b0}
@@ -35,8 +36,12 @@ window.PBIAI = (() => {
     const c = document.createElement("canvas"); c.width = Math.round(sw * k); c.height = Math.round(sh * k); c.getContext("2d").drawImage(s, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, c.width, c.height);
     return { url: c.toDataURL("image/jpeg", .9), ratio: RATIOS.reduce((a, b) => Math.abs(Math.log(val(b) / r)) < Math.abs(Math.log(val(a) / r)) ? b : a) };
   }
-  const possible = () => !!(window.IA && IA.themes && IA.themes.length);
+  const copie = c => { const x = document.createElement("canvas"); x.width = c.width; x.height = c.height; x.getContext("2d").drawImage(c, 0, 0); return x; };
+  /* deux interrupteurs dans la fiche : photobooth (pb) et mode cube (cube) */
+  const possible = cube => !!(window.IA && IA.themes && IA.themes.length && (cube ? IA.cube : IA.pb !== false));
   /* o : { boite, slots, shots, fond (image du cadre), etat (retour sur un montage déjà fait), call, esc, montage(images) → canvas, maj(canvas, versions IA), fini(images, etat), normal(), veille(secondes, fn) }
+     o.cube (mode cube, voir cube-ia.js) : chaque case garde sa photo, on n'y choisit que sa version ; rien n'est coché d'avance et il faut confirmer que ce sont des adultes, car des enfants posent souvent dans le cube ;
+       o.pose(k) → { url, ratio } : l'image à transformer ; o.montage peut rendre une promesse
      etat : { V: toutes les images disponibles (prises d'origine puis versions IA), cases: l'image posée dans chaque case, sel: la case choisie } */
   function ouvrir(o){
     css(); const as = document.getElementById("pbA"); if(as) as.remove();
@@ -45,7 +50,7 @@ window.PBIAI = (() => {
     const vue = id => E.V.find(v => v.id === id), images = () => E.cases.map(c => vue(c).img), aIA = () => E.V.some(v => v.ia), $ = x => B.querySelector(x);
     const vig = v => { if(!v.u){ const w = v.img.naturalWidth || v.img.width, h = v.img.naturalHeight || v.img.height, k = 220 / Math.max(w, h), c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(v.img, 0, 0, c.width, c.height); v.u = c.toDataURL("image/jpeg", .8); } return v.u; };
     /* la pose k telle qu'elle est envoyée à l'IA : cadrée comme dans sa case */
-    const pose = k => { const c = E.cases.findIndex(id => vue(id).src === k), z = o.slots[c < 0 ? Math.min(k, N - 1) : c], v = vue("o" + k), cle = z[2] + "/" + z[3]; if(!v.g || v.g.cle !== cle) v.g = Object.assign(recadre(v.img, z[2] * W, z[3] * H), { cle }); return v.g; };
+    const pose = k => { if(o.pose) return o.pose(k); const c = E.cases.findIndex(id => vue(id).src === k), z = o.slots[c < 0 ? Math.min(k, N - 1) : c], v = vue("o" + k), cle = z[2] + "/" + z[3]; if(!v.g || v.g.cle !== cle) v.g = Object.assign(recadre(v.img, z[2] * W, z[3] * H), { cle }); return v.g; };
     const grand = poses => { const q = $(".iaq"), n = poses.length, x = o.slots[0], r = x[2] * W / (x[3] * H); const f = () => { if(!q.isConnected) return ro.disconnect(); let m = 0, col = 1;
         for(let c = 1; c <= n; c++){ const l = Math.min((q.clientWidth - 8 * (c - 1)) / c, (q.clientHeight - 8 * (Math.ceil(n / c) - 1)) / Math.ceil(n / c) * r); if(l > m){ m = l; col = c; } }
         q.style.gridTemplate = `repeat(${Math.ceil(n / col)}, minmax(0, 1fr)) / repeat(${col}, minmax(0, 1fr))`; }, ro = new ResizeObserver(f); f(); ro.observe(q); };
@@ -54,17 +59,18 @@ window.PBIAI = (() => {
 
     /* 1. le thème, et les poses à transformer (toutes au départ ; depuis le montage : celle de la case choisie) */
     function choix(poses){
-      const moi = ++vivant, I = window.IA; if(!possible()) return retour(); const P = new Set(poses);
-      B.innerHTML = `<div class="ia"><h2>✨ Choisissez un thème</h2><p class="cs">Réservé aux adultes : 18 ans et plus sur la photo. Elle est envoyée à Google pour être transformée.</p>
-        ${N > 1 ? `<div class="iap" role="group" aria-label="Photos à transformer"><span>Photos à transformer</span>${E.V.filter(v => !v.ia).map(v => `<button type="button" data-p="${v.src}" aria-label="${esc(v.nom)}"><img src="${vig(v)}" alt=""></button>`).join("")}</div>` : ""}
+      const moi = ++vivant, I = window.IA; if(!possible(o.cube)) return retour(); const P = new Set(poses);
+      B.innerHTML = `<div class="ia"><h2>✨ Choisissez un thème</h2><p class="cs">${o.cube && N > 1 ? "Touchez les photos à transformer : seulement celles où il n'y a que des adultes. Elles sont envoyées à Google." : "Réservé aux adultes : 18 ans et plus sur la photo. Elle est envoyée à Google pour être transformée."}</p>
+        ${N > 1 ? `<div class="iap${o.cube ? " cu" : ""}" role="group" aria-label="Photos à transformer">${o.cube ? "" : "<span>Photos à transformer</span>"}${E.V.filter(v => !v.ia).map(v => `<button type="button" data-p="${v.src}" aria-label="${esc(v.nom)}"><img src="${vig(v)}" alt=""></button>`).join("")}</div>` : ""}
+        ${o.cube ? `<label class="iaa"><input type="checkbox" id="iaAd">Que des adultes (18 ans et plus) sur ${N > 1 ? "les photos choisies" : "la photo"}</label>` : ""}
         ${Object.keys(I.opts || {}).length ? `<div class="iao">${Object.entries(I.opts).map(([k, x]) => `<label>${esc(x.nom)}<select data-k="${esc(k)}"><option value="">Celui du thème</option>${x.l.map(p => `<option value="${esc(p.id)}"${picks[k] === p.id ? " selected" : ""}>${esc((p.emoji ? p.emoji + " " : "") + p.name)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
         <div class="iag">${I.themes.map(t => `<button type="button" data-t="${esc(t.id)}">${VIG[t.id] ? `<img src="/ia/vignettes/${esc(VIG[t.id])}.jpg" alt="">` : ""}<span>${esc(t.name)}</span></button>`).join("")}</div>
         <div class="iab"><button type="button" class="b" id="iaN">${mot()}</button></div></div>`;
-      const v = () => o.veille(60, () => { if(moi === vivant) aIA() ? fini() : quitte(); }), marque = () => B.querySelectorAll("[data-p]").forEach(b => b.setAttribute("aria-pressed", P.has(+b.dataset.p))); v(); marque();
+      const v = () => o.veille(60, () => { if(moi === vivant) aIA() ? fini() : quitte(); }), marque = () => B.querySelectorAll("[data-p]").forEach(b => b.setAttribute("aria-pressed", P.has(+b.dataset.p))), pret = () => { if(o.cube) B.querySelectorAll("[data-t]").forEach(b => b.disabled = !P.size || !$("#iaAd").checked); }; v(); marque(); pret();
       const R = B.firstElementChild; R.addEventListener("pointerdown", v); $(".iag").addEventListener("scroll", v);
-      R.onchange = e => { if(e.target.dataset.k){ picks[e.target.dataset.k] = e.target.value; v(); } };
+      R.onchange = e => { pret(); if(e.target.dataset.k){ picks[e.target.dataset.k] = e.target.value; v(); } };
       R.onclick = e => { const p = e.target.closest("[data-p]"), t = e.target.closest("[data-t]");
-        if(p){ const k = +p.dataset.p; if(!P.has(k)) P.add(k); else if(P.size > 1) P.delete(k); marque(); }   // au moins une
+        if(p){ const k = +p.dataset.p; if(!P.has(k)) P.add(k); else if(P.size > 1 || o.cube) P.delete(k); if(o.cube) $("#iaAd").checked = false; marque(); pret(); }   // au moins une ; cube : autre choix de photos, on reconfirme
         else if(t) faire(I.themes.find(x => x.id === t.dataset.t), [...P].sort()); else if(e.target.closest("#iaN")) retour(); };
     }
 
@@ -75,18 +81,19 @@ window.PBIAI = (() => {
       $("#iaN").onclick = retour; grand(poses);
       const tic = () => { const s = $("#iaS"); if(moi !== vivant || !s) return clearInterval(iv); const d = Math.round((Date.now() - t0) / 1000); s.textContent = (d < 40 ? "Transformation… " : "Encore un petit instant… ") + (n > 1 ? faites + " sur " + n + " · " : "") + d + " s"; }, iv = setInterval(tic, 500); tic();
       const p = Object.fromEntries(Object.entries(picks).filter(x => x[1])), err = [], rate = [], neuves = [];
-      await Promise.all(poses.map(async k => {
+      const file = poses.slice(), une = async k => {
         try{ const x = pose(k);
-          const r = await Promise.race([o.call({ action: "iapb", theme: t.id, picks: p, mime: "image/jpeg", data: x.url.split(",")[1], ratio: x.ratio }), new Promise((_, ko) => setTimeout(() => ko(new Error("lent")), 100000))]);
+          const r = await Promise.race([o.call({ action: "iapb", ...(o.cube ? { cube: 1 } : {}), theme: t.id, picks: p, mime: "image/jpeg", data: x.url.split(",")[1], ratio: x.ratio }), new Promise((_, ko) => setTimeout(() => ko(new Error("lent")), 100000))]);
           if(!r.ok){ err.push(r.genre || "autre"); rate.push(k); return; }
-          const im = new Image(); im.src = "data:" + r.mime + ";base64," + r.data; await im.decode(); neuves.push({ id: "a" + E.V.length + "_" + k + "_" + Date.now(), src: k, img: im, nom: t.name, ia: 1 }); faites++; }catch(e){ err.push("reseau"); rate.push(k); } }));
+          const im = new Image(); im.src = "data:" + r.mime + ";base64," + r.data; await im.decode(); neuves.push({ id: "a" + E.V.length + "_" + k + "_" + Date.now(), src: k, img: im, nom: t.name, ia: 1 }); faites++; }catch(e){ err.push("reseau"); rate.push(k); } };
+      await Promise.all(Array.from({ length: Math.min(4, n) }, async () => { while(file.length && moi === vivant) await une(file.shift()); }));   // quatre à la fois ; abandon : les suivantes ne sont pas demandées, donc pas payées
       clearInterval(iv); if(!B.isConnected) return;
       /* les nouvelles versions prennent la place de leur photo ; l'originale reste à portée de doigt */
       neuves.sort((a, b) => a.src - b.src).forEach(v => { E.V.push(v); if(moi === vivant) E.cases = E.cases.map(id => vue(id).src === v.src ? v.id : id); });
       if(moi !== vivant){ if(neuves.length && $(".iat")) atelier(); return; }   // revenu au montage pendant l'attente : la version arrive dans la bande, sans rien déplacer ; parti ailleurs : rien
-      if(err.some(x => x === "off" || x === "max")) window.IA = null;
+      if(err.includes("max")) window.IA = null; else if(err.includes("off") && window.IA) window.IA = { ...IA, [o.cube ? "cube" : "pb"]: false };
       if(neuves.length) return N > 1 || rate.length ? atelier(rate.length ? (rate.length > 1 ? rate.length + " photos n'ont pas pu être transformées." : "Une photo n'a pas pu être transformée.") : "") : fini();
-      const ferme = !window.IA;
+      const ferme = !possible(o.cube);
       B.innerHTML = `<div class="ia large"><div class="iaw" role="alert"><div class="iaq">${poses.map(k => `<img src="${pose(k).url}" alt="">`).join("")}</div><p>${ferme ? "L'IA n'est plus disponible pour le moment." : err.includes("contenu") ? "L'IA n'a pas voulu de cette photo avec ce thème." : err.includes("reseau") ? "L'IA n'a pas répondu. Le réseau est peut-être trop faible." : "L'IA n'a pas réussi cette fois."}</p></div>
         <div class="iab">${ferme ? "" : `<button type="button" class="b" id="iaR">↻ Réessayer</button><button type="button" class="b" id="iaT">✨ Autre thème</button>`}<button type="button" class="b" id="iaN">${mot()}</button></div></div>`;
       $("#iaN").onclick = retour; grand(poses); if(!ferme){ $("#iaR").onclick = () => faire(t, poses); $("#iaT").onclick = () => choix(poses); }
@@ -101,13 +108,15 @@ window.PBIAI = (() => {
       const F = $(".iaf"), Z = $(".iac"), S = $(".iav"); let cv = null, sup = 0;
       const v = () => o.veille(90, () => { if(moi === vivant) fini(); });
       const taille = () => { const k = Math.min(Z.clientWidth / W, Z.clientHeight / H); F.style.width = Math.floor(W * k) + "px"; F.style.height = Math.floor(H * k) + "px"; };
-      const dessine = () => { cv = o.montage(images()); o.maj(cv, E.V.filter(x => x.ia)); F.innerHTML = ""; F.appendChild(cv);
+      let demande = 0; const pose_ = c => { const x = c.parentNode ? copie(c) : c; if(cv) cv.replaceWith(x); else F.prepend(x); cv = x; };
+      const dessine = () => { const r = o.montage(images(), E); F.querySelectorAll("button").forEach(b => b.remove());
+        if(r.then){ const d = ++demande; if(!cv) pose_(copie(o.fond)); cv.style.opacity = .55; r.then(c => { if(d === demande && c && F.isConnected) pose_(copie(c)); }); } else { o.maj(r, E.V.filter(x => x.ia)); pose_(r); }
         o.slots.forEach((z, k) => { const b = document.createElement("button"), x = vue(E.cases[k]); b.type = "button"; b.dataset.z = k; b.style.cssText = `left:${z[0] * 100}%;top:${z[1] * 100}%;width:${z[2] * 100}%;height:${z[3] * 100}%`;
           b.setAttribute("aria-pressed", E.sel === k); b.setAttribute("aria-label", `Case ${k + 1} : ${x.ia ? "Photo " + (x.src + 1) + ", " : ""}${x.nom}`); F.appendChild(b); });
-        S.innerHTML = E.V.slice().sort((a, b) => a.src - b.src).map(x => `<button type="button" data-v="${x.id}" aria-pressed="${E.cases[E.sel] === x.id}" class="${E.cases.includes(x.id) ? "pose" : ""}"><img src="${vig(x)}" alt="" draggable="false"><span>${x.ia ? "✨ " : "📸 "}${esc(x.nom)}</span></button>`).join("");
-        const a = $("#iaT"); a.hidden = !possible(); };
+        S.innerHTML = E.V.filter(x => !o.cube || x.src === vue(E.cases[E.sel]).src).sort((a, b) => a.src - b.src).map(x => `<button type="button" data-v="${x.id}" aria-pressed="${E.cases[E.sel] === x.id}" class="${E.cases.includes(x.id) ? "pose" : ""}"><img src="${vig(x)}" alt="" draggable="false"><span>${x.ia ? "✨ " : "📸 "}${esc(x.nom)}</span></button>`).join("");
+        const a = $("#iaT"); a.hidden = !possible(o.cube); };
       const montre = () => { const b = S.querySelector('[aria-pressed="true"]'); if(b) b.scrollIntoView({ block: "nearest", inline: "nearest" }); };
-      const dire = t => { $("#iaH").textContent = t || (N > 1 ? "Touchez une case, puis l'image à y mettre." : "Touchez l'image que vous préférez."); };
+      const dire = t => { $("#iaH").textContent = t || (N > 1 ? o.cube ? "Touchez une photo du montage, puis la version à garder." : "Touchez une case, puis l'image à y mettre." : "Touchez l'image que vous préférez."); };
       const poser = (id, k) => { E.cases[k] = id; E.sel = k; dessine(); dire(); };
       dessine(); taille(); montre(); dire(note); v(); if(window.ResizeObserver){ const ro = new ResizeObserver(() => { if(!Z.isConnected) return ro.disconnect(); taille(); }); ro.observe(Z); }
       const R = B.firstElementChild; S.addEventListener("scroll", v, true);
@@ -118,17 +127,17 @@ window.PBIAI = (() => {
         else if(id === "iaT") choix([vue(E.cases[E.sel]).src]);
         else if(id === "iaO"){ E.cases = E.cases.map(c => "o" + vue(c).src); dessine(); dire(); }
         else if(id === "iaA"){ const sans = []; E.cases = E.cases.map(c => { const y = vue(c); if(y.ia) return c; const l = E.V.filter(q => q.ia && q.src === y.src).pop(); if(!l) sans.push(y.src); return l ? l.id : c; }); dessine(); dire();
-          if(sans.length && possible()) choix([...new Set(sans)]); } };   // il en manque : on propose de les faire
+          if(sans.length && possible(o.cube)) choix(o.cube && N > 1 ? [] : [...new Set(sans)]); } };   // il en manque : on propose de les faire
       /* glisser : une image vers une case, ou une case vers une autre */
       let g = null; const case_ = e => { const el = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.dataset && x.dataset.z); return el ? +el.dataset.z : -1; };
       const finG = () => { if(g && g.f) g.f.remove(); g = null; B.querySelectorAll(".ici").forEach(x => x.classList.remove("ici")); };
-      R.addEventListener("pointerdown", e => { v(); if(e.button) return; const b = e.target.closest("[data-v],[data-z]"); finG(); if(b) g = { id: b.dataset.v || E.cases[+b.dataset.z], de: b.dataset.z ? +b.dataset.z : -1, x: e.clientX, y: e.clientY, p: e.pointerId, f: null }; });
+      R.addEventListener("pointerdown", e => { v(); if(e.button) return; const b = e.target.closest("[data-v],[data-z]"); finG(); if(b && !o.cube) g = { id: b.dataset.v || E.cases[+b.dataset.z], de: b.dataset.z ? +b.dataset.z : -1, x: e.clientX, y: e.clientY, p: e.pointerId, f: null }; });
       R.addEventListener("pointermove", e => { if(!g || e.pointerId !== g.p) return; if(!g.f){ if(Math.hypot(e.clientX - g.x, e.clientY - g.y) < 14) return; g.f = document.createElement("img"); g.f.src = vig(vue(g.id)); g.f.className = "iafl"; g.f.alt = ""; R.appendChild(g.f); try{ R.setPointerCapture(g.p); }catch(x){} }
         g.f.style.left = e.clientX + "px"; g.f.style.top = e.clientY + "px"; const k = case_(e); B.querySelectorAll("[data-z]").forEach(x => x.classList.toggle("ici", +x.dataset.z === k)); });
       R.addEventListener("pointerup", e => { if(!g) return; const h = g, k = h.f ? case_(e) : -1; finG(); if(!h.f) return; sup = Date.now(); if(k < 0) return; if(h.de >= 0 && h.de !== k) E.cases[h.de] = E.cases[k]; poser(h.id, k); });
       R.addEventListener("pointercancel", finG);
     }
-    aIA() ? atelier() : choix(o.shots.map((x, k) => k));
+    aIA() ? atelier() : choix(o.cube && N > 1 ? [] : o.shots.map((x, k) => k));
   }
   return { possible, ouvrir };
 })();

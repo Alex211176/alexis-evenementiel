@@ -64,7 +64,7 @@ console.log("✓ serveur : import, réglages, essai, repli, maximum, erreurs non
     await p.locator('#iaC').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SORTIE, "ia-2-options.png") }); await p.locator("#iaRs").scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SORTIE, "ia-3-essai.png") });
     await p.fill("#iaM", "60"); await p.click("#iaX"); await p.waitForTimeout(500); assert.equal(appel({ action: "iaget" }).conf.max, 60, "fermer juste après un réglage doit l'enregistrer");
     /* 3. l'interrupteur sur la carte */
-    await p.goto(`http://localhost:${srv.address().port}/essai?carte`); await p.waitForFunction(() => /Désactivé/.test(document.querySelector("#iaOn").textContent)); await p.click("#iaOn");
+    await p.goto(`http://localhost:${srv.address().port}/essai?carte`); await p.waitForFunction(() => /désactivée/.test(document.querySelector("#iaOn").textContent)); await p.click("#iaOn");
     await p.waitForFunction(() => (window.T || []).length); assert.equal(ctx.iaEtat_(ALB).on, true); assert.equal(await p.getAttribute("#iaOn", "aria-checked"), "true"); await p.screenshot({ path: path.join(SORTIE, "ia-4-interrupteur.png") });
     await p.click("#iaOn"); await p.waitForFunction(() => T.length > 1); assert.equal(ctx.iaEtat_(ALB).on, false); console.log("✓ carte : activer, désactiver");
     /* 4. le photobooth des invités (vraie page envoi.html, fausse caméra) */
