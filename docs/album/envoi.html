@@ -1602,10 +1602,22 @@ async function pbCubeListe(t, S, ferme){
     const att = PB.attente; pbStop(); $("pbB").innerHTML = `<div class="vue"><div class="st" style="display:grid;place-items:center;text-align:center;font-size:22px;padding:16px" role="status">🖼 On réunit les photos…</div></div><p class="msg" id="pbM"></p>`;
     const R = []; for(const h of H) try{ R.push(S.find(x => x._le === h) || await PBCM.lit(h, ids)); }catch(e){ console.warn("photo", h, e); } if(!$("pbB") || PB.attente !== att) return;
     if(!R.length && !neufs.length) return pbPrise(t); PB.attente = null; PB.serie = [...R, ...neufs]; PB.shots = []; pbCube(t, null); } }); }
+/* 🏞 fond posé d'office après chaque photo du photobooth, sans rien toucher (demande d'Alexis, 02/01/2027 : pas de toile de fond sur place). « 🏞 Fond » permet toujours d'en changer ; l'original reste dans « Photobooth (originaux) ».
+   L : empreinte de l'album → [fond, jusqu'à quand]. Détourage préparé dès l'ouverture ; absent, trop long ou personne de reconnu : la photo telle quelle */
+const PBOFFICE = { L: { "7920d45548ac3454": ["noel", "2027-01-03T06:00:00+01:00"] }, v: "", F: null,
+  async lis(){ try{ const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(album)))].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 16), x = this.L[h]; if(x) this.x = x; }catch(e){ console.warn("fond d'office", e); } },
+  id(){ return this.x && Date.now() < Date.parse(this.x[1]) ? this.x[0] : ""; },
+  charge(){ return this.F || (this.F = import("./fond.js?v=7").catch(e => { this.F = null; throw e; })); },
+  async pose(S, id, dit){ try{ return await Promise.race([this.charge().then(async F => { const G = []; for(const x of S) G.push(await F.decoupe(x, dit)); return G.some(g => g.place > .01) ? { id, imgs: S.map((x, i) => F.pose(x, G[i], id)) } : null; }), new Promise(ok => setTimeout(ok, 25000, null))]); }catch(e){ console.warn("fond d'office", e); return null; } } };
+PBOFFICE.lis().then(() => { if(!PBOFFICE.id()) return; const va = () => PBOFFICE.charge().then(F => F.pret()).catch(e => console.warn("fond d'office", e)), h = setInterval(() => { if($("pbm")){ clearInterval(h); va(); } }, 1500); });   // détourage téléchargé seulement si le photobooth est ouvert
 /* 📦 cube virtuel : les personnes sont détourées avant le montage ; sans détourage (réseau, personne de reconnu, trop long), la photo telle quelle dans la boîte */
 async function pbFin(t, fond, ia, fi, fo){
-  const S = PB.shots; if(ia || fo || !CUBEV.detoure(t) || S.every(s => s._cv || s._cvx)) return pbFin0(t, fond, ia, fi, fo);
-  pbStop(); const moi = PB.attente = { c: TPL.composer(t, fond, S), shots: S.slice(), le: Date.now(), bin: PB.bin, ias: [], defi: PB.defi, rt: !!PB.rt };   // l'invité part maintenant : sa photo est gardée
+  const S = PB.shots, od = fo === undefined && !PB.rt && !ia && !PB.bin && !CUBEV.detoure(t) && !S.some(s => s._cv) && PBOFFICE.id();   // 🏞 fo : undefined = pas encore choisi, null = vrai fond choisi
+  if(od){ pbStop(); const moi = PB.attente = { c: TPL.composer(t, fond, S), shots: S.slice(), le: Date.now(), bin: false, ias: [], defi: PB.defi, src: { t, shots: S.slice(), fi, fo: null } };   // l'invité part maintenant : sa photo est gardée
+    $("pbB").innerHTML = `<div class="vue"><div class="st" style="display:grid;place-items:center;text-align:center;font-size:22px;padding:16px" role="status">✨ On installe votre décor…</div></div><p class="msg" id="pbM"></p>`;
+    const r = await PBOFFICE.pose(S, od, x => { if(PB.attente === moi && /téléchargement/.test(x) && $("pbM")) $("pbM").textContent = x; }); if(PB.attente !== moi || !$("pbB")) return; PB.attente = null; return pbFin0(t, fond, ia, fi, r); }
+  if(ia || fo || !CUBEV.detoure(t) || S.every(s => s._cv || s._cvx)) return pbFin0(t, fond, ia, fi, fo);
+  pbStop(); const moi = PB.attente = { c: TPL.composer(t, fond, S), shots: S.slice(), le: Date.now(), bin: PB.bin, ias: [], defi: PB.defi, rt: !!PB.rt, src: { t, shots: S.slice(), fi, fo: null } };   // l'invité part maintenant : sa photo est gardée
   $("pbB").innerHTML = `<div class="vue"><div class="st" style="display:grid;place-items:center;text-align:center;font-size:22px;padding:16px" role="status">📦 On vous installe dans la boîte…</div></div><p class="msg" id="pbM"></p>`;
   const dit = x => { if(PB.attente === moi && /téléchargement/.test(x) && $("pbM")) $("pbM").textContent = x; };
   await Promise.race([(async () => { for(const s of S) await CUBEV.prepare(t, s, dit); })(), new Promise(ok => setTimeout(ok, 30000))]); S.forEach(s => { if(!s._cv) s._cvx = 1; });
@@ -1630,7 +1642,7 @@ function pbFin0(t, fond, ia, fi, fo){
   if(!rt) pbImp(t, delai);
   if(!rt && !PB.bin && t.cub){ const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbCb"; b.textContent = "📦 Cube"; $("pbRe").after(b); b.onclick = () => { PB.attente = null; PB.serie = []; PB.shots = PB.shots.slice(0, 1); pbCube(PBCUBE.T, null, "virtuel"); }; }
   if(!PB.bin) PBPLUS.bouton({ boite: $("pbB").parentNode, tous: rt, imgs: nues, id: fi, compose: L => TPL.composer(t, fond, L), pause: () => clearTimeout(PB.idle), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, x, fo); } });
-  if(!PB.bin && window.PBFOND && !nues.some(x => x._cv)){ PBPLUS.css(); const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbFo"; b.textContent = "🏞 Fond"; $("pbRe").after(b);
+  if(!PB.bin && (window.PBFOND || PBOFFICE.id()) && !nues.some(x => x._cv)){ PBPLUS.css(); const b = document.createElement("button"); b.type = "button"; b.className = "b"; b.id = "pbFo"; b.textContent = "🏞 Fond"; $("pbRe").after(b);
     b.onclick = async () => { if(b.disabled) return; b.disabled = true; clearTimeout(PB.idle); let F; try{ F = await import("./fond.js?v=7"); }catch(e){ if(b.isConnected){ $("pbM").textContent = "Pas de réseau : fond indisponible."; b.disabled = false; PB.idle = setTimeout(() => { if($("pbRe")) pbApres(t); }, 4000); } return; } if(!b.isConnected) return;
       F.ouvrir({ boite: $("pbB").parentNode, imgs: vraies, album, etat: fo, compose: L => TPL.composer(t, fond, PBPLUS.applique(L, fi)), fini: x => { if(!$("pbRe")) return; PB.attente = null; pbFin(t, fond, ia, fi, x); } }); }; }
   $("pbSv").onclick = () => { clearTimeout(PB.idle); const le = PB.der.le, bin = PB.bin; pbValide();   // partager = photo acceptée : elle part dans l'album
@@ -1653,7 +1665,7 @@ async function pbRetouche(t, h){
     if(s.cube){ const S = []; for(let i = 0; i < s.h.length; i++){ const x = await PBCM.lit(s.h[i], new Map()); x._reg = s.reg[i]; if(s.ia[i]){ x._ia = s.ia[i].V.slice(); x._r = s.ia[i].r; } S.push(x); } if(!ici()) return; PB.rt = { t, h }; PB.serie = S; PB.shots = []; return pbCube(PBCUBE.T, null, s.sty); }
     const [fond, ...L] = await Promise.all([tplImage(s.t), ...s.shots.map(lit)]), fo = s.fo && { id: s.fo.id, imgs: await Promise.all(s.fo.imgs.map(lit)) }; if(!ici()) return; PB.rt = { t, h }; PB.shots = L;
     const ia = s.ia && (V => ({ imgs: s.ia.cases.map(c => V.find(v => v.id === c).img), etat: { V, cases: s.ia.cases.slice(), sel: s.ia.sel } }))([...L.map((img, k) => ({ id: "o" + k, src: k, img, nom: L.length > 1 ? "Photo " + (k + 1) : "Ma photo" })), ...s.ia.V]);
-    pbFin(s.t, fond, ia || undefined, s.fi, fo || undefined);
+    pbFin(s.t, fond, ia || undefined, s.fi, fo || null);   /* null : le vrai fond, pas de fond posé d'office en rouvrant */
   }catch(e){ console.warn("modifier", e); if(!ici()) return; PB.rt = null; pbHist(t, Math.max(0, PB.hist.indexOf(h))); pbAvis("Cette photo ne peut plus être rouverte ici.", 5); } }
 function pbRtFin(garde){ const r = PB.rt; if(!r) return; if(garde && PB.attente) PB.attente.rt = 0; else garde = false; pbHist(r.t, garde ? 0 : Math.max(0, PB.hist.indexOf(r.h))); if(garde) pbAvis("✓ Nouvelle version ajoutée à l'album. L'ancienne est gardée.", 4); }
 /* x : photo dans un cadre { t, ia, fi, fo } ; 🖼 un autre cadre, avec autant de poses */
