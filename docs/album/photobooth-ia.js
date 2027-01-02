@@ -13,6 +13,7 @@ window.PBIAI = (() => {
     #pbm .iao{display:flex;flex-wrap:wrap;gap:8px;justify-content:center} #pbm .iao label{font-size:14px;color:#bdb9b0;display:flex;flex-direction:column;gap:3px}
     #pbm .iao select{font:inherit;font-size:16px;min-height:44px;color:#f1efea;background:#262827;border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:6px 10px;max-width:44vw}
     #pbm .iap.cu{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;flex:none;padding:2px} #pbm .iap.cu button{flex:none} #pbm .iap.cu button:first-of-type{margin-left:auto} #pbm .iap.cu button:last-of-type{margin-right:auto} #pbm .ia .iaa{display:flex;flex:none;width:fit-content;max-width:100%;box-sizing:border-box;color:#f1efea;border:0;align-items:center;justify-content:center;gap:10px;font-size:16px;line-height:1.25;min-height:44px;margin:0 auto;padding:6px 16px;border-radius:14px;background:rgba(232,196,106,.18);cursor:pointer} #pbm .iaa input{width:24px;height:24px;margin:0;flex:none;accent-color:#e8c46a} #pbm .iag button:disabled{opacity:.4;cursor:default}
+    #pbm .iag.un{grid-template-columns:minmax(0,440px);justify-content:center;align-content:center} #pbm .iag.un img{max-height:38dvh} #pbm .iag.un span{font-size:20px;font-weight:500;padding:14px 10px;background:#e8c46a;color:#111} @media (orientation:landscape) and (max-height:430px){#pbm .iag.un button{display:flex;align-items:stretch} #pbm .iag.un img{width:42%;max-height:none;min-height:0;height:96px;aspect-ratio:auto} #pbm .iag.un span{flex:1;display:flex;align-items:center;justify-content:center}}
     #pbm .iab{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
     #pbm .iaw{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center} #pbm .iaw p{margin:0;font-size:20px;flex:none}
     #pbm .iap{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap} #pbm .iap>span{font-size:15px;color:#bdb9b0}
@@ -59,12 +60,12 @@ window.PBIAI = (() => {
 
     /* 1. le thème, et les poses à transformer (toutes au départ ; depuis le montage : celle de la case choisie) */
     function choix(poses){
-      const moi = ++vivant, I = window.IA; if(!possible(o.cube)) return retour(); const P = new Set(poses);
-      B.innerHTML = `<div class="ia"><h2>✨ Choisissez un thème</h2><p class="cs">${o.cube && N > 1 ? "Touchez les photos à transformer : seulement celles où il n'y a que des adultes. Elles sont envoyées à Google." : "Réservé aux adultes : 18 ans et plus sur la photo. Elle est envoyée à Google pour être transformée."}</p>
+      const moi = ++vivant, I = window.IA; if(!possible(o.cube)) return retour(); const P = new Set(poses), un = I.themes.length === 1;   // un seul thème : Alexis l'impose, il n'y a rien à choisir
+      B.innerHTML = `<div class="ia"><h2>${un ? "✨ Thème « " + esc(I.themes[0].name) + " »" : "✨ Choisissez un thème"}</h2><p class="cs">${o.cube && N > 1 ? "Touchez les photos à transformer : seulement celles où il n'y a que des adultes. Elles sont envoyées à Google." : "Réservé aux adultes : 18 ans et plus sur la photo. Elle est envoyée à Google pour être transformée."}</p>
         ${N > 1 ? `<div class="iap${o.cube ? " cu" : ""}" role="group" aria-label="Photos à transformer">${o.cube ? "" : "<span>Photos à transformer</span>"}${E.V.filter(v => !v.ia).map(v => `<button type="button" data-p="${v.src}" aria-label="${esc(v.nom)}"><img src="${vig(v)}" alt=""></button>`).join("")}</div>` : ""}
         ${o.cube ? `<label class="iaa"><input type="checkbox" id="iaAd">Que des adultes (18 ans et plus) sur ${N > 1 ? "les photos choisies" : "la photo"}</label>` : ""}
         ${Object.keys(I.opts || {}).length ? `<div class="iao">${Object.entries(I.opts).map(([k, x]) => `<label>${esc(x.nom)}<select data-k="${esc(k)}"><option value="">Celui du thème</option>${x.l.map(p => `<option value="${esc(p.id)}"${picks[k] === p.id ? " selected" : ""}>${esc((p.emoji ? p.emoji + " " : "") + p.name)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
-        <div class="iag">${I.themes.map(t => `<button type="button" data-t="${esc(t.id)}">${VIG[t.id] ? `<img src="/ia/vignettes/${esc(VIG[t.id])}.jpg" alt="">` : ""}<span>${esc(t.name)}</span></button>`).join("")}</div>
+        <div class="iag${un ? " un" : ""}">${I.themes.map(t => `<button type="button" data-t="${esc(t.id)}">${VIG[t.id] ? `<img src="/ia/vignettes/${esc(VIG[t.id])}.jpg" alt="">` : ""}<span>${un ? "✨ Transformer " + (N > 1 ? "les photos" : "ma photo") : esc(t.name)}</span></button>`).join("")}</div>
         <div class="iab"><button type="button" class="b" id="iaN">${mot()}</button></div></div>`;
       const v = () => o.veille(60, () => { if(moi === vivant) aIA() ? fini() : quitte(); }), marque = () => B.querySelectorAll("[data-p]").forEach(b => b.setAttribute("aria-pressed", P.has(+b.dataset.p))), pret = () => { if(o.cube) B.querySelectorAll("[data-t]").forEach(b => b.disabled = !P.size || !$("#iaAd").checked); }; v(); marque(); pret();
       const R = B.firstElementChild; R.addEventListener("pointerdown", v); $(".iag").addEventListener("scroll", v);
@@ -93,10 +94,10 @@ window.PBIAI = (() => {
       if(moi !== vivant){ if(neuves.length && $(".iat")) atelier(); return; }   // revenu au montage pendant l'attente : la version arrive dans la bande, sans rien déplacer ; parti ailleurs : rien
       if(err.includes("max")) window.IA = null; else if(err.includes("off") && window.IA) window.IA = { ...IA, [o.cube ? "cube" : "pb"]: false };
       if(neuves.length) return N > 1 || rate.length ? atelier(rate.length ? (rate.length > 1 ? rate.length + " photos n'ont pas pu être transformées." : "Une photo n'a pas pu être transformée.") : "") : fini();
-      const ferme = !possible(o.cube);
+      const ferme = !possible(o.cube), seul = !ferme && window.IA.themes.length === 1, autre = !seul || Object.keys(window.IA.opts || {}).length;
       B.innerHTML = `<div class="ia large"><div class="iaw" role="alert"><div class="iaq">${poses.map(k => `<img src="${pose(k).url}" alt="">`).join("")}</div><p>${ferme ? "L'IA n'est plus disponible pour le moment." : err.includes("contenu") ? "L'IA n'a pas voulu de cette photo avec ce thème." : err.includes("reseau") ? "L'IA n'a pas répondu. Le réseau est peut-être trop faible." : "L'IA n'a pas réussi cette fois."}</p></div>
-        <div class="iab">${ferme ? "" : `<button type="button" class="b" id="iaR">↻ Réessayer</button><button type="button" class="b" id="iaT">✨ Autre thème</button>`}<button type="button" class="b" id="iaN">${mot()}</button></div></div>`;
-      $("#iaN").onclick = retour; grand(poses); if(!ferme){ $("#iaR").onclick = () => faire(t, poses); $("#iaT").onclick = () => choix(poses); }
+        <div class="iab">${ferme ? "" : `<button type="button" class="b" id="iaR">↻ Réessayer</button>${autre ? `<button type="button" class="b" id="iaT">${seul ? "✨ Autres options" : "✨ Autre thème"}</button>` : ""}`}<button type="button" class="b" id="iaN">${mot()}</button></div></div>`;
+      $("#iaN").onclick = retour; grand(poses); if(!ferme){ $("#iaR").onclick = () => faire(t, poses); if(autre) $("#iaT").onclick = () => choix(poses); }
       o.veille(ferme ? 6 : 30, () => { if(moi === vivant) aIA() ? fini() : quitte(); });
     }
 
