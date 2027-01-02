@@ -2,7 +2,7 @@
    1) decoupe() : les personnes sont détourées (MediaPipe « selfie multiclass », modèle de Google, 16 Mo), sur l'appareil : la photo ne part nulle part ;
       le modèle n'est téléchargé qu'à la première utilisation, puis gardé ;
    2) pose() : les personnes sur le décor choisi. Décors dessinés ici (libres de droits), ou une photo de l'appareil. */
-import "/album/nuit-noel.js?v=1";
+import "/album/nuit-noel.js?v=2";
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0", MODELE = "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite", POIDS = 16371837;
 const cnv = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 const larg = x => x.naturalWidth || x.videoWidth || x.width, haut = x => x.naturalHeight || x.videoHeight || x.height;
